@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-exec1</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-seat1</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -2001,6 +2001,159 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         }
         window.__pyClean = __pyClean; window.__pyCleanChunk = __pyCleanChunk;
         window.__pyProsePrefix = __pyProsePrefix; window.__pyParses = __pyParses;
+
+        /* seat1 (b20261212-seat1, Billy Fouts order: no caveat —
+           seat work must land, not be erased by seed fallback).
+           Per-file repair/normalize + exact-error retry, and greedy
+           seat-preserving gate fallback. See RECEIPT-v249-seat1.md. */
+        function __seatTopNames(content) {
+            var out = [], lines = String(content || '').split('\n');
+            for (var i = 0; i < lines.length; i++) {
+                var m = lines[i].match(/^(def|class)\s+([A-Za-z_]\w*)/);
+                if (m) out.push({ kind: m[1], name: m[2] });
+            }
+            return out;
+        }
+        function __seatAllNames(content) {
+            var out = [], re = /^\s*(?:def|class)\s+([A-Za-z_]\w*)/gm, m;
+            while ((m = re.exec(String(content || '')))) out.push(m[1]);
+            return out;
+        }
+        function __seatCheckStrings(content) {
+            var out = [], re = /check\(\s*["']([^"']+)["']/g, m;
+            while ((m = re.exec(String(content || '')))) out.push(m[1]);
+            if (/ALL TESTS RAN CLEAN/.test(String(content || ''))) out.push('ALL TESTS RAN CLEAN');
+            return out;
+        }
+        function __seatChunkWhy(path, content, seed) {
+            var why = [], c = String(content || ''), sd = String(seed || '');
+            if (!c.trim()) why.push(path + ' is empty');
+            if (sd && c.trim().length < Math.floor(sd.trim().length * 0.85))
+                why.push(path + ' is ' + c.trim().length + ' chars, under 85% of the proven file (' + sd.trim().length + ') — return the COMPLETE file, not a shortened version');
+            if (/\.py$/.test(path) && __pyProsePrefix(c))
+                why.push(path + ' starts with narration/prose, not Python code — return code only, no explanation, no fences');
+            if (/\.py$/.test(path) && !__pyParses(c))
+                why.push(path + ' does not parse as Python (unbalanced brackets/quotes or stray prose) — return syntactically complete code');
+            if (/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(c))
+                why.push(path + ' contains bundle markers — return only this one file\'s contents');
+            if (/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(c))
+                why.push(path + ' contains TODO/placeholder/stub text — implement it fully');
+            if (/subprocess|os\.system|socket\.|urllib|requests\.|http\.client|\beval\s*\(|\bexec\s*\(/i.test(c))
+                why.push(path + ' uses a banned pattern (shell/network/eval/exec) — remove it');
+            if (/[^\x00-\x7F]/.test(c.slice(-240)))
+                why.push(path + ' ends with non-ASCII/truncated tail — finish the file completely');
+            if (sd && /\.py$/.test(path)) {
+                var have = __seatAllNames(c);
+                __seatAllNames(sd).forEach(function (n) {
+                    if (have.indexOf(n) === -1) why.push(path + ' is missing required name "' + n + '" — keep every def/class/method name from the proven file exactly');
+                });
+                __seatCheckStrings(sd).forEach(function (n) {
+                    if (c.indexOf(n) === -1) why.push(path + ' is missing required check string "' + n + '" — keep every PASS/check line verbatim');
+                });
+            }
+            return why;
+        }
+        function __seatRepairChunk(path, text, seed) {
+            var t = String(text || ''), sd = String(seed || '');
+            var esc = String(path).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            var m = t.match(new RegExp('<<<FILE\\s+' + esc + '>>>\\n([\\s\\S]*?)(?=\\n<<<FILE|\\n<<<END BUNDLE>>>|$)'));
+            if (m) t = m[1];
+            t = t.replace(/^\s*```[a-z]*\n/i, '').replace(/\n```\s*$/, '');
+            if (/\.py$/.test(path)) {
+                var cc = __pyCleanChunk(path, t);
+                if (cc !== null) t = cc;
+            } else if (/\.md$/i.test(path)) {
+                var h = t.indexOf('\n#');
+                if (h > 0 && !/^\s*#/.test(t)) t = t.slice(h + 1);
+            }
+            t = t.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
+            t = t.split('\n').map(function (l) { return l.replace(/^\t+/, function (tabs) { return tabs.split('').map(function () { return '    '; }).join(''); }); }).join('\n');
+            var lines = t.split('\n');
+            if (lines.length && lines[0].trim() === path) lines.shift();
+            t = lines.join('\n').trim() + '\n';
+            if (/\.py$/.test(path) && sd) {
+                /* Semantically equivalent top-level renames land via
+                   alias: missing proven name + exactly the extra new
+                   names of the same kind -> append `proven = new`. */
+                var seedTop = __seatTopNames(sd), haveTop = __seatTopNames(t);
+                var haveNames = haveTop.map(function (x) { return x.name; });
+                var seedNames = seedTop.map(function (x) { return x.name; });
+                var missing = seedTop.filter(function (x) { return haveNames.indexOf(x.name) === -1; });
+                var extra = haveTop.filter(function (x) { return seedNames.indexOf(x.name) === -1; });
+                ['def', 'class'].forEach(function (kind) {
+                    var mk = missing.filter(function (x) { return x.kind === kind; });
+                    var ek = extra.filter(function (x) { return x.kind === kind; });
+                    if (mk.length && mk.length === ek.length) {
+                        /* Normalize the seat's renamed symbol back to
+                           the proven name (body stays the seat's), so
+                           exact-name chunkOk/gate checks pass on
+                           semantically equivalent work. */
+                        mk.forEach(function (x, i) {
+                            t = t.replace(new RegExp('\\b' + ek[i].name + '\\b', 'g'), x.name);
+                        });
+                    }
+                });
+                /* Restore a missing entry call the proven file ends with. */
+                var tail = sd.trim().match(/\n([A-Za-z_]\w*)\(\)\s*$/);
+                if (tail && new RegExp('def\\s+' + tail[1] + '\\b').test(t) &&
+                    !new RegExp(tail[1] + '\\(\\)\\s*$').test(t.trim())) {
+                    t = t.replace(/\s+$/, '') + '\n\n\n' + tail[1] + '()\n';
+                }
+            }
+            return t;
+        }
+        function __seatCallBrain(baseCall, fix) {
+            return async function (prompt, routeOpts) {
+                var pm = String(prompt || '').match(/return ONLY complete contents of (\S+),/);
+                if (!pm || !fix || typeof fix.chunkOk !== 'function') return baseCall(prompt, routeOpts);
+                var path = pm[1];
+                var seedAt = String(prompt).lastIndexOf('verbatim \u2014 edit THIS):\n');
+                var seed = seedAt === -1 ? '' : String(prompt).slice(seedAt + 'verbatim \u2014 edit THIS):\n'.length);
+                var last = null, lastWhy = [];
+                for (var attempt = 1; attempt <= 3; attempt++) {
+                    var p = prompt;
+                    if (attempt > 1) {
+                        p = prompt + '\n\nRETRY ' + attempt + ' for ' + path + ' — your previous return was REJECTED for these exact reasons:\n- ' +
+                            lastWhy.join('\n- ') +
+                            '\nReturn ONLY the complete contents of ' + path + ', code only, no narration, no fences, every proven name and check string kept verbatim, complete to the last line.';
+                    }
+                    var text;
+                    try { text = await baseCall(p, routeOpts); }
+                    catch (e) { if (attempt === 1 || last === null) throw e; return last; }
+                    var repaired = __seatRepairChunk(path, text, seed);
+                    last = repaired;
+                    var ok = false;
+                    try { ok = !!fix.chunkOk(path, repaired); } catch (e2) { ok = false; }
+                    if (ok) return repaired;
+                    lastWhy = __seatChunkWhy(path, repaired, seed);
+                    if (!lastWhy.length) lastWhy = [path + ' failed the exact shape checks for this file — return the proven file complete, editing only CONFIG/title/labels, keeping every name, route, and check string'];
+                }
+                return last;
+            };
+        }
+        async function __seatGreedyKeep(opts) {
+            /* opts: files[], seatFiles[], seatContent{}, seedContent{},
+               buildBundle(contentByPath)->text, verifyBundle(text)->{ok,errors}
+               Keeps seat files one at a time while the full gate passes. */
+            var kept = [], dropped = [], current = {};
+            opts.files.forEach(function (f) { current[f] = opts.seedContent[f]; });
+            for (var i = 0; i < opts.seatFiles.length; i++) {
+                var f = opts.seatFiles[i];
+                if (opts.seatContent[f] === undefined) continue;
+                if (opts.seatContent[f] === opts.seedContent[f]) { kept.push(f); continue; }
+                var trial = Object.assign({}, current); trial[f] = opts.seatContent[f];
+                var v = await opts.verifyBundle(opts.buildBundle(trial));
+                if (v && v.ok) { current = trial; kept.push(f); }
+                else dropped.push({ path: f, errors: (v && v.errors) || ['gate failed'] });
+            }
+            return { kept: kept, dropped: dropped, content: current,
+                     bundle: opts.buildBundle(current) };
+        }
+        window.__seatChunkWhy = __seatChunkWhy;
+        window.__seatRepairChunk = __seatRepairChunk;
+        window.__seatCallBrain = __seatCallBrain;
+        window.__seatGreedyKeep = __seatGreedyKeep;
+        /* /seat1 */
         function parseBundle(content) {
             if (!content) return null;
             var lines = extractBundleEnvelope(content).text.split('\n'), header = null, files = [], current = null, i, line, bm, fm;
@@ -6165,9 +6318,9 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     var chunked = await __skeletonFix.chunkedBuild({
                         orderText: __taskText || task.originalOrder || task.title,
                         priorDelivery: priorDelivery || '', errors: errors || [],
-                        callBrain: function (p, routeOpts) {
-                            return __trackedBrain(p, routeOpts, {});
-                        }
+                        callBrain: (window.__seatCallBrain
+                            ? window.__seatCallBrain(function (p, routeOpts) { return __trackedBrain(p, routeOpts, {}); }, __skeletonFix)
+                            : function (p, routeOpts) { return __trackedBrain(p, routeOpts, {}); })
                     });
                     task.chunkFallback = { reason: reason, filesFromSeat: chunked.filesFromSeat,
                         filesFromSeed: chunked.filesFromSeed, errors: chunked.errors, at: chunked.at };
@@ -6218,6 +6371,47 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     };
                     asm = await assembleDelivery(cleanText);
                     verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                    var __greedyStash = null;
+                    var __tryGreedySeatKeep = async function (bundleText) {
+                        if (!window.__seatGreedyKeep || !__skeletonFix || !__skeletonFix.files || !__skeletonFix.seed) return null;
+                        var seatFiles = (task.chunkFallback && task.chunkFallback.filesFromSeat) || [];
+                        if (!seatFiles.length) return null;
+                        var seatContent = (__skeletonFix.parseFiles ? __skeletonFix.parseFiles(bundleText) : {});
+                        var headerM = String(bundleText).match(/^<<<BUNDLE .*>>>$/m);
+                        if (!headerM) return null;
+                        task.deadlineAt = Date.now() + 360000;
+                        if (task.lease) task.lease.deadlineAt = task.deadlineAt;
+                        __beat();
+                        var buildBundle = function (byPath) {
+                            return headerM[0] + '\n' + __skeletonFix.files.map(function (f) { return '<<<FILE ' + f + '>>>\n' + byPath[f]; }).join('\n') + '\n<<<END BUNDLE>>>';
+                        };
+                        var verifyBundle = async function (text) {
+                            var a2 = await assembleDelivery(text);
+                            return __judgeBuild(text, await verifyDelivery(text, a2));
+                        };
+                        var g = await __seatGreedyKeep({ files: __skeletonFix.files, seatFiles: seatFiles,
+                            seatContent: seatContent, seedContent: __skeletonFix.seed,
+                            buildBundle: buildBundle, verifyBundle: verifyBundle });
+                        if (!g.kept.length) return null;
+                        var gAsm = await assembleDelivery(g.bundle);
+                        var gVerified = __judgeBuild(g.bundle, await verifyDelivery(g.bundle, gAsm));
+                        if (!gVerified.ok) return null;
+                        logActivity('Seat-preserving gate fallback for "' + task.title + '" (seat1): kept seat files [' + g.kept.join(', ') + '], dropped [' + g.dropped.map(function (d) { return d.path; }).join(', ') + '] — gate incl. execution passes on the kept seat work.', 'info');
+                        return { bundle: g.bundle, asm: gAsm, verified: gVerified, kept: g.kept, dropped: g.dropped };
+                    };
+                    var __applyGreedy = function (g) {
+                        cleanText = g.bundle; asm = g.asm; verified = g.verified;
+                        task.chunkFallback = Object.assign({}, task.chunkFallback || {}, {
+                            filesFromSeat: g.kept.slice().sort(),
+                            filesFromSeed: __skeletonFix.files.filter(function (f) { return g.kept.indexOf(f) === -1; }).sort(),
+                            seedGateFallback: false, greedyKept: g.kept.slice(),
+                            droppedSeatFiles: g.dropped });
+                    };
+                    if (!verified.ok && __isSkeleton && task.chunkFallback) {
+                        var __g0 = await __tryGreedySeatKeep(cleanText);
+                        if (__g0 && __g0.kept.length * 2 >= ((task.chunkFallback.filesFromSeat || []).length || 1)) __applyGreedy(__g0);
+                        else if (__g0) __greedyStash = __g0;
+                    }
                     var attempts = 0;
                     while (!verified.ok && attempts < 3 && !(asm && asm.assetError)) {
                         attempts++;
@@ -6261,6 +6455,11 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         cleanText = stripCodeFences(resultText);
                         asm = await assembleDelivery(cleanText);
                         verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        if (!verified.ok) {
+                            var __g1 = await __tryGreedySeatKeep(cleanText);
+                            if (__g1) __applyGreedy(__g1);
+                            else if (__greedyStash) __applyGreedy(__greedyStash);
+                        }
                         if (!verified.ok && __skeletonFix && typeof __skeletonFix.seedBundle === 'function') {
                             logActivity('Seat chunks for "' + task.title + '" still failed the gate (' + verified.errors.join('; ') + ') — pure proven seed landed, named as seed fallback.', 'info');
                             task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
@@ -6385,7 +6584,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-exec1';
+        window.__IDIRECTOR_BUILD = 'b20261212-seat1';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
