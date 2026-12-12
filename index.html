@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l26</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l26x2</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -2159,7 +2159,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
            depend on window.FlywheelFix (later script) nor delivery
            text — same lesson as L24 grader fix. A flywheel order is
            kind python by definition, never web/index.html. */
-        /* L26 (b20261212-l26): canary detection must not depend on
+        /* L26 (b20261212-l26x2): canary detection must not depend on
            window.CanaryFix (later script) nor delivery text. A
            canary order is kind python by definition, never web. */
         function isCanaryOrderText(text) {
@@ -2322,6 +2322,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     add('canary-bounded-ab', 'Bounded canary steps and A/B baseline comparison', false, 'gate.py bounded steps + metrics.py ABComparison — not delivered.');
                     add('canary-rollback-approval', 'Auto rollback on regression, exact rollback, never 100% without approval, no shell/network', false, 'canary.py auto rollback + rollback.py exact hash + gate.py approval — not delivered.');
                     add('canary-output', 'test_canary.py PASS lines + ALL TESTS RAN CLEAN', false, 'test_canary.py must prove bounded canary, A/B comparison, auto rollback, exact rollback, approval gate — not delivered.');
+                    add('canary-complete', 'Canary files complete: no truncated/non-ASCII tail, promote() complete', false, 'Truncated delivery refused: every file must be complete (no non-ASCII tail, no file materially shorter than the proven seed, canary.py promote() must reach 100% assignment, approval record, return True, and the _demo() main tail) — not delivered.');
                 } else if (__flywheelNoBundle) {
                     /* Narration/single-file under a flywheel order is
                        judged by the flywheel gate only — never web
@@ -2558,6 +2559,25 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     /promotion with human approval reaches 100/.test(all) &&
                     /insufficient samples holds canary/.test(all),
                     'test_canary.py must prove bounded canary, A/B comparison, auto rollback, exact rollback, approval gate.');
+                /* L26x2: the live artifact passed every name-regex
+                   check while canary.py was truncated mid-promote()
+                   with a non-ASCII tail and test_canary.py could not
+                   even import. Completeness is its own gate. */
+                var __cnCanary = fileText(/^canary\.py$/);
+                var __cnTailBad = b.files.some(function (f) { return /[^\x00-\x7F]/.test(String(f.content || '').slice(-240)); });
+                var __cnShort = !!(window.CanaryFix && CanaryFix.seed) && __cnFiles.some(function (p) {
+                    var c = fileText(new RegExp('^' + p.replace('.', '\\.') + '$'));
+                    return c.trim().length < Math.floor(String(CanaryFix.seed[p] || '').trim().length * 0.85);
+                });
+                add('canary-complete', 'Canary files complete: no truncated/non-ASCII tail, promote() complete',
+                    !__cnTailBad && !__cnShort &&
+                    /candidate_percent"\]\s*=\s*100/.test(__cnCanary) &&
+                    /approved_by"\]\s*=\s*approved_by/.test(__cnCanary) &&
+                    /promoted to 100% candidate/.test(__cnCanary) &&
+                    /return True, reason/.test(__cnCanary) &&
+                    /def _demo\(\)/.test(__cnCanary) &&
+                    /_demo\(\)\s*$/.test(__cnCanary.trim()),
+                    'Truncated delivery refused: no non-ASCII file tail, no file materially shorter than the proven seed, and canary.py promote() must be complete (100% assignment, approval record, return True, _demo() main tail).');
               } else if (__isFlywheelBundle) {
                 var __fwFiles = ['README.md', 'flywheel.py', 'consent.py', 'redact.py', 'lineage.py', 'test_flywheel.py'];
                 var __fwMiss = __fwFiles.filter(function (p) { return paths.indexOf(p) === -1; });
@@ -5520,7 +5540,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         /* L25 (b20261212-l25): a privacy-flywheel BUILD goes to Finn
            skeleton-first, same seat law as L24. Plan spec/QA/critique
            seat steps stay prose. */
-        /* L26 (b20261212-l26): a canary BUILD goes to Finn
+        /* L26 (b20261212-l26x2): a canary BUILD goes to Finn
            skeleton-first, same seat law as L24/L25. */
         window.__canaryBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
@@ -5803,7 +5823,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 try {
                     if (__isCanary || __isFlywheel || __isPolicy || __isSavedState || __isBackendCrud) {
                         if (__isCanary && !(window.CanaryFix && CanaryFix.chunkedBuild)) throw new Error('CanaryFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L26.');
-                        if (__isCanary) logActivity('L26 canary skeleton-first chunkedBuild (b20261212-l26) for "' + task.title + '" — CanaryFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isCanary) logActivity('L26 canary skeleton-first chunkedBuild (b20261212-l26x2) for "' + task.title + '" — CanaryFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
                         if (__isFlywheel && !(window.FlywheelFix && FlywheelFix.chunkedBuild)) throw new Error('FlywheelFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L25.');
                         if (__isFlywheel) logActivity('L25 flywheel skeleton-first chunkedBuild (b20261212-l25) for "' + task.title + '" — FlywheelFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
                         if (__isPolicy && !(window.PolicyFix && PolicyFix.chunkedBuild)) throw new Error('PolicyFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L24.');
@@ -5998,7 +6018,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-l26';
+        window.__IDIRECTOR_BUILD = 'b20261212-l26x2';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
@@ -12089,7 +12109,13 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
     if(/subprocess|os\.system|socket\.|urllib|requests\.|http\.client|\beval\s*\(|\bexec\s*\(/i.test(content))return false;
     if(/(?:sha256|bundleDigest|digest)\s*[:=]\s*["']?[0-9a-f]{32,}/i.test(content))return false;
-    if(path==='canary.py')return /class CanaryDeployment/.test(content)&&/def start_canary/.test(content)&&/def evaluate/.test(content)&&/def promote/.test(content);
+    /* L26x2 truncated-chunk rejection: a non-ASCII tail, a file
+       materially shorter than its proven seed, or an incomplete
+       promote() is a truncated delivery, never a seat chunk. Seed
+       lands instead (chunkedBuild fallback). */
+    if(/[^\x00-\x7F]/.test(content.slice(-240)))return false;
+    if(SEED[path]&&content.trim().length<Math.floor(SEED[path].trim().length*0.85))return false;
+    if(path==='canary.py')return /class CanaryDeployment/.test(content)&&/def start_canary/.test(content)&&/def evaluate/.test(content)&&/def promote/.test(content)&&/check_promotion\(approved_by\)/.test(content)&&/candidate_percent"\]\s*=\s*100/.test(content)&&/approved_by"\]\s*=\s*approved_by/.test(content)&&/promoted to 100% candidate/.test(content)&&/return True, reason/.test(content)&&/def _demo\(\)/.test(content)&&/if __name__ == "__main__":/.test(content)&&/_demo\(\)\s*$/.test(content.trim());
     if(path==='metrics.py')return /class ABComparison/.test(content)&&/def regression/.test(content)&&/class VariantMetrics/.test(content);
     if(path==='rollback.py')return /class RollbackManager/.test(content)&&/def snapshot/.test(content)&&/def rollback/.test(content);
     if(path==='gate.py')return /class PromotionGate/.test(content)&&/MAX_CANARY_PERCENT/.test(content)&&/def check_promotion/.test(content);
