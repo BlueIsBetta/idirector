@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l26x2</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-clean1</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -1917,6 +1917,90 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             return { text: slice, preamble: preamble, postamble: postamble, stripped: !!(preamble || postamble) };
         }
         window.extractBundleEnvelope = extractBundleEnvelope;
+
+        /* clean1: universal Python sanitizer + parse gate. Model chunks
+           arrive with narration/manifest/fence prefixes (L17/L21/L23/L26
+           published bytes failed import). Strip known prefix shapes in
+           sanitize/parseBundle; chunkOk rejects prose prefixes so the
+           proven seed lands instead; grader requires every .py to pass
+           a JS-side Python syntax check (valid top-level starts, no
+           fence/manifest lines, balanced brackets/quotes). */
+        function __pyValidStart(line) {
+            return /^\s*(#|\x22{3}|\x27{3}|import\s|from\s|def\s|class\s|@|if[\s(]|elif[\s(]|else\s*:|for\s|while[\s(]|try\s*:|except\b|finally\s*:|with\s|return\b|raise\b|assert\b|pass\b|break\b|continue\b|yield\b|global\s|nonlocal\s|del\s|async\s|await\s|[A-Za-z_][\w]*\s*[:=]|[A-Za-z_][\w]*\s*\(|[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+\s*(?:\(|=)|[\])},.:]|\d|["'])/.test(line);
+        }
+        function __pyProsePrefix(content) {
+            var lines = String(content || '').split('\n');
+            for (var i = 0; i < lines.length; i++) {
+                var t = lines[i].trim();
+                if (!t) continue;
+                if (/^```/.test(t) || /^<<</.test(t)) return true;
+                return !__pyValidStart(lines[i]);
+            }
+            return true;
+        }
+        function __pyClean(path, text) {
+            var t = String(text || '');
+            if (!/\.py$/.test(String(path || ''))) return t;
+            var lines = t.split('\n');
+            function suffixFrom(start, firstLine) {
+                var out = [];
+                for (var i = start; i < lines.length; i++) {
+                    var line = (i === start && firstLine !== null) ? firstLine : lines[i];
+                    if (/^```[a-z]*$/i.test(line.trim()) || /^<<<.*>>>$/.test(line.trim())) continue;
+                    out.push(line);
+                }
+                return out.join('\n').replace(/\s+$/, '') + '\n';
+            }
+            if (!__pyProsePrefix(t) && __pyParses(t)) return suffixFrom(0, null);
+            /* Narration-wrapped chunk: try every plausible code start
+               (docstring/import/def/class/assignment at column 0, incl.
+               a docstring glued to trailing narration) and keep the
+               first suffix that actually parses. */
+            for (var k = 0; k < lines.length; k++) {
+                var cand = null, at = -1;
+                if (/^(?:import\s|from\s|def\s|class\s|#)/.test(lines[k])) { cand = lines[k]; at = k; }
+                else if ((at = lines[k].indexOf('\x22\x22\x22')) !== -1) { cand = lines[k].slice(at); }
+                else if ((at = lines[k].indexOf("\x27\x27\x27")) !== -1) { cand = lines[k].slice(at); }
+                else if (/^[A-Za-z_][\w]*\s*=/.test(lines[k])) { cand = lines[k]; at = k; }
+                if (cand === null) continue;
+                var cleaned = suffixFrom(k, cand);
+                if (cleaned.length > 40 && __pyParses(cleaned)) return cleaned;
+            }
+            return suffixFrom(0, null);
+        }
+        function __pyCleanChunk(path, text) {
+            if (!/\.py$/.test(String(path || ''))) return null;
+            var t = String(text || '');
+            var esc = String(path).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            var m = t.match(new RegExp('<<<FILE\\s+' + esc + '>>>\\n([\\s\\S]*?)(?=\\n<<<FILE|\\n<<<END BUNDLE>>>)'));
+            if (m) t = m[1];
+            return __pyClean(path, t);
+        }
+        function __pyParses(content) {
+            var lines = String(content || '').split('\n'), depth = 0, i, j, line, tr;
+            var inTriple = null;
+            for (i = 0; i < lines.length; i++) {
+                line = lines[i]; tr = line.trim();
+                if (/^```/.test(tr) || /^<<<.*>>>$/.test(tr)) return false;
+                if (inTriple) { if (line.indexOf(inTriple) !== -1) inTriple = null; continue; }
+                var tm = tr.match(/^(?:\x22{3}|\x27{3})/);
+                if (tm && tr.length > 3 && tr.indexOf(tm[0], 3) === -1) { inTriple = tm[0]; continue; }
+                if (tr && !/^\s/.test(line) && depth === 0 && !__pyValidStart(line)) return false;
+                var inStr = null;
+                for (j = 0; j < line.length; j++) {
+                    var c = line[j];
+                    if (inStr) { if (c === '\\') j++; else if (c === inStr) inStr = null; continue; }
+                    if (c === '#') break;
+                    if (c === '"' || c === "'") { inStr = c; continue; }
+                    if (c === '(' || c === '[' || c === '{') depth++;
+                    if (c === ')' || c === ']' || c === '}') { depth--; if (depth < 0) return false; }
+                }
+                if (inStr) return false;
+            }
+            return depth === 0 && !inTriple;
+        }
+        window.__pyClean = __pyClean; window.__pyCleanChunk = __pyCleanChunk;
+        window.__pyProsePrefix = __pyProsePrefix; window.__pyParses = __pyParses;
         function parseBundle(content) {
             if (!content) return null;
             var lines = extractBundleEnvelope(content).text.split('\n'), header = null, files = [], current = null, i, line, bm, fm;
@@ -1931,7 +2015,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             }
             if (!header || !files.length) return null;
             if (!header.project || !header.language || !header.entry) return null;
-            var outFiles = files.map(function (fl) { return { path: fl.path, content: fl.lines.join('\n') }; });
+            var outFiles = files.map(function (fl) { return { path: fl.path, content: __pyClean(fl.path, fl.lines.join('\n')) }; });
             var entryOk = outFiles.some(function (fl) { return fl.path === String(header.entry); });
             if (!entryOk) return null;
             return { project: String(header.project), language: String(header.language), entry: String(header.entry), libraries: header.libraries, required_files: Array.isArray(header.required_files) ? header.required_files.map(String) : null, files: outFiles };
@@ -2159,7 +2243,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
            depend on window.FlywheelFix (later script) nor delivery
            text — same lesson as L24 grader fix. A flywheel order is
            kind python by definition, never web/index.html. */
-        /* L26 (b20261212-l26x2): canary detection must not depend on
+        /* L26 (b20261212-clean1): canary detection must not depend on
            window.CanaryFix (later script) nor delivery text. A
            canary order is kind python by definition, never web. */
         function isCanaryOrderText(text) {
@@ -2364,6 +2448,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __policyOrder = !__canaryOrder && !__flywheelOrder && isPolicyOrderText(String(orderText || ''));
             var kind = (__canaryOrder || __flywheelOrder || __policyOrder) ? 'python' : bundleKindOf(b);
             add('kind', 'Known bundle language shape (web, android, node backend, or python)', kind !== 'unknown', kind === 'unknown' ? 'Unknown language "' + b.language + '". Supported shapes: html/javascript (web), android/kotlin, node (backend), python.' : '');
+            var __pyBad = b.files.filter(function (f) { return /\.py$/.test(f.path) && !__pyParses(f.content); }).map(function (f) { return f.path; });
+            add('py-parse', 'Every Python file parses (no narration/manifest prefix)', __pyBad.length === 0, __pyBad.length ? 'Python syntax check failed (prose/manifest prefix or unbalanced): ' + __pyBad.join(', ') : '');
             var all = b.files.map(function (f) { return f.content; }).join('\n');
             var paths = b.files.map(function (f) { return f.path; });
             function hasPath(re) { return paths.some(function (p) { return re.test(p); }); }
@@ -5540,7 +5626,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         /* L25 (b20261212-l25): a privacy-flywheel BUILD goes to Finn
            skeleton-first, same seat law as L24. Plan spec/QA/critique
            seat steps stay prose. */
-        /* L26 (b20261212-l26x2): a canary BUILD goes to Finn
+        /* L26 (b20261212-clean1): a canary BUILD goes to Finn
            skeleton-first, same seat law as L24/L25. */
         window.__canaryBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
@@ -5823,7 +5909,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 try {
                     if (__isCanary || __isFlywheel || __isPolicy || __isSavedState || __isBackendCrud) {
                         if (__isCanary && !(window.CanaryFix && CanaryFix.chunkedBuild)) throw new Error('CanaryFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L26.');
-                        if (__isCanary) logActivity('L26 canary skeleton-first chunkedBuild (b20261212-l26x2) for "' + task.title + '" — CanaryFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isCanary) logActivity('L26 canary skeleton-first chunkedBuild (b20261212-clean1) for "' + task.title + '" — CanaryFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
                         if (__isFlywheel && !(window.FlywheelFix && FlywheelFix.chunkedBuild)) throw new Error('FlywheelFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L25.');
                         if (__isFlywheel) logActivity('L25 flywheel skeleton-first chunkedBuild (b20261212-l25) for "' + task.title + '" — FlywheelFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
                         if (__isPolicy && !(window.PolicyFix && PolicyFix.chunkedBuild)) throw new Error('PolicyFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L24.');
@@ -6018,7 +6104,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-l26x2';
+        window.__IDIRECTOR_BUILD = 'b20261212-clean1';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
@@ -10045,14 +10131,14 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     while ((m = re.exec(String(text || '')))) files[m[1].trim()] = m[2].replace(/\n$/, '');
     return files;
   }
-  function sanitizeChunk(path, text) {
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; }
     var t = String(text || '');
     var files = parseFiles(t);
     if (files[path]) t = files[path];
     t = t.replace(/^\s*```[a-z]*\n/i, '').replace(/\n```\s*$/, '').trim();
     return t;
   }
-  function chunkOk(path, content) {
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if (!content || content.trim().length < 40) return false;
     if (/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content)) return false;
     if (/\bTODO\b|placeholder|lorem ipsum/i.test(content)) return false;
@@ -10403,14 +10489,14 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     while ((m = re.exec(String(text || '')))) files[m[1].trim()] = m[2].replace(/\n$/, '');
     return files;
   }
-  function sanitizeChunk(path, text) {
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; }
     var t = String(text || '');
     var files = parseFiles(t);
     if (files[path]) t = files[path];
     t = t.replace(/^\s*```[a-z]*\n/i, '').replace(/\n```\s*$/, '').trim();
     return t;
   }
-  function chunkOk(path, content) {
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if (!content || content.trim().length < 40) return false;
     if (/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content)) return false;
     if (/\bTODO\b|placeholder|lorem ipsum/i.test(content)) return false;
@@ -10567,8 +10653,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|placeholder|lorem ipsum/i.test(content))return false;
@@ -10764,8 +10850,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|placeholder|lorem ipsum|password123/i.test(content))return false;
@@ -10834,8 +10920,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -10909,8 +10995,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -10989,8 +11075,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11063,8 +11149,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11142,8 +11228,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11217,8 +11303,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11297,8 +11383,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11378,8 +11464,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ if(window.PolicyFix&&window.PolicyFix.isPolicy(String(orderText||'')+'\n'+String(title||'')+'\n'+String(brief||'')))return window.PolicyFix.compactPrompt(orderText,title,brief); return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11456,8 +11542,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11513,8 +11599,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (grounded RAG): edit ONLY CONFIG/title/labels, keep rights-clean corpus manifest, exact citation spans/offsets, retrieval, verified citations, abstention unsupported, recall/citation/abstention metrics, no network, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11574,8 +11660,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (sandboxed tool-calling agent): edit ONLY CONFIG/title/labels, keep allowlisted typed tools, role permissions, deny matrix (shell/network/path-escape/unlisted/wrong-type), hash-chain audit, zero unauthorized executions, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ if(window.PolicyFix&&window.PolicyFix.isPolicy(String(orderText||'')+'\n'+String(title||'')+'\n'+String(brief||'')))return window.PolicyFix.compactPrompt(orderText,title,brief); return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11632,8 +11718,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (workflow engine): edit ONLY CONFIG/title/labels, keep idempotency keys, persisted retries, crash resume, reverse compensation, balanced ledger, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11689,8 +11775,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON MULTIMODAL INGESTION: edit ONLY CONFIG/title/labels, keep page/bbox provenance, exact tables, unsupported abstention, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11746,8 +11832,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON EVAL-GATED OPTIMIZATION: edit ONLY CONFIG/title/labels, keep train/dev-only search, held-out before/after, contamination/safety gates, exact rollback, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11803,8 +11889,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON MULTI-TENANT SERVING: edit ONLY CONFIG/title/labels, keep hashed API keys, tenant isolation, exact quotas/rate limits, health/logs/metrics, p95 budget, audit hash chain, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11861,8 +11947,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON DISTRIBUTED TRAINING: edit ONLY CONFIG/title/labels, keep deterministic simulated workers, data sharding, bounded all-reduce, sharded checkpoints, kill resume exact hash, single-process equivalence, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11919,8 +12005,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON LORA ADAPTER: edit ONLY CONFIG/title/labels, keep frozen immutable base hash, low-rank adapter, contamination clean, held-out improvement, merge unmerge exact rollback, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -11982,8 +12068,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON POLICY SAFETY ENGINE: edit ONLY CONFIG/title/labels, keep allow deny escalate, default deny, no silent allow, red-team precision recall over-refusal, failures reported, human escalation audit, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -12044,8 +12130,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON PRIVACY DATA FLYWHEEL: edit ONLY CONFIG/title/labels, keep consent gate, no consent no ingest, PII redaction recall, lineage hash chain, poison quarantine, disjoint splits, snapshot rollback, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
@@ -12102,8 +12188,8 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function prompt(){ return 'PATCH-ONLY PROVEN-SKELETON CANARY DEPLOYMENT: edit ONLY CONFIG/title/labels, keep bounded canary steps, A/B baseline comparison, auto rollback on regression, exact rollback, never 100% without approval, every file, return COMPLETE bundle, nothing outside it. Exactly '+FILES.join(', ')+' — README.md alone is a denial. Seed:\n<<<PATCH-ONLY SEED START>>>\n'+seedBundle()+'\n<<<PATCH-ONLY SEED END>>>'; }
   function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(); }
   function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
-  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
-  function chunkOk(path,content){
+  function sanitizeChunk(path, text) { if (window.__pyCleanChunk) { var __cc = window.__pyCleanChunk(path, text); if (__cc !== null) return __cc; } var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path, content) { if (/\.py$/.test(String(path)) && window.__pyProsePrefix && window.__pyProsePrefix(content)) return false; if (/\.py$/.test(String(path)) && window.__pyParses && !window.__pyParses(content)) return false;
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
     if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
