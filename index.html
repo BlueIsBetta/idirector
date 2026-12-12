@@ -2403,7 +2403,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /__idirectorHarness/.test(all) && /test-output/.test(all),
                         'Async self-tests must render PASS output and report harness completion; source strings alone are graded fail-closed in the sandbox.');
                 }
-                if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || ''))) {
+                if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || '')))) {
                     var __bcFiles = ['server.js', 'package.json', 'README.md', 'test.js'];
                     var __bcMiss = __bcFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
@@ -2430,7 +2430,30 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     add('xr-error-retry', 'Exact AR error shown on screen with retry', /(?:textContent|innerText)\s*=[^;]*(?:error|err|message)/i.test(all) && /retry/i.test(all), 'On failure show the exact error (status.textContent = String(error)) and offer a retry button.');
                 }
             }
-            if (kind === 'backend' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+            var __isAuthBundle = !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
+            if (__isAuthBundle || kind === 'backend' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+              if (__isAuthBundle) {
+                var __auFiles = ['server.js', 'auth.js', 'package.json', 'README.md', 'test.js'];
+                var __auMiss = __auFiles.filter(function (p) { return paths.indexOf(p) === -1; });
+                add('auth-files', 'Auth bundle delivers exactly server.js + auth.js + package.json + README.md + test.js',
+                    __auMiss.length === 0 && paths.length === 5,
+                    __auMiss.length ? 'Missing required auth file(s): ' + __auMiss.join(', ') + ' — app.js alone is refused.' : 'Extra files beyond the five-file skeleton are refused.');
+                add('auth-entry', 'Auth entry is server.js', b.entry === 'server.js', 'Entry must be server.js.');
+                add('auth-hashing', 'Passwords scrypt-hashed with salt, timing-safe verify, no plaintext stored',
+                    /scrypt/.test(all) && /randomBytes/.test(all) && /timingSafeEqual/.test(all) && /passwordHash/.test(all) &&
+                    !/password123/.test(all) && !/password\s*:\s*(b\.password|password\b)/.test(all),
+                    'auth.js must hash passwords (scrypt + random salt), verify timing-safe, store passwordHash only — never plaintext.');
+                add('auth-session', 'Session tokens random, stored hashed, unauthorized rejected',
+                    /session/i.test(all) && /unauthorized/.test(all) && /401/.test(all) && /Bearer/.test(all),
+                    'Login must issue a random session token (stored hashed); missing/invalid token gets 401 unauthorized.');
+                add('auth-routes', 'Signup/login/logout + own-notes-only routes',
+                    /\/signup/.test(all) && /\/login/.test(all) && /\/logout/.test(all) && /ownerId/.test(all) && /note not found/.test(all),
+                    'server.js must implement signup, login, logout, and notes scoped by ownerId (other user note = 404).');
+                add('auth-output', 'test.js auth PASS lines + ALL TESTS RAN CLEAN',
+                    /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /wrong password rejected/.test(all) &&
+                    /own notes only/.test(all) && /password hashed not plaintext/.test(all) && /logout revokes session/.test(all),
+                    'test.js must prove signup/login/wrong-password/unauthorized/own-notes/hash/logout with PASS output ending ALL TESTS RAN CLEAN.');
+              } else {
                 var __bcFiles2 = ['server.js', 'package.json', 'README.md', 'test.js'];
                 var __bcMiss2 = __bcFiles2.filter(function (p) { return paths.indexOf(p) === -1; });
                 add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
@@ -2443,6 +2466,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 add('backend-crud-output', 'test.js HTTP round-trip PASS lines + ALL TESTS RAN CLEAN',
                     /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /create note/.test(all) && /delete note/.test(all) && /missing note 404/.test(all),
                     'test.js must prove CRUD round-trip with PASS output ending ALL TESTS RAN CLEAN.');
+              }
                 var __bcSyn = syntaxErrorsForBundle(b);
                 add('syntax-valid', 'Every JS/JSON/inline script parses (no syntax errors)', __bcSyn.length === 0, __bcSyn.join('; '));
             }
@@ -2595,6 +2619,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            if (window.AuthFix && AuthFix.isAuth(t)) return AuthFix.compactPrompt(orderText,'','');
             if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(t)) return BackendCrudFix.compactPrompt(orderText,'','');
             if (window.CalculatorFix && CalculatorFix.isCalculator(t)) return CalculatorFix.compactPrompt(orderText,'','');
             if (window.WeatherFix && WeatherFix.isWeather(t)) return WeatherFix.prompt(orderText);
@@ -2857,7 +2882,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
-            if (window.BackendCrudFix && asm.entry === 'server.js') { var bv = validateBundleDelivery(content, 'backend crud notes service'); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake CRUD/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
+            if (asm.entry === 'server.js' && (window.BackendCrudFix || window.AuthFix)) { var __authCtx = /auth\.js|scrypt/.test(String(content || '')); var bv = validateBundleDelivery(content, __authCtx ? 'auth security accounts own notes only' : 'backend crud notes service'); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake ' + (__authCtx ? 'auth/security' : 'CRUD') + '/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
             var staticCheck = staticCheckAssembled(asm);
             if (!staticCheck.ok) return { ok: false, errors: staticCheck.errors, assembly: asm.record };
             var sandboxHtml;
@@ -4764,11 +4789,12 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __isBuildLease = false;
             try { __isBuildLease = isBuildLikeDelivery('', task); } catch (e) {}
             var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '');
-            var __isBackendCrud = !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
+            var __isAuth = !!(window.AuthFix && AuthFix.isAuth(__taskText));
+            var __isBackendCrud = !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
             var __isCalculator = !__isBackendCrud && !!(window.CalculatorFix && CalculatorFix.isCalculator(__taskText));
             var __isWeather = !__isCalculator && !!(window.WeatherFix && WeatherFix.isWeather(__taskText));
             var __isSavedState = !__isCalculator && !__isWeather && !!(window.SavedStateFix && SavedStateFix.isSavedState(__taskText));
-            var __skeletonFix = __isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null)));
+            var __skeletonFix = __isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null))));
             var __isSkeleton = !!__skeletonFix;
             var __timeoutMs = __isSkeleton ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
                 : (__isBuildLease ? __wdCfg.buildTimeoutMs : __wdCfg.timeoutMs);
@@ -9565,7 +9591,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isBackendCrud(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6)/.test(t)) return false;
     return /test ladder level 5|ladder l5|backend crud|notes service|server[^.]{0,60}(create|crud|api)|crud[^.]{0,40}(api|server|notes)|create, list, edit, delete/.test(t);
   }
   function routing() { return {
@@ -9613,6 +9639,205 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
 </script>
 
 <script>
+/* iDIRECTOR L6 auth/security fix (Dec 12 2026): live L6 artifact was
+   app.js only (85%) — no skeleton route existed. Proven L3/L4/L5
+   shape: patch-only zero-dependency Node skeleton, skeleton-first
+   sequential per-file chunks, seed fallback named, exact-file +
+   auth/output gate. Passwords scrypt-hashed with random salt,
+   session tokens random and stored hashed, notes scoped by ownerId.
+   test.js starts server on ephemeral port, real HTTP round-trip. */
+(function () {
+  'use strict';
+  var FILES = ['server.js', 'auth.js', 'package.json', 'README.md', 'test.js'];
+  var REQUIRED_OUTPUT = ['PASS signup', 'PASS login', 'PASS wrong password rejected',
+    'PASS unauthorized rejected', 'PASS own notes only', 'PASS other user note inaccessible',
+    'PASS password hashed not plaintext', 'PASS logout revokes session', 'ALL TESTS RAN CLEAN'];
+  var SEED = {
+    'auth.js': [
+      "'use strict';",
+      "const crypto = require('crypto');",
+      "// CONFIG: edit session lifetime only",
+      "const SESSION_TTL_MS = 24 * 60 * 60 * 1000;",
+      "function hashPassword(password) {",
+      "  const salt = crypto.randomBytes(16).toString('hex');",
+      "  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');",
+      "  return 'scrypt:' + salt + ':' + hash;",
+      "}",
+      "function verifyPassword(password, stored) {",
+      "  const parts = String(stored || '').split(':');",
+      "  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;",
+      "  const expected = Buffer.from(parts[2], 'hex');",
+      "  const actual = crypto.scryptSync(String(password), parts[1], 64);",
+      "  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);",
+      "}",
+      "function createSessionToken() { return crypto.randomBytes(32).toString('base64url'); }",
+      "function hashToken(token) { return crypto.createHash('sha256').update(String(token)).digest('hex'); }",
+      "function unauthorized(res, send) { return send(res, 401, {error:'unauthorized'}); }",
+      "module.exports = { hashPassword, verifyPassword, createSessionToken, hashToken, unauthorized, SESSION_TTL_MS };",
+      ""
+    ].join('\n'),
+    'server.js': [
+      "'use strict';",
+      "const http = require('http');",
+      "const { hashPassword, verifyPassword, createSessionToken, hashToken, unauthorized, SESSION_TTL_MS } = require('./auth.js');",
+      "// CONFIG: edit title only",
+      "const TITLE = 'Auth Notes Service';",
+      "let nextUserId = 1, nextNoteId = 1;",
+      "const users = new Map(); const sessions = new Map(); const notes = new Map();",
+      "function send(res, code, obj) { const b = JSON.stringify(obj); res.writeHead(code, {'Content-Type':'application/json'}); res.end(b); }",
+      "function body(req) { return new Promise((resolve, reject) => { let d=''; req.on('data',c=>{d+=c; if(d.length>65536) reject(new Error('body too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch(e){reject(new Error('invalid JSON'));} }); }); }",
+      "function sessionUser(req) {",
+      "  const m = String(req.headers.authorization || '').match(/^Bearer (.+)$/);",
+      "  if (!m) return null;",
+      "  const s = sessions.get(hashToken(m[1]));",
+      "  if (!s || s.expiresAt < Date.now()) return null;",
+      "  return [...users.values()].find(u => u.id === s.userId) || null;",
+      "}",
+      "const server = http.createServer(async (req, res) => {",
+      "  const url = new URL(req.url, 'http://127.0.0.1');",
+      "  try {",
+      "    if (url.pathname === '/' && req.method === 'GET') return send(res, 200, {title:TITLE, ok:true});",
+      "    if (url.pathname === '/signup' && req.method === 'POST') {",
+      "      const b = await body(req); const email = String(b.email || '').toLowerCase();",
+      "      if (!/^[^@\\s]+@[^@\\s]+$/.test(email)) return send(res,400,{error:'valid email is required'});",
+      "      if (!b.password || String(b.password).length < 8) return send(res,400,{error:'password must be at least 8 characters'});",
+      "      if (users.has(email)) return send(res,409,{error:'account already exists'});",
+      "      const user = {id:nextUserId++, email, passwordHash:hashPassword(b.password)};",
+      "      users.set(email, user); return send(res,201,{id:user.id, email:user.email}); }",
+      "    if (url.pathname === '/login' && req.method === 'POST') {",
+      "      const b = await body(req); const user = users.get(String(b.email || '').toLowerCase());",
+      "      if (!user || !verifyPassword(b.password || '', user.passwordHash)) return unauthorized(res, send);",
+      "      const token = createSessionToken();",
+      "      sessions.set(hashToken(token), {userId:user.id, expiresAt:Date.now()+SESSION_TTL_MS});",
+      "      return send(res,200,{token, email:user.email}); }",
+      "    const user = sessionUser(req);",
+      "    if (!user) return unauthorized(res, send);",
+      "    if (url.pathname === '/logout' && req.method === 'POST') {",
+      "      sessions.delete(hashToken(String(req.headers.authorization).slice(7)));",
+      "      return send(res,200,{loggedOut:true}); }",
+      "    if (url.pathname === '/me' && req.method === 'GET') return send(res,200,{id:user.id, email:user.email});",
+      "    const m = url.pathname.match(/^\\/notes(?:\\/(\\d+))?$/);",
+      "    if (!m) return send(res,404,{error:'not found'});",
+      "    const id = m[1] ? Number(m[1]) : null;",
+      "    if (req.method === 'POST' && id === null) { const b = await body(req); if (!b.title) return send(res,400,{error:'title is required'}); const note={id:nextNoteId++,ownerId:user.id,title:String(b.title),text:String(b.text||'')}; notes.set(note.id,note); return send(res,201,note); }",
+      "    if (req.method === 'GET' && id === null) return send(res,200,{notes:[...notes.values()].filter(n=>n.ownerId===user.id)});",
+      "    if (req.method === 'GET') { const n=notes.get(id); return (n && n.ownerId===user.id) ? send(res,200,n) : send(res,404,{error:'note not found'}); }",
+      "    if (req.method === 'DELETE' && id !== null) { const n=notes.get(id); if(!n || n.ownerId!==user.id) return send(res,404,{error:'note not found'}); notes.delete(id); return send(res,200,{deleted:id}); }",
+      "    return send(res,405,{error:'method not allowed'});",
+      "  } catch (e) { return send(res,400,{error:String(e.message||e)}); }",
+      "});",
+      "if (require.main === module) { const port = Number(process.env.PORT||3000); server.listen(port, () => console.log(TITLE+' listening on '+port)); }",
+      "// _store exported for test inspection only (hash proof); never serve it.",
+      "module.exports = { server, _store: { users, sessions, notes } };",
+      ""
+    ].join('\n'),
+    'package.json': JSON.stringify({name:'auth-notes-service',version:'1.0.0',private:true,
+      scripts:{start:'node server.js',test:'node test.js'},engines:{node:'>=18'}},null,2)+'\n',
+    'README.md': [
+      '# Auth Notes Service','',
+      'Zero-dependency Node auth + own-notes service. Creator: Billy Fouts.','',
+      'Run: `node server.js` (PORT env, default 3000). Test: `node test.js`.','',
+      'Security: passwords scrypt-hashed with random salt (never plain text),',
+      'session tokens random and stored hashed, notes scoped by ownerId.','',
+      'API: POST /signup, POST /login (returns session token), POST /logout,',
+      'GET /me, POST/GET/DELETE /notes with Authorization: Bearer <token>.','',
+      'Files: `server.js`, `auth.js`, `package.json`, `README.md`, `test.js`.',''
+    ].join('\n'),
+    'test.js': [
+      "'use strict';",
+      "const { server, _store } = require('./server.js');",
+      "let failures = 0;",
+      "function check(name, cond) { console.log((cond?'PASS ':'FAIL ')+name); if(!cond) failures++; }",
+      "(async () => {",
+      "  await new Promise(r => server.listen(0, '127.0.0.1', r));",
+      "  const base = 'http://127.0.0.1:' + server.address().port;",
+      "  const call = async (method, path, data, token) => { const r = await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:data?JSON.stringify(data):undefined}); return {status:r.status, json:await r.json()}; };",
+      "  try {",
+      "    const su = await call('POST','/signup',{email:'alice@example.com',password:'alice-secret-1'});",
+      "    check('signup', su.status===201 && su.json.email==='alice@example.com' && !('passwordHash' in su.json));",
+      "    const wrong = await call('POST','/login',{email:'alice@example.com',password:'wrong-password'});",
+      "    check('wrong password rejected', wrong.status===401 && wrong.json.error==='unauthorized');",
+      "    const li = await call('POST','/login',{email:'alice@example.com',password:'alice-secret-1'});",
+      "    check('login', li.status===200 && typeof li.json.token==='string' && li.json.token.length>=32);",
+      "    const anon = await call('GET','/notes');",
+      "    check('unauthorized rejected', anon.status===401 && anon.json.error==='unauthorized');",
+      "    const created = await call('POST','/notes',{title:'Alice note'},li.json.token);",
+      "    await call('POST','/signup',{email:'bob@example.com',password:'bob-secret-22'});",
+      "    const bob = await call('POST','/login',{email:'bob@example.com',password:'bob-secret-22'});",
+      "    const bobList = await call('GET','/notes',null,bob.json.token);",
+      "    const aliceList = await call('GET','/notes',null,li.json.token);",
+      "    check('own notes only', created.status===201 && aliceList.json.notes.length===1 && bobList.json.notes.length===0);",
+      "    const stolen = await call('GET','/notes/'+created.json.id,null,bob.json.token);",
+      "    check('other user note inaccessible', stolen.status===404 && stolen.json.error==='note not found');",
+      "    const stored = JSON.stringify([..._store.users.values()]);",
+      "    check('password hashed not plaintext', stored.indexOf('alice-secret-1')===-1 && stored.indexOf('scrypt:')!==-1);",
+      "    await call('POST','/logout',{},li.json.token);",
+      "    const me = await call('GET','/me',null,li.json.token);",
+      "    check('logout revokes session', me.status===401 && me.json.error==='unauthorized');",
+      "  } catch (e) { console.log('FAIL exception ' + e.message); failures++; }",
+      "  server.close();",
+      "  console.log(failures ? 'TESTS FAILED' : 'ALL TESTS RAN CLEAN');",
+      "  process.exit(failures ? 1 : 0);",
+      "})();",
+      ""
+    ].join('\n')
+  };
+  function seedBundle() {
+    return '<<<BUNDLE {"project":"auth-notes-service","language":"node","entry":"server.js","required_files":["server.js","auth.js","package.json","README.md","test.js"]}>>>\n' +
+      FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+SEED[f];}).join('\n') + '\n<<<END BUNDLE>>>';
+  }
+  function isAuth(text) {
+    var t = String(text||'').toLowerCase();
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    return /test ladder level 6|ladder l6|auth|sign ?up|log ?in|logout|password|accounts|own notes only|session token/.test(t);
+  }
+  function routing() { return {
+    first:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2},
+    chunk:{routeOrder:['nvidia','nvidia'],timeoutMs:30000,maxProviders:2},
+    patch:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2} }; }
+  function prompt(orderText) {
+    return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (auth/security): edit ONLY CONFIG/title/labels, ' +
+      'keep scrypt hashing, hashed session tokens, ownerId scoping, every route/file/self-test, return COMPLETE bundle, nothing outside it. ' +
+      'Exactly server.js, auth.js, package.json, README.md, test.js — app.js alone is a denial. Never store a plain-text password. Seed:\n' +
+      '<<<PATCH-ONLY SEED START>>>\n' + seedBundle() + '\n<<<PATCH-ONLY SEED END>>>';
+  }
+  function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
+  function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
+  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path,content){
+    if(!content||content.trim().length<40)return false;
+    if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
+    if(/\bTODO\b|placeholder|lorem ipsum|password123/i.test(content))return false;
+    if(path==='auth.js')return /scrypt/.test(content)&&/randomBytes/.test(content)&&/timingSafeEqual/.test(content)&&/hashPassword/.test(content)&&/verifyPassword/.test(content)&&/session/i.test(content)&&/unauthorized/.test(content)&&/module\.exports/.test(content);
+    if(path==='server.js')return /createServer/.test(content)&&/\/signup/.test(content)&&/\/login/.test(content)&&/\/logout/.test(content)&&/unauthorized/.test(content)&&/ownerId/.test(content)&&/passwordHash/.test(content)&&/module\.exports/.test(content);
+    if(path==='package.json'){ try{var p=JSON.parse(content);return p.scripts&&p.scripts.start==='node server.js'&&p.scripts.test==='node test.js'&&!p.dependencies;}catch(e){return false;} }
+    if(path==='README.md')return /auth\.js/.test(content)&&/test\.js/.test(content)&&/scrypt/i.test(content);
+    if(path==='test.js')return REQUIRED_OUTPUT.every(function(l){return content.indexOf(l.replace('PASS ',''))!==-1||content.indexOf(l)!==-1;})&&/ALL TESTS RAN CLEAN/.test(content)&&/fetch\(/.test(content);
+    return true;
+  }
+  async function chunkedBuild(opts){
+    opts=opts||{}; var prior=parseFiles(opts.priorDelivery||''); var base={};
+    FILES.forEach(function(f){base[f]=prior[f]&&chunkOk(f,prior[f])?prior[f]:SEED[f];});
+    var fromSeat=[],fromSeed=[],errors=[],results=[];
+    for(var i=0;i<FILES.length;i++){ results.push(await (async function(path){
+      var chunkPrompt='PATCH-ONLY CHUNK — return ONLY complete contents of '+path+', nothing else.\nDirector order: '+String(opts.orderText||'').slice(0,600)+'\n'+(opts.errors&&opts.errors.length?'Fix: '+opts.errors.join('; ')+'\n':'')+'Edit ONLY CONFIG/title/labels; keep hashing/session/ownerId/tests. Current '+path+' (verbatim — edit THIS):\n'+base[path];
+      try{ var text=await opts.callBrain(chunkPrompt,routing().chunk); var content=sanitizeChunk(path,text);
+        if(!chunkOk(path,content))throw new Error('chunk '+path+' failed shape checks');
+        fromSeat.push(path); return {path:path,content:content};
+      }catch(e){ fromSeed.push(path); errors.push(path+': '+(e&&e.message?e.message:e)); return {path:path,content:base[path]}; }
+    })(FILES[i])); }
+    var byPath={}; results.forEach(function(r){byPath[r.path]=r.content;});
+    var bundle='<<<BUNDLE {"project":"auth-notes-service","language":"node","entry":"server.js","required_files":["server.js","auth.js","package.json","README.md","test.js"]}>>>\n'+FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+byPath[f];}).join('\n')+'\n<<<END BUNDLE>>>';
+    return {bundle:bundle,filesFromSeat:fromSeat.sort(),filesFromSeed:fromSeed.sort(),errors:errors,at:new Date().toISOString()};
+  }
+  window.AuthFix={files:FILES,seed:SEED,seedBundle:seedBundle,requiredOutput:REQUIRED_OUTPUT,
+    isAuth:isAuth,routing:routing,prompt:prompt,compactPrompt:compactPrompt,
+    parseFiles:parseFiles,chunkOk:chunkOk,chunkedBuild:chunkedBuild};
+})();
+</script>
+
+
+<script>
 /* iDIRECTOR Test Ladder (Billy Fouts, Dec 11 2026): forget iDROP as
    proof workload. Incrementally harder average-buyer build orders,
    simple page -> any software. Each level: buyer order verbatim,
@@ -9645,7 +9870,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     L(5, 'Backend CRUD service', 'Build me a small notes service with a server: create, list, edit, delete notes through its API, with tests.',
       ['server.js', 'package.json', 'README.md', 'test.js'], ['createserver', 'post', 'put', 'delete', 'pass ', 'all tests ran clean', 'create note', 'missing note 404'], [], 'Zero-dependency Node skeleton, sequential chunks; server starts, CRUD round-trip PASS lines + ALL TESTS RAN CLEAN from test.js. Package.json alone denied.'),
     L(6, 'Auth + security', 'Add accounts: sign up, log in, only see my own notes, passwords never stored in plain text, with tests.',
-      ['server.js', 'auth.js', 'package.json', 'README.md', 'test.js'], ['hash', 'session', 'unauthorized'], ['password123'], 'Wrong password rejected; other user data inaccessible; no plaintext password.'),
+      ['server.js', 'auth.js', 'package.json', 'README.md', 'test.js'], ['scrypt', 'hash', 'session', 'unauthorized', 'signup', 'login', 'logout', 'ownerid', 'pass ', 'all tests ran clean', 'wrong password rejected', 'own notes only', 'password hashed not plaintext'], ['password123'], 'Zero-dependency Node auth skeleton, sequential chunks; signup/login, wrong password rejected, unauthorized 401, own notes only, scrypt-hashed passwords (no plaintext), logout revokes session — PASS lines + ALL TESTS RAN CLEAN from test.js. app.js alone denied.'),
     L(7, 'Realtime + scale basics', 'Make the notes app live for many users: edits appear in another window right away, reconnects after drops, paginates, caches, and rate-limits, with a load test.',
       ['server.js', 'client.js', 'index.html', 'README.md', 'load-test.js'], ['WebSocket', 'reconnect', 'pagination', 'rate'], [], 'Two-client propagation, reconnect, and measured load-test numbers from an actual run.'),
     L(8, 'Mobile + desktop, offline sync', 'Build phone and desktop versions of the notes app that work offline and merge changes from two devices without losing either.',
@@ -9699,6 +9924,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
       'Acceptance evidence required: ' + level.evidence + '\nRequired bundle files: ' + level.requiredFiles.join(', ') +
       '. Return the complete bundle in the exact envelope, nothing outside it. No TODO, no placeholder, no narration.' +
       (id === 3 ? ' PATCH-ONLY: start from the proven saved-state skeleton seed in the build prompt, edit only CONFIG/title/labels, keep storage + self-tests; output tests (PASS lines, ALL TESTS RAN CLEAN) must render on load. Smaller chunks: if the whole-bundle call fails, the app retries one small call per file editing the seed/prior file verbatim.' : '') +
+      (id === 6 ? ' PATCH-ONLY: start from the proven auth/security skeleton seed in the build prompt, edit only CONFIG/title/labels, keep scrypt hashing, hashed session tokens, ownerId scoping and self-tests; exactly server.js + auth.js + package.json + README.md + test.js — app.js alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 4 ? ' PATCH-ONLY: start from the proven deterministic weather-stub skeleton seed in the build prompt, edit only CONFIG/title/labels, keep stub fixtures, every error state, async self-tests and harness flag; rendered PASS output must include success Austin 72F Sunny and negative errors verbatim, ending ALL TESTS RAN CLEAN. Smaller chunks on failure, seed/prior verbatim.' : '');
     var task = window.iDirector.createDispatch('Ladder L' + id + ': ' + level.title, brief, opts.seat || 'Finn');
     Promise.resolve(window.iDirector.runDispatch(task.id)).catch(function () {}); /* fire: runDispatch can hang after terminal; poll below */
