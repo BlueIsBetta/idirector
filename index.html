@@ -945,7 +945,7 @@
                             <button onclick="clearNvidiaKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
                         </div>
                         <p id="nvidia-status-line" class="text-[11px] text-slate-400 mt-1">No NVIDIA key saved in this browser yet.</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL /api/nvidia (this app’s own relay to NVIDIA).</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL Cloudflare relay to NVIDIA.</p>
                     </div>
 
                     <div id="hunt-section" class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
@@ -3176,7 +3176,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         // same-origin relay at /api/nvidia, which forwards them to
         // NVIDIA server-side (see api/nvidia.js, deployed with the app).
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
-        const NVIDIA_API_URL = '/api/nvidia';
+        const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
         const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
         const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'mistralai/mistral-large-4-1t-a52b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'google/gemma-3-12b-it'];
         function getNvidiaConfig() {
