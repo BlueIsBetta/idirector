@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l24x2</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -4955,6 +4955,11 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         }
 
         async function executeDispatch(task) {
+            /* L24 deep fix: no alternate single-call path. Every dispatch
+               runs the brief executor (skeleton-first chunkedBuild for
+               policy builds); this legacy body is unreachable when the
+               wrapper script loaded. */
+            if (window.executeDispatchWithBrief && window.executeDispatchWithBrief !== executeDispatch) return window.executeDispatchWithBrief(task);
             if (!task || task._running) return;
             task._running = true;
             task.status = 'working';
@@ -5384,8 +5389,13 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __wdCfg = (window.DispatchWatchdog ? DispatchWatchdog.config() : { timeoutMs: 150000, buildTimeoutMs: 300000 });
             var __isBuildLease = false;
             try { __isBuildLease = isBuildLikeDelivery('', task); } catch (e) {}
-            var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '');
-            var __isPolicy = !!(window.PolicyFix && PolicyFix.isPolicy(__taskText));
+            var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '') + '\n' + (task.skill || '') + '\n' + (task.handoffNote || '');
+            /* L24 deep fix: policy detection is unconditional for build
+               tasks — inline strong-wording regex OR PolicyFix, judged on
+               originalOrder+title+brief+skill+handoff. Spec/QA plan roles
+               are prose seat steps, never chunked bundles. */
+            var __policyText = /test ladder level 24|ladder l24|policy[ \/-]safety|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(__taskText);
+            var __isPolicy = (task.planRole !== 'spec' && task.planRole !== 'qa') && !!(__policyText || (window.PolicyFix && PolicyFix.isPolicy(__taskText)));
             var __isLora = !__isPolicy && !!(window.LoraFix && LoraFix.isLora(__taskText));
             var __isDist = !__isPolicy && !__isLora && !!(window.DistFix && DistFix.isDist(__taskText));
             var __isTenant = !__isPolicy && !__isLora && !__isDist && !!(window.TenantFix && TenantFix.isTenant(__taskText));
@@ -5569,6 +5579,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 var resultText;
                 try {
                     if (__isPolicy || __isSavedState || __isBackendCrud) {
+                        if (__isPolicy && !(window.PolicyFix && PolicyFix.chunkedBuild)) throw new Error('PolicyFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L24.');
+                        if (__isPolicy) logActivity('L24 policy skeleton-first chunkedBuild (' + (window.__IDIRECTOR_BUILD || 'unknown build') + ') for "' + task.title + '" — per-file chunks, never a single generic call.', 'info');
                         resultText = await __chunkedFallback('', [], 'skeleton-first per-file chunks');
                     } else {
                     resultText = await __brainWithLease(basePrompt, 'first');
@@ -5728,6 +5740,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         }
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
+        window.executeDispatchWithBrief = executeDispatchWithBrief;
+        window.__IDIRECTOR_BUILD = 'b20261212-l24x2';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
