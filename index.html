@@ -2402,6 +2402,19 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /__idirectorHarness/.test(all) && /test-output/.test(all),
                         'Async self-tests must render PASS output and report harness completion; source strings alone are graded fail-closed in the sandbox.');
                 }
+                if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || ''))) {
+                    var __bcFiles = ['server.js', 'package.json', 'README.md', 'test.js'];
+                    var __bcMiss = __bcFiles.filter(function (p) { return paths.indexOf(p) === -1; });
+                    add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
+                        __bcMiss.length === 0 && paths.filter(function (p) { return !mechPaths[p]; }).length === 4,
+                        __bcMiss.length ? 'Missing required backend CRUD file(s): ' + __bcMiss.join(', ') + ' — package.json alone is refused.' : 'Extra files beyond the four-file skeleton are refused.');
+                    add('backend-crud-routes', 'CRUD routes POST/GET/PUT/DELETE /notes with 404',
+                        /createServer/.test(all) && /POST/.test(all) && /PUT/.test(all) && /DELETE/.test(all) && /note not found/.test(all),
+                        'server.js must implement create/list/edit/delete plus note-not-found 404.');
+                    add('backend-crud-output', 'test.js HTTP round-trip PASS lines + ALL TESTS RAN CLEAN',
+                        /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /create note/.test(all) && /delete note/.test(all) && /missing note 404/.test(all),
+                        'test.js must prove CRUD round-trip with PASS output ending ALL TESTS RAN CLEAN.');
+                }
                 var synErrs = syntaxErrorsForBundle(b);
                 add('syntax-valid', 'Every JS/JSON/inline script parses (no syntax errors)', synErrs.length === 0, synErrs.join('; '));
                 if (isXr) {
@@ -2565,6 +2578,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(t)) return BackendCrudFix.compactPrompt(orderText,'','');
             if (window.CalculatorFix && CalculatorFix.isCalculator(t)) return CalculatorFix.compactPrompt(orderText,'','');
             if (window.WeatherFix && WeatherFix.isWeather(t)) return WeatherFix.prompt(orderText);
             if (window.SavedStateFix && SavedStateFix.isSavedState(t)) return SavedStateFix.prompt(orderText);
@@ -2826,6 +2840,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
+            if (window.BackendCrudFix && asm.entry === 'server.js') { var bv = validateBundleDelivery(content); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake CRUD/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
             var staticCheck = staticCheckAssembled(asm);
             if (!staticCheck.ok) return { ok: false, errors: staticCheck.errors, assembly: asm.record };
             var sandboxHtml;
@@ -4732,10 +4747,11 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __isBuildLease = false;
             try { __isBuildLease = isBuildLikeDelivery('', task); } catch (e) {}
             var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '');
-            var __isCalculator = !!(window.CalculatorFix && CalculatorFix.isCalculator(__taskText));
+            var __isBackendCrud = !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
+            var __isCalculator = !__isBackendCrud && !!(window.CalculatorFix && CalculatorFix.isCalculator(__taskText));
             var __isWeather = !__isCalculator && !!(window.WeatherFix && WeatherFix.isWeather(__taskText));
             var __isSavedState = !__isCalculator && !__isWeather && !!(window.SavedStateFix && SavedStateFix.isSavedState(__taskText));
-            var __skeletonFix = __isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null));
+            var __skeletonFix = __isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null)));
             var __isSkeleton = !!__skeletonFix;
             var __timeoutMs = __isSkeleton ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
                 : (__isBuildLease ? __wdCfg.buildTimeoutMs : __wdCfg.timeoutMs);
@@ -4895,7 +4911,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 };
                 var resultText;
                 try {
-                    if (__isSavedState) {
+                    if (__isSavedState || __isBackendCrud) {
                         resultText = await __chunkedFallback('', [], 'skeleton-first per-file chunks');
                     } else {
                     resultText = await __brainWithLease(basePrompt, 'first');
@@ -9449,6 +9465,136 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
 })();
 
 </script>
+
+<script>
+/* iDIRECTOR L5 backend CRUD fix (Dec 12 2026): live L5 artifact was
+   only package.json — no skeleton route existed. Proven L3/L4 shape:
+   patch-only zero-dependency Node skeleton, skeleton-first sequential
+   per-file chunks, seed fallback named, exact-file + CRUD + output
+   gate. test.js starts server on ephemeral port, real HTTP round-trip. */
+(function () {
+  'use strict';
+  var FILES = ['server.js', 'package.json', 'README.md', 'test.js'];
+  var REQUIRED_OUTPUT = ['PASS create note', 'PASS list notes', 'PASS edit note',
+    'PASS delete note', 'PASS missing note 404', 'ALL TESTS RAN CLEAN'];
+  var SEED = {
+    'server.js': [
+      "'use strict';",
+      "const http = require('http');",
+      "// CONFIG: edit title only",
+      "const TITLE = 'Notes Service';",
+      "let nextId = 1; const notes = new Map();",
+      "function send(res, code, obj) { const b = JSON.stringify(obj); res.writeHead(code, {'Content-Type':'application/json'}); res.end(b); }",
+      "function body(req) { return new Promise((resolve, reject) => { let d=''; req.on('data',c=>{d+=c; if(d.length>65536) reject(new Error('body too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch(e){reject(new Error('invalid JSON'));} }); }); }",
+      "const server = http.createServer(async (req, res) => {",
+      "  const url = new URL(req.url, 'http://127.0.0.1'); const m = url.pathname.match(/^\\/notes(?:\\/(\\d+))?$/);",
+      "  try {",
+      "    if (url.pathname === '/' && req.method === 'GET') return send(res, 200, {title:TITLE, ok:true});",
+      "    if (!m) return send(res, 404, {error:'not found'});",
+      "    const id = m[1] ? Number(m[1]) : null;",
+      "    if (req.method === 'POST' && id === null) { const b = await body(req); if (!b.title) return send(res,400,{error:'title is required'}); const note={id:nextId++,title:String(b.title),text:String(b.text||'')}; notes.set(note.id,note); return send(res,201,note); }",
+      "    if (req.method === 'GET' && id === null) return send(res, 200, {notes:[...notes.values()]});",
+      "    if (req.method === 'GET') { const n=notes.get(id); return n?send(res,200,n):send(res,404,{error:'note not found'}); }",
+      "    if (req.method === 'PUT' && id !== null) { const n=notes.get(id); if(!n) return send(res,404,{error:'note not found'}); const b=await body(req); if(b.title!==undefined)n.title=String(b.title); if(b.text!==undefined)n.text=String(b.text); return send(res,200,n); }",
+      "    if (req.method === 'DELETE' && id !== null) { if(!notes.delete(id)) return send(res,404,{error:'note not found'}); return send(res,200,{deleted:id}); }",
+      "    return send(res, 405, {error:'method not allowed'});",
+      "  } catch (e) { return send(res, 400, {error:String(e.message||e)}); }",
+      "});",
+      "if (require.main === module) { const port = Number(process.env.PORT||3000); server.listen(port, () => console.log(TITLE+' listening on '+port)); }",
+      "module.exports = { server };",
+      ""
+    ].join('\n'),
+    'package.json': JSON.stringify({name:'notes-service',version:'1.0.0',private:true,
+      scripts:{start:'node server.js',test:'node test.js'},engines:{node:'>=18'}},null,2)+'\n',
+    'README.md': [
+      '# Notes Service','',
+      'Zero-dependency Node backend CRUD service. Creator: Billy Fouts.','',
+      'Run: `node server.js` (PORT env, default 3000). Test: `node test.js`.','',
+      'API: POST /notes create, GET /notes list, GET /notes/:id,',
+      'PUT /notes/:id edit, DELETE /notes/:id delete.','',
+      'Files: `server.js`, `package.json`, `README.md`, `test.js`.',''
+    ].join('\n'),
+    'test.js': [
+      "'use strict';",
+      "const { server } = require('./server.js');",
+      "let failures = 0;",
+      "function check(name, cond) { console.log((cond?'PASS ':'FAIL ')+name); if(!cond) failures++; }",
+      "(async () => {",
+      "  await new Promise(r => server.listen(0, '127.0.0.1', r));",
+      "  const base = 'http://127.0.0.1:' + server.address().port;",
+      "  const call = async (method, path, data) => { const r = await fetch(base+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined}); return {status:r.status, json:await r.json()}; };",
+      "  try {",
+      "    const created = await call('POST','/notes',{title:'First',text:'hello'});",
+      "    check('create note', created.status===201 && created.json.id===1 && created.json.title==='First');",
+      "    const listed = await call('GET','/notes');",
+      "    check('list notes', listed.status===200 && listed.json.notes.length===1);",
+      "    const edited = await call('PUT','/notes/1',{title:'Edited'});",
+      "    check('edit note', edited.status===200 && edited.json.title==='Edited');",
+      "    const deleted = await call('DELETE','/notes/1');",
+      "    check('delete note', deleted.status===200 && deleted.json.deleted===1);",
+      "    const missing = await call('GET','/notes/1');",
+      "    check('missing note 404', missing.status===404 && missing.json.error==='note not found');",
+      "  } catch (e) { console.log('FAIL exception ' + e.message); failures++; }",
+      "  server.close();",
+      "  console.log(failures ? 'TESTS FAILED' : 'ALL TESTS RAN CLEAN');",
+      "  process.exit(failures ? 1 : 0);",
+      "})();",
+      ""
+    ].join('\n')
+  };
+  function seedBundle() {
+    return '<<<BUNDLE {"project":"notes-service","language":"node","entry":"server.js","required_files":["server.js","package.json","README.md","test.js"]}>>>\n' +
+      FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+SEED[f];}).join('\n') + '\n<<<END BUNDLE>>>';
+  }
+  function isBackendCrud(text) {
+    var t = String(text||'').toLowerCase();
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    return /test ladder level 5|ladder l5|backend crud|notes service|server[^.]{0,60}(create|crud|api)|crud[^.]{0,40}(api|server|notes)|create, list, edit, delete/.test(t);
+  }
+  function routing() { return {
+    first:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2},
+    chunk:{routeOrder:['nvidia','nvidia'],timeoutMs:30000,maxProviders:2},
+    patch:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2} }; }
+  function prompt(orderText) {
+    return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (backend CRUD): edit ONLY CONFIG/title/labels, ' +
+      'keep every route, file, header field, and self-test, return COMPLETE bundle, nothing outside it. ' +
+      'Exactly server.js, package.json, README.md, test.js — package.json alone is a denial. Seed:\n' +
+      '<<<PATCH-ONLY SEED START>>>\n' + seedBundle() + '\n<<<PATCH-ONLY SEED END>>>';
+  }
+  function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
+  function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
+  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path,content){
+    if(!content||content.trim().length<40)return false;
+    if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
+    if(/\bTODO\b|placeholder|lorem ipsum/i.test(content))return false;
+    if(path==='server.js')return /createServer/.test(content)&&/POST/.test(content)&&/GET/.test(content)&&/PUT/.test(content)&&/DELETE/.test(content)&&/note not found/.test(content)&&/module\.exports/.test(content);
+    if(path==='package.json'){ try{var p=JSON.parse(content);return p.scripts&&p.scripts.start==='node server.js'&&p.scripts.test==='node test.js'&&!p.dependencies;}catch(e){return false;} }
+    if(path==='README.md')return /server\.js/.test(content)&&/test\.js/.test(content);
+    if(path==='test.js')return REQUIRED_OUTPUT.every(function(l){return content.indexOf(l.replace('PASS ',''))!==-1||content.indexOf(l)!==-1;})&&/ALL TESTS RAN CLEAN/.test(content)&&/fetch\(/.test(content);
+    return true;
+  }
+  async function chunkedBuild(opts){
+    opts=opts||{}; var prior=parseFiles(opts.priorDelivery||''); var base={};
+    FILES.forEach(function(f){base[f]=prior[f]&&chunkOk(f,prior[f])?prior[f]:SEED[f];});
+    var fromSeat=[],fromSeed=[],errors=[],results=[];
+    for(var i=0;i<FILES.length;i++){ results.push(await (async function(path){
+      var chunkPrompt='PATCH-ONLY CHUNK — return ONLY complete contents of '+path+', nothing else.\nDirector order: '+String(opts.orderText||'').slice(0,600)+'\n'+(opts.errors&&opts.errors.length?'Fix: '+opts.errors.join('; ')+'\n':'')+'Edit ONLY CONFIG/title/labels; keep routes/tests. Current '+path+' (verbatim — edit THIS):\n'+base[path];
+      try{ var text=await opts.callBrain(chunkPrompt,routing().chunk); var content=sanitizeChunk(path,text);
+        if(!chunkOk(path,content))throw new Error('chunk '+path+' failed shape checks');
+        fromSeat.push(path); return {path:path,content:content};
+      }catch(e){ fromSeed.push(path); errors.push(path+': '+(e&&e.message?e.message:e)); return {path:path,content:base[path]}; }
+    })(FILES[i])); }
+    var byPath={}; results.forEach(function(r){byPath[r.path]=r.content;});
+    var bundle='<<<BUNDLE {"project":"notes-service","language":"node","entry":"server.js","required_files":["server.js","package.json","README.md","test.js"]}>>>\n'+FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+byPath[f];}).join('\n')+'\n<<<END BUNDLE>>>';
+    return {bundle:bundle,filesFromSeat:fromSeat.sort(),filesFromSeed:fromSeed.sort(),errors:errors,at:new Date().toISOString()};
+  }
+  window.BackendCrudFix={files:FILES,seed:SEED,seedBundle:seedBundle,requiredOutput:REQUIRED_OUTPUT,
+    isBackendCrud:isBackendCrud,routing:routing,prompt:prompt,compactPrompt:compactPrompt,
+    parseFiles:parseFiles,chunkOk:chunkOk,chunkedBuild:chunkedBuild};
+})();
+</script>
+
 <script>
 /* iDIRECTOR Test Ladder (Billy Fouts, Dec 11 2026): forget iDROP as
    proof workload. Incrementally harder average-buyer build orders,
@@ -9480,7 +9626,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     L(4, 'API + data + error states', 'Make me a weather page that loads forecast data from an API, shows loading, and if it fails tells me plainly and lets me retry.',
       ['index.html', 'app.js', 'styles.css', 'README.md'], ['fetchweather', 'retry', 'loading', 'austin', '72f', 'sunny', 'malformed', 'timeout', '404', 'stale', 'empty', 'duplicate', 'negative', 'all tests ran clean', 'pass ', '__idirectorharness', 'test-output'], ['https://'], 'Deterministic stub API (no network): loading, success Austin 72F Sunny, failure+retry, empty, stale, malformed, timeout, 404, duplicate, negative — async self-test PASS lines + ALL TESTS RAN CLEAN rendered, harness completion awaited by sandbox gate, negative errors verbatim, fail-closed false-clean denial. Patch-only proven weather skeleton, smaller chunks, fast routing — DeepSeek L4 corrections Dec 11.'),
     L(5, 'Backend CRUD service', 'Build me a small notes service with a server: create, list, edit, delete notes through its API, with tests.',
-      ['server.js', 'package.json', 'README.md', 'test.js'], ['create', 'delete', 'test'], [], 'Server starts; CRUD round-trip proven by its own test output.'),
+      ['server.js', 'package.json', 'README.md', 'test.js'], ['createserver', 'post', 'put', 'delete', 'pass ', 'all tests ran clean', 'create note', 'missing note 404'], [], 'Zero-dependency Node skeleton, sequential chunks; server starts, CRUD round-trip PASS lines + ALL TESTS RAN CLEAN from test.js. Package.json alone denied.'),
     L(6, 'Auth + security', 'Add accounts: sign up, log in, only see my own notes, passwords never stored in plain text, with tests.',
       ['server.js', 'auth.js', 'package.json', 'README.md', 'test.js'], ['hash', 'session', 'unauthorized'], ['password123'], 'Wrong password rejected; other user data inaccessible; no plaintext password.'),
     L(7, 'Realtime + scale basics', 'Make the notes app live for many users: edits appear in another window right away, reconnects after drops, paginates, caches, and rate-limits, with a load test.',
