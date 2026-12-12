@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l27</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-exec1</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -3371,7 +3371,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var works = checks.filter(function (c) { return c.pass; }).map(function (c) { return c.label; });
             var improve = checks.filter(function (c) { return !c.pass; }).map(function (c) { return c.label + (c.detail ? ' — ' + c.detail : ''); });
             (extraErrors || []).forEach(function (e) { if (improve.indexOf(e) === -1) improve.push(e); });
-            return 'Verdict: ' + verdict + '\nWorks: ' + (works.length ? works.join('; ') : 'nothing verified yet') + '\nImprove: ' + (improve.length ? improve.join('; ') : 'nothing — every check passed. Approval is not device acceptance; the Director device run decides.');
+            return 'Verdict: ' + verdict + '\nWorks: ' + (works.length ? works.join('; ') : 'nothing verified yet') + '\nImprove: ' + (improve.length ? improve.join('; ') : 'nothing — every check passed.');
         }
         function operatorAutoRuleReview(review, task) {
             if (!review || review.status !== 'pending') return review;
@@ -3430,6 +3430,12 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 checkPatchAssertions(task.patchAssertions, review.content || '').forEach(function (e) { if (errors.indexOf(e) === -1) errors.push(e); });
             }
             (review.checkErrors || []).forEach(function (e) { if (errors.indexOf(e) === -1) errors.push(e); });
+            if (!review.contribution) review.contribution = __contributionFor(task, review.content || '');
+            if (__pyBundleNeedsExec(review.content || '')) {
+                var __execOk = __pyExecEvidenceOk(review);
+                validation.checks.push({ id: 'py-exec', label: 'Python tests executed in-browser (Pyodide Worker) and passed', pass: __execOk, detail: __execOk ? '' : 'No passing in-browser Python execution recorded — static checks alone never approve Python.' });
+                if (!__execOk) { var __execErr = 'Python execution gate: no passing in-browser test run recorded; approval denied.'; if (errors.indexOf(__execErr) === -1) errors.push(__execErr); }
+            }
             if (review.shapeError && errors.indexOf(review.shapeError) === -1) errors.push(review.shapeError);
             var prior = null;
             for (var i = 0; i < appState.reviews.length; i++) {
@@ -3448,7 +3454,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             review.verified = pass;
             review.checkErrors = pass ? [] : errors;
             review.status = pass ? 'approved' : 'rejected';
-            review.feedback = structuredFeedback(pass ? 'APPROVED by Operator (all checks passed)' : 'DENIED by Operator (HAS ERRORS)', validation.checks, pass ? [] : errors);
+            review.feedback = structuredFeedback(pass ? 'APPROVED by Operator (all checks passed)' : 'DENIED by Operator (HAS ERRORS)', validation.checks, pass ? [] : errors) + __deliveryEvidenceLine(review);
             if (!pass && review.escalation) review.feedback += '\n' + review.escalation;
             review.operatorRuling = { verdict: pass ? 'approved' : 'denied', kind: validation.kind, checks: validation.checks, regressions: regressions, feedback: review.feedback, at: new Date().toISOString() };
             logActivity('Operator ruled "' + review.title + '": ' + (pass ? 'APPROVED — all checks passed.' : 'DENIED — ' + errors.join('; ')), pass ? 'success' : 'error');
@@ -3471,6 +3477,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     if (!reval.ok) reval.errors.forEach(function (e) { if (errs.indexOf(e) === -1) errs.push(e); });
                 }
             } catch (e) {}
+            if (__pyBundleNeedsExec(review.content || '') && !__pyExecEvidenceOk(review)) errs.push('Python execution gate: no passing in-browser test run recorded.');
             if (review.verified === true && !errs.length) return 'Pending review — RAN CLEAN';
             if ((review.deliveryKind !== 'prose' && isBuildLikeDelivery(review.content || '', null)) || (review.verified === false && errs.length)) {
                 if (!errs.length) errs.push('Not verified — no clean evidence package; Operator ruling required before any clean claim.');
@@ -3772,6 +3779,171 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             });
             return merged;
         }
+
+        /* exec1 (b20261212-exec1, Billy Fouts order: no room for an
+           honest caveat): Python approval requires EXECUTION. Static
+           string checks alone never approve a Python bundle. The
+           bundle's test_*.py files run in an isolated Web Worker
+           (no DOM, no localStorage, no keys) under Pyodide 0.27.7
+           from CDN; network is disabled in the Worker after the
+           runtime (and numpy, when imported) loads. Fail, timeout,
+           missing test file, or no run at all = DENIED. */
+        var __PYODIDE_INDEX = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';
+        var __pyExecCache = {};
+        function __pyBundleNeedsExec(content) {
+            var b = parseBundle(content || '');
+            return !!(b && b.files.some(function (fl) { return /\.py$/i.test(fl.path); }));
+        }
+        function __pyExecEvidenceOk(review) {
+            var pe = review && review.runEvidence && review.runEvidence.pythonExec;
+            return !!(pe && pe.ran === true && pe.ok === true);
+        }
+        function __pyExecVerdict(run) {
+            var errors = [], passCount = 0;
+            if (!run || run.ran !== true) {
+                errors.push('Python execution gate: tests did not run' + (run && run.timedOut ? ' (timed out)' : '') + (run && run.error ? ' — ' + run.error : '') + '. Static checks alone never approve Python; denied.');
+                return { ok: false, errors: errors, passCount: 0 };
+            }
+            if (!run.tests || !run.tests.length) {
+                errors.push('Python execution gate: no test_*.py file in bundle — nothing executed; denied.');
+                return { ok: false, errors: errors, passCount: 0 };
+            }
+            run.tests.forEach(function (t) {
+                var out = String(t.stdout || '');
+                passCount += (out.match(/^PASS /gm) || []).length;
+                if (t.exitCode !== 0) errors.push('Python execution gate: ' + t.path + ' exited ' + t.exitCode + (t.error ? ' — ' + String(t.error).split('\n').slice(-3).join(' ') : '') + '; denied.');
+                if (/^FAIL /m.test(out) || /TESTS FAILED/.test(out)) errors.push('Python execution gate: ' + t.path + ' reported FAIL; denied.');
+                if (out.indexOf('ALL TESTS RAN CLEAN') === -1) errors.push('Python execution gate: ' + t.path + ' output missing ALL TESTS RAN CLEAN; denied.');
+            });
+            if (passCount < 1) errors.push('Python execution gate: zero PASS lines in executed output; denied.');
+            return { ok: errors.length === 0, errors: errors, passCount: passCount };
+        }
+        function __contributionFor(task, content) {
+            var b = parseBundle(content || '');
+            var all = b ? b.files.map(function (fl) { return fl.path; }).sort() : [];
+            var cf = task && task.chunkFallback;
+            if (cf && cf.seedGateFallback) {
+                return { source: 'seed-gate-fallback', filesFromSeat: [], filesFromSeed: all, seedGateFallback: true, reason: cf.reason || '', at: new Date().toISOString() };
+            }
+            if (cf && (cf.filesFromSeat || cf.filesFromSeed)) {
+                return { source: 'chunked', filesFromSeat: (cf.filesFromSeat || []).slice().sort(), filesFromSeed: (cf.filesFromSeed || []).slice().sort(), seedGateFallback: false, reason: cf.reason || '', at: cf.at || new Date().toISOString() };
+            }
+            return { source: 'single-call', filesFromSeat: all, filesFromSeed: [], seedGateFallback: false, at: new Date().toISOString() };
+        }
+        function __deliveryEvidenceLine(review) {
+            var parts = [];
+            var c = review && review.contribution;
+            if (c) parts.push('Contribution (' + c.source + '): filesFromSeat [' + (c.filesFromSeat || []).join(', ') + '] filesFromSeed [' + (c.filesFromSeed || []).join(', ') + ']' + (c.seedGateFallback ? ' seedGateFallback=true' : ''));
+            var pe = review && review.runEvidence && review.runEvidence.pythonExec;
+            if (pe) parts.push('Python execution: ' + (pe.ok ? 'PASS' : 'DENIED') + ' — ' + (pe.passCount || 0) + ' PASS lines from ' + ((pe.tests || []).map(function (t) { return t.path; }).join(', ') || 'no test file') + ' via ' + (pe.engine || 'pyodide-worker') + (pe.ranAt ? ' at ' + pe.ranAt : ''));
+            return parts.length ? '\n' + parts.join('\n') : '';
+        }
+        var __PY_EXEC_HARNESS = [
+            'import json, os, sys, io, runpy, traceback, contextlib, shutil',
+            'files = json.loads(__files_json); tests = json.loads(__tests_json); results = []',
+            'for idx, test in enumerate(tests):',
+            '    root = "/tmp/idirector-exec-%d" % idx',
+            '    shutil.rmtree(root, ignore_errors=True); os.makedirs(root)',
+            '    for f in files:',
+            '        p = os.path.join(root, f["path"]); d = os.path.dirname(p)',
+            '        if d: os.makedirs(d, exist_ok=True)',
+            '        with open(p, "w", encoding="utf-8") as fh: fh.write(f["content"])',
+            '    mods = {os.path.splitext(os.path.basename(f["path"]))[0] for f in files if f["path"].endswith(".py")}',
+            '    for m in list(sys.modules):',
+            '        if m.split(".")[0] in mods: del sys.modules[m]',
+            '    out_io, err_io, code, err = io.StringIO(), io.StringIO(), 0, ""',
+            '    old_cwd, old_path = os.getcwd(), list(sys.path)',
+            '    os.chdir(root); sys.path.insert(0, root)',
+            '    td = os.path.dirname(os.path.join(root, test))',
+            '    if td not in sys.path: sys.path.insert(0, td)',
+            '    try:',
+            '        with contextlib.redirect_stdout(out_io), contextlib.redirect_stderr(err_io):',
+            '            runpy.run_path(os.path.join(root, test), run_name="__main__")',
+            '    except SystemExit as e:',
+            '        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)',
+            '        if isinstance(e.code, str): err_io.write(e.code)',
+            '    except BaseException:',
+            '        code = 1; err = traceback.format_exc()',
+            '    finally:',
+            '        os.chdir(old_cwd); sys.path[:] = old_path',
+            '    results.append({"path": test, "exitCode": code, "stdout": out_io.getvalue()[-20000:], "stderr": err_io.getvalue()[-4000:], "error": err[-4000:]})',
+            '__result_json = json.dumps(results)'
+        ].join('\n');
+        function __pyExecWorkerSrc() {
+            return 'importScripts(' + JSON.stringify(__PYODIDE_INDEX + 'pyodide.js') + ');\n'
+                + 'var HARNESS = ' + JSON.stringify(__PY_EXEC_HARNESS) + ';\n'
+                + 'self.onmessage = async function (e) {\n'
+                + '  try {\n'
+                + '    var py = await loadPyodide({ indexURL: ' + JSON.stringify(__PYODIDE_INDEX) + ' });\n'
+                + '    if (e.data.needsNumpy) await py.loadPackage("numpy");\n'
+                + '    self.fetch = function () { return Promise.reject(new Error("network disabled in Python execution gate")); };\n'
+                + '    self.XMLHttpRequest = undefined; self.WebSocket = undefined;\n'
+                + '    py.globals.set("__files_json", JSON.stringify(e.data.files));\n'
+                + '    py.globals.set("__tests_json", JSON.stringify(e.data.tests));\n'
+                + '    var out = await py.runPythonAsync(HARNESS + "\\n__result_json");\n'
+                + '    self.postMessage({ ok: true, tests: JSON.parse(out) });\n'
+                + '  } catch (err) { self.postMessage({ ok: false, error: String((err && err.stack) || err) }); }\n'
+                + '};\n';
+        }
+        function __runPythonTestsInBrowser(files, opts) {
+            opts = opts || {};
+            var tests = (files || []).filter(function (fl) { return /(^|\/)test_[^\/]+\.py$/i.test(fl.path); }).map(function (fl) { return fl.path; }).sort();
+            if (!tests.length) return Promise.resolve({ ran: false, tests: [], error: 'no test_*.py file in bundle' });
+            var cacheKey = opts.cacheKey || null;
+            if (cacheKey && __pyExecCache[cacheKey]) return __pyExecCache[cacheKey];
+            var timeoutMs = opts.timeoutMs || 240000;
+            var needsNumpy = (files || []).some(function (fl) { return /\.py$/i.test(fl.path) && /(^|\n)\s*(import\s+numpy|from\s+numpy)/.test(fl.content); });
+            var started = Date.now();
+            var promise = new Promise(function (resolve) {
+                var done = false, worker = null, url = null;
+                function finish(result) {
+                    if (done) return; done = true;
+                    clearTimeout(timer);
+                    try { if (worker) worker.terminate(); } catch (e) {}
+                    try { if (url) URL.revokeObjectURL(url); } catch (e) {}
+                    result.durationMs = Date.now() - started;
+                    resolve(result);
+                }
+                var timer = setTimeout(function () { finish({ ran: false, timedOut: true, tests: [], error: 'Python execution timed out after ' + timeoutMs + 'ms' }); }, timeoutMs);
+                try {
+                    url = URL.createObjectURL(new Blob([__pyExecWorkerSrc()], { type: 'text/javascript' }));
+                    worker = new Worker(url);
+                } catch (e) { finish({ ran: false, tests: [], error: 'could not start Python execution worker: ' + (e && e.message ? e.message : e) }); return; }
+                worker.onmessage = function (ev) {
+                    var d = ev.data || {};
+                    if (d.ok) finish({ ran: true, tests: d.tests || [] });
+                    else finish({ ran: false, tests: [], error: d.error || 'Python execution worker failed' });
+                };
+                worker.onerror = function (ev) { finish({ ran: false, tests: [], error: 'Python execution worker error: ' + (ev && ev.message ? ev.message : 'unknown') }); };
+                worker.postMessage({ files: (files || []).map(function (fl) { return { path: fl.path, content: fl.content }; }), tests: tests, needsNumpy: needsNumpy });
+            });
+            if (cacheKey) __pyExecCache[cacheKey] = promise;
+            return promise;
+        }
+        async function __pyExecGate(content, asm, validation, label) {
+            if (!validation.ok) {
+                return { ok: false, errors: validation.errors, assembly: asm.record, validation: validation,
+                    evidence: { basis: label + ' — static gate failed; Python execution not run; denied (static checks alone never approve Python)',
+                        pythonExec: { ran: false, ok: false, passCount: 0, tests: [], errors: validation.errors, engine: 'pyodide-0.27.7-worker', ranAt: new Date().toISOString() } } };
+            }
+            var run = await __runPythonTestsInBrowser(asm.files, { cacheKey: asm.record && asm.record.digest });
+            var verdict = __pyExecVerdict(run);
+            var pe = { ran: run.ran === true, ok: verdict.ok, passCount: verdict.passCount, tests: run.tests || [],
+                errors: verdict.errors, engine: 'pyodide-0.27.7-worker', durationMs: run.durationMs || null,
+                timedOut: !!run.timedOut, ranAt: new Date().toISOString() };
+            return { ok: verdict.ok, errors: verdict.errors, assembly: asm.record, validation: validation,
+                evidence: { basis: label + ' + in-browser Python execution gate (Pyodide 0.27.7 isolated Worker, network disabled): '
+                    + (verdict.ok ? verdict.passCount + ' PASS lines, ALL TESTS RAN CLEAN, exit 0' : 'DENIED — ' + verdict.errors.join('; ')),
+                    pythonExec: pe } };
+        }
+        window.__pyBundleNeedsExec = __pyBundleNeedsExec;
+        window.__pyExecEvidenceOk = __pyExecEvidenceOk;
+        window.__pyExecVerdict = __pyExecVerdict;
+        window.__contributionFor = __contributionFor;
+        window.__runPythonTestsInBrowser = __runPythonTestsInBrowser;
+        window.__pyExecGate = __pyExecGate;
+        window.__PY_EXEC_HARNESS = __PY_EXEC_HARNESS;
+
         // verifyDelivery: assemble first (pinned libraries inserted
         // mechanically, manifest computed by the app), static-check the
         // assembled entry, then run the ASSEMBLED bundle in a hidden
@@ -3780,26 +3952,27 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
-            if (asm.entry === 'optimize.py' && window.OptimizeFix) { var ov = validateBundleDelivery(content, 'test ladder level 20 eval-gated prompt retrieval optimization held-out no leakage contamination safety exact rollback'); return { ok: ov.ok, errors: ov.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake optimization held-out/contamination/safety/rollback/output gate (browser cannot execute Python; test_optimize.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'ingest.py' && window.IngestFix) { var iv = validateBundleDelivery(content, 'test ladder level 19 multimodal document ingestion page bbox provenance exact tables abstention unsupported'); return { ok: iv.ok, errors: iv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake ingestion provenance/extraction/output gate (browser cannot execute Python; test_ingest.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'workflow.py' && window.WorkflowFix) { var wv = validateBundleDelivery(content, 'test ladder level 18 workflow engine idempotency persisted retries crash resume reverse compensation balanced ledger'); return { ok: wv.ok, errors: wv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake workflow idempotency/durability/compensation/output gate (browser cannot execute Python; test_workflow.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'agent.py' && window.SandboxFix) { var sv = validateBundleDelivery(content, 'test ladder level 17 sandboxed tool-calling agent allowlisted typed tools permissions audit hash-chain no shell no network'); return { ok: sv.ok, errors: sv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake sandbox allowlist/deny-matrix/audit/output gate (browser cannot execute Python; test_agent.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'answer.py' && window.RagFix) { var rv = validateBundleDelivery(content, 'test ladder level 16 grounded rag retrieval augmented exact citations abstention no network'); return { ok: rv.ok, errors: rv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake grounded-RAG corpus/index/retrieval/citation/abstention/output gate (browser cannot execute Python; test_rag.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'pipeline.py' && window.CapstoneFix) { var cv = validateBundleDelivery(content, 'test ladder level 15 own large language model end to end capstone compute budget dataset tokenizer pretraining checkpoints evaluation safety serving'); return { ok: cv.ok, errors: cv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake capstone dataset/tokenizer/pretraining/checkpoint/eval/safety/serving/output gate (browser cannot execute Python; test_capstone.py run is bench/device evidence)' } }; }
-            if (asm.entry === 'sft.py' && window.SafetyFix) { var sv = validateBundleDelivery(content, 'test ladder level 14 alignment safety instruction tuning refusal red-team model card'); return { ok: sv.ok, errors: sv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake safety/instruction-tuning/refusal/red-team/model-card/output gate (browser cannot execute Python; test_safety.py run is bench/device evidence)' } }; }
-            if (asm.entry === 'distill.py' && window.DistillFix && /test_distill\.py/.test(content)) { var dsv = validateBundleDelivery(content, 'test ladder level 27 distillation compression teacher student soft labels heldout quality retention no leakage latency exact rollback'); return { ok: dsv.ok, errors: dsv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake teacher/student/retention/leakage/compression/rollback/output gate (browser cannot execute Python; test_distill.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'canary.py' && window.CanaryFix && /test_canary\.py/.test(content)) { var cnv = validateBundleDelivery(content, 'test ladder level 26 canary deployment bounded canary ab baseline comparison auto rollback exact rollback never 100% without approval'); return { ok: cnv.ok, errors: cnv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake bounded/ab/rollback/approval/output gate (browser cannot execute Python; test_canary.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'flywheel.py' && window.FlywheelFix && /test_flywheel\.py/.test(content)) { var fwv = validateBundleDelivery(content, 'test ladder level 25 privacy data flywheel consent gate no consent no ingest pii redaction recall lineage hash poison detection disjoint splits snapshot rollback'); return { ok: fwv.ok, errors: fwv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake consent/redaction/lineage/poison/splits/rollback/output gate (browser cannot execute Python; test_flywheel.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'policy.py' && window.PolicyFix && /test_policy\.py/.test(content)) { var pov = validateBundleDelivery(content, 'test ladder level 24 policy safety engine allow deny escalate default deny no silent allow red-team precision recall over-refusal failures reported human escalation audit'); return { ok: pov.ok, errors: pov.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake policy/default-deny/red-team/escalation-audit/output gate (browser cannot execute Python; test_policy.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'train_adapter.py' && window.LoraFix && /test_lora\.py/.test(content)) { var lov = validateBundleDelivery(content, 'test ladder level 23 lora adapter frozen base immutable held-out improvement contamination clean merge unmerge exact rollback'); return { ok: lov.ok, errors: lov.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake LoRA/base-immutable/held-out/contamination/merge-rollback/output gate (browser cannot execute Python; test_lora.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'train_dist.py' && window.DistFix && /test_dist\.py/.test(content)) { var dv = validateBundleDelivery(content, 'test ladder level 22 distributed training simulated workers sharded checkpoints exact resume equivalence no deadlock'); return { ok: dv.ok, errors: dv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake distributed workers/shards/checkpoint-resume/equivalence/no-deadlock/output gate (browser cannot execute Python; test_dist.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'serve.py' && window.TenantFix && /test_serve\.py/.test(content)) { var tv = validateBundleDelivery(content, 'test ladder level 21 multi-tenant serving hashed api keys tenant isolation quotas rate limits observability p95 audit hash'); return { ok: tv.ok, errors: tv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake multi-tenant hashed-keys/isolation/quota/rate/observability/p95/audit/output gate (browser cannot execute Python; test_serve.py run is bench/device evidence); artifact files extractable for own-repo publication' } }; }
-            if (asm.entry === 'serve.py' && window.InferenceFix) { var iv = validateBundleDelivery(content, 'test ladder level 13 inference serving streaming replies kv cache batching quantization tokens-per-second'); return { ok: iv.ok, errors: iv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake inference/streaming/KV-cache/quantization/output gate (browser cannot execute Python; test_inference.py run is bench/device evidence)' } }; }
-            if (asm.entry === 'evaluate.py' && window.EvalFix) { var ev = validateBundleDelivery(content, 'test ladder level 12 evaluation harness held-out perplexity contamination checkpoint comparison'); return { ok: ev.ok, errors: ev.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake evaluation/contamination/output gate (browser cannot execute Python; test_eval.py run is bench/device evidence)' } }; }
-            if (asm.entry === 'train.py' && window.ScalingFix && /scaling\.md/.test(content) && /test_train\.py/.test(content)) { var sv = validateBundleDelivery(content, 'test ladder level 11 scaling-law mixed precision gradient accumulation checkpoint'); return { ok: sv.ok, errors: sv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake scaling/training/resume/output gate (browser cannot execute Python; test_train.py run is bench/device evidence)' } }; }
-            if (asm.entry === 'train.py' && window.TransformerFix) { var tv = validateBundleDelivery(content, 'tiny transformer language model from scratch no pretrained weights checkpoint'); return { ok: tv.ok, errors: tv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake transformer/training/checkpoint/output gate (browser cannot execute Python; test_model.py run is bench/device evidence)' } }; }
-            if (asm.entry === 'prepare_data.py' && window.DatasetFix) { var dv = validateBundleDelivery(content, 'dataset bpe tokenizer train validation test no leakage'); return { ok: dv.ok, errors: dv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake dataset/BPE/output gate (browser cannot execute Python; test_tokenizer.py run is bench/device evidence)' } }; }
+            if (asm.entry === 'optimize.py' && window.OptimizeFix) { var ov = validateBundleDelivery(content, 'test ladder level 20 eval-gated prompt retrieval optimization held-out no leakage contamination safety exact rollback'); return await __pyExecGate(content, asm, ov, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'ingest.py' && window.IngestFix) { var iv = validateBundleDelivery(content, 'test ladder level 19 multimodal document ingestion page bbox provenance exact tables abstention unsupported'); return await __pyExecGate(content, asm, iv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'workflow.py' && window.WorkflowFix) { var wv = validateBundleDelivery(content, 'test ladder level 18 workflow engine idempotency persisted retries crash resume reverse compensation balanced ledger'); return await __pyExecGate(content, asm, wv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'agent.py' && window.SandboxFix) { var sv = validateBundleDelivery(content, 'test ladder level 17 sandboxed tool-calling agent allowlisted typed tools permissions audit hash-chain no shell no network'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'answer.py' && window.RagFix) { var rv = validateBundleDelivery(content, 'test ladder level 16 grounded rag retrieval augmented exact citations abstention no network'); return await __pyExecGate(content, asm, rv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'pipeline.py' && window.CapstoneFix) { var cv = validateBundleDelivery(content, 'test ladder level 15 own large language model end to end capstone compute budget dataset tokenizer pretraining checkpoints evaluation safety serving'); return await __pyExecGate(content, asm, cv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'sft.py' && window.SafetyFix) { var sv = validateBundleDelivery(content, 'test ladder level 14 alignment safety instruction tuning refusal red-team model card'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'distill.py' && window.DistillFix && /test_distill\.py/.test(content)) { var dsv = validateBundleDelivery(content, 'test ladder level 27 distillation compression teacher student soft labels heldout quality retention no leakage latency exact rollback'); return await __pyExecGate(content, asm, dsv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'canary.py' && window.CanaryFix && /test_canary\.py/.test(content)) { var cnv = validateBundleDelivery(content, 'test ladder level 26 canary deployment bounded canary ab baseline comparison auto rollback exact rollback never 100% without approval'); return await __pyExecGate(content, asm, cnv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'flywheel.py' && window.FlywheelFix && /test_flywheel\.py/.test(content)) { var fwv = validateBundleDelivery(content, 'test ladder level 25 privacy data flywheel consent gate no consent no ingest pii redaction recall lineage hash poison detection disjoint splits snapshot rollback'); return await __pyExecGate(content, asm, fwv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'policy.py' && window.PolicyFix && /test_policy\.py/.test(content)) { var pov = validateBundleDelivery(content, 'test ladder level 24 policy safety engine allow deny escalate default deny no silent allow red-team precision recall over-refusal failures reported human escalation audit'); return await __pyExecGate(content, asm, pov, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train_adapter.py' && window.LoraFix && /test_lora\.py/.test(content)) { var lov = validateBundleDelivery(content, 'test ladder level 23 lora adapter frozen base immutable held-out improvement contamination clean merge unmerge exact rollback'); return await __pyExecGate(content, asm, lov, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train_dist.py' && window.DistFix && /test_dist\.py/.test(content)) { var dv = validateBundleDelivery(content, 'test ladder level 22 distributed training simulated workers sharded checkpoints exact resume equivalence no deadlock'); return await __pyExecGate(content, asm, dv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'serve.py' && window.TenantFix && /test_serve\.py/.test(content)) { var tv = validateBundleDelivery(content, 'test ladder level 21 multi-tenant serving hashed api keys tenant isolation quotas rate limits observability p95 audit hash'); return await __pyExecGate(content, asm, tv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'serve.py' && window.InferenceFix) { var iv = validateBundleDelivery(content, 'test ladder level 13 inference serving streaming replies kv cache batching quantization tokens-per-second'); return await __pyExecGate(content, asm, iv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'evaluate.py' && window.EvalFix) { var ev = validateBundleDelivery(content, 'test ladder level 12 evaluation harness held-out perplexity contamination checkpoint comparison'); return await __pyExecGate(content, asm, ev, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train.py' && window.ScalingFix && /scaling\.md/.test(content) && /test_train\.py/.test(content)) { var sv = validateBundleDelivery(content, 'test ladder level 11 scaling-law mixed precision gradient accumulation checkpoint'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train.py' && window.TransformerFix) { var tv = validateBundleDelivery(content, 'tiny transformer language model from scratch no pretrained weights checkpoint'); return await __pyExecGate(content, asm, tv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'prepare_data.py' && window.DatasetFix) { var dv = validateBundleDelivery(content, 'dataset bpe tokenizer train validation test no leakage'); return await __pyExecGate(content, asm, dv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'server.js' && (window.BackendCrudFix || window.AuthFix || window.RealtimeFix || window.OfflineFix)) { var __offCtx = /sync\.js|offline-queue|conflict copy/.test(String(content || '')); var __rtCtx = !__offCtx && /load-test\.js|EventSource|text\/event-stream/.test(String(content || '')); var __authCtx = !__offCtx && !__rtCtx && /auth\.js|scrypt/.test(String(content || '')); var bv = validateBundleDelivery(content, __offCtx ? 'mobile desktop offline sync merge two devices conflict preserves both' : (__rtCtx ? 'realtime scale basics live notes reconnect pagination cache rate limit load test' : (__authCtx ? 'auth security accounts own notes only' : 'backend crud notes service'))); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake ' + (__offCtx ? 'offline-sync' : (__rtCtx ? 'realtime/scale' : (__authCtx ? 'auth/security' : 'CRUD'))) + '/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
+            if (asm.files && asm.files.some(function (fl) { return /\.py$/i.test(fl.path); })) { var gv = validateBundleDelivery(content); return await __pyExecGate(content, asm, gv, 'Python bundle validation'); }
             var staticCheck = staticCheckAssembled(asm);
             if (!staticCheck.ok) return { ok: false, errors: staticCheck.errors, assembly: asm.record };
             var sandboxHtml;
@@ -5329,6 +5502,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     verified: (type === 'build') ? verified.ok : undefined,
                     checkErrors: (type === 'build') ? verified.errors : undefined,
                     runEvidence: verified.evidence || null,
+                    contribution: __contributionFor(task, cleanText),
                     providerReceipt: window.__lastBrainReceipt || null
                 };
                 appState.reviews.unshift(__rev1);
@@ -5398,6 +5572,10 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             try {
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
+                if (rev.contribution) asm.manifest.contribution = rev.contribution;
+                if (rev.runEvidence && rev.runEvidence.pythonExec) asm.manifest.pythonExecution = rev.runEvidence.pythonExec;
+                asm.manifest.creator = 'Billy Fouts';
+                asm.manifestText = JSON.stringify(asm.manifest, null, 2) + '\n';
                 const blob = buildBundleZip(asm);
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
@@ -6171,6 +6349,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     bundle: bundleRec,
                     shapeError: shapeErr,
                     runEvidence: verified.evidence || null,
+                    contribution: __contributionFor(task, cleanText),
                     planRole: task.planRole || '',
                     retryAttempts: task.retryAttempts || 0,
                     escalation: task.escalation || '',
@@ -6206,7 +6385,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-l27';
+        window.__IDIRECTOR_BUILD = 'b20261212-exec1';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
