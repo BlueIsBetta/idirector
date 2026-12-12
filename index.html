@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l24x3</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l24x4</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -5380,6 +5380,23 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             return /test ladder level 24|ladder l24|policy[ \/-]safety|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(all)
                 || !!(window.PolicyFix && PolicyFix.isPolicy(all));
         };
+        /* L24 plan fix (b20261212-l24x4): a PLAN-APPROVED skeleton
+           order dispatches Finn skeleton-first ONLY. Live l24x3:
+           Finn build/patch denied inside Maya spec -> Finn -> Devon
+           critique/patch loops, zombie Devon left queued. The plan
+           was already approved by the Director — no Maya spec, no
+           Devon QA/critique, no patch rounds (L23 went direct).
+           Gate errors are logged exact, never paraphrased. */
+        window.__planApprovedSkeleton = function (order) {
+            var t = String(order || '');
+            if (!/plan approved/i.test(t)) return '';
+            var fixes = [['PolicyFix','isPolicy'],['LoraFix','isLora'],['DistFix','isDist'],['TenantFix','isTenant'],['OptimizeFix','isOptimize'],['IngestFix','isIngest'],['WorkflowFix','isWorkflow'],['SandboxFix','isSandbox'],['RagFix','isRag'],['CapstoneFix','isCapstone'],['SafetyFix','isSafety'],['InferenceFix','isInference'],['EvalFix','isEval'],['ScalingFix','isScaling'],['TransformerFix','isTransformer'],['DatasetFix','isDataset'],['OfflineFix','isOffline'],['RealtimeFix','isRealtime'],['AuthFix','isAuth'],['BackendCrudFix','isBackendCrud'],['CalculatorFix','isCalculator'],['WeatherFix','isWeather'],['SavedStateFix','isSavedState']];
+            for (var i = 0; i < fixes.length; i++) {
+                var fx = window[fixes[i][0]];
+                try { if (fx && typeof fx[fixes[i][1]] === 'function' && fx[fixes[i][1]](t)) return fixes[i][0]; } catch (e) {}
+            }
+            return '';
+        };
         async function executeDispatchWithBrief(task) {
             if (!task || task._running) return task && task._runPromise ? task._runPromise : undefined;
             if (task._executorClaimed) return task._runPromise || { alreadyRunning: true };
@@ -5763,7 +5780,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-l24x3';
+        window.__IDIRECTOR_BUILD = 'b20261212-l24x4';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
@@ -6493,16 +6510,29 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
             var named = window.__pendingNamedAssignee || '';
             var __policyOrder = window.__isPolicyBuildText('', order);
-            var lead = __policyOrder ? opSeatByRole('Software Engineer', 'Finn') : opSeatByRole('Software Engineer', named || 'Finn');
-            var spec = opSeatByRole('Product Manager', 'Maya');
-            var qa = opSeatByRole('QA Engineer', 'Devon');
+            var __directSkeleton = window.__planApprovedSkeleton ? window.__planApprovedSkeleton(order) : '';
+            var lead = (__policyOrder || __directSkeleton) ? opSeatByRole('Software Engineer', 'Finn') : opSeatByRole('Software Engineer', named || 'Finn');
+            var spec = __directSkeleton ? null : opSeatByRole('Product Manager', 'Maya');
+            var qa = __directSkeleton ? null : opSeatByRole('QA Engineer', 'Devon');
+            if (__directSkeleton) {
+                /* Zombie sweep: queued Plan spec/QA/critique tasks for
+                   this same order from an earlier loop are blocked
+                   loudly, never left sitting (zombie Devon). */
+                (appState.tasks || []).forEach(function (t) {
+                    if (t && !t.archived && t.status === 'queued' && /^\s*Plan (spec|QA|critique)\b/i.test(t.title || '') && String(t.originalOrder || '') === String(order || '')) {
+                        t.status = 'blocked'; t.lease = null;
+                        logActivity('Plan-approved skeleton order (' + __directSkeleton + '): blocked zombie queued dispatch "' + t.title + '" (' + t.assignee + ') — Finn builds skeleton-first only, no spec/QA/patch loop.', 'error');
+                    }
+                });
+                logActivity('Plan-approved skeleton order (' + __directSkeleton + '): dispatch plan is Finn only, skeleton-first, one build round — no Maya spec, no Devon QA/critique, no patch loop.', 'info');
+            }
             if (!lead) { opRefuseLoudly(order, 'No Software Engineer is on the team, so the build plan cannot run — hire one and give the order again.'); return; }
             if (spec && spec.name === lead.name) spec = null;
             if (qa && qa.name === lead.name) qa = null;
             var lower = String(order || '').toLowerCase();
             var explicitNative = /(native (android|app)|kotlin|gradle|apk|play store|android studio|native arcore|arcore native)/.test(lower) && !/webxr|browser|web page|website/.test(lower);
             var phoneAr = /(idrop|augmented reality|\bar\b|camera|anchor|galaxy|android phone|immersive)/.test(lower);
-            var route = explicitNative ? 'native Android bundle (explicitly required)' : (phoneAr ? 'web-first WebXR bundle for the phone browser (Layer 1)' : 'web bundle');
+            var route = __directSkeleton ? 'skeleton-first direct bundle (' + __directSkeleton + '), plan already approved' : (explicitNative ? 'native Android bundle (explicitly required)' : (phoneAr ? 'web-first WebXR bundle for the phone browser (Layer 1)' : 'web bundle'));
             var steps = [];
             if (spec) steps.push(spec.name + ' (' + spec.role + ') writes the acceptance spec first.');
             steps.push(lead.name + ' (' + lead.role + ') builds the ' + route + (spec ? ', with ' + spec.name + '\'s spec in the brief' : '') + '; intake auto-retry with exact feedback, visible in the feed.');
@@ -6543,7 +6573,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             // pass; intake/assembly/sandbox/Operator ruling judge
             // every patch. Approved builds still get final QA.
             var buildTask = null, buildReview = null, qaNote = '', critiqueText = '';
-            var MAX_BUILD_ROUNDS = 3;
+            var MAX_BUILD_ROUNDS = __directSkeleton ? 1 : 3;
             for (var round = 1; round <= MAX_BUILD_ROUNDS; round++) {
                 var isPatch = round > 1;
                 buildTask = window.iDirector.createDispatch(
@@ -6568,12 +6598,19 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 window.__pendingOriginalOrder = '';
                 await window.iDirector.runDispatch(buildTask.id);
                 buildReview = reviewFor(buildTask);
+                var __gateErrors = (buildReview && buildReview.checkErrors && buildReview.checkErrors.length) ? buildReview.checkErrors.join(' | ') : 'none';
+                logActivity('Gate errors exact for "' + buildTask.title + '" round ' + round + ' (' + (buildReview ? buildReview.status : 'no review') + '): ' + __gateErrors, __gateErrors === 'none' ? 'success' : 'error');
+                if (window.logFeed) logFeed('gate-errors', 'Operator', 'Gate errors exact round ' + round + ': ' + __gateErrors, buildTask.id, buildReview ? buildReview.id : null);
                 teamSay('report', lead.name, qa ? qa.name : 'Operator',
                     'Build round ' + round + ' finished. Evidence: ' + reviewEvidenceLine(buildReview) + '.', buildTask.id, buildReview ? buildReview.id : null);
                 if (buildReview && buildReview.status === 'approved') break;
                 if (!qa) {
-                    if (window.logFeed) logFeed('escalation', 'Operator', 'Build denied and no QA seat is on the team to critique it — structured escalation: ' + reviewEvidenceLine(buildReview), buildTask.id, buildReview ? buildReview.id : null);
-                    qaNote = ' No QA seat for critique; denial stands.';
+                    var __denyWhy = __directSkeleton
+                        ? 'Plan-approved skeleton build denied in its single Finn round — no Maya/Devon/patch loop by design; gate errors exact: ' + __gateErrors + '. Structured escalation: ' + reviewEvidenceLine(buildReview)
+                        : 'Build denied and no QA seat is on the team to critique it — structured escalation: ' + reviewEvidenceLine(buildReview);
+                    if (window.logFeed) logFeed('escalation', 'Operator', __denyWhy, buildTask.id, buildReview ? buildReview.id : null);
+                    logActivity(__denyWhy, 'error');
+                    qaNote = __directSkeleton ? ' Single Finn skeleton round; denial stands with exact gate errors logged.' : ' No QA seat for critique; denial stands.';
                     break;
                 }
                 if (round >= MAX_BUILD_ROUNDS) {
