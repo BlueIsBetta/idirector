@@ -944,7 +944,7 @@
                             <button onclick="clearNvidiaKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
                         </div>
                         <p id="nvidia-status-line" class="text-[11px] text-slate-400 mt-1">No NVIDIA key saved in this browser yet.</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL /api/nvidia (this app’s own relay to NVIDIA).</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions (this app’s own relay to NVIDIA).</p>
                     </div>
 
                     <div id="hunt-section" class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
@@ -1023,7 +1023,7 @@ Every teammate gets their OWN free key per provider — never a copy of another 
 
 ## Issuing NVIDIA Brains
 
-NVIDIA calls from this app go through the app's own relay (/api/nvidia) — the provider blocks direct browser calls, the relay is what makes tests answer. To issue: generate the member's key in the Director's NVIDIA account, copy it at once (shown once), paste it into the member's row in Brain → Teammate keys, set their assigned NVIDIA model, Save, then Test. A key counts as issued only when the Test answers "Works — NVIDIA answered". If a test fails twice, diagnose before concluding (see the problem-solving method) and leave the member on the shared fallback meanwhile, reported by name.
+NVIDIA calls from this app go through the app's own relay (https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions) — the provider blocks direct browser calls, the relay is what makes tests answer. To issue: generate the member's key in the Director's NVIDIA account, copy it at once (shown once), paste it into the member's row in Brain → Teammate keys, set their assigned NVIDIA model, Save, then Test. A key counts as issued only when the Test answers "Works — NVIDIA answered". If a test fails twice, diagnose before concluding (see the problem-solving method) and leave the member on the shared fallback meanwhile, reported by name.
 
 ## Key Governance — Operator only
 
@@ -3172,10 +3172,10 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         // idirector-nvidia-v1, never in the app files. NVIDIA speaks the
         // OpenAI chat API. NVIDIA's API sends no CORS headers, so a
         // browser cannot call it directly: NVIDIA calls go to the
-        // same-origin relay at /api/nvidia, which forwards them to
-        // NVIDIA server-side (see api/nvidia.js, deployed with the app).
+        // Cloudflare Worker relay, which forwards them to
+        // NVIDIA server-side (see worker/nvidia-relay.js).
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
-        const NVIDIA_API_URL = '/api/nvidia';
+        const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
         const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
         const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'mistralai/mistral-large-4-1t-a52b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'google/gemma-3-12b-it'];
         function getNvidiaConfig() {
