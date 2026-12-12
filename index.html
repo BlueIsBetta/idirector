@@ -2138,6 +2138,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var lang = String((b && b.language) || '').toLowerCase();
             if (lang === 'android' || lang === 'kotlin') return 'android';
             if (lang === 'html' || lang === 'javascript' || lang === 'web' || lang === 'js') return 'web';
+            if (lang === 'node' || lang === 'backend') return 'backend';
             return 'unknown';
         }
         // v2.44 intake fix (live failure Dec 10): a seat delivered prose
@@ -2287,7 +2288,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 return { ok: false, kind: inferred, bundle: null, checks: checks, errors: checks.filter(function (c) { return !c.pass; }).map(function (c) { return c.label + (c.detail ? ': ' + c.detail : ''); }) };
             }
             var kind = bundleKindOf(b);
-            add('kind', 'Known bundle language shape (web or android)', kind !== 'unknown', kind === 'unknown' ? 'Unknown language "' + b.language + '". Supported shapes: html/javascript (web), android/kotlin.' : '');
+            add('kind', 'Known bundle language shape (web, android, or node backend)', kind !== 'unknown', kind === 'unknown' ? 'Unknown language "' + b.language + '". Supported shapes: html/javascript (web), android/kotlin, node (backend).' : '');
             var all = b.files.map(function (f) { return f.content; }).join('\n');
             var paths = b.files.map(function (f) { return f.path; });
             function hasPath(re) { return paths.some(function (p) { return re.test(p); }); }
@@ -2428,6 +2429,22 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     add('xr-session-cleanup', 'Half-started XR session ended in catch/finally on failure', cleanupOk, 'Wrap session start in try/catch and in the catch end the half-started session: if (session) { try { await session.end(); } catch (_) {} } so retap is not blocked.');
                     add('xr-error-retry', 'Exact AR error shown on screen with retry', /(?:textContent|innerText)\s*=[^;]*(?:error|err|message)/i.test(all) && /retry/i.test(all), 'On failure show the exact error (status.textContent = String(error)) and offer a retry button.');
                 }
+            }
+            if (kind === 'backend' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+                var __bcFiles2 = ['server.js', 'package.json', 'README.md', 'test.js'];
+                var __bcMiss2 = __bcFiles2.filter(function (p) { return paths.indexOf(p) === -1; });
+                add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
+                    __bcMiss2.length === 0 && paths.length === 4,
+                    __bcMiss2.length ? 'Missing required backend CRUD file(s): ' + __bcMiss2.join(', ') + ' — package.json alone is refused.' : 'Extra files beyond the four-file skeleton are refused.');
+                add('backend-crud-entry', 'Backend entry is server.js', b.entry === 'server.js', 'Entry must be server.js.');
+                add('backend-crud-routes', 'CRUD routes POST/GET/PUT/DELETE /notes with 404',
+                    /createServer/.test(all) && /POST/.test(all) && /PUT/.test(all) && /DELETE/.test(all) && /note not found/.test(all),
+                    'server.js must implement create/list/edit/delete plus note-not-found 404.');
+                add('backend-crud-output', 'test.js HTTP round-trip PASS lines + ALL TESTS RAN CLEAN',
+                    /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /create note/.test(all) && /delete note/.test(all) && /missing note 404/.test(all),
+                    'test.js must prove CRUD round-trip with PASS output ending ALL TESTS RAN CLEAN.');
+                var __bcSyn = syntaxErrorsForBundle(b);
+                add('syntax-valid', 'Every JS/JSON/inline script parses (no syntax errors)', __bcSyn.length === 0, __bcSyn.join('; '));
             }
             if (kind === 'android') {
                 add('android-settings', 'settings.gradle(.kts) present', hasPath(/(^|\/)settings\.gradle(\.kts)?$/), 'Missing settings.gradle(.kts).');
@@ -2840,7 +2857,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
-            if (window.BackendCrudFix && asm.entry === 'server.js') { var bv = validateBundleDelivery(content); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake CRUD/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
+            if (window.BackendCrudFix && asm.entry === 'server.js') { var bv = validateBundleDelivery(content, 'backend crud notes service'); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake CRUD/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
             var staticCheck = staticCheckAssembled(asm);
             if (!staticCheck.ok) return { ok: false, errors: staticCheck.errors, assembly: asm.record };
             var sandboxHtml;
@@ -9707,6 +9724,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     result.evidenceText = 'Artifact: ' + result.artifact.files.map(function (f) { return f.path + ' (' + f.bytes + ' B)'; }).join(', ') +
       '; review ' + result.artifact.reviewStatus + '; score ' + result.score + '%; negative fixture denied: ' + neg.correctlyDenied;
     result.reviewStatus = review ? review.status : 'none';
+    if (result.pass && result.reviewStatus !== 'approved') { result.pass = false; result.failed.push('operator-review:' + result.reviewStatus); }
     result.at = new Date().toISOString();
     result.verdict = result.pass ? 'APPROVED' : 'DENIED';
     result.feedback = 'Verdict: ' + result.verdict + ' (score ' + result.score + '%, gate ' + level.threshold + '%)' +
