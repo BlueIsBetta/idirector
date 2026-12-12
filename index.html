@@ -291,6 +291,7 @@
             background:linear-gradient(90deg,#F99D1B,#E78F00); box-shadow:0 8px 22px rgba(249,157,27,.35);
             transition:transform .15s; white-space:nowrap; }
         #license-upgrade-btn:hover { transform:scale(1.03); }
+        #license-upgrade-btn.hidden, .sx-activate.hidden { display:none !important; }
         .sx-newtask { display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:12px;
             background:#5B4CE0; color:#fff; font-size:13px; font-weight:600; transition:background .15s; }
         .sx-newtask:hover { background:#4F4086; }
@@ -944,7 +945,7 @@
                             <button onclick="clearNvidiaKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
                         </div>
                         <p id="nvidia-status-line" class="text-[11px] text-slate-400 mt-1">No NVIDIA key saved in this browser yet.</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions (this app’s own relay to NVIDIA).</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL /api/nvidia (this app’s own relay to NVIDIA).</p>
                     </div>
 
                     <div id="hunt-section" class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
@@ -1023,7 +1024,7 @@ Every teammate gets their OWN free key per provider — never a copy of another 
 
 ## Issuing NVIDIA Brains
 
-NVIDIA calls from this app go through the app's own relay (https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions) — the provider blocks direct browser calls, the relay is what makes tests answer. To issue: generate the member's key in the Director's NVIDIA account, copy it at once (shown once), paste it into the member's row in Brain → Teammate keys, set their assigned NVIDIA model, Save, then Test. A key counts as issued only when the Test answers "Works — NVIDIA answered". If a test fails twice, diagnose before concluding (see the problem-solving method) and leave the member on the shared fallback meanwhile, reported by name.
+NVIDIA calls from this app go through the app's own relay (/api/nvidia) — the provider blocks direct browser calls, the relay is what makes tests answer. To issue: generate the member's key in the Director's NVIDIA account, copy it at once (shown once), paste it into the member's row in Brain → Teammate keys, set their assigned NVIDIA model, Save, then Test. A key counts as issued only when the Test answers "Works — NVIDIA answered". If a test fails twice, diagnose before concluding (see the problem-solving method) and leave the member on the shared fallback meanwhile, reported by name.
 
 ## Key Governance — Operator only
 
@@ -1378,8 +1379,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     </div>
                     <div class="sx-activate">
                         <div>
-                            <div class="sx-activate-title">iDROP $14.99</div>
-                            <div class="sx-activate-sub">Instant crew drop &amp; live studio pass</div>
+                            <div class="sx-activate-title">iDIRECTOR Studio $14.99</div>
+                            <div class="sx-activate-sub">Studio &amp; Command Edition — one-time, no subscription</div>
                         </div>
                         <button class="sx-activate-btn" onclick="openLicenseModal()">Activate $14.99</button>
                     </div>
@@ -3172,10 +3173,10 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         // idirector-nvidia-v1, never in the app files. NVIDIA speaks the
         // OpenAI chat API. NVIDIA's API sends no CORS headers, so a
         // browser cannot call it directly: NVIDIA calls go to the
-        // Cloudflare Worker relay, which forwards them to
-        // NVIDIA server-side (see worker/nvidia-relay.js).
+        // same-origin relay at /api/nvidia, which forwards them to
+        // NVIDIA server-side (see api/nvidia.js, deployed with the app).
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
-        const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
+        const NVIDIA_API_URL = '/api/nvidia';
         const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
         const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'mistralai/mistral-large-4-1t-a52b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'google/gemma-3-12b-it'];
         function getNvidiaConfig() {
@@ -6929,6 +6930,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 var badge = document.getElementById('license-badge');
                 if (upBtn) upBtn.classList.toggle('hidden', active);
                 if (badge) badge.classList.toggle('hidden', !active);
+                document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.toggle('hidden', active); });
                 var st = document.getElementById('license-status-line');
                 if (st) {
                     if (active) st.innerText = 'Licensed — Studio & Command Edition. Unlimited dispatches, full team, approvals, every export format.';
@@ -6976,7 +6978,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, Finn, Maya and Riley, reviews view-only, exports as .txt with a demo watermark. Paid ($14.99, one-time): unlimited dispatches, the full team plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Honest part: no server checks the key — it is checked in this browser only, by format and checksum. Keys are issued by hand after a Stripe payment; there is no automatic webhook, database, or email yet. A lost key needs a new one from the team.</p><div class="flex space-x-2 mt-3"><input type="text" id="license-key-input" placeholder="IDR-XXXX-XXXX-XXXX-XXXX" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
         (function licenseInjectUI() {
             var btn = document.querySelector('button[onclick="openNewTaskModal()"]');
-            if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDROP $14.99</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
+            if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDIRECTOR Studio $14.99</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
             document.body.insertAdjacentHTML('beforeend', LICENSE_MODAL_HTML);
             var hunt = document.getElementById('hunt-section');
             if (hunt) hunt.insertAdjacentHTML('afterend', LICENSE_SECTION_HTML);
