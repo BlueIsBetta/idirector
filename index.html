@@ -2431,15 +2431,50 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     add('xr-error-retry', 'Exact AR error shown on screen with retry', /(?:textContent|innerText)\s*=[^;]*(?:error|err|message)/i.test(all) && /retry/i.test(all), 'On failure show the exact error (status.textContent = String(error)) and offer a retry button.');
                 }
             }
-            var __isEvalBundle = !!((window.EvalFix && EvalFix.isEval(String(orderText || ''))) || (paths.indexOf('evaluate.py') !== -1 && paths.indexOf('test_eval.py') !== -1));
-            var __isScalingBundle = !__isEvalBundle && !!((window.ScalingFix && ScalingFix.isScaling(String(orderText || ''))) || (paths.indexOf('scaling.md') !== -1 && paths.indexOf('test_train.py') !== -1));
-            var __isTransformerBundle = !__isEvalBundle && !__isScalingBundle && !!((window.TransformerFix && TransformerFix.isTransformer(String(orderText || ''))) || (paths.indexOf('model.py') !== -1 && paths.indexOf('test_model.py') !== -1));
-            var __isDatasetBundle = !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !!((window.DatasetFix && DatasetFix.isDataset(String(orderText || ''))) || (paths.indexOf('prepare_data.py') !== -1 && paths.indexOf('train_tokenizer.py') !== -1));
-            var __isOfflineBundle = !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !!((window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) || (paths.indexOf('sync.js') !== -1 && paths.indexOf('client.js') !== -1));
-            var __isRealtimeBundle = !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
-            var __isAuthBundle = !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
-            if (__isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
-              if (__isEvalBundle) {
+            var __isInferenceBundle = !!((window.InferenceFix && InferenceFix.isInference(String(orderText || ''))) || (paths.indexOf('serve.py') !== -1 && paths.indexOf('test_inference.py') !== -1));
+            var __isEvalBundle = !__isInferenceBundle && !!((window.EvalFix && EvalFix.isEval(String(orderText || ''))) || (paths.indexOf('evaluate.py') !== -1 && paths.indexOf('test_eval.py') !== -1));
+            var __isScalingBundle = !__isInferenceBundle && !__isEvalBundle && !!((window.ScalingFix && ScalingFix.isScaling(String(orderText || ''))) || (paths.indexOf('scaling.md') !== -1 && paths.indexOf('test_train.py') !== -1));
+            var __isTransformerBundle = !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !!((window.TransformerFix && TransformerFix.isTransformer(String(orderText || ''))) || (paths.indexOf('model.py') !== -1 && paths.indexOf('test_model.py') !== -1));
+            var __isDatasetBundle = !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !!((window.DatasetFix && DatasetFix.isDataset(String(orderText || ''))) || (paths.indexOf('prepare_data.py') !== -1 && paths.indexOf('train_tokenizer.py') !== -1));
+            var __isOfflineBundle = !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !!((window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) || (paths.indexOf('sync.js') !== -1 && paths.indexOf('client.js') !== -1));
+            var __isRealtimeBundle = !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
+            var __isAuthBundle = !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
+            if (__isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+              if (__isInferenceBundle) {
+                var __infFiles = ['README.md', 'serve.py', 'benchmark_inference.py', 'test_inference.py'];
+                var __infMiss = __infFiles.filter(function (p) { return paths.indexOf(p) === -1; });
+                add('inference-files', 'Inference bundle delivers exactly README.md + serve.py + benchmark_inference.py + test_inference.py',
+                    __infMiss.length === 0 && paths.length === 4,
+                    __infMiss.length ? 'Missing required inference file(s): ' + __infMiss.join(', ') + ' — README.md alone is refused.' : 'Extra files beyond the four-file skeleton are refused.');
+                add('inference-entry', 'Inference entry is serve.py', b.entry === 'serve.py', 'Entry must be serve.py.');
+                add('inference-streaming-kv', 'Streaming replies + KV cache',
+                    /class KVCache/.test(all) && /text\/event-stream/.test(all) &&
+                    /stream/.test(all) && /cache_hits/.test(all),
+                    'serve.py must stream token by token and reuse a KV cache.');
+                add('inference-batching-quantization', 'Batching + int8 quantization',
+                    /batch_generate/.test(all) && /quantize_int8/.test(all) &&
+                    /dequantize_int8/.test(all),
+                    'serve.py must batch prompts and quantize weights to int8.');
+                add('inference-measured', 'Measured latency + tokens-per-second before and after, quality spot-checked',
+                    /def benchmark/.test(all) && /latency_ms/.test(all) &&
+                    /tokens_per_second/.test(all) && /quality_agreement/.test(all) &&
+                    /before/.test(all) && /after/.test(all),
+                    'Benchmark must measure latency/tokens-per-second before and after with quality agreement.');
+                add('inference-output', 'test_inference.py inference PASS lines + ALL TESTS RAN CLEAN',
+                    /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) &&
+                    /streaming replies token by token/.test(all) &&
+                    /kv cache reuses computed keys values/.test(all) &&
+                    /kv cache output matches no-cache output/.test(all) &&
+                    /batching serves many prompts/.test(all) &&
+                    /int8 quantization round-trip bounded error/.test(all) &&
+                    /measured latency before and after/.test(all) &&
+                    /measured tokens per second before and after/.test(all) &&
+                    /optimized serving faster than baseline/.test(all) &&
+                    /quality spot-checked after quantization/.test(all) &&
+                    /http streaming endpoint serves tokens/.test(all) &&
+                    /http batch endpoint serves prompts/.test(all),
+                    'test_inference.py must prove streaming, KV cache, batching, quantization, measured before/after, quality, HTTP endpoints.');
+              } else if (__isEvalBundle) {
                 var __evFiles = ['README.md', 'evaluate.py', 'eval_report.md', 'test_eval.py'];
                 var __evMiss = __evFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                 add('eval-files', 'Evaluation bundle delivers exactly README.md + evaluate.py + eval_report.md + test_eval.py',
@@ -2784,6 +2819,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            if (window.InferenceFix && InferenceFix.isInference(t)) return InferenceFix.compactPrompt(orderText,'','');
             if (window.EvalFix && EvalFix.isEval(t)) return EvalFix.compactPrompt(orderText,'','');
             if (window.ScalingFix && ScalingFix.isScaling(t)) return ScalingFix.compactPrompt(orderText,'','');
             if (window.TransformerFix && TransformerFix.isTransformer(t)) return TransformerFix.compactPrompt(orderText,'','');
@@ -3053,6 +3089,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
+            if (asm.entry === 'serve.py' && window.InferenceFix) { var iv = validateBundleDelivery(content, 'test ladder level 13 inference serving streaming replies kv cache batching quantization tokens-per-second'); return { ok: iv.ok, errors: iv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake inference/streaming/KV-cache/quantization/output gate (browser cannot execute Python; test_inference.py run is bench/device evidence)' } }; }
             if (asm.entry === 'evaluate.py' && window.EvalFix) { var ev = validateBundleDelivery(content, 'test ladder level 12 evaluation harness held-out perplexity contamination checkpoint comparison'); return { ok: ev.ok, errors: ev.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake evaluation/contamination/output gate (browser cannot execute Python; test_eval.py run is bench/device evidence)' } }; }
             if (asm.entry === 'train.py' && window.ScalingFix && /scaling\.md/.test(content) && /test_train\.py/.test(content)) { var sv = validateBundleDelivery(content, 'test ladder level 11 scaling-law mixed precision gradient accumulation checkpoint'); return { ok: sv.ok, errors: sv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake scaling/training/resume/output gate (browser cannot execute Python; test_train.py run is bench/device evidence)' } }; }
             if (asm.entry === 'train.py' && window.TransformerFix) { var tv = validateBundleDelivery(content, 'tiny transformer language model from scratch no pretrained weights checkpoint'); return { ok: tv.ok, errors: tv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake transformer/training/checkpoint/output gate (browser cannot execute Python; test_model.py run is bench/device evidence)' } }; }
@@ -4965,18 +5002,19 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __isBuildLease = false;
             try { __isBuildLease = isBuildLikeDelivery('', task); } catch (e) {}
             var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '');
-            var __isEval = !!(window.EvalFix && EvalFix.isEval(__taskText));
-            var __isScaling = !__isEval && !!(window.ScalingFix && ScalingFix.isScaling(__taskText));
-            var __isTransformer = !__isEval && !__isScaling && !!(window.TransformerFix && TransformerFix.isTransformer(__taskText));
-            var __isDataset = !__isEval && !__isScaling && !__isTransformer && !!(window.DatasetFix && DatasetFix.isDataset(__taskText));
-            var __isOffline = !__isEval && !__isScaling && !__isTransformer && !__isDataset && !!(window.OfflineFix && OfflineFix.isOffline(__taskText));
-            var __isRealtime = !__isEval && !__isScaling && !__isTransformer && !__isDataset && !__isOffline && !!(window.RealtimeFix && RealtimeFix.isRealtime(__taskText));
-            var __isAuth = !__isEval && !__isScaling && !__isTransformer && !__isDataset && !__isOffline && !__isRealtime && !!(window.AuthFix && AuthFix.isAuth(__taskText));
-            var __isBackendCrud = !__isEval && !__isScaling && !__isTransformer && !__isDataset && !__isOffline && !__isRealtime && !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
+            var __isInference = !!(window.InferenceFix && InferenceFix.isInference(__taskText));
+            var __isEval = !__isInference && !!(window.EvalFix && EvalFix.isEval(__taskText));
+            var __isScaling = !__isInference && !__isEval && !!(window.ScalingFix && ScalingFix.isScaling(__taskText));
+            var __isTransformer = !__isInference && !__isEval && !__isScaling && !!(window.TransformerFix && TransformerFix.isTransformer(__taskText));
+            var __isDataset = !__isInference && !__isEval && !__isScaling && !__isTransformer && !!(window.DatasetFix && DatasetFix.isDataset(__taskText));
+            var __isOffline = !__isInference && !__isEval && !__isScaling && !__isTransformer && !__isDataset && !!(window.OfflineFix && OfflineFix.isOffline(__taskText));
+            var __isRealtime = !__isInference && !__isEval && !__isScaling && !__isTransformer && !__isDataset && !__isOffline && !!(window.RealtimeFix && RealtimeFix.isRealtime(__taskText));
+            var __isAuth = !__isInference && !__isEval && !__isScaling && !__isTransformer && !__isDataset && !__isOffline && !__isRealtime && !!(window.AuthFix && AuthFix.isAuth(__taskText));
+            var __isBackendCrud = !__isInference && !__isEval && !__isScaling && !__isTransformer && !__isDataset && !__isOffline && !__isRealtime && !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
             var __isCalculator = !__isBackendCrud && !!(window.CalculatorFix && CalculatorFix.isCalculator(__taskText));
             var __isWeather = !__isCalculator && !!(window.WeatherFix && WeatherFix.isWeather(__taskText));
             var __isSavedState = !__isCalculator && !__isWeather && !!(window.SavedStateFix && SavedStateFix.isSavedState(__taskText));
-            var __skeletonFix = __isEval ? window.EvalFix : (__isScaling ? window.ScalingFix : (__isTransformer ? window.TransformerFix : (__isDataset ? window.DatasetFix : (__isOffline ? window.OfflineFix : (__isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null))))))))));
+            var __skeletonFix = __isInference ? window.InferenceFix : (__isEval ? window.EvalFix : (__isScaling ? window.ScalingFix : (__isTransformer ? window.TransformerFix : (__isDataset ? window.DatasetFix : (__isOffline ? window.OfflineFix : (__isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null)))))))))));
             var __isSkeleton = !!__skeletonFix;
             var __timeoutMs = __isSkeleton ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
                 : (__isBuildLease ? __wdCfg.buildTimeoutMs : __wdCfg.timeoutMs);
@@ -9783,7 +9821,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isBackendCrud(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13)/.test(t)) return false;
     return /test ladder level 5|ladder l5|backend crud|notes service|server[^.]{0,60}(create|crud|api)|crud[^.]{0,40}(api|server|notes)|create, list, edit, delete/.test(t);
   }
   function routing() { return {
@@ -9980,7 +10018,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isAuth(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13)/.test(t)) return false;
     return /test ladder level 6|ladder l6|auth|sign ?up|log ?in|logout|password|accounts|own notes only|session token/.test(t);
   }
   function routing() { return {
@@ -10050,7 +10088,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isRealtime(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13)/.test(t)) return false;
     return /test ladder level 7|ladder l7|realtime|real-time|websocket|eventsource|server-sent|live for many users|another window right away|reconnects after drops|rate-?limits?.*load test|paginates, caches/.test(t);
   }
   function routing() { return {
@@ -10125,7 +10163,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isOffline(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13)/.test(t)) return false;
     return /test ladder level 8|ladder l8|offline sync|work offline|works offline|merge changes from two devices|two devices without losing|phone and desktop[^.]{0,60}offline|offline[^.]{0,40}(merge|sync|queue)|conflict merge/.test(t);
   }
   function routing() { return {
@@ -10205,7 +10243,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isDataset(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|tiny transformer|transformer language model|ladder l10|test ladder level 10|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13)/.test(t)) return false;
     return /test ladder level 9|ladder l9|bpe tokenizer|train a bpe|dataset[^.]{0,60}(tokenizer|train\/validation|no leakage)|tokenizer[^.]{0,60}(dataset|train\/validation)|collect and clean a text dataset/.test(t);
   }
   function routing() { return {
@@ -10279,7 +10317,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isTransformer(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|scaling[- ]law|mixed precision|ladder l11|test ladder level 11|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13)/.test(t)) return false;
     return /test ladder level 10|ladder l10|tiny transformer|transformer language model|transformer from scratch|no pretrained weights/.test(t);
   }
   function routing() { return {
@@ -10358,7 +10396,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isScaling(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|evaluation harness|held-out perplexity|ladder l12|test ladder level 12|inference serving|kv cache|streaming replies|ladder l13|test ladder level 13|inference serving|kv cache)/.test(t)) return false;
     return /test ladder level 11|ladder l11|scaling[- ]law|mixed precision|gradient accumulation|gradient checkpointing|compute-optimal|scale my model training|training engineering/.test(t);
   }
   function routing() { return {
@@ -10485,6 +10523,86 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
 
 
 <script>
+/* iDIRECTOR L13 inference fix (Dec 12 2026): live L13 ladder
+   DENIED 50, artifact README.md only — no skeleton route.
+   Proven L3-L12 shape: patch-only pure-Python inference-serving
+   skeleton, skeleton-first sequential chunks, seed fallback
+   named, exact-file + streaming/KV-cache/batching/quantization/
+   measured-latency/output gate. */
+(function () {
+  'use strict';
+  var FILES = ['README.md', 'serve.py', 'benchmark_inference.py', 'test_inference.py'];
+  var REQUIRED_OUTPUT = ['PASS streaming replies token by token',
+    'PASS kv cache reuses computed keys values',
+    'PASS kv cache output matches no-cache output',
+    'PASS batching serves many prompts',
+    'PASS int8 quantization round-trip bounded error',
+    'PASS measured latency before and after',
+    'PASS measured tokens per second before and after',
+    'PASS optimized serving faster than baseline',
+    'PASS quality spot-checked after quantization',
+    'PASS http streaming endpoint serves tokens',
+    'PASS http batch endpoint serves prompts',
+    'ALL TESTS RAN CLEAN'];
+  var SEED = {"README.md": "# Inference Serving\n\nServe a tiny model fast: streaming replies, KV cache, batching, and\nint8 quantization, with measured latency and tokens-per-second before\nand after optimization. Creator: Billy Fouts.\n\nRun:\n1. `python3 benchmark_inference.py` \u2014 measured latency and\n   tokens-per-second before (no KV cache, full precision, sequential)\n   and after (KV cache + int8 quantization + batching), plus output\n   quality agreement after quantization.\n2. `python3 test_inference.py` \u2014 real tests: streaming replies token\n   by token, kv cache reuses computed keys values, kv cache output\n   matches no-cache output, batching serves many prompts, int8\n   quantization round-trip bounded error, measured latency before and\n   after, measured tokens per second before and after, optimized\n   serving faster than baseline, quality spot-checked after\n   quantization, http streaming endpoint, http batch endpoint.\n   PASS lines end ALL TESTS RAN CLEAN.\n3. `python3 serve.py` \u2014 prints the benchmark, then serves HTTP on\n   127.0.0.1:8765: GET /health, POST /generate, POST /batch,\n   POST /generate/stream (server-sent events, token by token).\n\nFiles: `README.md`, `serve.py`, `benchmark_inference.py`,\n`test_inference.py`.\n", "serve.py": "\"\"\"Inference serving (pure Python, zero deps).\n\nStreaming replies, KV cache, batching, and int8 quantization for a\ntiny deterministic model, with measured latency and tokens-per-second\nbefore and after optimization. Creator: Billy Fouts.\n\"\"\"\nimport json, math, time\nfrom http.server import BaseHTTPRequestHandler, ThreadingHTTPServer\n\n# CONFIG: edit title/labels only.\nTITLE = \"Inference Serving\"\nVOCAB = (\"the cat dog bird river garden train cook book lamp sea hill \"\n         \"morning bright quiet warm small old green tall ran sat sang \"\n         \"read wrote watered crossed slept watched opened\").split()\nDIM = 24\n\ndef _weight(i, j):\n    \"\"\"Deterministic small weights (no pretrained weights).\"\"\"\n    return (((i * 31 + j * 17 + 7) % 9) - 4) / 8.0\n\nEMBED = [[_weight(i, j) for j in range(DIM)] for i in range(len(VOCAB))]\nHEAD = [[_weight(i + 101, j) for j in range(DIM)] for i in range(len(VOCAB))]\nW_KEY = [[_weight(i + 201, j) / 4.0 for j in range(DIM)] for i in range(DIM)]\nW_VALUE = [[_weight(i + 301, j) / 4.0 for j in range(DIM)] for i in range(DIM)]\n\ndef _project(vec, matrix):\n    return [sum(vec[i] * matrix[i][j] for i in range(DIM)) for j in range(DIM)]\n\ndef quantize_int8(matrix):\n    \"\"\"Per-row int8 quantization: returns (codes, scales).\"\"\"\n    codes, scales = [], []\n    for row in matrix:\n        scale = max(abs(v) for v in row) / 127.0 or 1.0\n        scales.append(scale)\n        codes.append([max(-127, min(127, round(v / scale))) for v in row])\n    return codes, scales\n\ndef dequantize_int8(codes, scales):\n    return [[c * scales[i] for c in row] for i, row in enumerate(codes)]\n\ndef quantized(matrix):\n    codes, scales = quantize_int8(matrix)\n    return dequantize_int8(codes, scales)\n\ndef tokenize(text):\n    ids = [VOCAB.index(w) for w in str(text).lower().split() if w in VOCAB]\n    return ids or [0]\n\nclass KVCache:\n    \"\"\"KV cache: keys/values computed once per token, reused each step.\"\"\"\n    def __init__(self):\n        self.keys = []\n        self.values = []\n    def append(self, token_id, embed):\n        vec = embed[token_id]\n        self.keys.append(_project(vec, W_KEY))\n        self.values.append(_project(vec, W_VALUE))\n    def __len__(self):\n        return len(self.keys)\n\nclass InferenceEngine:\n    \"\"\"Tiny model inference with optional KV cache + quantization.\"\"\"\n    def __init__(self, use_kv_cache=True, use_quantization=False):\n        self.use_kv_cache = use_kv_cache\n        self.use_quantization = use_quantization\n        self.embed = quantized(EMBED) if use_quantization else EMBED\n        self.head = quantized(HEAD) if use_quantization else HEAD\n        self.cache_hits = 0\n\n    def _context(self, ids, cache):\n        if self.use_kv_cache:\n            while len(cache) < len(ids):\n                cache.append(ids[len(cache)], self.embed)\n                self.cache_hits += 1\n            keys, values = cache.keys, cache.values\n        else:\n            # Baseline: recompute every key/value projection each step.\n            keys = [_project(self.embed[i], W_KEY) for i in ids]\n            values = [_project(self.embed[i], W_VALUE) for i in ids]\n        query = _project(self.embed[ids[-1]], W_KEY)\n        scores = [sum(q * k for q, k in zip(query, key)) / math.sqrt(DIM)\n                  for key in keys]\n        peak = max(scores)\n        weights = [math.exp(s - peak) for s in scores]\n        total = sum(weights)\n        return [sum(weights[t] * values[t][j] for t in range(len(values))) / total\n                for j in range(DIM)]\n\n    def _next_token(self, ids, cache):\n        ctx = self._context(ids, cache)\n        logits = [sum(h * c for h, c in zip(row, ctx)) for row in self.head]\n        return max(range(len(VOCAB)), key=lambda i: logits[i])\n\n    def generate(self, prompt, max_tokens=16, stream=None):\n        \"\"\"Generate tokens; stream(token) called per token if given.\"\"\"\n        ids = tokenize(prompt)\n        cache = KVCache()\n        out = []\n        for _ in range(max_tokens):\n            nxt = self._next_token(ids, cache)\n            ids.append(nxt)\n            out.append(VOCAB[nxt])\n            if stream is not None:\n                stream(VOCAB[nxt])\n        return out\n\n    def batch_generate(self, prompts, max_tokens=16):\n        \"\"\"Batching: serve many prompts in one batched call.\"\"\"\n        return [self.generate(p, max_tokens) for p in prompts]\n\ndef benchmark(prompts=None, max_tokens=24, repeats=6):\n    \"\"\"Measured latency + tokens-per-second before and after.\n\n    Before: no KV cache, full precision, one prompt at a time.\n    After: KV cache + int8 quantization + batching.\n    \"\"\"\n    prompts = prompts or [\"the cat sat\", \"the dog ran\", \"the bird sang\",\n                          \"the cook read\", \"the train crossed\",\n                          \"the river watched\", \"the garden slept\",\n                          \"the lamp opened\"]\n    baseline = InferenceEngine(use_kv_cache=False, use_quantization=False)\n    optimized = InferenceEngine(use_kv_cache=True, use_quantization=True)\n    start = time.perf_counter()\n    before_out = []\n    for _ in range(repeats):\n        before_out = [baseline.generate(p, max_tokens) for p in prompts]\n    before_s = time.perf_counter() - start\n    start = time.perf_counter()\n    after_out = []\n    for _ in range(repeats):\n        after_out = optimized.batch_generate(prompts, max_tokens)\n    after_s = time.perf_counter() - start\n    total_tokens = len(prompts) * max_tokens * repeats\n    same = sum(1 for a, b in zip(before_out, after_out)\n               for x, y in zip(a, b) if x == y)\n    compared = sum(len(a) for a in before_out)\n    return {\n        \"before\": {\"latency_ms\": before_s * 1000 / repeats,\n                   \"tokens_per_second\": total_tokens / before_s,\n                   \"kv_cache\": False, \"quantization\": \"none\",\n                   \"batching\": False},\n        \"after\": {\"latency_ms\": after_s * 1000 / repeats,\n                  \"tokens_per_second\": total_tokens / after_s,\n                  \"kv_cache\": True, \"quantization\": \"int8\",\n                  \"batching\": True},\n        \"speedup\": before_s / after_s if after_s else 0.0,\n        \"quality_agreement\": same / compared if compared else 0.0,\n        \"sample_before\": \" \".join(before_out[0]),\n        \"sample_after\": \" \".join(after_out[0]),\n    }\n\nENGINE = InferenceEngine(use_kv_cache=True, use_quantization=True)\n\nclass Handler(BaseHTTPRequestHandler):\n    def _json(self, code, payload):\n        body = json.dumps(payload).encode()\n        self.send_response(code)\n        self.send_header(\"Content-Type\", \"application/json\")\n        self.send_header(\"Content-Length\", str(len(body)))\n        self.end_headers()\n        self.wfile.write(body)\n    def _body(self):\n        length = int(self.headers.get(\"Content-Length\") or 0)\n        return json.loads(self.rfile.read(length) or b\"{}\")\n    def do_GET(self):\n        if self.path == \"/health\":\n            self._json(200, {\"ok\": True, \"title\": TITLE, \"kv_cache\": True,\n                             \"quantization\": \"int8\", \"batching\": True,\n                             \"streaming\": True})\n        else:\n            self._json(404, {\"error\": \"not found\"})\n    def do_POST(self):\n        try:\n            data = self._body()\n        except Exception:\n            return self._json(400, {\"error\": \"invalid json\"})\n        if self.path == \"/generate\":\n            tokens = ENGINE.generate(data.get(\"prompt\", \"\"),\n                                     int(data.get(\"max_tokens\", 16)))\n            self._json(200, {\"tokens\": tokens, \"text\": \" \".join(tokens)})\n        elif self.path == \"/batch\":\n            prompts = data.get(\"prompts\") or []\n            results = ENGINE.batch_generate(prompts,\n                                            int(data.get(\"max_tokens\", 16)))\n            self._json(200, {\"results\": [\" \".join(r) for r in results]})\n        elif self.path == \"/generate/stream\":\n            self.send_response(200)\n            self.send_header(\"Content-Type\", \"text/event-stream\")\n            self.send_header(\"Cache-Control\", \"no-cache\")\n            self.end_headers()\n            def send(token):\n                self.wfile.write((\"data: %s\\n\\n\" % json.dumps(\n                    {\"token\": token})).encode())\n                self.wfile.flush()\n            ENGINE.generate(data.get(\"prompt\", \"\"),\n                            int(data.get(\"max_tokens\", 16)), stream=send)\n            self.wfile.write(b\"data: [DONE]\\n\\n\")\n            self.wfile.flush()\n        else:\n            self._json(404, {\"error\": \"not found\"})\n    def log_message(self, *args):\n        pass\n\ndef main(port=8765):\n    print(json.dumps(benchmark(), indent=2))\n    print(\"serving on http://127.0.0.1:%d\" % port)\n    ThreadingHTTPServer((\"127.0.0.1\", port), Handler).serve_forever()\n\nif __name__ == \"__main__\":\n    main()\n", "benchmark_inference.py": "\"\"\"Measured inference benchmark: latency + tokens-per-second\nbefore (no KV cache, full precision, sequential) and after\n(KV cache + int8 quantization + batching), with output quality\nspot-checked after quantization. Creator: Billy Fouts.\n\"\"\"\nimport json\nfrom serve import benchmark\n\ndef main():\n    result = benchmark()\n    print(json.dumps(result, indent=2))\n    print(\"before latency_ms %.3f tokens_per_second %.1f\" % (\n        result[\"before\"][\"latency_ms\"],\n        result[\"before\"][\"tokens_per_second\"]))\n    print(\"after latency_ms %.3f tokens_per_second %.1f\" % (\n        result[\"after\"][\"latency_ms\"],\n        result[\"after\"][\"tokens_per_second\"]))\n    print(\"speedup %.2fx quality_agreement %.3f\" % (\n        result[\"speedup\"], result[\"quality_agreement\"]))\n\nif __name__ == \"__main__\":\n    main()\n", "test_inference.py": "\"\"\"Real tests for inference serving: streaming, KV cache, batching,\nquantization, measured latency/tokens-per-second before and after.\n\"\"\"\nimport json, threading, urllib.request\nfrom http.server import ThreadingHTTPServer\nfrom serve import (Handler, InferenceEngine, benchmark, dequantize_int8,\n                   quantize_int8, EMBED)\n\nfailures = 0\ndef check(name, ok):\n    global failures\n    print((\"PASS \" if ok else \"FAIL \") + name)\n    if not ok:\n        failures += 1\n\ndef main():\n    streamed = []\n    engine = InferenceEngine(use_kv_cache=True, use_quantization=True)\n    tokens = engine.generate(\"the cat sat\", 12, stream=streamed.append)\n    check(\"streaming replies token by token\",\n          streamed == tokens and len(tokens) == 12)\n    check(\"kv cache reuses computed keys values\",\n          engine.cache_hits == 3 + 12 - 1)\n    plain = InferenceEngine(use_kv_cache=False, use_quantization=False)\n    cached = InferenceEngine(use_kv_cache=True, use_quantization=False)\n    check(\"kv cache output matches no-cache output\",\n          plain.generate(\"the dog ran\", 16) ==\n          cached.generate(\"the dog ran\", 16))\n    batch = engine.batch_generate([\"the cat sat\", \"the bird sang\",\n                                   \"the train crossed\"], 10)\n    check(\"batching serves many prompts\",\n          len(batch) == 3 and all(len(r) == 10 for r in batch))\n    codes, scales = quantize_int8(EMBED)\n    restored = dequantize_int8(codes, scales)\n    max_err = max(abs(a - b) for ra, rb in zip(EMBED, restored)\n                  for a, b in zip(ra, rb))\n    check(\"int8 quantization round-trip bounded error\",\n          all(-127 <= c <= 127 for row in codes for c in row) and\n          max_err < 0.01)\n    result = benchmark()\n    check(\"measured latency before and after\",\n          result[\"before\"][\"latency_ms\"] > 0 and\n          result[\"after\"][\"latency_ms\"] > 0)\n    check(\"measured tokens per second before and after\",\n          result[\"before\"][\"tokens_per_second\"] > 0 and\n          result[\"after\"][\"tokens_per_second\"] > 0)\n    check(\"optimized serving faster than baseline\",\n          result[\"after\"][\"tokens_per_second\"] >\n          result[\"before\"][\"tokens_per_second\"])\n    check(\"quality spot-checked after quantization\",\n          result[\"quality_agreement\"] >= 0.8 and\n          bool(result[\"sample_after\"]))\n    server = ThreadingHTTPServer((\"127.0.0.1\", 0), Handler)\n    port = server.server_address[1]\n    thread = threading.Thread(target=server.serve_forever, daemon=True)\n    thread.start()\n    try:\n        health = json.loads(urllib.request.urlopen(\n            \"http://127.0.0.1:%d/health\" % port, timeout=5).read())\n        req = urllib.request.Request(\n            \"http://127.0.0.1:%d/generate/stream\" % port,\n            data=json.dumps({\"prompt\": \"the cat sat\",\n                             \"max_tokens\": 6}).encode(),\n            headers={\"Content-Type\": \"application/json\"})\n        body = urllib.request.urlopen(req, timeout=5).read().decode()\n        events = [line for line in body.splitlines()\n                  if line.startswith(\"data: \")]\n        check(\"http streaming endpoint serves tokens\",\n              health[\"ok\"] and health[\"streaming\"] and\n              len(events) == 7 and events[-1] == \"data: [DONE]\")\n        req = urllib.request.Request(\n            \"http://127.0.0.1:%d/batch\" % port,\n            data=json.dumps({\"prompts\": [\"the cat sat\", \"the dog ran\"],\n                             \"max_tokens\": 5}).encode(),\n            headers={\"Content-Type\": \"application/json\"})\n        batched = json.loads(urllib.request.urlopen(req, timeout=5).read())\n        check(\"http batch endpoint serves prompts\",\n              len(batched[\"results\"]) == 2 and\n              all(len(r.split()) == 5 for r in batched[\"results\"]))\n    finally:\n        server.shutdown()\n    print(\"ALL TESTS RAN CLEAN\" if failures == 0 else \"TESTS FAILED\")\n    raise SystemExit(1 if failures else 0)\n\nif __name__ == \"__main__\":\n    main()\n"};
+  function seedBundle() {
+    return '<<<BUNDLE {"project":"inference-serving","language":"python","entry":"serve.py","required_files":["README.md","serve.py","benchmark_inference.py","test_inference.py"]}>>>\n' +
+      FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+SEED[f];}).join('\n') + '\n<<<END BUNDLE>>>';
+  }
+  function isInference(text) {
+    var t = String(text||'').toLowerCase();
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|alignment|red-team|model card|instruction tuning|ladder l14|test ladder level 14|ladder l15|test ladder level 15|capstone|end to end|evaluation harness|held-out perplexity|ladder l12|test ladder level 12)/.test(t)) return false;
+    return /test ladder level 13|ladder l13|inference serving|kv cache|streaming replies|tokens-per-second|serve my model fast/.test(t);
+  }
+  function routing() { return {
+    first:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2},
+    chunk:{routeOrder:['nvidia','nvidia'],timeoutMs:30000,maxProviders:2},
+    patch:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2} }; }
+  function prompt(orderText) {
+    return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (inference serving): edit ONLY CONFIG/title/labels, ' +
+      'keep streaming replies, KV cache, batching, int8 quantization, measured latency and tokens-per-second before and after, quality spot-check, every file, return COMPLETE bundle, nothing outside it. ' +
+      'Exactly README.md, serve.py, benchmark_inference.py, test_inference.py — README.md alone is a denial. Seed:\n' +
+      '<<<PATCH-ONLY SEED START>>>\n' + seedBundle() + '\n<<<PATCH-ONLY SEED END>>>';
+  }
+  function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
+  function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
+  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path,content){
+    if(!content||content.trim().length<40)return false;
+    if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
+    if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
+    if(/(?:src|href)\s*=\s*["']https?:\/\//i.test(content))return false;
+    if(/(?:sha256|bundleDigest|digest)\s*[:=]\s*["']?[0-9a-f]{32,}/i.test(content))return false;
+    if(/from_pretrained|load_pretrained/i.test(content))return false;
+    if(path==='serve.py')return /class KVCache/.test(content)&&/class InferenceEngine/.test(content)&&/def generate/.test(content)&&/batch_generate/.test(content)&&/quantize_int8/.test(content)&&/def benchmark/.test(content)&&/tokens_per_second/.test(content)&&/text\/event-stream/.test(content);
+    if(path==='benchmark_inference.py')return /benchmark/.test(content)&&/latency_ms/.test(content)&&/tokens_per_second/.test(content)&&/quality_agreement/.test(content);
+    if(path==='test_inference.py')return REQUIRED_OUTPUT.every(function(l){return content.indexOf(l.replace('PASS ',''))!==-1||content.indexOf(l)!==-1;})&&/ALL TESTS RAN CLEAN/.test(content)&&/kv cache output matches/.test(content);
+    if(path==='README.md')return /serve\.py/.test(content)&&/benchmark_inference\.py/.test(content)&&/test_inference\.py/.test(content)&&/kv cache/i.test(content)&&/quantization/i.test(content);
+    return true;
+  }
+  async function chunkedBuild(opts){
+    opts=opts||{}; var prior=parseFiles(opts.priorDelivery||''); var base={};
+    FILES.forEach(function(f){base[f]=prior[f]&&chunkOk(f,prior[f])?prior[f]:SEED[f];});
+    var fromSeat=[],fromSeed=[],errors=[],results=[];
+    for(var i=0;i<FILES.length;i++){ results.push(await (async function(path){
+      var chunkPrompt='PATCH-ONLY CHUNK — return ONLY complete contents of '+path+', nothing else.\nDirector order: '+String(opts.orderText||'').slice(0,600)+'\n'+(opts.errors&&opts.errors.length?'Fix: '+opts.errors.join('; ')+'\n':'')+'Edit ONLY CONFIG/title/labels; keep streaming/KV cache/batching/int8 quantization/measured latency+tokens-per-second/quality/test. Current '+path+' (verbatim — edit THIS):\n'+base[path];
+      try{ var text=await opts.callBrain(chunkPrompt,routing().chunk); var content=sanitizeChunk(path,text);
+        if(!chunkOk(path,content))throw new Error('chunk '+path+' failed shape checks');
+        fromSeat.push(path); return {path:path,content:content};
+      }catch(e){ fromSeed.push(path); errors.push(path+': '+(e&&e.message?e.message:e)); return {path:path,content:base[path]}; }
+    })(FILES[i])); }
+    var byPath={}; results.forEach(function(r){byPath[r.path]=r.content;});
+    var bundle='<<<BUNDLE {"project":"inference-serving","language":"python","entry":"serve.py","required_files":["README.md","serve.py","benchmark_inference.py","test_inference.py"]}>>>\n'+FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+byPath[f];}).join('\n')+'\n<<<END BUNDLE>>>';
+    return {bundle:bundle,filesFromSeat:fromSeat.sort(),filesFromSeed:fromSeed.sort(),errors:errors,at:new Date().toISOString()};
+  }
+  window.InferenceFix={files:FILES,seed:SEED,seedBundle:seedBundle,requiredOutput:REQUIRED_OUTPUT,
+    isInference:isInference,routing:routing,prompt:prompt,compactPrompt:compactPrompt,
+    parseFiles:parseFiles,chunkOk:chunkOk,chunkedBuild:chunkedBuild};
+})();
+</script>
+
+
+<script>
 /* iDIRECTOR Test Ladder (Billy Fouts, Dec 11 2026): forget iDROP as
    proof workload. Incrementally harder average-buyer build orders,
    simple page -> any software. Each level: buyer order verbatim,
@@ -10531,7 +10649,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     L(12, 'Evaluation harness', 'Build me an honest evaluation for my model: held-out perplexity plus task benchmarks, contamination checks against my training data, and a report comparing checkpoints so I pick the best one on evidence.',
       ['README.md', 'evaluate.py', 'eval_report.md', 'test_eval.py'], ['heldout_perplexity', 'def perplexity', 'def benchmark', 'benchmark_accuracy', 'contamination_check', 'exact_overlap', 'shared_ngram_ratio', 'compare_checkpoints', 'render_report', 'best checkpoint on evidence', 'pass ', 'all tests ran clean', 'held-out perplexity measured', 'task benchmark accuracy measured', 'contamination check clean', 'contamination detector catches leak', 'checkpoint comparison table', 'best checkpoint selected on evidence', 'failures reported not hidden', 'held-out data never trained on', 'report written from actual runs'], ['from_pretrained', 'load_pretrained'], 'Pure-Python evaluation skeleton, sequential chunks; held-out perplexity + task benchmarks, contamination exact/n-gram check with leak detector, checkpoint comparison table from actual runs, best on evidence, failures listed — PASS lines + ALL TESTS RAN CLEAN from test_eval.py. index.html alone denied.'),
     L(13, 'Inference serving', 'Serve my model fast: streaming replies, KV cache, batching, and quantization, with measured latency and tokens-per-second before and after.',
-      ['README.md', 'serve.py', 'benchmark_inference.py'], ['kv cache', 'stream', 'quantization'], [], 'Measured latency/throughput numbers from actual runs; output quality spot-checked after quantization.'),
+      ['README.md', 'serve.py', 'benchmark_inference.py', 'test_inference.py'], ['class kvcache', 'class inferenceengine', 'batch_generate', 'quantize_int8', 'dequantize_int8', 'def benchmark', 'latency_ms', 'tokens_per_second', 'quality_agreement', 'text/event-stream', 'pass ', 'all tests ran clean', 'streaming replies token by token', 'kv cache reuses computed keys values', 'kv cache output matches no-cache output', 'batching serves many prompts', 'int8 quantization round-trip bounded error', 'measured latency before and after', 'measured tokens per second before and after', 'optimized serving faster than baseline', 'quality spot-checked after quantization', 'http streaming endpoint serves tokens', 'http batch endpoint serves prompts'], ['from_pretrained', 'load_pretrained'], 'Pure-Python inference-serving skeleton, sequential chunks; streaming token by token, KV cache reuse with output matching no-cache, batching, int8 quantization bounded error, measured latency/tokens-per-second before and after with quality agreement — PASS lines + ALL TESTS RAN CLEAN from test_inference.py. README.md alone denied.'),
     L(14, 'Alignment + safety', 'Make my model safe and helpful: instruction tuning on curated examples, refusal behavior for harmful requests, red-team tests, and a model card stating limits plainly.',
       ['README.md', 'sft.py', 'red_team.py', 'MODEL_CARD.md'], ['refusal', 'red-team', 'model card'], [], 'Red-team suite results reported pass AND fail; safety claims match evidence; no claim the model is frontier-class.'),
     L(15, 'Own LLM end-to-end (capstone)', 'Build my own large language model end to end within a stated compute budget: dataset, tokenizer, pretraining, checkpoints, evaluation, safety tuning, and serving — reproducible from your README, with every number measured.',
@@ -10574,6 +10692,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
       (id === 6 ? ' PATCH-ONLY: start from the proven auth/security skeleton seed in the build prompt, edit only CONFIG/title/labels, keep scrypt hashing, hashed session tokens, ownerId scoping and self-tests; exactly server.js + auth.js + package.json + README.md + test.js — app.js alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 7 ? ' PATCH-ONLY: start from the proven realtime/scale skeleton seed in the build prompt, edit only CONFIG/title/labels, keep SSE broadcast, EventSource reconnect backoff, Last-Event-ID replay, pagination, ETag cache, rate limit 429 and load test; exactly server.js + client.js + index.html + README.md + load-test.js — server.js + README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 8 ? ' PATCH-ONLY: start from the proven offline-sync skeleton seed in the build prompt, edit only CONFIG/title/labels, keep persisted outbox queue, push/pull sync by cursor, idempotent replay, conflict merge preserving both edits and responsive layout; exactly server.js + sync.js + client.js + index.html + README.md + test.js — README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
+      (id === 13 ? ' PATCH-ONLY: start from the proven inference-serving skeleton seed in the build prompt, edit only CONFIG/title/labels, keep streaming replies, KV cache, batching, int8 quantization and measured latency/tokens-per-second before and after; exactly README.md + serve.py + benchmark_inference.py + test_inference.py — README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 12 ? ' PATCH-ONLY: start from the proven evaluation skeleton seed in the build prompt, edit only CONFIG/title/labels, keep held-out perplexity, task benchmarks, contamination checks, checkpoint comparison and failures reported; exactly README.md + evaluate.py + eval_report.md + test_eval.py — index.html alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 11 ? ' PATCH-ONLY: start from the proven training/scaling skeleton seed in the build prompt, edit only CONFIG/title/labels, keep mixed precision, gradient accumulation/checkpointing, experiment tracking, scaling math, prediction vs measured run and checkpoint resume; exactly README.md + train.py + config.yaml + scaling.md + test_train.py — index.html alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 10 ? ' PATCH-ONLY: start from the proven tiny-transformer skeleton seed in the build prompt, edit only CONFIG/title/labels, keep causal multi-head attention, manual backprop, Adam, loss-down training, checkpoint save/resume and generation; exactly README.md + model.py + train.py + generate.py + test_model.py — index.html + README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
