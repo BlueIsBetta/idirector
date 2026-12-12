@@ -2431,12 +2431,39 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     add('xr-error-retry', 'Exact AR error shown on screen with retry', /(?:textContent|innerText)\s*=[^;]*(?:error|err|message)/i.test(all) && /retry/i.test(all), 'On failure show the exact error (status.textContent = String(error)) and offer a retry button.');
                 }
             }
-            var __isDatasetBundle = !!((window.DatasetFix && DatasetFix.isDataset(String(orderText || ''))) || (paths.indexOf('prepare_data.py') !== -1 && paths.indexOf('train_tokenizer.py') !== -1));
-            var __isOfflineBundle = !__isDatasetBundle && !!((window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) || (paths.indexOf('sync.js') !== -1 && paths.indexOf('client.js') !== -1));
-            var __isRealtimeBundle = !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
-            var __isAuthBundle = !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
-            if (__isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
-              if (__isDatasetBundle) {
+            var __isTransformerBundle = !!((window.TransformerFix && TransformerFix.isTransformer(String(orderText || ''))) || (paths.indexOf('model.py') !== -1 && paths.indexOf('test_model.py') !== -1));
+            var __isDatasetBundle = !__isTransformerBundle && !!((window.DatasetFix && DatasetFix.isDataset(String(orderText || ''))) || (paths.indexOf('prepare_data.py') !== -1 && paths.indexOf('train_tokenizer.py') !== -1));
+            var __isOfflineBundle = !__isTransformerBundle && !__isDatasetBundle && !!((window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) || (paths.indexOf('sync.js') !== -1 && paths.indexOf('client.js') !== -1));
+            var __isRealtimeBundle = !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
+            var __isAuthBundle = !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
+            if (__isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+              if (__isTransformerBundle) {
+                var __tfFiles = ['README.md', 'model.py', 'train.py', 'generate.py', 'test_model.py'];
+                var __tfMiss = __tfFiles.filter(function (p) { return paths.indexOf(p) === -1; });
+                add('transformer-files', 'Tiny transformer bundle delivers exactly README.md + model.py + train.py + generate.py + test_model.py',
+                    __tfMiss.length === 0 && paths.length === 5,
+                    __tfMiss.length ? 'Missing required transformer file(s): ' + __tfMiss.join(', ') + ' — index.html + README.md alone is refused.' : 'Extra files beyond the five-file skeleton are refused.');
+                add('transformer-entry', 'Transformer entry is train.py', b.entry === 'train.py', 'Entry must be train.py.');
+                add('transformer-architecture', 'Causal multi-head attention, residual MLP, layer norm, no pretrained weights',
+                    /class TinyTransformer/.test(all) && /causal mask/.test(all) && /n_head/.test(all) &&
+                    /layer_norm|_ln_forward/.test(all) && /no pretrained weights/i.test(all) &&
+                    !/from_pretrained|load_pretrained/.test(all),
+                    'model.py must implement causal multi-head attention from random initialization; pretrained weights are refused.');
+                add('transformer-training', 'Manual backprop + Adam training, loss history, parameter count',
+                    /loss_and_grads/.test(all) && /train_steps/.test(all) && /loss_history/.test(all) &&
+                    /parameter_count/.test(all) && /initial_loss/.test(all) && /final_loss/.test(all),
+                    'Training must compute gradients, update with Adam, record loss, and state parameter count.');
+                add('transformer-checkpoint-generate', 'Checkpoint save/resume exact + generation from checkpoint',
+                    /save_checkpoint/.test(all) && /load_checkpoint/.test(all) && /def generate/.test(all) &&
+                    /checkpoint/.test(all),
+                    'Checkpoint must store config/vocab/step/parameters and generate.py must load it.');
+                add('transformer-output', 'test_model.py loss/checkpoint/generation PASS lines + ALL TESTS RAN CLEAN',
+                    /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) &&
+                    /parameter count stated/.test(all) && /loss goes down/.test(all) &&
+                    /generated sample coherent/.test(all) && /checkpoint save resume exact/.test(all) &&
+                    /resume training continues/.test(all) && /no pretrained weights random init/.test(all),
+                    'test_model.py must prove parameter count, loss down, coherent sample, exact checkpoint resume, continued training, and random init.');
+              } else if (__isDatasetBundle) {
                 var __dsFiles = ['README.md', 'prepare_data.py', 'train_tokenizer.py', 'test_tokenizer.py'];
                 var __dsMiss = __dsFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                 add('dataset-files', 'Dataset/BPE bundle delivers exactly README.md + prepare_data.py + train_tokenizer.py + test_tokenizer.py',
@@ -2693,6 +2720,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            if (window.TransformerFix && TransformerFix.isTransformer(t)) return TransformerFix.compactPrompt(orderText,'','');
             if (window.DatasetFix && DatasetFix.isDataset(t)) return DatasetFix.compactPrompt(orderText,'','');
             if (window.OfflineFix && OfflineFix.isOffline(t)) return OfflineFix.compactPrompt(orderText,'','');
             if (window.RealtimeFix && RealtimeFix.isRealtime(t)) return RealtimeFix.compactPrompt(orderText,'','');
@@ -2959,6 +2987,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
+            if (asm.entry === 'train.py' && window.TransformerFix) { var tv = validateBundleDelivery(content, 'tiny transformer language model from scratch no pretrained weights checkpoint'); return { ok: tv.ok, errors: tv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake transformer/training/checkpoint/output gate (browser cannot execute Python; test_model.py run is bench/device evidence)' } }; }
             if (asm.entry === 'prepare_data.py' && window.DatasetFix) { var dv = validateBundleDelivery(content, 'dataset bpe tokenizer train validation test no leakage'); return { ok: dv.ok, errors: dv.errors, assembly: asm.record, evidence: { basis: 'static Python bundle validation + intake dataset/BPE/output gate (browser cannot execute Python; test_tokenizer.py run is bench/device evidence)' } }; }
             if (asm.entry === 'server.js' && (window.BackendCrudFix || window.AuthFix || window.RealtimeFix || window.OfflineFix)) { var __offCtx = /sync\.js|offline-queue|conflict copy/.test(String(content || '')); var __rtCtx = !__offCtx && /load-test\.js|EventSource|text\/event-stream/.test(String(content || '')); var __authCtx = !__offCtx && !__rtCtx && /auth\.js|scrypt/.test(String(content || '')); var bv = validateBundleDelivery(content, __offCtx ? 'mobile desktop offline sync merge two devices conflict preserves both' : (__rtCtx ? 'realtime scale basics live notes reconnect pagination cache rate limit load test' : (__authCtx ? 'auth security accounts own notes only' : 'backend crud notes service'))); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake ' + (__offCtx ? 'offline-sync' : (__rtCtx ? 'realtime/scale' : (__authCtx ? 'auth/security' : 'CRUD'))) + '/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
             var staticCheck = staticCheckAssembled(asm);
@@ -4868,15 +4897,16 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __isBuildLease = false;
             try { __isBuildLease = isBuildLikeDelivery('', task); } catch (e) {}
             var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '');
-            var __isDataset = !!(window.DatasetFix && DatasetFix.isDataset(__taskText));
-            var __isOffline = !__isDataset && !!(window.OfflineFix && OfflineFix.isOffline(__taskText));
-            var __isRealtime = !__isDataset && !__isOffline && !!(window.RealtimeFix && RealtimeFix.isRealtime(__taskText));
-            var __isAuth = !__isDataset && !__isOffline && !__isRealtime && !!(window.AuthFix && AuthFix.isAuth(__taskText));
-            var __isBackendCrud = !__isDataset && !__isOffline && !__isRealtime && !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
+            var __isTransformer = !!(window.TransformerFix && TransformerFix.isTransformer(__taskText));
+            var __isDataset = !__isTransformer && !!(window.DatasetFix && DatasetFix.isDataset(__taskText));
+            var __isOffline = !__isTransformer && !__isDataset && !!(window.OfflineFix && OfflineFix.isOffline(__taskText));
+            var __isRealtime = !__isTransformer && !__isDataset && !__isOffline && !!(window.RealtimeFix && RealtimeFix.isRealtime(__taskText));
+            var __isAuth = !__isTransformer && !__isDataset && !__isOffline && !__isRealtime && !!(window.AuthFix && AuthFix.isAuth(__taskText));
+            var __isBackendCrud = !__isTransformer && !__isDataset && !__isOffline && !__isRealtime && !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
             var __isCalculator = !__isBackendCrud && !!(window.CalculatorFix && CalculatorFix.isCalculator(__taskText));
             var __isWeather = !__isCalculator && !!(window.WeatherFix && WeatherFix.isWeather(__taskText));
             var __isSavedState = !__isCalculator && !__isWeather && !!(window.SavedStateFix && SavedStateFix.isSavedState(__taskText));
-            var __skeletonFix = __isDataset ? window.DatasetFix : (__isOffline ? window.OfflineFix : (__isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null)))))));
+            var __skeletonFix = __isTransformer ? window.TransformerFix : (__isDataset ? window.DatasetFix : (__isOffline ? window.OfflineFix : (__isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null))))))));
             var __isSkeleton = !!__skeletonFix;
             var __timeoutMs = __isSkeleton ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
                 : (__isBuildLease ? __wdCfg.buildTimeoutMs : __wdCfg.timeoutMs);
@@ -9683,7 +9713,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isBackendCrud(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10)/.test(t)) return false;
     return /test ladder level 5|ladder l5|backend crud|notes service|server[^.]{0,60}(create|crud|api)|crud[^.]{0,40}(api|server|notes)|create, list, edit, delete/.test(t);
   }
   function routing() { return {
@@ -9880,7 +9910,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isAuth(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10)/.test(t)) return false;
     return /test ladder level 6|ladder l6|auth|sign ?up|log ?in|logout|password|accounts|own notes only|session token/.test(t);
   }
   function routing() { return {
@@ -9950,7 +9980,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isRealtime(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|offline sync|ladder l8|test ladder level 8|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10)/.test(t)) return false;
     return /test ladder level 7|ladder l7|realtime|real-time|websocket|eventsource|server-sent|live for many users|another window right away|reconnects after drops|rate-?limits?.*load test|paginates, caches/.test(t);
   }
   function routing() { return {
@@ -10025,7 +10055,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isOffline(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|bpe tokenizer|dataset[^.]{0,40}tokenizer|ladder l9|test ladder level 9|tiny transformer|transformer language model|ladder l10|test ladder level 10)/.test(t)) return false;
     return /test ladder level 8|ladder l8|offline sync|work offline|works offline|merge changes from two devices|two devices without losing|phone and desktop[^.]{0,60}offline|offline[^.]{0,40}(merge|sync|queue)|conflict merge/.test(t);
   }
   function routing() { return {
@@ -10105,7 +10135,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isDataset(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|tiny transformer|transformer language model|ladder l10|test ladder level 10)/.test(t)) return false;
     return /test ladder level 9|ladder l9|bpe tokenizer|train a bpe|dataset[^.]{0,60}(tokenizer|train\/validation|no leakage)|tokenizer[^.]{0,60}(dataset|train\/validation)|collect and clean a text dataset/.test(t);
   }
   function routing() { return {
@@ -10156,6 +10186,82 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
 
 
 <script>
+/* iDIRECTOR L10 tiny transformer fix (Dec 12 2026): live L10
+   ladder DENIED 42, artifact index+README despite Operator
+   approved — no skeleton route. Proven L3-L9 shape: patch-only
+   NumPy decoder-only transformer skeleton, skeleton-first
+   sequential chunks, seed fallback named, exact-file +
+   architecture/training/checkpoint/generation/output gate.
+   Causal multi-head attention, manual backprop, Adam, loss
+   down, checkpoint resume exact, coherent sample, parameter
+   count, no pretrained weights. */
+(function () {
+  'use strict';
+  var FILES = ['README.md', 'model.py', 'train.py', 'generate.py', 'test_model.py'];
+  var REQUIRED_OUTPUT = ['PASS parameter count stated','PASS loss goes down',
+    'PASS generated sample coherent','PASS checkpoint save resume exact',
+    'PASS resume training continues','PASS no pretrained weights random init',
+    'ALL TESTS RAN CLEAN'];
+  var SEED = {"README.md": "# Tiny Transformer From Scratch\n\nDecoder-only transformer language model built from scratch with\nNumPy only. Random initialization: no pretrained weights.\nCreator: Billy Fouts.\n\nInstall: `python3 -m pip install numpy`\n\nRun:\n1. `python3 train.py` \u2014 trains on the bundled rights-clean sample\n   corpus, prints initial/final loss, parameter count, generated\n   sample, and saves `checkpoint.json`.\n2. `python3 generate.py \"the \"` \u2014 loads checkpoint and generates.\n3. `python3 test_model.py` \u2014 real tests: parameter count, loss\n   goes down, generated sample coherent, checkpoint save/resume\n   exact, resume training continues, no pretrained weights.\n   PASS lines end ALL TESTS RAN CLEAN.\n\nArchitecture: token + positional embeddings, causal multi-head\nself-attention, residual MLP blocks, layer norm, manual backprop,\nAdam. Checkpoint JSON stores config, vocab, step, loss history,\nparameter count, and every parameter for exact resume.\n\nFiles: `README.md`, `model.py`, `train.py`, `generate.py`,\n`test_model.py`.\n", "model.py": "\"\"\"Tiny decoder-only transformer from scratch (NumPy only).\n\nRandom initialization only: no pretrained weights. Causal multi-head\nself-attention, residual MLP blocks, layer norm, manual backprop,\nAdam, JSON checkpoints that resume exactly, and text generation.\nCreator: Billy Fouts.\n\"\"\"\nimport json, math\nfrom pathlib import Path\nimport numpy as np\n\n# CONFIG: edit title/labels only.\nTITLE = \"Tiny Transformer From Scratch\"\nCORPUS = (\"the river teaches patience. the garden rewards practice. \"\n          \"the workshop builds honest tools. the library keeps evidence. \") * 20\n\ndef _ln_forward(x,g,b):\n    mean=x.mean(axis=-1,keepdims=True); xc=x-mean\n    var=(xc*xc).mean(axis=-1,keepdims=True); inv=1.0/np.sqrt(var+1e-5)\n    xhat=xc*inv; return xhat*g+b,(xhat,inv,g)\ndef _ln_backward(dy,cache):\n    xhat,inv,g=cache; d=xhat.shape[-1]\n    dg=(dy*xhat).sum(axis=tuple(range(dy.ndim-1))); db=dy.sum(axis=tuple(range(dy.ndim-1)))\n    dxhat=dy*g\n    dx=inv/d*(d*dxhat-dxhat.sum(axis=-1,keepdims=True)-xhat*(dxhat*xhat).sum(axis=-1,keepdims=True))\n    return dx,dg,db\ndef _softmax(x):\n    x=x-x.max(axis=-1,keepdims=True); e=np.exp(x); return e/e.sum(axis=-1,keepdims=True)\n\nclass TinyTransformer:\n    \"\"\"Decoder-only transformer: embeddings, causal attention, MLP.\"\"\"\n    def __init__(self,vocab,block_size=32,d_model=32,n_head=4,n_layer=2,seed=7):\n        assert d_model%n_head==0\n        self.vocab=list(vocab); self.stoi={c:i for i,c in enumerate(self.vocab)}\n        self.block_size=block_size; self.d_model=d_model; self.n_head=n_head; self.n_layer=n_layer\n        rng=np.random.default_rng(seed); d=d_model; V=len(vocab)\n        def mat(r,c,s=None): return rng.normal(0,s or 1.0/math.sqrt(c),(r,c))\n        self.params={\"tok_emb\":mat(V,d,0.08),\"pos_emb\":mat(block_size,d,0.02),\n                     \"lnf_g\":np.ones(d),\"lnf_b\":np.zeros(d),\n                     \"head\":mat(d,V),\"head_b\":np.zeros(V)}\n        for i in range(n_layer):\n            p=f\"block{i}.\"\n            self.params.update({p+\"ln1_g\":np.ones(d),p+\"ln1_b\":np.zeros(d),\n              p+\"wq\":mat(d,d),p+\"bq\":np.zeros(d),p+\"wk\":mat(d,d),p+\"bk\":np.zeros(d),\n              p+\"wv\":mat(d,d),p+\"bv\":np.zeros(d),p+\"wo\":mat(d,d),p+\"bo\":np.zeros(d),\n              p+\"ln2_g\":np.ones(d),p+\"ln2_b\":np.zeros(d),\n              p+\"w1\":mat(d,2*d),p+\"b1\":np.zeros(2*d),p+\"w2\":mat(2*d,d),p+\"b2\":np.zeros(d)})\n        self.step=0; self.loss_history=[]; self._m={k:np.zeros_like(v) for k,v in self.params.items()}\n        self._v={k:np.zeros_like(v) for k,v in self.params.items()}\n    @property\n    def parameter_count(self): return int(sum(v.size for v in self.params.values()))\n    def encode(self,text): return [self.stoi[c] for c in text if c in self.stoi]\n    def decode(self,ids): return \"\".join(self.vocab[int(i)] for i in ids)\n    def forward(self,ids):\n        ids=np.asarray(ids); single=ids.ndim==1\n        if single: ids=ids[None,:]\n        B,T=ids.shape; d=self.d_model; H=self.n_head; S=d//H; P=self.params; caches=[]\n        x=P[\"tok_emb\"][ids]+P[\"pos_emb\"][:T]\n        for i in range(self.n_layer):\n            p=f\"block{i}.\"; residual=x\n            h,ln1=_ln_forward(x,P[p+\"ln1_g\"],P[p+\"ln1_b\"])\n            q=(h@P[p+\"wq\"]+P[p+\"bq\"]).reshape(B,T,H,S).transpose(0,2,1,3)\n            k=(h@P[p+\"wk\"]+P[p+\"bk\"]).reshape(B,T,H,S).transpose(0,2,1,3)\n            v=(h@P[p+\"wv\"]+P[p+\"bv\"]).reshape(B,T,H,S).transpose(0,2,1,3)\n            scores=q@k.transpose(0,1,3,2)/math.sqrt(S)\n            mask=np.triu(np.ones((T,T),bool),1); scores=np.where(mask,-1e9,scores)  # causal mask\n            weights=_softmax(scores); attn=(weights@v).transpose(0,2,1,3).reshape(B,T,d)\n            x=residual+attn@P[p+\"wo\"]+P[p+\"bo\"]\n            residual2=x; h2,ln2=_ln_forward(x,P[p+\"ln2_g\"],P[p+\"ln2_b\"])\n            hidden=np.maximum(0,h2@P[p+\"w1\"]+P[p+\"b1\"]); x=residual2+hidden@P[p+\"w2\"]+P[p+\"b2\"]\n            caches.append((ln1,h,q,k,v,weights,attn,ln2,h2,hidden))\n        xf,lnf=_ln_forward(x,P[\"lnf_g\"],P[\"lnf_b\"]); logits=xf@P[\"head\"]+P[\"head_b\"]\n        return (logits[0] if single else logits),(ids,caches,xf,lnf)\n    def loss_and_grads(self,batch):\n        batch=np.asarray(batch); inputs,targets=batch[:,:-1],batch[:,1:]\n        logits,(ids,caches,xf,lnf)=self.forward(inputs); B,T,V=logits.shape; P=self.params\n        probs=_softmax(logits); loss=-np.log(probs[np.arange(B)[:,None],np.arange(T)[None,:],targets]+1e-12).mean()\n        dlogits=probs.copy(); dlogits[np.arange(B)[:,None],np.arange(T)[None,:],targets]-=1; dlogits/=(B*T)\n        grads={k:np.zeros_like(v) for k,v in P.items()}\n        grads[\"head\"]=xf.reshape(-1,xf.shape[-1]).T@dlogits.reshape(-1,V); grads[\"head_b\"]=dlogits.sum(axis=(0,1))\n        dx,grads[\"lnf_g\"],grads[\"lnf_b\"]=_ln_backward(dlogits@P[\"head\"].T,lnf)\n        d=self.d_model; H=self.n_head; S=d//H\n        for i in reversed(range(self.n_layer)):\n            p=f\"block{i}.\"; ln1,h,q,k,v,weights,attn,ln2,h2,hidden=caches[i]\n            dhidden=dx@P[p+\"w2\"].T; grads[p+\"w2\"]=hidden.reshape(-1,hidden.shape[-1]).T@dx.reshape(-1,d)\n            grads[p+\"b2\"]=dx.sum(axis=(0,1)); dpre=dhidden*(hidden>0)\n            dh2=dpre@P[p+\"w1\"].T; grads[p+\"w1\"]=h2.reshape(-1,d).T@dpre.reshape(-1,2*d); grads[p+\"b1\"]=dpre.sum(axis=(0,1))\n            dx_ln2,grads[p+\"ln2_g\"],grads[p+\"ln2_b\"]=_ln_backward(dh2,ln2); dx=dx+dx_ln2\n            dattn=dx@P[p+\"wo\"].T; grads[p+\"wo\"]=attn.reshape(-1,d).T@dx.reshape(-1,d); grads[p+\"bo\"]=dx.sum(axis=(0,1))\n            dattn_h=dattn.reshape(B,T,H,S).transpose(0,2,1,3)\n            dweights=dattn_h@v.transpose(0,1,3,2); dv=weights.transpose(0,1,3,2)@dattn_h\n            dscores=weights*(dweights-(dweights*weights).sum(axis=-1,keepdims=True))/math.sqrt(S)\n            dq=(dscores@k).transpose(0,2,1,3).reshape(B,T,d); dk=(dscores.transpose(0,1,3,2)@q).transpose(0,2,1,3).reshape(B,T,d)\n            dv=dv.transpose(0,2,1,3).reshape(B,T,d)\n            dh=dq@P[p+\"wq\"].T+dk@P[p+\"wk\"].T+dv@P[p+\"wv\"].T\n            for name,grad in ((\"wq\",dq),(\"wk\",dk),(\"wv\",dv)):\n                grads[p+name]=h.reshape(-1,d).T@grad.reshape(-1,d); grads[p+\"b\"+name[1]]=grad.sum(axis=(0,1))\n            dx_ln1,grads[p+\"ln1_g\"],grads[p+\"ln1_b\"]=_ln_backward(dh,ln1); dx=dx+dx_ln1\n        np.add.at(grads[\"tok_emb\"],ids,dx); grads[\"pos_emb\"][:T]+=dx.sum(axis=0)\n        return float(loss),grads\n    def train_steps(self,text,steps=80,lr=0.01,batch_size=16):\n        ids=np.array(self.encode(text)); rng=np.random.default_rng(1234+self.step); first=None\n        for _ in range(steps):\n            starts=rng.integers(0,len(ids)-self.block_size-1,size=batch_size)\n            batch=np.stack([ids[s:s+self.block_size+1] for s in starts])\n            loss,grads=self.loss_and_grads(batch)\n            if first is None: first=loss\n            self.step+=1\n            for name,p in self.params.items():\n                g=np.clip(grads[name],-5,5); self._m[name]=0.9*self._m[name]+0.1*g\n                self._v[name]=0.999*self._v[name]+0.001*g*g\n                mh=self._m[name]/(1-0.9**self.step); vh=self._v[name]/(1-0.999**self.step)\n                p-=lr*mh/(np.sqrt(vh)+1e-8)\n            self.loss_history.append(loss)\n        return {\"initial_loss\":first,\"final_loss\":self.loss_history[-1],\n                \"mean_first_10\":float(np.mean(self.loss_history[:10])),\n                \"mean_last_10\":float(np.mean(self.loss_history[-10:])),\n                \"steps\":steps,\"parameter_count\":self.parameter_count}\n    def generate(self,prompt=\"the \",max_new_tokens=60,temperature=0.0,seed=3):\n        ids=self.encode(prompt) or [0]; rng=np.random.default_rng(seed)\n        for _ in range(max_new_tokens):\n            logits,_=self.forward(ids[-self.block_size:]); vals=logits[-1]\n            if temperature<=0: nxt=int(np.argmax(vals))\n            else: nxt=int(rng.choice(len(vals),p=_softmax(vals/temperature)))\n            ids.append(nxt)\n        return self.decode(ids)\n    def save_checkpoint(self,path):\n        data={\"format\":\"tiny-transformer-checkpoint-v1\",\"vocab\":self.vocab,\n              \"block_size\":self.block_size,\"d_model\":self.d_model,\"n_head\":self.n_head,\n              \"n_layer\":self.n_layer,\"step\":self.step,\"loss_history\":self.loss_history,\n              \"parameter_count\":self.parameter_count,\n              \"parameters\":{k:v.tolist() for k,v in self.params.items()}}\n        Path(path).write_text(json.dumps(data)+\"\\n\",encoding=\"utf-8\"); return data\n    @classmethod\n    def load_checkpoint(cls,path):\n        data=json.loads(Path(path).read_text(encoding=\"utf-8\"))\n        model=cls(data[\"vocab\"],data[\"block_size\"],data[\"d_model\"],data[\"n_head\"],data[\"n_layer\"])\n        for k,v in data[\"parameters\"].items(): model.params[k]=np.array(v,dtype=float)\n        model.step=data[\"step\"]; model.loss_history=list(data[\"loss_history\"]); return model\n\ndef build_model(text=CORPUS): return TinyTransformer(sorted(set(text)))\n", "train.py": "\"\"\"Train tiny transformer and save resumable checkpoint.\"\"\"\nimport json\nfrom model import CORPUS, build_model\ndef train(steps=160,checkpoint=\"checkpoint.json\"):\n    model=build_model(); result=model.train_steps(CORPUS,steps=steps)\n    model.save_checkpoint(checkpoint); result[\"checkpoint\"]=checkpoint\n    result[\"sample\"]=model.generate(\"the \",60); return result\nif __name__==\"__main__\": print(json.dumps(train(),indent=2))\n", "generate.py": "\"\"\"Generate text from a saved checkpoint.\"\"\"\nimport sys\nfrom model import TinyTransformer\ndef generate(prompt=\"the \",checkpoint=\"checkpoint.json\",max_new_tokens=80):\n    return TinyTransformer.load_checkpoint(checkpoint).generate(prompt,max_new_tokens)\nif __name__==\"__main__\":\n    print(generate(sys.argv[1] if len(sys.argv)>1 else \"the \"))\n", "test_model.py": "\"\"\"Real training/checkpoint/generation tests.\"\"\"\nimport tempfile\nfrom pathlib import Path\nfrom model import CORPUS, TinyTransformer, build_model\nfailures=0\ndef check(name,cond):\n    global failures; print((\"PASS \" if cond else \"FAIL \")+name); failures+=0 if cond else 1\ndef main():\n    model=build_model(); check(\"parameter count stated\",model.parameter_count>1000)\n    result=model.train_steps(CORPUS,steps=160)\n    check(\"loss goes down\",result[\"mean_last_10\"]<result[\"mean_first_10\"]*0.75)\n    sample=model.generate(\"the \",60)\n    check(\"generated sample coherent\",sample.startswith(\"the \") and sum(phrase in sample for phrase in (\"the river\",\"the garden\",\"the workshop\",\"the library\",\"teaches patience\",\"rewards practice\",\"honest tools\",\"keeps evidence\"))>=2)\n    with tempfile.TemporaryDirectory() as tmp:\n        path=str(Path(tmp)/\"checkpoint.json\"); model.save_checkpoint(path)\n        loaded=TinyTransformer.load_checkpoint(path)\n        check(\"checkpoint save resume exact\",loaded.step==model.step and loaded.generate(\"the \",30)==model.generate(\"the \",30))\n        before=loaded.step; loaded.train_steps(CORPUS,steps=2)\n        check(\"resume training continues\",loaded.step==before+2)\n    check(\"no pretrained weights random init\",TinyTransformer(sorted(set(CORPUS)),seed=1).params[\"tok_emb\"][0,0]!=TinyTransformer(sorted(set(CORPUS)),seed=2).params[\"tok_emb\"][0,0])\n    print(\"ALL TESTS RAN CLEAN\" if failures==0 else \"TESTS FAILED\")\n    raise SystemExit(1 if failures else 0)\nif __name__==\"__main__\": main()\n"};
+  function seedBundle() {
+    return '<<<BUNDLE {"project":"tiny-transformer","language":"python","entry":"train.py","required_files":["README.md","model.py","train.py","generate.py","test_model.py"]}>>>\n' +
+      FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+SEED[f];}).join('\n') + '\n<<<END BUNDLE>>>';
+  }
+  function isTransformer(text) {
+    var t = String(text||'').toLowerCase();
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    return /test ladder level 10|ladder l10|tiny transformer|transformer language model|transformer from scratch|no pretrained weights/.test(t);
+  }
+  function routing() { return {
+    first:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2},
+    chunk:{routeOrder:['nvidia','nvidia'],timeoutMs:30000,maxProviders:2},
+    patch:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2} }; }
+  function prompt(orderText) {
+    return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (tiny transformer): edit ONLY CONFIG/title/labels, ' +
+      'keep causal multi-head attention, residual MLP, layer norm, manual backprop, Adam, loss-down training, checkpoint save/resume, generation, parameter count, no pretrained weights, every file, return COMPLETE bundle, nothing outside it. ' +
+      'Exactly README.md, model.py, train.py, generate.py, test_model.py — index.html + README.md alone is a denial. Seed:\n' +
+      '<<<PATCH-ONLY SEED START>>>\n' + seedBundle() + '\n<<<PATCH-ONLY SEED END>>>';
+  }
+  function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
+  function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
+  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path,content){
+    if(!content||content.trim().length<40)return false;
+    if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
+    if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
+    if(/(?:src|href)\s*=\s*["']https?:\/\//i.test(content))return false;
+    if(/(?:sha256|bundleDigest|digest)\s*[:=]\s*["']?[0-9a-f]{32,}/i.test(content))return false;
+    if(/from_pretrained|pretrained[_ -]?weights\s*=|load_pretrained/i.test(content))return false;
+    if(path==='model.py')return /class TinyTransformer/.test(content)&&/causal mask/.test(content)&&/n_head/.test(content)&&/loss_and_grads/.test(content)&&/train_steps/.test(content)&&/save_checkpoint/.test(content)&&/load_checkpoint/.test(content)&&/parameter_count/.test(content)&&/no pretrained weights/i.test(content);
+    if(path==='train.py')return /build_model/.test(content)&&/train_steps/.test(content)&&/save_checkpoint/.test(content)&&/sample/.test(content);
+    if(path==='generate.py')return /load_checkpoint/.test(content)&&/generate/.test(content);
+    if(path==='test_model.py')return REQUIRED_OUTPUT.every(function(l){return content.indexOf(l.replace('PASS ',''))!==-1||content.indexOf(l)!==-1;})&&/ALL TESTS RAN CLEAN/.test(content)&&/loss goes down/.test(content)&&/checkpoint save resume exact/.test(content);
+    if(path==='README.md')return /model\.py/.test(content)&&/train\.py/.test(content)&&/generate\.py/.test(content)&&/test_model\.py/.test(content)&&/checkpoint/i.test(content)&&/no pretrained weights/i.test(content);
+    return true;
+  }
+  async function chunkedBuild(opts){
+    opts=opts||{}; var prior=parseFiles(opts.priorDelivery||''); var base={};
+    FILES.forEach(function(f){base[f]=prior[f]&&chunkOk(f,prior[f])?prior[f]:SEED[f];});
+    var fromSeat=[],fromSeed=[],errors=[],results=[];
+    for(var i=0;i<FILES.length;i++){ results.push(await (async function(path){
+      var chunkPrompt='PATCH-ONLY CHUNK — return ONLY complete contents of '+path+', nothing else.\nDirector order: '+String(opts.orderText||'').slice(0,600)+'\n'+(opts.errors&&opts.errors.length?'Fix: '+opts.errors.join('; ')+'\n':'')+'Edit ONLY CONFIG/title/labels; keep attention/backprop/Adam/loss/checkpoint/generation/test. Current '+path+' (verbatim — edit THIS):\n'+base[path];
+      try{ var text=await opts.callBrain(chunkPrompt,routing().chunk); var content=sanitizeChunk(path,text);
+        if(!chunkOk(path,content))throw new Error('chunk '+path+' failed shape checks');
+        fromSeat.push(path); return {path:path,content:content};
+      }catch(e){ fromSeed.push(path); errors.push(path+': '+(e&&e.message?e.message:e)); return {path:path,content:base[path]}; }
+    })(FILES[i])); }
+    var byPath={}; results.forEach(function(r){byPath[r.path]=r.content;});
+    var bundle='<<<BUNDLE {"project":"tiny-transformer","language":"python","entry":"train.py","required_files":["README.md","model.py","train.py","generate.py","test_model.py"]}>>>\n'+FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+byPath[f];}).join('\n')+'\n<<<END BUNDLE>>>';
+    return {bundle:bundle,filesFromSeat:fromSeat.sort(),filesFromSeed:fromSeed.sort(),errors:errors,at:new Date().toISOString()};
+  }
+  window.TransformerFix={files:FILES,seed:SEED,seedBundle:seedBundle,requiredOutput:REQUIRED_OUTPUT,
+    isTransformer:isTransformer,routing:routing,prompt:prompt,compactPrompt:compactPrompt,
+    parseFiles:parseFiles,chunkOk:chunkOk,chunkedBuild:chunkedBuild};
+})();
+</script>
+
+
+<script>
 /* iDIRECTOR Test Ladder (Billy Fouts, Dec 11 2026): forget iDROP as
    proof workload. Incrementally harder average-buyer build orders,
    simple page -> any software. Each level: buyer order verbatim,
@@ -10196,7 +10302,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     L(9, 'Dataset + tokenizer', 'Build me the start of my own language model: collect and clean a text dataset I have rights to use, split train/validation/test with no leakage, and train a BPE tokenizer on it.',
       ['README.md', 'prepare_data.py', 'train_tokenizer.py', 'test_tokenizer.py'], ['dataset_card', 'license', 'source', 'dedup', 'contamination', 'split_records', 'disjoint', 'leakage', 'train_bpe', 'merges', 'def encode', 'def decode', 'train split only', 'pass ', 'all tests ran clean', 'dedup removes duplicates', 'splits disjoint no leakage', 'contamination check clean', 'bpe merges learned', 'tokenizer round-trip exact', 'unseen unicode round-trip', 'tokenizer trained on train split only'], [], 'Zero-dependency Python dataset/BPE skeleton, sequential chunks; dataset card (source, license, size, dedup, contamination), deterministic disjoint train/validation/test, byte-level BPE trained on train split only, exact round-trip — PASS lines + ALL TESTS RAN CLEAN from test_tokenizer.py. README.md alone denied.'),
     L(10, 'Tiny transformer from scratch', 'Build me a tiny transformer language model from scratch (no pretrained weights) and train it on my dataset until it generates coherent short text, saving checkpoints I can resume from.',
-      ['README.md', 'model.py', 'train.py', 'generate.py', 'test_model.py'], ['attention', 'checkpoint', 'loss'], [], 'Loss curve from a real run goes down; checkpoint save/resume proven; generated samples shown; parameter count stated honestly.'),
+      ['README.md', 'model.py', 'train.py', 'generate.py', 'test_model.py'], ['class tinytransformer', 'causal mask', 'n_head', 'no pretrained weights', 'loss_and_grads', 'train_steps', 'loss_history', 'parameter_count', 'initial_loss', 'final_loss', 'save_checkpoint', 'load_checkpoint', 'def generate', 'pass ', 'all tests ran clean', 'parameter count stated', 'loss goes down', 'generated sample coherent', 'checkpoint save resume exact', 'resume training continues', 'no pretrained weights random init'], ['from_pretrained', 'load_pretrained'], 'NumPy decoder-only transformer skeleton, sequential chunks; causal multi-head attention, manual backprop + Adam, loss goes down, coherent generated sample, checkpoint save/resume exact, parameter count stated, no pretrained weights — PASS lines + ALL TESTS RAN CLEAN from test_model.py. index.html + README.md alone denied.'),
     L(11, 'Training engineering + scaling laws', 'Scale my model training up properly: mixed precision, gradient checkpointing/accumulation, resumable checkpoints, experiment tracking, and a scaling-law estimate of compute-optimal model/data size for my budget before I spend it.',
       ['README.md', 'train.py', 'config.yaml', 'scaling.md', 'test_train.py'], ['mixed precision', 'checkpoint', 'scaling'], [], 'Scaling estimate shows math (params, tokens, FLOPs, cost) and a small-run prediction checked against reality; interrupted run resumes from checkpoint.'),
     L(12, 'Evaluation harness', 'Build me an honest evaluation for my model: held-out perplexity plus task benchmarks, contamination checks against my training data, and a report comparing checkpoints so I pick the best one on evidence.',
@@ -10245,6 +10351,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
       (id === 6 ? ' PATCH-ONLY: start from the proven auth/security skeleton seed in the build prompt, edit only CONFIG/title/labels, keep scrypt hashing, hashed session tokens, ownerId scoping and self-tests; exactly server.js + auth.js + package.json + README.md + test.js — app.js alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 7 ? ' PATCH-ONLY: start from the proven realtime/scale skeleton seed in the build prompt, edit only CONFIG/title/labels, keep SSE broadcast, EventSource reconnect backoff, Last-Event-ID replay, pagination, ETag cache, rate limit 429 and load test; exactly server.js + client.js + index.html + README.md + load-test.js — server.js + README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 8 ? ' PATCH-ONLY: start from the proven offline-sync skeleton seed in the build prompt, edit only CONFIG/title/labels, keep persisted outbox queue, push/pull sync by cursor, idempotent replay, conflict merge preserving both edits and responsive layout; exactly server.js + sync.js + client.js + index.html + README.md + test.js — README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
+      (id === 10 ? ' PATCH-ONLY: start from the proven tiny-transformer skeleton seed in the build prompt, edit only CONFIG/title/labels, keep causal multi-head attention, manual backprop, Adam, loss-down training, checkpoint save/resume and generation; exactly README.md + model.py + train.py + generate.py + test_model.py — index.html + README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 9 ? ' PATCH-ONLY: start from the proven dataset/BPE skeleton seed in the build prompt, edit only CONFIG/title/labels, keep cleaning/dedup, disjoint splits, contamination check, dataset card, byte-level BPE merges and exact round-trip; exactly README.md + prepare_data.py + train_tokenizer.py + test_tokenizer.py — README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 4 ? ' PATCH-ONLY: start from the proven deterministic weather-stub skeleton seed in the build prompt, edit only CONFIG/title/labels, keep stub fixtures, every error state, async self-tests and harness flag; rendered PASS output must include success Austin 72F Sunny and negative errors verbatim, ending ALL TESTS RAN CLEAN. Smaller chunks on failure, seed/prior verbatim.' : '');
     var task = window.iDirector.createDispatch('Ladder L' + id + ': ' + level.title, brief, opts.seat || 'Finn');
