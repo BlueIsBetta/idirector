@@ -2173,6 +2173,10 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var order = task ? [task.originalOrder || '', task.title || '', task.brief || ''].join('\n') : '';
             var planRole = task ? (task.planRole || '') : '';
             if (planRole === 'spec' || planRole === 'qa') return 'prose';
+            /* L24 exec fix: a policy-safety order is a bundle build by
+               definition — 'Plan approved' prose wording must never
+               classify it prose and bypass chunkedBuild. */
+            if (window.PolicyFix && PolicyFix.isPolicy(order)) return 'bundle';
             var strongBuild = /\b(return|deliver|ship)\b[^.\n]{0,60}\bbundle\b|\b(build|create|develop|code|implement|fix|make)\b[^.\n]{0,80}\b(app|game|website|web page|bundle|feature|android|apk|webxr|idrop layer|ar app)\b|required_files|patch-only correction/i.test(order);
             var proseIntent = /\b(audit|review|opinion|analysis|analyse|analyze|report|plan|brief|checklist|summary|summarize|research|compare|feedback|critique|assess|evaluate|party|itinerary|draft|write|list|explain|recommend)\b/i.test(order);
             if (proseIntent && !strongBuild) return 'prose';
@@ -5487,7 +5491,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 var brain = resolveBrainFor(mate.name);
                 if (!brain.key && !hasAnyBrainKey()) throw new Error(mate.name + ' has no API key — neither their own key nor the shared key is saved. ' + ((getBrainConfig().provider || 'gemini') === 'deepseek' ? 'Paste the free TokenRouter DeepSeek key in the Brain tab (TokenRouter → API Keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'metamuse' ? 'Paste the Meta Muse key in the Brain tab (dev.meta.ai → Model API → API keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'nvidia' ? 'Paste the NVIDIA key in the Brain tab (build.nvidia.com → API keys) and run it again.' : 'Paste the free key for ' + mate.name + ' in the Brain tab (AI Studio → Create API key) and run it again.'))));
                 try { if (window.AgentFS) { await AgentFS.ready; await AgentFS.ensureSeat(mate); } } catch (e) {}
-                var type = isBuildLikeDelivery('', task) ? 'build' : dispatchTypeFor(task.title);
+                var type = (__isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : dispatchTypeFor(task.title);
                 var basePrompt = ((window.AgentFS && AgentFS.contextFor(mate, task)) || '') + '\nShared Memory & Directives:\n' + sharedMemoryText() + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n';
                 if (task.originalOrder) basePrompt += "Director's order (verbatim): " + task.originalOrder + '\n';
                 if (task.brief) basePrompt += 'Detailed instructions / brief (verbatim): ' + task.brief + '\n';
@@ -5564,7 +5568,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 };
                 var resultText;
                 try {
-                    if (__isSavedState || __isBackendCrud) {
+                    if (__isPolicy || __isSavedState || __isBackendCrud) {
                         resultText = await __chunkedFallback('', [], 'skeleton-first per-file chunks');
                     } else {
                     resultText = await __brainWithLease(basePrompt, 'first');
