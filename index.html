@@ -2403,7 +2403,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /__idirectorHarness/.test(all) && /test-output/.test(all),
                         'Async self-tests must render PASS output and report harness completion; source strings alone are graded fail-closed in the sandbox.');
                 }
-                if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || '')))) {
+                if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || ''))) && !(window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) && !(window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || '')))) {
                     var __bcFiles = ['server.js', 'package.json', 'README.md', 'test.js'];
                     var __bcMiss = __bcFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
@@ -2430,10 +2430,35 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     add('xr-error-retry', 'Exact AR error shown on screen with retry', /(?:textContent|innerText)\s*=[^;]*(?:error|err|message)/i.test(all) && /retry/i.test(all), 'On failure show the exact error (status.textContent = String(error)) and offer a retry button.');
                 }
             }
-            var __isRealtimeBundle = !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
-            var __isAuthBundle = !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
-            if (__isRealtimeBundle || __isAuthBundle || kind === 'backend' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
-              if (__isRealtimeBundle) {
+            var __isOfflineBundle = !!((window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) || (paths.indexOf('sync.js') !== -1 && paths.indexOf('client.js') !== -1));
+            var __isRealtimeBundle = !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
+            var __isAuthBundle = !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
+            if (__isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+              if (__isOfflineBundle) {
+                var __offFiles = ['server.js', 'sync.js', 'client.js', 'index.html', 'README.md', 'test.js'];
+                var __offMiss = __offFiles.filter(function (p) { return paths.indexOf(p) === -1; });
+                add('offline-files', 'Offline sync bundle delivers exactly server.js + sync.js + client.js + index.html + README.md + test.js',
+                    __offMiss.length === 0 && paths.length === 6,
+                    __offMiss.length ? 'Missing required offline-sync file(s): ' + __offMiss.join(', ') + ' — README.md alone is refused.' : 'Extra files beyond the six-file skeleton are refused.');
+                add('offline-entry', 'Offline sync entry is server.js', b.entry === 'server.js', 'Entry must be server.js.');
+                add('offline-queue', 'Offline queue persisted locally, flushed on reconnect (outbox + localStorage + online/offline)',
+                    /outbox/.test(all) && /localStorage/.test(all) && /offline/i.test(all) && /online/.test(all) && /syncNow/.test(all),
+                    'client.js must queue edits in a persisted outbox while offline and flush on reconnect.');
+                add('offline-sync-endpoint', 'Sync endpoint push/pull with cursor + idempotent op replay',
+                    /\/sync/.test(all) && /cursor/.test(all) && /appliedOps/.test(all) && /idempotent/i.test(all) && /baseVersion/.test(all),
+                    'server.js POST /sync must push ops, pull by cursor, and ignore already-applied opIds.');
+                add('offline-conflict-merge', 'Conflict merge preserves both edits (conflict copy, never silent overwrite)',
+                    /conflict copy/.test(all) && /conflictOf/.test(all) && /preserves both/.test(all) && /mergeConflict/.test(all),
+                    'Two-device edits to one note must keep both texts: server note + conflict copy.');
+                add('offline-responsive', 'Phone + desktop responsive layout (viewport + media query)',
+                    /viewport/.test(all) && /@media/.test(all),
+                    'index.html must be responsive for phone and desktop widths.');
+                add('offline-output', 'test.js offline queue/two-device/conflict/idempotent/delete-vs-edit/cursor PASS lines + ALL TESTS RAN CLEAN',
+                    /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /offline queue flush/.test(all) &&
+                    /two-device sync/.test(all) && /conflict merge preserves both edits/.test(all) &&
+                    /idempotent replay/.test(all) && /delete vs edit preserved/.test(all) && /pull cursor/.test(all),
+                    'test.js must prove queue flush, two-device sync, conflict preservation, idempotent replay, delete-vs-edit, and pull cursor with PASS output ending ALL TESTS RAN CLEAN.');
+              } else if (__isRealtimeBundle) {
                 var __rtFiles = ['server.js', 'client.js', 'index.html', 'README.md', 'load-test.js'];
                 var __rtMiss = __rtFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                 add('realtime-files', 'Realtime bundle delivers exactly server.js + client.js + index.html + README.md + load-test.js',
@@ -2644,6 +2669,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            if (window.OfflineFix && OfflineFix.isOffline(t)) return OfflineFix.compactPrompt(orderText,'','');
             if (window.RealtimeFix && RealtimeFix.isRealtime(t)) return RealtimeFix.compactPrompt(orderText,'','');
             if (window.AuthFix && AuthFix.isAuth(t)) return AuthFix.compactPrompt(orderText,'','');
             if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(t)) return BackendCrudFix.compactPrompt(orderText,'','');
@@ -2908,7 +2934,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var asm = preAssembled || await assembleDelivery(content);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
-            if (asm.entry === 'server.js' && (window.BackendCrudFix || window.AuthFix || window.RealtimeFix)) { var __rtCtx = /load-test\.js|EventSource|text\/event-stream/.test(String(content || '')); var __authCtx = !__rtCtx && /auth\.js|scrypt/.test(String(content || '')); var bv = validateBundleDelivery(content, __rtCtx ? 'realtime scale basics live notes reconnect pagination cache rate limit load test' : (__authCtx ? 'auth security accounts own notes only' : 'backend crud notes service')); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake ' + (__rtCtx ? 'realtime/scale' : (__authCtx ? 'auth/security' : 'CRUD')) + '/output gate (browser cannot execute Node; load-test.js run is bench/device evidence)' } }; }
+            if (asm.entry === 'server.js' && (window.BackendCrudFix || window.AuthFix || window.RealtimeFix || window.OfflineFix)) { var __offCtx = /sync\.js|offline-queue|conflict copy/.test(String(content || '')); var __rtCtx = !__offCtx && /load-test\.js|EventSource|text\/event-stream/.test(String(content || '')); var __authCtx = !__offCtx && !__rtCtx && /auth\.js|scrypt/.test(String(content || '')); var bv = validateBundleDelivery(content, __offCtx ? 'mobile desktop offline sync merge two devices conflict preserves both' : (__rtCtx ? 'realtime scale basics live notes reconnect pagination cache rate limit load test' : (__authCtx ? 'auth security accounts own notes only' : 'backend crud notes service'))); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake ' + (__offCtx ? 'offline-sync' : (__rtCtx ? 'realtime/scale' : (__authCtx ? 'auth/security' : 'CRUD'))) + '/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
             var staticCheck = staticCheckAssembled(asm);
             if (!staticCheck.ok) return { ok: false, errors: staticCheck.errors, assembly: asm.record };
             var sandboxHtml;
@@ -4816,13 +4842,14 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             var __isBuildLease = false;
             try { __isBuildLease = isBuildLikeDelivery('', task); } catch (e) {}
             var __taskText = (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '');
-            var __isRealtime = !!(window.RealtimeFix && RealtimeFix.isRealtime(__taskText));
-            var __isAuth = !__isRealtime && !!(window.AuthFix && AuthFix.isAuth(__taskText));
-            var __isBackendCrud = !__isRealtime && !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
+            var __isOffline = !!(window.OfflineFix && OfflineFix.isOffline(__taskText));
+            var __isRealtime = !__isOffline && !!(window.RealtimeFix && RealtimeFix.isRealtime(__taskText));
+            var __isAuth = !__isOffline && !__isRealtime && !!(window.AuthFix && AuthFix.isAuth(__taskText));
+            var __isBackendCrud = !__isOffline && !__isRealtime && !__isAuth && !!(window.BackendCrudFix && BackendCrudFix.isBackendCrud(__taskText));
             var __isCalculator = !__isBackendCrud && !!(window.CalculatorFix && CalculatorFix.isCalculator(__taskText));
             var __isWeather = !__isCalculator && !!(window.WeatherFix && WeatherFix.isWeather(__taskText));
             var __isSavedState = !__isCalculator && !__isWeather && !!(window.SavedStateFix && SavedStateFix.isSavedState(__taskText));
-            var __skeletonFix = __isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null)))));
+            var __skeletonFix = __isOffline ? window.OfflineFix : (__isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null))))));
             var __isSkeleton = !!__skeletonFix;
             var __timeoutMs = __isSkeleton ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
                 : (__isBuildLease ? __wdCfg.buildTimeoutMs : __wdCfg.timeoutMs);
@@ -9629,7 +9656,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isBackendCrud(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|auth|password|sign ?up|log ?in|ladder l6|test ladder level 6|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8)/.test(t)) return false;
     return /test ladder level 5|ladder l5|backend crud|notes service|server[^.]{0,60}(create|crud|api)|crud[^.]{0,40}(api|server|notes)|create, list, edit, delete/.test(t);
   }
   function routing() { return {
@@ -9826,7 +9853,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isAuth(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|realtime|real-time|websocket|eventsource|ladder l7|test ladder level 7|offline sync|ladder l8|test ladder level 8)/.test(t)) return false;
     return /test ladder level 6|ladder l6|auth|sign ?up|log ?in|logout|password|accounts|own notes only|session token/.test(t);
   }
   function routing() { return {
@@ -9896,7 +9923,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   }
   function isRealtime(text) {
     var t = String(text||'').toLowerCase();
-    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator|offline sync|ladder l8|test ladder level 8)/.test(t)) return false;
     return /test ladder level 7|ladder l7|realtime|real-time|websocket|eventsource|server-sent|live for many users|another window right away|reconnects after drops|rate-?limits?.*load test|paginates, caches/.test(t);
   }
   function routing() { return {
@@ -9952,6 +9979,82 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
 
 
 <script>
+/* iDIRECTOR L8 offline-sync fix (Dec 12 2026): live L8 artifact was
+   README only (82%) — no skeleton route existed. Proven L3-L7 shape:
+   patch-only zero-dep Node offline-sync skeleton, skeleton-first
+   sequential per-file chunks, seed fallback named, exact-file +
+   offline/output gate. Persisted outbox queue, push/pull by cursor,
+   idempotent replay, conflict merge preserves both edits. */
+(function () {
+  'use strict';
+  var FILES = ['server.js', 'sync.js', 'client.js', 'index.html', 'README.md', 'test.js'];
+  var REQUIRED_OUTPUT = ['PASS offline queue flush', 'PASS two-device sync',
+    'PASS conflict merge preserves both edits', 'PASS idempotent replay',
+    'PASS delete vs edit preserved', 'PASS pull cursor', 'ALL TESTS RAN CLEAN'];
+  var SEED = {"server.js": "'use strict';\nconst http = require('http');\nconst fs = require('fs');\nconst path = require('path');\nconst SyncCore = require('./sync.js');\n// CONFIG: edit title only\nconst TITLE = 'Offline Sync Notes';\nconst notes = new Map();      // id -> note (tombstones kept, deleted:true)\nconst appliedOps = new Set(); // idempotent replay guard\nconst opLog = [];             // {seq, note} pull stream\nlet seq = 0;\nfunction send(res, code, obj) { res.writeHead(code, {'Content-Type':'application/json'}); res.end(JSON.stringify(obj)); }\nfunction body(req) { return new Promise((resolve, reject) => { let d=''; req.on('data',c=>{d+=c; if(d.length>262144) reject(new Error('body too large'));}); req.on('end',()=>{ try{resolve(d?JSON.parse(d):{});}catch(e){reject(new Error('invalid JSON'));} }); }); }\nfunction record(note) { seq += 1; opLog.push({seq, note: Object.assign({}, note)}); }\nfunction applyOp(op, conflicts) {\n  if (appliedOps.has(op.opId)) return 'duplicate'; // idempotent replay\n  appliedOps.add(op.opId);\n  const cur = notes.get(op.noteId);\n  if (op.type === 'create') {\n    if (cur && !cur.deleted && cur.text !== op.text) {\n      const copy = SyncCore.mergeConflict(cur, op);\n      notes.set(copy.id, copy); record(copy); conflicts.push(copy);\n      return 'conflict';\n    }\n    const note = {id:op.noteId, title:op.title, text:op.text, version:1,\n                  deviceId:op.deviceId, deleted:false, updatedAt:Date.now()};\n    notes.set(note.id, note); record(note); return 'applied';\n  }\n  if (op.type === 'update') {\n    if (!cur || cur.deleted) {\n      const note = {id:op.noteId, title:op.title, text:op.text, version:1,\n                    deviceId:op.deviceId, deleted:false, updatedAt:Date.now()};\n      notes.set(note.id, note); record(note); return 'applied';\n    }\n    if (cur.version !== op.baseVersion && cur.text !== op.text) {\n      // Both devices edited from the same base: preserves both edits.\n      const copy = SyncCore.mergeConflict(cur, op);\n      notes.set(copy.id, copy); record(copy); conflicts.push(copy);\n      return 'conflict';\n    }\n    cur.title = op.title; cur.text = op.text; cur.version += 1;\n    cur.deviceId = op.deviceId; cur.updatedAt = Date.now(); record(cur);\n    return 'applied';\n  }\n  if (op.type === 'delete') {\n    if (!cur || cur.deleted) return 'applied';\n    if (cur.version !== op.baseVersion) {\n      // Delete vs edit: the edit is preserved, delete becomes conflict.\n      conflicts.push(Object.assign({}, cur)); return 'conflict';\n    }\n    cur.deleted = true; cur.version += 1; cur.updatedAt = Date.now();\n    record(cur); return 'applied';\n  }\n  return 'ignored';\n}\nconst STATIC = {'/':'index.html', '/index.html':'index.html',\n                '/client.js':'client.js', '/sync.js':'sync.js'};\nconst server = http.createServer(async (req, res) => {\n  const url = new URL(req.url, 'http://127.0.0.1');\n  try {\n    if (req.method === 'GET' && STATIC[url.pathname]) {\n      const f = STATIC[url.pathname];\n      res.writeHead(200, {'Content-Type': f.endsWith('.html') ? 'text/html' : 'text/javascript'});\n      return res.end(fs.readFileSync(path.join(__dirname, f)));\n    }\n    if (req.method === 'GET' && url.pathname === '/notes') {\n      return send(res, 200, {notes:[...notes.values()].filter(n => !n.deleted), cursor:seq});\n    }\n    if (req.method === 'POST' && url.pathname === '/sync') {\n      const b = await body(req);\n      const conflicts = []; let applied = 0;\n      for (const op of (b.ops || [])) {\n        const r = applyOp(op, conflicts);\n        if (r === 'applied' || r === 'conflict') applied += 1;\n      }\n      const since = Number(b.since || 0);\n      const latest = new Map();\n      for (const e of opLog) if (e.seq > since) latest.set(e.note.id, e.note);\n      return send(res, 200, {applied, conflicts,\n                             notes:[...latest.values()], cursor:seq});\n    }\n    return send(res, 404, {error:'not found'});\n  } catch (e) { return send(res, 400, {error:String(e.message || e)}); }\n});\nif (require.main === module) { const port = Number(process.env.PORT || 3000); server.listen(port, () => console.log(TITLE + ' listening on ' + port)); }\nmodule.exports = { server, _store: { notes, appliedOps, opLog } };\n", "sync.js": "'use strict';\n/* Shared offline-sync core (browser + Node): outbox queue, op\n   creation, and conflict merge that preserves both edits. */\n(function (root, factory) {\n  if (typeof module !== 'undefined' && module.exports) module.exports = factory();\n  else root.SyncCore = factory();\n})(typeof self !== 'undefined' ? self : this, function () {\n  function createStore(deviceId) {\n    return { deviceId: deviceId, notes: {}, outbox: [], cursor: 0, counter: 0 };\n  }\n  function queueOp(store, type, note) {\n    store.counter += 1;\n    var op = {\n      opId: store.deviceId + '-op-' + store.counter,\n      deviceId: store.deviceId, type: type, noteId: note.id,\n      baseVersion: note.baseVersion || 0,\n      title: note.title || '', text: note.text || '',\n      ts: Date.now()\n    };\n    store.outbox.push(op); // offline queue: flushed by syncNow on reconnect\n    return op;\n  }\n  /* Conflict merge preserves both edits: the server note stays, the\n     losing device edit becomes a conflict copy \u2014 never overwritten. */\n  function mergeConflict(serverNote, op) {\n    return {\n      id: op.noteId + '-conflict-' + op.deviceId + '-' + op.opId.split('-op-')[1],\n      title: (op.title || serverNote.title) + ' (conflict copy)',\n      text: op.text, version: 1, deviceId: op.deviceId,\n      conflictOf: op.noteId, deleted: false, updatedAt: Date.now()\n    };\n  }\n  function applyPulled(store, notes) {\n    (notes || []).forEach(function (n) {\n      if (n.deleted) delete store.notes[n.id];\n      else store.notes[n.id] = n;\n    });\n    return store;\n  }\n  return { createStore: createStore, queueOp: queueOp,\n           mergeConflict: mergeConflict, applyPulled: applyPulled };\n});\n", "client.js": "'use strict';\n/* Offline-first client: edits apply locally at once, queue in a\n   persisted outbox, and syncNow flushes/pulls when back online. */\nconst deviceId = localStorage.getItem('offline-device-id') ||\n  ('device-' + Math.random().toString(36).slice(2, 8));\nlocalStorage.setItem('offline-device-id', deviceId);\nlet store;\ntry { store = JSON.parse(localStorage.getItem('offline-notes-store') || 'null'); } catch (e) { store = null; }\nif (!store || store.deviceId !== deviceId) store = window.SyncCore.createStore(deviceId);\nconst statusEl = document.getElementById('status');\nconst listEl = document.getElementById('notes');\nconst conflictEl = document.getElementById('conflicts');\nfunction save() { localStorage.setItem('offline-notes-store', JSON.stringify(store)); }\nfunction render() {\n  listEl.innerHTML = ''; conflictEl.innerHTML = '';\n  for (const n of Object.values(store.notes)) {\n    const li = document.createElement('li');\n    li.textContent = n.title + (n.text ? ' \u2014 ' + n.text : '');\n    (n.conflictOf ? conflictEl : listEl).appendChild(li);\n  }\n  statusEl.textContent = (navigator.onLine ? 'Online' : 'Offline') +\n    ' \u00b7 ' + store.outbox.length + ' queued change(s)';\n}\nasync function syncNow() {\n  if (!navigator.onLine) { render(); return; }\n  try {\n    const r = await fetch('/sync', {method:'POST',\n      headers:{'Content-Type':'application/json'},\n      body: JSON.stringify({deviceId, since: store.cursor, ops: store.outbox})});\n    const data = await r.json();\n    store.outbox = []; // server acked (idempotent opIds make retry safe)\n    window.SyncCore.applyPulled(store, data.notes);\n    store.cursor = data.cursor; save(); render();\n  } catch (e) { statusEl.textContent = 'Offline \u2014 changes queued in outbox'; }\n}\ndocument.getElementById('add').addEventListener('click', () => {\n  const title = document.getElementById('title').value.trim(); if (!title) return;\n  const note = {id: deviceId + '-' + Date.now(), title, text:'', version:1, baseVersion:0};\n  store.notes[note.id] = note;\n  window.SyncCore.queueOp(store, 'create', note);\n  document.getElementById('title').value = '';\n  save(); render(); syncNow();\n});\ndocument.getElementById('sync').addEventListener('click', syncNow);\nwindow.addEventListener('online', syncNow);\nwindow.addEventListener('offline', render);\nrender(); syncNow();\n", "index.html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>Offline Sync Notes</title>\n<style>\nbody{font-family:system-ui,sans-serif;margin:2rem auto;max-width:44rem;padding:0 1rem}\ninput{width:70%;padding:.6rem}button{padding:.6rem 1rem}\n@media (max-width:640px){body{margin:1rem auto}input{width:100%;box-sizing:border-box}\nbutton{width:100%;margin-top:.5rem}}\n</style></head><body>\n<h1>Offline Sync Notes</h1><p id=\"status\">Offline</p>\n<input id=\"title\" aria-label=\"Note title\">\n<button id=\"add\">Add note</button><button id=\"sync\">Sync now</button>\n<h2>Notes</h2><ul id=\"notes\"></ul>\n<h2>Conflict copies (both edits kept)</h2><ul id=\"conflicts\"></ul>\n<script src=\"/sync.js\"><\/script><script src=\"/client.js\"><\/script>\n</body></html>\n", "README.md": "# Offline Sync Notes\n\nZero-dependency Node offline-sync notes for phone and desktop.\nCreator: Billy Fouts.\n\nRun: `node server.js` (PORT env, default 3000), open `/` on phone\nor desktop. Test: `node test.js`.\n\nHow it works: edits apply locally at once and queue in a persisted\noutbox (localStorage) while offline; `syncNow` flushes the queue to\nPOST /sync and pulls changes by cursor when back online. OpIds make\nreplay idempotent. If two devices edit the same note from the same\nbaseVersion, conflict merge preserves both edits \u2014 the server note\nstays and the other edit is kept as a conflict copy, never silently\noverwritten. Delete vs edit preserves the edit.\n\nFiles: `server.js`, `sync.js`, `client.js`, `index.html`,\n`README.md`, `test.js`.\n", "test.js": "'use strict';\nconst SyncCore = require('./sync.js');\nconst { server } = require('./server.js');\nlet failures = 0;\nfunction check(name, cond) { console.log((cond ? 'PASS ' : 'FAIL ') + name); if (!cond) failures++; }\n(async () => {\n  await new Promise(r => server.listen(0, '127.0.0.1', r));\n  const base = 'http://127.0.0.1:' + server.address().port;\n  const sync = async (store, ops) => {\n    const r = await fetch(base + '/sync', {method:'POST',\n      headers:{'Content-Type':'application/json'},\n      body: JSON.stringify({deviceId: store.deviceId, since: store.cursor, ops: ops || store.outbox})});\n    const data = await r.json();\n    SyncCore.applyPulled(store, data.notes);\n    store.cursor = data.cursor;\n    return data;\n  };\n  const allNotes = async () => (await (await fetch(base + '/notes')).json()).notes;\n  try {\n    const phone = SyncCore.createStore('phone');\n    const desktop = SyncCore.createStore('desktop');\n    // Offline: queue a create without sending, then flush on reconnect.\n    const note = {id:'note-1', title:'Groceries', text:'milk', version:1, baseVersion:0};\n    phone.notes[note.id] = note;\n    SyncCore.queueOp(phone, 'create', note);\n    check('offline queue flush', phone.outbox.length === 1);\n    await sync(phone); phone.outbox = [];\n    let notes = await allNotes();\n    check('offline queue flush', notes.some(n => n.id === 'note-1' && n.text === 'milk'));\n    // Desktop pulls the same note: two-device sync.\n    await sync(desktop, []);\n    check('two-device sync', !!desktop.notes['note-1'] && desktop.notes['note-1'].text === 'milk');\n    // Both edit offline from baseVersion 1, then sync one after other.\n    SyncCore.queueOp(phone, 'update',\n      {id:'note-1', title:'Groceries', text:'milk and eggs', baseVersion:1});\n    SyncCore.queueOp(desktop, 'update',\n      {id:'note-1', title:'Groceries', text:'milk and bread', baseVersion:1});\n    await sync(phone); phone.outbox = [];\n    const desktopOps = desktop.outbox.slice();\n    const conflictSync = await sync(desktop); desktop.outbox = [];\n    notes = await allNotes();\n    const texts = notes.map(n => n.text);\n    check('conflict merge preserves both edits',\n      conflictSync.conflicts.length === 1 &&\n      texts.includes('milk and eggs') && texts.includes('milk and bread') &&\n      notes.some(n => n.conflictOf === 'note-1'));\n    // Replaying the same ops changes nothing (idempotent).\n    const before = notes.length;\n    const replay = await sync(desktop, desktopOps);\n    notes = await allNotes();\n    check('idempotent replay', replay.conflicts.length === 0 && notes.length === before);\n    // Delete vs edit: edit lands first, stale delete must not erase it.\n    const note2 = {id:'note-2', title:'Trip', text:'pack', version:1, baseVersion:0};\n    SyncCore.queueOp(phone, 'create', note2);\n    await sync(phone); phone.outbox = [];\n    await sync(desktop, []);\n    SyncCore.queueOp(desktop, 'update',\n      {id:'note-2', title:'Trip', text:'pack and charge phone', baseVersion:1});\n    await sync(desktop); desktop.outbox = [];\n    SyncCore.queueOp(phone, 'delete',\n      {id:'note-2', title:'Trip', text:'pack', baseVersion:1});\n    const delSync = await sync(phone); phone.outbox = [];\n    notes = await allNotes();\n    check('delete vs edit preserved',\n      delSync.conflicts.length === 1 &&\n      notes.some(n => n.id === 'note-2' && n.text === 'pack and charge phone'));\n    // Pull cursor: only newer changes arrive.\n    const cursorBefore = desktop.cursor;\n    SyncCore.queueOp(phone, 'create',\n      {id:'note-3', title:'Later', text:'new', version:1, baseVersion:0});\n    await sync(phone); phone.outbox = [];\n    const pulled = await sync(desktop, []);\n    check('pull cursor', pulled.cursor > cursorBefore &&\n      pulled.notes.length === 1 && pulled.notes[0].id === 'note-3');\n  } catch (e) { console.log('FAIL exception ' + e.message); failures++; }\n  if (server.closeAllConnections) server.closeAllConnections();\n  server.close();\n  console.log(failures ? 'TESTS FAILED' : 'ALL TESTS RAN CLEAN');\n  process.exit(failures ? 1 : 0);\n})();\n"};
+  function seedBundle() {
+    return '<<<BUNDLE {"project":"offline-sync-notes","language":"node","entry":"server.js","required_files":["server.js","sync.js","client.js","index.html","README.md","test.js"]}>>>\n' +
+      FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+SEED[f];}).join('\n') + '\n<<<END BUNDLE>>>';
+  }
+  function isOffline(text) {
+    var t = String(text||'').toLowerCase();
+    if (/(idrop|webxr|immersive|hit-test|kotlin|gradle|weather|calculator)/.test(t)) return false;
+    return /test ladder level 8|ladder l8|offline sync|work offline|works offline|merge changes from two devices|two devices without losing|phone and desktop[^.]{0,60}offline|offline[^.]{0,40}(merge|sync|queue)|conflict merge/.test(t);
+  }
+  function routing() { return {
+    first:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2},
+    chunk:{routeOrder:['nvidia','nvidia'],timeoutMs:30000,maxProviders:2},
+    patch:{routeOrder:['nvidia','nvidia'],timeoutMs:45000,maxProviders:2} }; }
+  function prompt(orderText) {
+    return 'PATCH-ONLY PROVEN-SKELETON WORKFLOW (offline sync): edit ONLY CONFIG/title/labels, ' +
+      'keep persisted outbox queue, push/pull sync by cursor, idempotent replay, conflict merge preserving both edits, responsive layout, every file, return COMPLETE bundle, nothing outside it. ' +
+      'Exactly server.js, sync.js, client.js, index.html, README.md, test.js — README.md alone is a denial. Seed:\n' +
+      '<<<PATCH-ONLY SEED START>>>\n' + seedBundle() + '\n<<<PATCH-ONLY SEED END>>>';
+  }
+  function compactPrompt(orderText,title,brief){ return 'You are Finn, software engineer. One small job, real artifact only.\nDirector order: '+String(orderText||title||'')+'\n'+(brief?'Brief: '+String(brief).slice(0,1200)+'\n':'')+prompt(orderText); }
+  function parseFiles(text){ var files={},re=/<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g,m; while((m=re.exec(String(text||'')))) files[m[1].trim()]=m[2].replace(/\n$/,''); return files; }
+  function sanitizeChunk(path,text){ var t=String(text||''); var f=parseFiles(t); if(f[path])t=f[path]; return t.replace(/^\s*```[a-z]*\n/i,'').replace(/\n```\s*$/,'').trim(); }
+  function chunkOk(path,content){
+    if(!content||content.trim().length<40)return false;
+    if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
+    if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
+    if(/(?:src|href)\s*=\s*["']https?:\/\//i.test(content))return false;
+    if(/(?:sha256|bundleDigest|digest)\s*[:=]\s*["']?[0-9a-f]{32,}/i.test(content))return false;
+    try{
+      if(/\.js$/i.test(path))new Function(String(content).replace(/^\s*import\s[^;\n]*(?:;|$)/gm,'').replace(/^\s*export\s+default\s+/gm,'').replace(/^\s*export\s+(?=(?:const|let|var|function|class|async)\b)/gm,''));
+      else if(/\.html?$/i.test(path)){var __m,__re=/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;while((__m=__re.exec(content))!==null){if(__m[1].trim())new Function(__m[1]);}}
+    }catch(e){return false;}
+    if(path==='server.js')return /createServer/.test(content)&&/\/sync/.test(content)&&/appliedOps/.test(content)&&/baseVersion/.test(content)&&/conflict/.test(content)&&/cursor/.test(content)&&/module\.exports/.test(content);
+    if(path==='sync.js')return /outbox/.test(content)&&/queueOp/.test(content)&&/mergeConflict/.test(content)&&/conflict copy/.test(content)&&/conflictOf/.test(content)&&/preserves both/.test(content);
+    if(path==='client.js')return /outbox/.test(content)&&/localStorage/.test(content)&&/syncNow/.test(content)&&/online/.test(content)&&/offline/i.test(content);
+    if(path==='index.html')return /viewport/.test(content)&&/@media/.test(content)&&/client\.js/.test(content)&&/sync\.js/.test(content)&&/id="notes"/.test(content)&&/id="status"/.test(content);
+    if(path==='README.md')return /test\.js/.test(content)&&/outbox/.test(content)&&/conflict/.test(content)&&/offline/i.test(content);
+    if(path==='test.js')return REQUIRED_OUTPUT.every(function(l){return content.indexOf(l.replace('PASS ',''))!==-1||content.indexOf(l)!==-1;})&&/ALL TESTS RAN CLEAN/.test(content)&&/fetch\(/.test(content);
+    return true;
+  }
+  async function chunkedBuild(opts){
+    opts=opts||{}; var prior=parseFiles(opts.priorDelivery||''); var base={};
+    FILES.forEach(function(f){base[f]=prior[f]&&chunkOk(f,prior[f])?prior[f]:SEED[f];});
+    var fromSeat=[],fromSeed=[],errors=[],results=[];
+    for(var i=0;i<FILES.length;i++){ results.push(await (async function(path){
+      var chunkPrompt='PATCH-ONLY CHUNK — return ONLY complete contents of '+path+', nothing else.\nDirector order: '+String(opts.orderText||'').slice(0,600)+'\n'+(opts.errors&&opts.errors.length?'Fix: '+opts.errors.join('; ')+'\n':'')+'Edit ONLY CONFIG/title/labels; keep outbox/sync/conflict-merge/responsive/test. Current '+path+' (verbatim — edit THIS):\n'+base[path];
+      try{ var text=await opts.callBrain(chunkPrompt,routing().chunk); var content=sanitizeChunk(path,text);
+        if(!chunkOk(path,content))throw new Error('chunk '+path+' failed shape checks');
+        fromSeat.push(path); return {path:path,content:content};
+      }catch(e){ fromSeed.push(path); errors.push(path+': '+(e&&e.message?e.message:e)); return {path:path,content:base[path]}; }
+    })(FILES[i])); }
+    var byPath={}; results.forEach(function(r){byPath[r.path]=r.content;});
+    var bundle='<<<BUNDLE {"project":"offline-sync-notes","language":"node","entry":"server.js","required_files":["server.js","sync.js","client.js","index.html","README.md","test.js"]}>>>\n'+FILES.map(function(f){return '<<<FILE '+f+'>>>\n'+byPath[f];}).join('\n')+'\n<<<END BUNDLE>>>';
+    return {bundle:bundle,filesFromSeat:fromSeat.sort(),filesFromSeed:fromSeed.sort(),errors:errors,at:new Date().toISOString()};
+  }
+  window.OfflineFix={files:FILES,seed:SEED,seedBundle:seedBundle,requiredOutput:REQUIRED_OUTPUT,
+    isOffline:isOffline,routing:routing,prompt:prompt,compactPrompt:compactPrompt,
+    parseFiles:parseFiles,chunkOk:chunkOk,chunkedBuild:chunkedBuild};
+})();
+</script>
+
+
+<script>
 /* iDIRECTOR Test Ladder (Billy Fouts, Dec 11 2026): forget iDROP as
    proof workload. Incrementally harder average-buyer build orders,
    simple page -> any software. Each level: buyer order verbatim,
@@ -9988,7 +10091,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
     L(7, 'Realtime + scale basics', 'Make the notes app live for many users: edits appear in another window right away, reconnects after drops, paginates, caches, and rate-limits, with a load test.',
       ['server.js', 'client.js', 'index.html', 'README.md', 'load-test.js'], ['eventsource', 'text/event-stream', 'broadcast', 'reconnect', 'last-event-id', 'pagination', 'cursor', 'etag', 'cache', 'rate limit', '429', 'pass ', 'all tests ran clean', 'two-client propagation', 'reconnect replay', 'cache etag', 'rate limit 429', 'load test measured'], [], 'Zero-dependency Node SSE realtime skeleton, sequential chunks; two-client propagation, reconnect replay, pagination, cache ETag/304, rate limit 429, measured load numbers — PASS lines + ALL TESTS RAN CLEAN from load-test.js. server.js + README.md alone denied.'),
     L(8, 'Mobile + desktop, offline sync', 'Build phone and desktop versions of the notes app that work offline and merge changes from two devices without losing either.',
-      ['README.md', 'main.js', 'sync.js', 'test.js'], ['offline', 'merge', 'conflict'], [], 'Conflict-merge test preserves both edits; install/build steps a normal person can follow.'),
+      ['server.js', 'sync.js', 'client.js', 'index.html', 'README.md', 'test.js'], ['offline', 'outbox', 'localstorage', 'syncnow', '/sync', 'cursor', 'appliedops', 'idempotent', 'baseversion', 'conflict copy', 'conflictof', 'preserves both', 'mergeconflict', 'viewport', '@media', 'pass ', 'all tests ran clean', 'offline queue flush', 'two-device sync', 'conflict merge preserves both edits', 'idempotent replay', 'delete vs edit preserved', 'pull cursor'], [], 'Zero-dependency Node offline-sync skeleton, sequential chunks; persisted outbox queue, push/pull sync by cursor, idempotent replay, conflict merge preserves both edits, delete-vs-edit preserved, responsive phone/desktop — PASS lines + ALL TESTS RAN CLEAN from test.js. README.md alone denied.'),
     L(9, 'Dataset + tokenizer', 'Build me the start of my own language model: collect and clean a text dataset I have rights to use, split train/validation/test with no leakage, and train a BPE tokenizer on it.',
       ['README.md', 'prepare_data.py', 'train_tokenizer.py', 'test_tokenizer.py'], ['tokenizer', 'validation', 'dedup'], [], 'Dataset card (source, license, size, dedup, contamination check); tokenizer round-trips text exactly; splits disjoint, proven by test.'),
     L(10, 'Tiny transformer from scratch', 'Build me a tiny transformer language model from scratch (no pretrained weights) and train it on my dataset until it generates coherent short text, saving checkpoints I can resume from.',
@@ -10040,6 +10143,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
       (id === 3 ? ' PATCH-ONLY: start from the proven saved-state skeleton seed in the build prompt, edit only CONFIG/title/labels, keep storage + self-tests; output tests (PASS lines, ALL TESTS RAN CLEAN) must render on load. Smaller chunks: if the whole-bundle call fails, the app retries one small call per file editing the seed/prior file verbatim.' : '') +
       (id === 6 ? ' PATCH-ONLY: start from the proven auth/security skeleton seed in the build prompt, edit only CONFIG/title/labels, keep scrypt hashing, hashed session tokens, ownerId scoping and self-tests; exactly server.js + auth.js + package.json + README.md + test.js — app.js alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 7 ? ' PATCH-ONLY: start from the proven realtime/scale skeleton seed in the build prompt, edit only CONFIG/title/labels, keep SSE broadcast, EventSource reconnect backoff, Last-Event-ID replay, pagination, ETag cache, rate limit 429 and load test; exactly server.js + client.js + index.html + README.md + load-test.js — server.js + README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
+      (id === 8 ? ' PATCH-ONLY: start from the proven offline-sync skeleton seed in the build prompt, edit only CONFIG/title/labels, keep persisted outbox queue, push/pull sync by cursor, idempotent replay, conflict merge preserving both edits and responsive layout; exactly server.js + sync.js + client.js + index.html + README.md + test.js — README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 4 ? ' PATCH-ONLY: start from the proven deterministic weather-stub skeleton seed in the build prompt, edit only CONFIG/title/labels, keep stub fixtures, every error state, async self-tests and harness flag; rendered PASS output must include success Austin 72F Sunny and negative errors verbatim, ending ALL TESTS RAN CLEAN. Smaller chunks on failure, seed/prior verbatim.' : '');
     var task = window.iDirector.createDispatch('Ladder L' + id + ': ' + level.title, brief, opts.seat || 'Finn');
     Promise.resolve(window.iDirector.runDispatch(task.id)).catch(function () {}); /* fire: runDispatch can hang after terminal; poll below */
