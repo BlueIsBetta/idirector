@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l24x2</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-l24x3</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -2172,7 +2172,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             if (task && task.deliveryKind) return task.deliveryKind;
             var order = task ? [task.originalOrder || '', task.title || '', task.brief || ''].join('\n') : '';
             var planRole = task ? (task.planRole || '') : '';
-            if (planRole === 'spec' || planRole === 'qa') return 'prose';
+            if ((planRole === 'spec' || planRole === 'qa') && /^\s*Plan (spec|QA|critique)\b/i.test(task.title || '')) return 'prose';
             /* L24 exec fix: a policy-safety order is a bundle build by
                definition — 'Plan approved' prose wording must never
                classify it prose and bypass chunkedBuild. */
@@ -5359,6 +5359,27 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     (function () {
         // executeDispatch wrapper: the app's exact flow, plus the dispatch brief
         // (task.brief) in the Gemini prompt when one was given.
+        /* L24 seat fix (b20261212-l24x3): a policy-safety BUILD goes to
+           Finn (engineer), skeleton-first — never to Zoe/Safety or any
+           other seat, whatever the Operator brain or planRole says.
+           Zoe safety is review-only. Genuine Plan spec/QA/critique
+           seat steps stay prose. */
+        window.__policyBuildSeat = function (title, text, assignee, teamNames) {
+            var t = String(title || '');
+            if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            var all = t + '\n' + String(text || '');
+            var isPolicy = /test ladder level 24|ladder l24|policy[ \/-]safety|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(all)
+                || !!(window.PolicyFix && PolicyFix.isPolicy(all));
+            if (!isPolicy) return assignee;
+            var names = teamNames || [];
+            return names.indexOf('Finn') !== -1 ? 'Finn' : assignee;
+        };
+        window.__isPolicyBuildText = function (title, text) {
+            if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
+            var all = String(title || '') + '\n' + String(text || '');
+            return /test ladder level 24|ladder l24|policy[ \/-]safety|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(all)
+                || !!(window.PolicyFix && PolicyFix.isPolicy(all));
+        };
         async function executeDispatchWithBrief(task) {
             if (!task || task._running) return task && task._runPromise ? task._runPromise : undefined;
             if (task._executorClaimed) return task._runPromise || { alreadyRunning: true };
@@ -5395,7 +5416,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                originalOrder+title+brief+skill+handoff. Spec/QA plan roles
                are prose seat steps, never chunked bundles. */
             var __policyText = /test ladder level 24|ladder l24|policy[ \/-]safety|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(__taskText);
-            var __isPolicy = (task.planRole !== 'spec' && task.planRole !== 'qa') && !!(__policyText || (window.PolicyFix && PolicyFix.isPolicy(__taskText)));
+            var __planProseTitle = /^\s*Plan (spec|QA|critique)\b/i.test(task.title || '');
+            var __isPolicy = !__planProseTitle && !!(__policyText || (window.PolicyFix && PolicyFix.isPolicy(__taskText)));
             var __isLora = !__isPolicy && !!(window.LoraFix && LoraFix.isLora(__taskText));
             var __isDist = !__isPolicy && !__isLora && !!(window.DistFix && DistFix.isDist(__taskText));
             var __isTenant = !__isPolicy && !__isLora && !__isDist && !!(window.TenantFix && TenantFix.isTenant(__taskText));
@@ -5741,7 +5763,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-l24x2';
+        window.__IDIRECTOR_BUILD = 'b20261212-l24x3';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
@@ -5807,11 +5829,14 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             },
             createDispatch: function (title, brief, assignee, skill) {
                 if (!title) throw new Error('title required');
+                var __guarded = window.__policyBuildSeat(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''), assignee, appState.teammates.map(function (m) { return m.name; }));
+                if (__guarded !== assignee) logActivity('L24 seat guard: policy build reassigned ' + assignee + ' -> ' + __guarded + ' (engineer builds skeleton-first; Zoe safety is review-only).', 'info');
+                assignee = __guarded;
                 var mate = appState.teammates.find(function (m) { return m.name === assignee; });
                 if (!mate) throw new Error('unknown teammate: ' + assignee);
                 var keptSkill = (skill && skillsForTeammate(mate).some(function (s) { return s.name === skill; })) ? skill : '';
                 var __tid = Date.now();
-                var task = { id: __tid, title: title, brief: brief || '', assignee: mate.name, status: 'queued', model: (typeof engineLabelFor === 'function' ? engineLabelFor(mate) : mate.model), skill: keptSkill, opId: 'op-' + __tid + '-' + Math.random().toString(36).slice(2, 8), originalOrder: (window.__pendingOriginalOrder || ''), watchdogAttempts: 0, lease: null, startedAt: null, heartbeatAt: null, deadlineAt: null, notBefore: null };
+                var task = { id: __tid, title: title, brief: brief || '', assignee: mate.name, planRole: window.__isPolicyBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || '')) ? 'build' : '', status: 'queued', model: (typeof engineLabelFor === 'function' ? engineLabelFor(mate) : mate.model), skill: keptSkill, opId: 'op-' + __tid + '-' + Math.random().toString(36).slice(2, 8), originalOrder: (window.__pendingOriginalOrder || ''), watchdogAttempts: 0, lease: null, startedAt: null, heartbeatAt: null, deadlineAt: null, notBefore: null };
                 if (window.logFeed) logFeed('task', 'Operator', 'Dispatch created: "' + title + '" for ' + mate.name + '.', task.id, null);
                 appState.tasks.push(task);
                 logActivity('Operator created dispatch: "' + title + '" for ' + mate.name + '.', 'info');
@@ -6429,8 +6454,9 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         function opIsBuildOrder(order) {
             var t = String(order || '').toLowerCase();
             if (/^(list|research|find|check|review|status|what|who|when|where|why|how)\b/.test(t) && !/\bbuild\b/.test(t)) return false;
+            if (/test ladder level 24|ladder l24|policy[ \/-]safety|policy engine/.test(t) && /\b(build|create|make|implement|develop|code)\b/.test(t)) return true;
             return /\b(build|create|make|implement|develop|code)\b/.test(t)
-                && /\b(app|game|feature|website|web|ar|camera|tool|page|bundle|idrop|software|program|phone|anchor)\b/.test(t);
+                && /\b(app|game|feature|website|web|ar|camera|tool|page|bundle|idrop|software|program|phone|anchor|engine|system|module|library|api|server|ladder|pipeline|service)\b/.test(t);
         }
         window.opIsBuildOrder = opIsBuildOrder;
         function opSeatByRole(role, preferred) {
@@ -6466,7 +6492,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         async function opRunBuildPlan(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
             var named = window.__pendingNamedAssignee || '';
-            var lead = opSeatByRole('Software Engineer', named || 'Finn');
+            var __policyOrder = window.__isPolicyBuildText('', order);
+            var lead = __policyOrder ? opSeatByRole('Software Engineer', 'Finn') : opSeatByRole('Software Engineer', named || 'Finn');
             var spec = opSeatByRole('Product Manager', 'Maya');
             var qa = opSeatByRole('QA Engineer', 'Devon');
             if (!lead) { opRefuseLoudly(order, 'No Software Engineer is on the team, so the build plan cannot run — hire one and give the order again.'); return; }
@@ -6793,6 +6820,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         assignee = hireName;
                     }
                     if (!assignee) { opRefuseLoudly(order, 'The plan named no teammate for this order, so nothing was dispatched. Name the teammate and send it again.'); renderOperatorTab(); renderReviews(); return; }
+                    var __jsonGuarded = window.__policyBuildSeat(plan.title, String(plan.brief || '') + '\n' + order, assignee, state.team.map(function (m) { return m.name; }));
+                    if (__jsonGuarded !== assignee) { opLog('L24 seat guard: policy build reassigned ' + assignee + ' -> ' + __jsonGuarded + ' (Zoe safety is review-only).'); assignee = __jsonGuarded; window.__pendingNamedAssignee = ''; }
                     opLog('Dispatching to ' + assignee + (plan.skill ? ' (' + plan.skill + ')' : '') + ': ' + plan.title + (plan.brief ? ' — ' + plan.brief.slice(0, 140) : ''));
                     if (window.__pendingNamedAssignee && assignee !== window.__pendingNamedAssignee) { opRefuseLoudly(order, 'You named ' + window.__pendingNamedAssignee + ' for this order, but the plan assigned ' + assignee + '. Dispatch stopped — nothing was sent.'); opLog('Named-assignee mismatch — dispatch stopped.'); window.__pendingNamedAssignee = ''; renderOperatorTab(); renderReviews(); return; }
                     var task = window.iDirector.createDispatch(plan.title, plan.brief || '', assignee, plan.skill || '');
