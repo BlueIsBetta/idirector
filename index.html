@@ -4420,6 +4420,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 if (shapeErr) logActivity('Refused at intake: "' + task.title + '" arrived as a single file with no bundle envelope. ' + shapeErr, 'error');
                 var __rev1 = {
                     id: Date.now(),
+                    taskId: task.id,
                     title: task.title,
                     author: task.assignee,
                     summary: plain.slice(0, 180) || 'Delivery ready for review.',
@@ -5026,10 +5027,12 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                               'Director order: ' + (task.originalOrder || task.title) + '\nExact rejection reasons:\n- ' +
                               verified.errors.join('\n- ') + '\nPrior delivery (verbatim):\n' + priorDeliveryVerbatim +
                               '\nFix every reason in that artifact. Return the COMPLETE corrected bundle in the exact envelope: ' +
-                              'exactly index.html, app.js, styles.css, README.md as <<<FILE path>>> blocks, ' +
+                              'exactly ' + ((__skeletonFix.files || ['index.html', 'app.js', 'styles.css', 'README.md']).join(', ')) + ' as <<<FILE path>>> blocks, ' +
                               (__isWeather
                                 ? 'deterministic weather stub, Austin 72F Sunny, negative errors verbatim, async harness PASS output ending ALL TESTS RAN CLEAN. '
-                                : 'localStorage getItem/setItem persistence, output tests PASS lines ending ALL TESTS RAN CLEAN. ') +
+                                : (__isSavedState
+                                  ? 'localStorage getItem/setItem persistence, output tests PASS lines ending ALL TESTS RAN CLEAN. '
+                                  : 'keep every skeleton behavior; required output lines verbatim: ' + ((__skeletonFix.requiredOutput || ['ALL TESTS RAN CLEAN']).join(' | ')) + '. ')) +
                               'Nothing outside the envelope.'
                             : basePrompt + '\n\nPATCH-ONLY CORRECTION — your last delivery was REJECTED at intake/verification. Exact rejection reasons:\n- ' + verified.errors.join('\n- ') + '\n\nYour previous delivery (verbatim — edit THIS complete artifact; do not start over, do not narrate):\n' + priorDeliveryVerbatim + '\n\nFix every rejection reason in that artifact and return the COMPLETE corrected bundle in the exact envelope. Every required file must be an actual <<<FILE path>>> block. ' + buildPromptForOrder((task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')) + ' ' + window.ASSEMBLY_SOURCE_RULE + ' No explanations outside the bundle. Prose PROJECT:/FILE: listings are refused.';
                         try {
@@ -5054,6 +5057,13 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         cleanText = stripCodeFences(resultText);
                         asm = await assembleDelivery(cleanText);
                         verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        if (!verified.ok && __skeletonFix && typeof __skeletonFix.seedBundle === 'function') {
+                            logActivity('Seat chunks for "' + task.title + '" still failed the gate (' + verified.errors.join('; ') + ') — pure proven seed landed, named as seed fallback.', 'info');
+                            task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
+                            cleanText = __skeletonFix.seedBundle();
+                            asm = await assembleDelivery(cleanText);
+                            verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        }
                     }
                     if (!verified.ok && asm && asm.assetError) {
                         // v2.47: pinned-asset failure used to skip the
@@ -5085,6 +5095,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 if (shapeErr) logActivity('Refused at intake: "' + task.title + '" arrived as a single file with no bundle envelope. ' + shapeErr, 'error');
                 var __rev2 = {
                     id: Date.now(),
+                    taskId: task.id,
                     title: task.title,
                     author: task.assignee,
                     summary: plain.slice(0, 180) || 'Delivery ready for review.',
@@ -9904,7 +9915,13 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
   function chunkOk(path,content){
     if(!content||content.trim().length<40)return false;
     if(/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(content))return false;
-    if(/\bTODO\b|placeholder|lorem ipsum/i.test(content))return false;
+    if(/\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(content))return false;
+    if(/(?:src|href)\s*=\s*["']https?:\/\//i.test(content))return false;
+    if(/(?:sha256|bundleDigest|digest)\s*[:=]\s*["']?[0-9a-f]{32,}/i.test(content))return false;
+    try{
+      if(/\.js$/i.test(path))new Function(String(content).replace(/^\s*import\s[^;\n]*(?:;|$)/gm,'').replace(/^\s*export\s+default\s+/gm,'').replace(/^\s*export\s+(?=(?:const|let|var|function|class|async)\b)/gm,''));
+      else if(/\.html?$/i.test(path)){var __m,__re=/<script(?![^>]*\bsrc\s*=)[^>]*>([\s\S]*?)<\/script>/gi;while((__m=__re.exec(content))!==null){if(__m[1].trim())new Function(__m[1]);}}
+    }catch(e){return false;}
     if(path==='server.js')return /createServer/.test(content)&&/text\/event-stream/.test(content)&&/broadcast/.test(content)&&/note-created/.test(content)&&/Last-Event-ID|last-event-id/.test(content)&&/cursor/.test(content)&&/ETag/.test(content)&&/304/.test(content)&&/429/.test(content)&&/module\.exports/.test(content);
     if(path==='client.js')return /EventSource/.test(content)&&/reconnect/i.test(content)&&/backoff/i.test(content)&&/lastEventId/.test(content)&&/cache/i.test(content);
     if(path==='index.html')return /client\.js/.test(content)&&/id="notes"/.test(content)&&/id="status"/.test(content);
@@ -10022,6 +10039,7 @@ window.CalculatorFix={isCalculator:isCalculator,isTip:isTip,compactPrompt:compac
       '. Return the complete bundle in the exact envelope, nothing outside it. No TODO, no placeholder, no narration.' +
       (id === 3 ? ' PATCH-ONLY: start from the proven saved-state skeleton seed in the build prompt, edit only CONFIG/title/labels, keep storage + self-tests; output tests (PASS lines, ALL TESTS RAN CLEAN) must render on load. Smaller chunks: if the whole-bundle call fails, the app retries one small call per file editing the seed/prior file verbatim.' : '') +
       (id === 6 ? ' PATCH-ONLY: start from the proven auth/security skeleton seed in the build prompt, edit only CONFIG/title/labels, keep scrypt hashing, hashed session tokens, ownerId scoping and self-tests; exactly server.js + auth.js + package.json + README.md + test.js — app.js alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
+      (id === 7 ? ' PATCH-ONLY: start from the proven realtime/scale skeleton seed in the build prompt, edit only CONFIG/title/labels, keep SSE broadcast, EventSource reconnect backoff, Last-Event-ID replay, pagination, ETag cache, rate limit 429 and load test; exactly server.js + client.js + index.html + README.md + load-test.js — server.js + README.md alone is a denial. Smaller chunks on failure, seed/prior verbatim.' : '') +
       (id === 4 ? ' PATCH-ONLY: start from the proven deterministic weather-stub skeleton seed in the build prompt, edit only CONFIG/title/labels, keep stub fixtures, every error state, async self-tests and harness flag; rendered PASS output must include success Austin 72F Sunny and negative errors verbatim, ending ALL TESTS RAN CLEAN. Smaller chunks on failure, seed/prior verbatim.' : '');
     var task = window.iDirector.createDispatch('Ladder L' + id + ': ' + level.title, brief, opts.seat || 'Finn');
     Promise.resolve(window.iDirector.runDispatch(task.id)).catch(function () {}); /* fire: runDispatch can hang after terminal; poll below */
