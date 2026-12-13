@@ -9,7 +9,6 @@ const ALLOWED_ORIGINS = new Set([
   'https://blueisbetta.github.io',
   'https://www.getidirector.com',
   'https://getidirector.com',
-  'https://idirector.vercel.app',
 ]);
 
 function corsHeaders(request) {
