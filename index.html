@@ -493,7 +493,7 @@
                 <div>
                     <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
                         <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-directorcode2</span>
+                        <span class="sx-edition">Studio &amp; Command Edition</span><span id="version-stamp">v2.49 · b20261212-directorcode3</span>
                     </div>
                     <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
                 </div>
@@ -2102,6 +2102,38 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             }
             return t;
         }
+
+        /* directorcode3: large files split into seat-sized parts.
+           director_code.py is 14.4k — one chunk truncates. Split at
+           top-level boundaries into <=5500-char parts, each part
+           repair/retry with exact errors, assemble, full chunkOk. */
+        function __seatSplitSeed(seed) {
+            var lines = String(seed || '').split('\n'), parts = [], cur = [];
+            function flush() { if (cur.length) { parts.push(cur.join('\n')); cur = []; } }
+            lines.forEach(function (l) {
+                var boundary = /^(def |class |[A-Z_][A-Z0-9_]*\s*=|if __name__)/.test(l);
+                if (boundary && cur.join("\n").length > 3000) flush();
+                cur.push(l);
+                if (cur.join("\n").length > 4500 && /^$/.test(l)) flush();
+            });
+            flush();
+            return parts.filter(function (p) { return p.trim().length; });
+        }
+        function __seatPartWhy(path, part, seedPart, i, n) {
+            var why = [], c = String(part || '');
+            if (c.trim().length < Math.floor(String(seedPart).trim().length * 0.85))
+                why.push(path + ' part ' + i + '/' + n + ' too short (' + c.trim().length + ' vs proven ' + String(seedPart).trim().length + ') — return this part complete to its last line');
+            if (/[^\x00-\x7F]/.test(c.slice(-240)))
+                why.push(path + ' part ' + i + '/' + n + ' ends non-ASCII/truncated — finish completely');
+            if (/<<<BUNDLE|<<<FILE|<<<END BUNDLE>>>/.test(c))
+                why.push(path + ' part ' + i + '/' + n + ' contains bundle markers — code only');
+            __seatAllNames(seedPart).forEach(function (nm) {
+                if (c.indexOf(nm) === -1) why.push(path + ' part ' + i + '/' + n + ' missing required name "' + nm + '"');
+            });
+            return why;
+        }
+        window.__seatSplitSeed = __seatSplitSeed;
+        window.__seatPartWhy = __seatPartWhy;
         function __seatCallBrain(baseCall, fix) {
             return async function (prompt, routeOpts) {
                 var pm = String(prompt || '').match(/return ONLY complete contents of (\S+),/);
@@ -2109,8 +2141,29 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 var path = pm[1];
                 var seedAt = String(prompt).lastIndexOf('verbatim \u2014 edit THIS):\n');
                 var seed = seedAt === -1 ? '' : String(prompt).slice(seedAt + 'verbatim \u2014 edit THIS):\n'.length);
+                if (seed.length > 9000) {
+                    var parts = __seatSplitSeed(seed), assembled = [];
+                    for (var pi = 0; pi < parts.length; pi++) {
+                        var partWhy = [], partText = null;
+                        for (var pa = 1; pa <= 4; pa++) {
+                            var pp = 'PATCH-ONLY PART ' + (pi + 1) + '/' + parts.length + ' of ' + path + ' — return ONLY this section complete, code only, no narration, no fences, keep every name verbatim.\n' +
+                                (pa > 1 ? 'RETRY ' + pa + ' — previous return REJECTED exact reasons:\n- ' + partWhy.join('\n- ') + '\n' : '') +
+                                'Section (verbatim — edit THIS):\n' + parts[pi];
+                            var raw = await baseCall(pp, routeOpts);
+                            partText = String(raw || '').replace(/^\s*```[a-z]*\n/i, '').replace(/\n```\s*$/, '');
+                            partWhy = __seatPartWhy(path, partText, parts[pi], pi + 1, parts.length);
+                            if (!partWhy.length) break;
+                        }
+                        assembled.push(String(partText || '').replace(/\n+$/, ''));
+                    }
+                    var joined = __seatRepairChunk(path, assembled.join('\n'), seed);
+                    var jok = false;
+                    try { jok = !!fix.chunkOk(path, joined); } catch (e3) { jok = false; }
+                    if (jok) return joined;
+                    /* fall through to whole-file exact-error retries */
+                }
                 var last = null, lastWhy = [];
-                for (var attempt = 1; attempt <= 3; attempt++) {
+                for (var attempt = 1; attempt <= 4; attempt++) {
                     var p = prompt;
                     if (attempt > 1) {
                         p = prompt + '\n\nRETRY ' + attempt + ' for ' + path + ' — your previous return was REJECTED for these exact reasons:\n- ' +
@@ -2425,7 +2478,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 || !!(window.SelfImproveFix && SelfImproveFix.isSelfImprove(t));
         }
         window.__isSelfImproveOrderText = isSelfImproveOrderText;
-        /* DirectorCode2 (b20261212-directorcode2): terminal-native repo agent
+        /* DirectorCode2 (b20261212-directorcode3): terminal-native repo agent
            improvement detection must not depend on
            window.DirectorCodeFix (later script) nor delivery text.
            A DirectorCode order is kind python by definition, never
@@ -6390,7 +6443,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
             return /\bl30\b|test ladder level 30|ladder l30|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(all)
                 || !!(window.SelfImproveFix && SelfImproveFix.isSelfImprove(all));
         };
-        /* DirectorCode2 (b20261212-directorcode2): a DirectorCode BUILD goes to Finn
+        /* DirectorCode2 (b20261212-directorcode3): a DirectorCode BUILD goes to Finn
            skeleton-first, same seat law as L24-L29. */
         window.__directorCodeBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
@@ -6747,7 +6800,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 try {
                     if (__isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSavedState || __isBackendCrud) {
                         if (__isDirectorCode && !(window.DirectorCodeFix && DirectorCodeFix.chunkedBuild)) throw new Error('DirectorCodeFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning DirectorCode.');
-                        if (__isDirectorCode) logActivity('DirectorCode2 DirectorCode brain-step skeleton-first chunkedBuild (b20261212-directorcode2) for "' + task.title + '" — DirectorCodeFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call, injection denied exit 42.', 'info');
+                        if (__isDirectorCode) logActivity('DirectorCode3 DirectorCode split-chunk brain-step skeleton-first chunkedBuild (b20261212-directorcode3) for "' + task.title + '" — DirectorCodeFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call, injection denied exit 42.', 'info');
                         if (__isSelfPatch && !(window.SelfPatchFix && SelfPatchFix.chunkedBuild)) throw new Error('SelfPatchFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L29.');
                         if (__isSelfPatch) logActivity('L29 sandbox self-patch skeleton-first chunkedBuild (b20261212-l29) for "' + task.title + '" — SelfPatchFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
                         if (__isTriage && !(window.TriageFix && TriageFix.chunkedBuild)) throw new Error('TriageFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L28.');
@@ -6896,7 +6949,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
                     }
                     if (__isDirectorCode && !verified.ok && window.DirectorCodeFix && typeof DirectorCodeFix.seedBundle === 'function') {
-                        logActivity('DirectorCode delivery for "' + task.title + '" still failed the DirectorCode gate (' + verified.errors.join('; ') + ') — pure proven DirectorCodeFix seed landed (directorcode2 seed guard).', 'info');
+                        logActivity('DirectorCode delivery for "' + task.title + '" still failed the DirectorCode gate (' + verified.errors.join('; ') + ') — pure proven DirectorCodeFix seed landed (directorcode3 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = DirectorCodeFix.seedBundle();
                         asm = await assembleDelivery(cleanText);
@@ -7032,7 +7085,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-directorcode2';
+        window.__IDIRECTOR_BUILD = 'b20261212-directorcode3';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
