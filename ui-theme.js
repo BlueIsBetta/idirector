@@ -25,6 +25,17 @@
       Array.prototype.forEach.call(inner.children,function(c){c.style.display='none';});
       inner.appendChild(img);
     });
+    [['Maya','assets/avatar-maya.jpg'],['Finn','assets/avatar-finn.jpg'],['Devon','assets/avatar-devon.jpg']].forEach(function(a){
+      document.querySelectorAll('.sx-crew').forEach(function(crew){
+        var name=crew.querySelector('.sx-crew-name');
+        if(!name||name.textContent.trim()!==a[0])return;
+        var orb=crew.querySelector('.sx-crew-orb'); if(!orb||orb.querySelector('.pixar-avatar'))return;
+        var img=document.createElement('img'); img.className='pixar-avatar'; img.src=a[1]; img.alt=a[0];
+        var inner=orb.querySelector('.sx-orb-in')||orb;
+        Array.prototype.forEach.call(inner.children,function(c){c.style.display='none';});
+        inner.appendChild(img);
+      });
+    });
     var board=document.querySelector('.sx-board-card');
     if(board&&!document.querySelector('.pixar-approval')){
       var ap=document.createElement('div');ap.className='pixar-approval';
