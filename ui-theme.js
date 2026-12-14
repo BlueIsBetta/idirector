@@ -119,3 +119,34 @@
     .observe(document.body,{childList:true,subtree:true});
   setInterval(apply,2000);
 }catch(e){}})();
+
+/* Billy Dec 14 2026: no version/build wording visible anywhere in the UI.
+   Decorative text scrub only — machinery, IDs, storage, dispatch untouched. */
+(function(){try{
+  var PATTERNS=[/v2\.49\s*·\s*b20261212-idirectorbot2/g,/b20261212-idirectorbot2/g,/\bv2\.49\b/g,/idirectorbot2/gi];
+  var busy=false;
+  function scrub(){
+    if(busy)return; busy=true;
+    try{
+      var stamp=document.getElementById('version-stamp');
+      if(stamp)stamp.remove();
+      document.querySelectorAll('span').forEach(function(s){
+        if(s.textContent.indexOf('Seat Quality + Truthful Status')>-1){
+          var card=s.closest('.bg-slate-900'); if(card)card.style.display='none';
+        }
+      });
+      var walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+      var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
+      nodes.forEach(function(n){
+        var t=n.nodeValue, out=t;
+        PATTERNS.forEach(function(p){out=out.replace(p,'');});
+        if(out!==t)n.nodeValue=out.replace(/\s{2,}/g,' ').trim()?out:'';
+      });
+    }catch(e){}
+    busy=false;
+  }
+  scrub();
+  var t=null;
+  new MutationObserver(function(){clearTimeout(t);t=setTimeout(scrub,80);})
+    .observe(document.body,{childList:true,subtree:true,characterData:true});
+}catch(e){}})();
