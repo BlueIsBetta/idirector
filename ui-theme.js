@@ -57,3 +57,10 @@
     }
   }catch(e){/* theme must never break the app */}
 })();
+
+/* Live 3D avatars: lazy module, poster fallback, never blocks app */
+(function(){try{
+  if(localStorage.getItem('idirector-ui-classic')==='1')return;
+  var go=function(){import('./avatars-3d.js').catch(function(){});};
+  if('requestIdleCallback' in window)requestIdleCallback(go,{timeout:2500});else setTimeout(go,600);
+}catch(e){}})();
