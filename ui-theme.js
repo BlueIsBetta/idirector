@@ -15,6 +15,16 @@
         '<figcaption>Maya writes the spec · Finn builds it · Devon tests it</figcaption></figure>';
       stage.insertBefore(hero,stage.firstChild);
     }
+
+    [['.sx-orb-director','assets/avatar-director.jpg','Director'],
+     ['.sx-orb-operator','assets/avatar-operator.jpg','Operator'],
+     ['.sx-orb-assistant','assets/avatar-assistant.jpg','Assistant']].forEach(function(a){
+      var orb=document.querySelector(a[0]); if(!orb||orb.querySelector('.pixar-avatar'))return;
+      var img=document.createElement('img'); img.className='pixar-avatar'; img.src=a[1]; img.alt=a[2];
+      var inner=orb.querySelector('.sx-orb-in')||orb;
+      Array.prototype.forEach.call(inner.children,function(c){c.style.display='none';});
+      inner.appendChild(img);
+    });
     var board=document.querySelector('.sx-board-card');
     if(board&&!document.querySelector('.pixar-approval')){
       var ap=document.createElement('div');ap.className='pixar-approval';
