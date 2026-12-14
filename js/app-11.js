@@ -1,0 +1,615 @@
+/* AgentFS — per-seat agent filesystem (Billy, Dec 11 2026).
+   Every seat owns ~/.mote/: SOUL.md + BODY.md (ride in every request,
+   BODY top 4,000 chars), users/<id>.md (when that person writes),
+   skills/<name>/SKILL.md (catalog first, full text only when issued)
+   + skills/<name>/.env (secret, never shown to the model, never in
+   git/export), calendar/<name>.md, mcp.json, connectors/<name>.env
+   (secret), config.json (21 settings), sessions/ (JSONL transcripts).
+   Copy the folder and you have copied the agent — minus secrets,
+   which never leave the vault. Storage: IndexedDB (transactional,
+   origin quota; localStorage is ~5MiB strings-only and already holds
+   app state/keys), localStorage fallback only if IndexedDB is absent.
+   Secrets: AES-GCM ciphertext under a non-extractable WebCrypto key
+   kept in IndexedDB; only secret NAMES are ever listed. No secret
+   value enters a prompt, an export, a session log, or the DOM. */
+(function () {
+    'use strict';
+    var DB_NAME = 'idirector-agentfs-v1';
+    var LS_FALLBACK = 'idirector-agentfs-fallback-v1';
+    var MIGRATION_KEY = 'idirector-agentfs-migration-v1';
+    var cache = {};            // 'seat/path' -> content (non-secret only)
+    var secretMeta = {};       // 'seat/path' -> {names:[], updatedAt}
+    var backend = 'indexeddb';
+    var dbPromise = null;
+    var readyResolve;
+    var ready = new Promise(function (r) { readyResolve = r; });
+    var selectedSeat = 'Finn';
+    var selectedPath = 'SOUL.md';
+
+    function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'seat'; }
+    function seatSlug(name) { return slug(name); }
+    function key(seat, path) { return seatSlug(seat) + '/' + path; }
+    function isSecretPath(path) { return /(^|\/)\.env$/.test(path) || /^connectors\/[^/]+\.env$/.test(path); }
+    function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    var SECRET_PATTERNS = [
+        /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
+        /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /Bearer\s+[A-Za-z0-9._-]{20,}/,
+        /\b(api[_-]?key|password|secret|token)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i
+    ];
+    function containsSecret(text) {
+        var t = String(text || '');
+        return SECRET_PATTERNS.some(function (re) { return re.test(t); });
+    }
+    function redact(text) {
+        var t = String(text == null ? '' : text);
+        SECRET_PATTERNS.forEach(function (re) { t = t.replace(new RegExp(re.source, 'gi'), '[REDACTED-SECRET]'); });
+        return t;
+    }
+    function validPath(path) {
+        return typeof path === 'string' && path.length > 0 && path.length < 240 &&
+            !/^\//.test(path) && !/(^|\/)\.\.(\/|$)/.test(path) && !/[\0\\]/.test(path);
+    }
+
+    // ---------- storage layer ----------
+    function openDb() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise(function (resolve, reject) {
+            if (typeof indexedDB === 'undefined') { reject(new Error('no indexeddb')); return; }
+            var req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = function () {
+                var db = req.result;
+                if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'key' });
+                if (!db.objectStoreNames.contains('secrets')) db.createObjectStore('secrets', { keyPath: 'key' });
+                if (!db.objectStoreNames.contains('keys')) db.createObjectStore('keys', { keyPath: 'id' });
+            };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error); };
+        });
+        return dbPromise;
+    }
+    function idb(store, mode, fn) {
+        return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var tx = db.transaction(store, mode);
+                var out;
+                try { out = fn(tx.objectStore(store)); } catch (e) { reject(e); return; }
+                tx.oncomplete = function () { resolve(out && out._value !== undefined ? out._value : out); };
+                tx.onerror = function () { reject(tx.error); };
+                tx.onabort = function () { reject(tx.error || new Error('idb abort')); };
+            });
+        });
+    }
+    function idbGet(store, k) {
+        return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var r = db.transaction(store, 'readonly').objectStore(store).get(k);
+                r.onsuccess = function () { resolve(r.result || null); };
+                r.onerror = function () { reject(r.error); };
+            });
+        });
+    }
+    function idbAll(store) {
+        return openDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var r = db.transaction(store, 'readonly').objectStore(store).getAll();
+                r.onsuccess = function () { resolve(r.result || []); };
+                r.onerror = function () { reject(r.error); };
+            });
+        });
+    }
+    function lsLoad() {
+        try { return JSON.parse(localStorage.getItem(LS_FALLBACK) || '{"files":{},"secrets":{}}'); }
+        catch (e) { return { files: {}, secrets: {} }; }
+    }
+    function lsSave(data) { try { localStorage.setItem(LS_FALLBACK, JSON.stringify(data)); } catch (e) {} }
+
+    function persistFile(k, content) {
+        cache[k] = content;
+        if (backend === 'indexeddb') {
+            return idb('files', 'readwrite', function (s) {
+                s.put({ key: k, content: content, bytes: content.length, updatedAt: new Date().toISOString() });
+            }).catch(function () { backend = 'localstorage'; return persistFile(k, content); });
+        }
+        var d = lsLoad(); d.files[k] = content; lsSave(d);
+        return Promise.resolve();
+    }
+    function persistSecretMeta(k, rec) {
+        secretMeta[k] = { names: rec.names.slice(), updatedAt: rec.updatedAt };
+        if (backend === 'indexeddb') {
+            return idb('secrets', 'readwrite', function (s) { s.put(rec); });
+        }
+        var d = lsLoad(); d.secrets[k] = rec; lsSave(d);
+        return Promise.resolve();
+    }
+
+    // ---------- secret vault (AES-GCM, non-extractable key) ----------
+    var masterKeyPromise = null;
+    function masterKey() {
+        if (masterKeyPromise) return masterKeyPromise;
+        masterKeyPromise = (async function () {
+            if (backend === 'indexeddb') {
+                var existing = await idbGet('keys', 'master');
+                if (existing && existing.key) return existing.key;
+                var k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+                await idb('keys', 'readwrite', function (s) { s.put({ id: 'master', key: k }); });
+                return k;
+            }
+            return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+        })();
+        return masterKeyPromise;
+    }
+    function b64(buf) { var s = ''; new Uint8Array(buf).forEach(function (b) { s += String.fromCharCode(b); }); return btoa(s); }
+    function unb64(s) { var bin = atob(s); var a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+    async function encryptJson(obj) {
+        var k = await masterKey();
+        var iv = crypto.getRandomValues(new Uint8Array(12));
+        var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify(obj)));
+        return { iv: b64(iv), ct: b64(ct) };
+    }
+    async function decryptJson(rec) {
+        if (!rec || !rec.ct) return {};
+        var k = await masterKey();
+        var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, k, unb64(rec.ct));
+        return JSON.parse(new TextDecoder().decode(pt));
+    }
+    async function getSecretRecord(k) {
+        if (backend === 'indexeddb') return idbGet('secrets', k);
+        return lsLoad().secrets[k] || null;
+    }
+    // Director/Operator-only write path. Value is encrypted immediately;
+    // it is never rendered, logged, prompted, or exported.
+    async function setSecret(seat, path, name, value) {
+        if (!isSecretPath(path)) throw new Error('secrets only live in .env paths');
+        if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw new Error('secret name must be UPPER_SNAKE');
+        var k = key(seat, path);
+        var rec = await getSecretRecord(k);
+        var obj = {};
+        if (rec && rec.ct) { try { obj = await decryptJson(rec); } catch (e) { obj = {}; } }
+        if (value) obj[name] = String(value); else delete obj[name];
+        var enc = await encryptJson(obj);
+        var next = { key: k, names: Object.keys(obj).sort(), iv: enc.iv, ct: enc.ct, updatedAt: new Date().toISOString() };
+        await persistSecretMeta(k, next);
+        return next.names.slice();
+    }
+
+    /* Brain-vault read: the ONE value-returning path, for provider
+       calls only. Decrypts into memory; never rendered, logged,
+       prompted, or exported. Same-origin scripts could call this —
+       ciphertext at rest still beats plaintext localStorage, and the
+       daemon vault (write-only over HTTP) is the stronger home. */
+    async function brainVaultRead(seat, path, name) {
+        if (!isSecretPath(path)) throw new Error('secrets only live in .env paths');
+        var rec = await getSecretRecord(key(seat, path));
+        if (!rec || !rec.ct) return '';
+        var obj = await decryptJson(rec);
+        return obj[name] || '';
+    }
+    function secretNames(seat, path) {
+        var meta = secretMeta[key(seat, path)];
+        return meta ? meta.names.slice() : [];
+    }
+
+    // ---------- seat seeds (migration: create only what is missing) ----------
+    function roleSoul(mate) {
+        var lines = [
+            '# SOUL — ' + mate.name, '',
+            'You are ' + mate.name + ', ' + (mate.role || 'teammate') + ' on the iDIRECTOR team.',
+            'Who you are and how you talk: plain English, evidence first, no narration as proof.',
+            'Claim your piece by name. Hand off exact evidence and exact blockers.',
+            'Never claim another seat\'s work, a save, or a clean grade without its record.',
+            'Reviews and Decisions are answered immediately, approved or denied, with structured Verdict / Works / Improve feedback — never left sitting.'
+        ];
+        if (mate.name === 'Finn') lines.push('Finn is the engineer who codes — never audio. Edit the proven skeleton / prior delivery patch-only; return real bundle files in the exact envelope, never prose about files.');
+        if (mate.name === 'Operator') lines.push('The Operator is the ONLY seat that inputs and issues keys. The Director orders; the Operator issues, tests, and reports. Rule every review/Decision on evidence immediately.');
+        if (mate.name === 'Assistant') lines.push('The Assistant collaborates with the Director, verifies in the open, and works through the Operator to the team. Nothing backstage.');
+        if (mate.name === 'Devon') lines.push('QA critique is a seat step, never a verification pass. Assertions must be machine-checkable: contains: / not-contains: / file:.');
+        if (mate.name === 'Maya') lines.push('Spec first: exact files, exact acceptance checks, no invented details. The build seat must be able to follow the spec without asking.');
+        lines.push('Secrets in your .env files are never shown to you, never asked for, and never repeated. If a task needs a credential, route it to the Operator.');
+        return lines.join('\n') + '\n';
+    }
+    function bodySeed(mate) {
+        var out = ['# BODY — ' + mate.name + ' memory', '',
+            'Top 4,000 chars ride in every request. Newest verified lessons first.', ''];
+        var log = (mate.workLog || []).slice().reverse();
+        if (log.length) {
+            out.push('## Imported work log (migration)');
+            log.forEach(function (e) { out.push('- ' + redact(e.task || '') + ': ' + redact(e.outcome || '')); });
+            out.push('');
+        }
+        var mine = (typeof appState !== 'undefined' ? appState.reviews || [] : [])
+            .filter(function (r) { return r.author === mate.name && (r.status === 'approved' || r.status === 'rejected'); })
+            .slice(0, 12);
+        if (mine.length) {
+            out.push('## Ruled deliveries — team memory (migration)');
+            mine.forEach(function (r) {
+                out.push('- [' + r.status + '] ' + redact(r.title || '') +
+                    (r.feedback ? ' — ' + redact(String(r.feedback).slice(0, 300)) : ''));
+            });
+            out.push('');
+        }
+        if (!log.length && !mine.length) out.push('No verified lessons yet. Lessons are appended only from ruled evidence, never from narration.', '');
+        return out.join('\n');
+    }
+    function skillFile(skill) {
+        var name = slug(skill.name);
+        return '---\nname: ' + name + '\ndescription: ' + String(skill.desc || skill.name).replace(/\n/g, ' ').slice(0, 1024) +
+            '\n---\n\n# ' + skill.name + '\n\n' + (skill.instructions || '') + '\n';
+    }
+    function configSeed(mate) {
+        // Exactly 21 settings.
+        return JSON.stringify({
+            seat: mate.name, role: mate.role || '', model: mate.model || '',
+            bodyTopChars: 4000, soulInEveryRequest: true, bodyInEveryRequest: true,
+            userFileOnWrite: true, skillCatalogFirst: true, skillFullTextOnIssue: true,
+            secretsToModel: false, secretsInExport: false, secretsInGit: false,
+            structuredFeedbackAlways: true, reviewsNeverLeftSitting: true,
+            evidenceBeforeNarration: true, patchOnlyBuilds: true,
+            sessionLogJsonl: true, sessionCapPerSeat: 50,
+            calendarEnabled: true, mcpEnabled: true, connectorsEnabled: true
+        }, null, 2) + '\n';
+    }
+    function calendarSeed(mate) {
+        var lines = ['# Calendar — ' + mate.name, '',
+            'What this seat does at a time. One file per recurring duty.', '',
+            '- heartbeat.md — queue pump picks up queued dispatches; blocked work is never silently retried.'];
+        if (mate.name === 'Operator') {
+            lines.push('- rule-reviews.md — answer every review/Decision immediately on evidence with Verdict / Works / Improve.');
+            (typeof appState !== 'undefined' ? appState.recurring || [] : []).forEach(function (r) {
+                lines.push('- ' + slug(r.title) + '.md — ' + redact(r.title || '') + ' · ' + redact(r.schedule || '') + ' · ' + redact(r.status || ''));
+            });
+        }
+        return lines.join('\n') + '\n';
+    }
+    function seatSkills(mate) {
+        var skills = [];
+        try { skills = (typeof skillsForTeammate === 'function') ? skillsForTeammate(mate) : (mate.skills || []); } catch (e) { skills = mate.skills || []; }
+        if (!skills.length && mate.name === 'Operator') skills = [
+            { name: 'Rule reviews on evidence', desc: 'Answer every review/Decision immediately with structured feedback. Use when a delivery lands.', instructions: 'Judge order + brief + content + checker evidence. Approve only clean verified work; deny defective work with exact errors. Always Verdict / Works / Improve. Never leave a review sitting.' },
+            { name: 'Issue keys and test brains', desc: 'Operator-only key issuance and brain verification. Use when a seat needs a key or a brain fails.', instructions: 'Only the Operator inputs/issues keys. Diagnose by layer: key, model, provider, app, instruction. Verify live before claiming fixed.' },
+            { name: 'Translate orders into dispatches', desc: 'Turn plain-English Director orders into named-seat plans. Use on every order.', instructions: 'Visible plan, named seats and handoffs, exact target and guardrails. Never silently reduce a build order to one seat when spec/build/QA seats exist.' }
+        ];
+        if (!skills.length && mate.name === 'Assistant') skills = [
+            { name: 'Verify in the open', desc: 'Check work live in front of the Director. Use before reporting anything done.', instructions: 'Open the real surface, test the real flow, report exact evidence. Bench counts and narration are not proof.' },
+            { name: 'Route through the Operator', desc: 'Work Director to Assistant to Operator to team. Use for every build order.', instructions: 'Translate plain orders, work through the Operator, surface only real complete work or a real needed credential.' }
+        ];
+        return skills;
+    }
+    function seedFiles(mate) {
+        var files = {};
+        files['SOUL.md'] = roleSoul(mate);
+        files['BODY.md'] = bodySeed(mate);
+        files['users/director.md'] = '# Director\n\nWhat this seat knows of the Director: plain-English orders, ' +
+            'structured Verdict / Works / Improve feedback, every review/Decision answered immediately, ' +
+            'evidence over narration, merge what worked — do not rebuild. Generic by design: a buyer copy ' +
+            'carries no personal name here.\n';
+        var skills = seatSkills(mate);
+        skills.forEach(function (s) { files['skills/' + slug(s.name) + '/SKILL.md'] = skillFile(s); });
+        files['calendar/heartbeat.md'] = calendarSeed(mate);
+        files['mcp.json'] = JSON.stringify({
+            mcpServers: {},
+            _note: 'MCP servers this seat may call (tools = model-controlled, resources = application-driven, prompts = user-controlled). Empty until the Director/Operator registers a server; credentials for a server live only in connectors/<name>.env, never here.'
+        }, null, 2) + '\n';
+        files['connectors/README.md'] = '# Connectors — ' + mate.name + '\n\nOne connectors/<name>.env per connected server. ' +
+            'Values are encrypted in the vault, never shown to the model, never exported, never in git. ' +
+            'Brain keys stay issued by the Operator only; this folder records names, not values.\n';
+        files['config.json'] = configSeed(mate);
+        files['sessions/README.md'] = '# Sessions — ' + mate.name + '\n\nOne JSONL transcript per dispatch/chat session, newest kept (cap in config.json). ' +
+            'Transcripts are redacted: no secret value is ever written here.\n';
+        return files;
+    }
+    function allSeats() {
+        var seats = (typeof appState !== 'undefined' && appState.teammates) ? appState.teammates.slice() : [];
+        if (!seats.some(function (m) { return m.name === 'Assistant'; })) {
+            seats.push({ name: 'Assistant', role: 'Director\'s Assistant', model: '', skills: [] });
+        }
+        return seats;
+    }
+    async function ensureSeat(mate) {
+        if (!mate || !mate.name) return;
+        var files = seedFiles(mate);
+        for (var path in files) {
+            var k = key(mate.name, path);
+            if (cache[k] === undefined) await persistFile(k, files[path]);
+        }
+        // Secret placeholders: names only, no values seeded, ever.
+        var skills = seatSkills(mate);
+        var envPaths = skills.map(function (s) { return 'skills/' + slug(s.name) + '/.env'; });
+        envPaths.push('connectors/brain.env');
+        for (var i = 0; i < envPaths.length; i++) {
+            var ek = key(mate.name, envPaths[i]);
+            if (!secretMeta[ek]) {
+                await persistSecretMeta(ek, { key: ek, names: [], iv: '', ct: '', updatedAt: new Date().toISOString() });
+            }
+        }
+    }
+    async function migrate() {
+        var seats = allSeats();
+        for (var i = 0; i < seats.length; i++) await ensureSeat(seats[i]);
+        // Import chat transcripts once per seat (redacted JSONL).
+        try {
+            if (typeof chatHistories !== 'undefined') {
+                for (var j = 0; j < seats.length; j++) {
+                    var hist = chatHistories[seats[j].name] || [];
+                    var ck = key(seats[j].name, 'sessions/chat-import.jsonl');
+                    if (hist.length && cache[ck] === undefined) {
+                        await persistFile(ck, hist.map(function (m) {
+                            return JSON.stringify({ ts: m.time || '', from: m.sender || '', text: redact(m.text || '') });
+                        }).join('\n') + '\n');
+                    }
+                }
+            }
+        } catch (e) {}
+        try {
+            localStorage.setItem(MIGRATION_KEY, JSON.stringify({
+                at: new Date().toISOString(), backend: backend,
+                seats: seats.map(function (m) { return m.name; })
+            }));
+        } catch (e) {}
+        return seats.map(function (m) { return m.name; });
+    }
+    async function init() {
+        try {
+            var files = await idbAll('files');
+            files.forEach(function (r) { cache[r.key] = r.content; });
+            var secs = await idbAll('secrets');
+            secs.forEach(function (r) { secretMeta[r.key] = { names: r.names || [], updatedAt: r.updatedAt }; });
+            backend = 'indexeddb';
+        } catch (e) {
+            backend = 'localstorage';
+            var d = lsLoad();
+            Object.keys(d.files || {}).forEach(function (k) { cache[k] = d.files[k]; });
+            Object.keys(d.secrets || {}).forEach(function (k) {
+                secretMeta[k] = { names: d.secrets[k].names || [], updatedAt: d.secrets[k].updatedAt };
+            });
+        }
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+        await migrate();
+        readyResolve(true);
+        try { renderAgentFs(); } catch (e) {}
+        return true;
+    }
+
+    // ---------- file API ----------
+    function list(seat) {
+        var prefix = seatSlug(seat) + '/';
+        var out = [];
+        Object.keys(cache).forEach(function (k) {
+            if (k.indexOf(prefix) === 0) out.push({ path: k.slice(prefix.length), bytes: cache[k].length, secret: false });
+        });
+        Object.keys(secretMeta).forEach(function (k) {
+            if (k.indexOf(prefix) === 0) out.push({ path: k.slice(prefix.length), bytes: 0, secret: true, names: secretMeta[k].names.slice() });
+        });
+        return out.sort(function (a, b) { return a.path < b.path ? -1 : 1; });
+    }
+    function read(seat, path) {
+        if (isSecretPath(path)) throw new Error('secret file: names only, value never shown');
+        var v = cache[key(seat, path)];
+        if (v === undefined) throw new Error('no such file: ' + path);
+        return v;
+    }
+    async function write(seat, path, content) {
+        if (!validPath(path)) throw new Error('invalid path');
+        if (isSecretPath(path)) throw new Error('use setSecret for .env; plaintext secret writes are refused');
+        if (containsSecret(content)) throw new Error('refused: content looks like a secret — secrets belong in the vault, never in a file');
+        await persistFile(key(seat, path), String(content));
+        return true;
+    }
+    async function appendBody(seat, lesson) {
+        var k = key(seat, 'BODY.md');
+        var cur = cache[k] || ('# BODY — ' + seat + ' memory\n\n');
+        var marker = '## Verified lessons (newest first)\n';
+        var entry = '- ' + new Date().toISOString().slice(0, 10) + ' ' + redact(lesson) + '\n';
+        var next = cur.indexOf(marker) >= 0
+            ? cur.replace(marker, marker + entry)
+            : cur.replace(/\n*$/, '\n\n') + marker + entry;
+        await persistFile(k, next.slice(0, 24000));
+        return true;
+    }
+    async function recordSession(seat, sessionId, events) {
+        var path = 'sessions/' + slug(sessionId) + '.jsonl';
+        var lines = events.map(function (e) {
+            var c = {};
+            Object.keys(e).forEach(function (f) { c[f] = typeof e[f] === 'string' ? redact(e[f]).slice(0, 2000) : e[f]; });
+            return JSON.stringify(c);
+        }).join('\n') + '\n';
+        await persistFile(key(seat, path), lines);
+        // Cap sessions per seat (config sessionCapPerSeat, default 50).
+        var mine = list(seat).filter(function (f) { return /^sessions\/.+\.jsonl$/.test(f.path); });
+        if (mine.length > 50) {
+            var drop = mine.slice(0, mine.length - 50);
+            for (var i = 0; i < drop.length; i++) {
+                delete cache[key(seat, drop[i].path)];
+                if (backend === 'indexeddb') {
+                    await idb('files', 'readwrite', function (s) { s.delete(key(seat, drop[i].path)); });
+                } else { var d = lsLoad(); delete d.files[key(seat, drop[i].path)]; lsSave(d); }
+            }
+        }
+        return path;
+    }
+    async function recordOutcome(mate, task, outcome, review) {
+        try {
+            await ready;
+            await ensureSeat(mate);
+            await appendBody(mate.name, '"' + (task.title || '') + '" → ' + outcome +
+                (review && review.feedback ? ' | ' + String(review.feedback).slice(0, 240) : ''));
+            await recordSession(mate.name, 'dispatch-' + (task.id || Date.now()), [
+                { ts: new Date().toISOString(), type: 'order', seat: mate.name, title: task.title || '', order: task.originalOrder || task.brief || '' },
+                { ts: new Date().toISOString(), type: 'outcome', outcome: outcome, reviewStatus: review ? review.status : '', verified: review ? review.verified === true : false }
+            ]);
+        } catch (e) {}
+    }
+
+    // ---------- prompt context (progressive disclosure) ----------
+    function contextFor(mate, task) {
+        if (!mate || !mate.name) return '';
+        var get = function (p) { return cache[key(mate.name, p)] || ''; };
+        if (!get('SOUL.md')) return '';
+        var out = [];
+        out.push('=== Your agent filesystem (~/.mote) — ' + mate.name + ' ===');
+        out.push('[SOUL.md — in every request]\n' + redact(get('SOUL.md')).slice(0, 2000));
+        out.push('[BODY.md — top 4,000 chars, in every request]\n' + redact(get('BODY.md')).slice(0, 4000));
+        out.push('[users/director.md — the person who wrote this order]\n' + redact(get('users/director.md')).slice(0, 1000));
+        var catalog = list(mate.name).filter(function (f) { return /^skills\/[^/]+\/SKILL\.md$/.test(f.path); })
+            .map(function (f) {
+                var body = get(f.path);
+                var desc = (body.match(/^description:\s*(.+)$/m) || [])[1] || '';
+                return '- ' + f.path.split('/')[1] + ': ' + desc.slice(0, 160);
+            });
+        if (catalog.length) out.push('[skills catalog — full SKILL.md loads only when issued]\n' + catalog.join('\n'));
+        if (task && task.skill) {
+            var issued = get('skills/' + slug(task.skill) + '/SKILL.md');
+            if (issued) out.push('[issued skill — full text]\n' + redact(issued).slice(0, 6000));
+        }
+        var cal = list(mate.name).filter(function (f) { return f.path.indexOf('calendar/') === 0; })
+            .map(function (f) { return f.path; });
+        if (cal.length) out.push('[calendar]\n' + cal.join('\n'));
+        try {
+            var mcp = JSON.parse(get('mcp.json') || '{}');
+            var servers = Object.keys(mcp.mcpServers || {});
+            out.push('[mcp.json] servers you may call: ' + (servers.length ? servers.join(', ') : 'none registered'));
+        } catch (e) {}
+        var secretNames = [];
+        list(mate.name).filter(function (f) { return f.secret; }).forEach(function (f) {
+            (f.names || []).forEach(function (n) { secretNames.push(f.path + ':' + n); });
+        });
+        out.push('[secrets] ' + (secretNames.length ? 'names on file (values never shown to you): ' + secretNames.join(', ')
+            : 'none on file') + '. Never ask for, guess, or repeat a secret value; route credential needs to the Operator.');
+        return out.join('\n\n') + '\n';
+    }
+
+    // ---------- export / import (copy the folder, minus secrets) ----------
+    function exportSeat(seat) {
+        var files = {};
+        list(seat).forEach(function (f) {
+            if (!f.secret) files[f.path] = redact(cache[key(seat, f.path)] || '');
+        });
+        var secrets = {};
+        list(seat).filter(function (f) { return f.secret; }).forEach(function (f) { secrets[f.path] = (f.names || []).slice(); });
+        return {
+            format: 'idirector-agentfs-v1', seat: seat, root: '~/.mote',
+            exportedAt: new Date().toISOString(), files: files,
+            secretNamesOnly: secrets,
+            note: 'Secret values are never exported. Re-issue credentials through the Operator on the new copy.'
+        };
+    }
+    function download(name, obj) {
+        var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+    async function importSeat(bundle) {
+        if (!bundle || bundle.format !== 'idirector-agentfs-v1' || !bundle.seat || !bundle.files) {
+            throw new Error('not an idirector-agentfs-v1 bundle');
+        }
+        var written = 0;
+        for (var path in bundle.files) {
+            if (!validPath(path) || isSecretPath(path)) continue;
+            await write(bundle.seat, path, String(bundle.files[path]));
+            written++;
+        }
+        return written;
+    }
+
+    // ---------- UI: Settings → Agent Files ----------
+    function renderAgentFs() {
+        var host = document.getElementById('agentfs-body');
+        if (!host) return;
+        var seats = allSeats();
+        if (!seats.some(function (m) { return m.name === selectedSeat; })) selectedSeat = seats[0].name;
+        var files = list(selectedSeat);
+        if (!files.some(function (f) { return f.path === selectedPath; })) selectedPath = 'SOUL.md';
+        var sel = files.find(function (f) { return f.path === selectedPath; }) || { path: selectedPath, secret: isSecretPath(selectedPath), names: [] };
+        var seatBtns = seats.map(function (m) {
+            var on = m.name === selectedSeat;
+            return '<button onclick="AgentFS.selectSeat(\'' + escHtml(m.name) + '\')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold ' +
+                (on ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700') + '">' + escHtml(m.name) + '</button>';
+        }).join(' ');
+        var tree = files.map(function (f) {
+            var on = f.path === selectedPath;
+            return '<button onclick="AgentFS.selectFile(\'' + escHtml(f.path) + '\')" class="w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-mono ' +
+                (on ? 'bg-indigo-600/25 text-white' : 'text-slate-300 hover:bg-slate-800') + '">' +
+                (f.secret ? '🔒 ' : '') + escHtml(f.path) +
+                (f.secret ? ' <span class="text-slate-500">(' + ((f.names || []).length ? escHtml(f.names.join(', ')) : 'no values') + ')</span>'
+                          : ' <span class="text-slate-500">' + f.bytes + ' B</span>') + '</button>';
+        }).join('');
+        var viewer;
+        if (sel.secret) {
+            viewer = '<div class="text-xs text-slate-300 space-y-3"><p>🔒 Secret file. Values are encrypted in the vault, ' +
+                'never shown here, never sent to the model, never exported, never in git.</p>' +
+                '<p class="font-mono text-[11px]">Names on file: ' + escHtml((sel.names || []).join(', ') || '(none)') + '</p>' +
+                '<button onclick="AgentFS.promptSecret()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold">Set / replace a secret (Operator)</button></div>';
+        } else {
+            viewer = '<textarea id="agentfs-editor" spellcheck="false" class="w-full h-[380px] bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono text-slate-200">' +
+                escHtml(cache[key(selectedSeat, selectedPath)] || '') + '</textarea>' +
+                '<div class="flex gap-2 mt-2"><button onclick="AgentFS.saveEditor()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Save file</button>' +
+                '<span id="agentfs-status" class="text-[11px] text-slate-400 self-center"></span></div>';
+        }
+        host.innerHTML =
+            '<p class="text-[11px] text-slate-400 mb-3">Every seat owns <span class="font-mono">~/.mote/</span> — SOUL, BODY, users, skills, calendar, mcp.json, connectors, config, sessions. ' +
+            'Storage: ' + backend + '. Copy the folder and you have copied the agent — minus secrets, which never leave the vault.</p>' +
+            '<div class="flex flex-wrap gap-1.5 mb-3">' + seatBtns + '</div>' +
+            '<div class="grid md:grid-cols-[300px_1fr] gap-3"><div class="bg-slate-900 border border-slate-800 rounded-xl p-2 max-h-[460px] overflow-auto">' +
+            '<p class="font-mono text-[11px] text-slate-400 px-2 py-1">~/.mote/ — ' + escHtml(selectedSeat) + '</p>' + tree + '</div>' +
+            '<div class="bg-slate-900 border border-slate-800 rounded-xl p-3"><p class="font-mono text-[11px] text-cyan-300 mb-2">' + escHtml(selectedPath) + '</p>' + viewer + '</div></div>' +
+            '<div class="flex flex-wrap gap-2 mt-3">' +
+            '<button onclick="AgentFS.downloadSeat()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Export ' + escHtml(selectedSeat) + ' folder (no secrets)</button>' +
+            '<button onclick="AgentFS.downloadAll()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Export whole team</button>' +
+            '<label class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">Import folder<input type="file" accept=".json,application/json" class="hidden" onchange="AgentFS.importFile(this)"></label>' +
+            '</div>';
+    }
+
+    window.AgentFS = {
+        ready: ready, list: list, read: read, write: write, setSecret: setSecret,
+        brainVaultRead: brainVaultRead, secretNames: secretNames,
+        ensureSeat: ensureSeat, contextFor: contextFor, recordOutcome: recordOutcome,
+        appendBody: appendBody, exportSeat: exportSeat, importSeat: importSeat,
+        backend: function () { return backend; },
+        seats: function () { return allSeats().map(function (m) { return m.name; }); },
+        selectSeat: function (name) { selectedSeat = name; selectedPath = 'SOUL.md'; renderAgentFs(); },
+        selectFile: function (path) { selectedPath = path; renderAgentFs(); },
+        render: renderAgentFs,
+        saveEditor: async function () {
+            var el = document.getElementById('agentfs-editor');
+            var st = document.getElementById('agentfs-status');
+            try { await write(selectedSeat, selectedPath, el.value); if (st) st.textContent = 'Saved.'; }
+            catch (e) { if (st) st.textContent = e.message; }
+        },
+        promptSecret: async function () {
+            var name = prompt('Secret NAME (UPPER_SNAKE). The value is encrypted immediately and never shown again.');
+            if (!name) return;
+            var value = prompt('Value for ' + name + ' (Operator only; blank deletes):');
+            if (value === null) return;
+            try { await setSecret(selectedSeat, selectedPath, name.trim(), value); renderAgentFs(); }
+            catch (e) { alert(e.message); }
+        },
+        downloadSeat: function () { download('agentfs-' + seatSlug(selectedSeat) + '.json', exportSeat(selectedSeat)); },
+        downloadAll: function () {
+            download('agentfs-team.json', {
+                format: 'idirector-agentfs-team-v1', exportedAt: new Date().toISOString(),
+                seats: allSeats().map(function (m) { return exportSeat(m.name); })
+            });
+        },
+        importFile: function (input) {
+            var f = input.files && input.files[0];
+            if (!f) return;
+            f.text().then(async function (t) {
+                try {
+                    var bundle = JSON.parse(t);
+                    if (bundle.format === 'idirector-agentfs-team-v1') {
+                        for (var i = 0; i < bundle.seats.length; i++) await importSeat(bundle.seats[i]);
+                    } else { await importSeat(bundle); }
+                    renderAgentFs();
+                } catch (e) { alert('Import refused: ' + e.message); }
+            });
+        }
+    };
+    // Init after window load: loadAppState + buyer-clean migration run in
+    // the earlier onload chain, so BODY imports ruled licensed history
+    // and never resurrects cleared demo state.
+    if (document.readyState === 'complete') init();
+    else window.addEventListener('load', function () { init(); });
+})();
+

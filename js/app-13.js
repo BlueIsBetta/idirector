@@ -1,0 +1,348 @@
+/* Tools merge (Billy Dec 11 2026) — merged, not rebuilt.
+   1) Legacy brain keys migrate out of plaintext localStorage into the
+      AgentFS AES-GCM vault (Operator connectors/brain.env + per-seat
+      connectors/brain.env); plaintext is deleted only after a decrypt
+      round-trip verifies, and only on the IndexedDB backend whose
+      non-extractable master key persists. Values load into memory for
+      provider calls; names only in UI/export/prompts/logs.
+   2) Calendar scheduler runner: appState.recurring duties actually
+      fire (every Nm/Nh/Nd, daily HH:MM, weekly day HH:MM), exactly
+      once per occurrence, single-tab + license gated, never silently
+      retrying blocked work. Daemon queue is pulled/acked when paired.
+   3) API tool adapters (DeepSeek/Grok/Gemini) run server-side in the
+      local daemon behind the Operator approval gate + redactor
+      (DeepSeek consult: official APIs, never browser sessions). This
+      panel is the gate surface: request -> Operator approve/deny ->
+      single-use call. No key ever enters this page for tool calls. */
+(function () {
+    'use strict';
+    var SECRET_PATTERNS = [
+        /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
+        /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
+        /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /Bearer\s+[A-Za-z0-9._-]{20,}/,
+        /\b(api[_-]?key|password|secret|token)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i
+    ];
+    function containsSecret(text) {
+        var t = String(text || '');
+        return SECRET_PATTERNS.some(function (re) { return re.test(t); });
+    }
+    function redactText(text) {
+        var t = String(text == null ? '' : text);
+        SECRET_PATTERNS.forEach(function (re) { t = t.replace(new RegExp(re.source, 'gi'), '[REDACTED-SECRET]'); });
+        return t;
+    }
+    window.__idirectorRedact = redactText;
+    window.__idirectorContainsSecret = containsSecret;
+
+    // ---------- truthful engine labels ----------
+    // Persisted rosters from older builds carry invented engine names
+    // (codex/claude/gpt-4o/r1) no receipt ever evidenced. Label = what
+    // resolveBrainFor will actually call + last receipt for the seat.
+    var FAKE_ENGINES = /^(codex|claude|gpt-|r1-)/i;
+    var ASSIGNED = {
+        Operator: 'gemini-3.5-flash-lite', Finn: 'mistralai/mistral-large-4-1t-a52b',
+        Elias: 'moonshotai/kimi-k3.1-pro', Clara: 'z-ai/glm-5.3-flash',
+        Marcus: 'mistralai/mistral-large-4-1t-a52b', Soren: 'mistralai/mistral-large-4-1t-a52b',
+        Maya: 'moonshotai/kimi-k3.1-pro', Zoe: 'nvidia/nemotron-3-ultra-550b-a55b',
+        Devon: 'nvidia/nemotron-3.5-lightning-30b-a3b', Ivy: 'google/gemma-3-12b-it',
+        Leo: 'google/gemma-3-12b-it', Aria: 'google/gemma-3-12b-it',
+        Nova: 'google/gemma-3-12b-it', Priya: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        Owen: 'nvidia/nemotron-3-ultra-550b-a55b', Tessa: 'mistralai/mistral-large-4-1t-a52b'
+    };
+    function migrateFakeEngineLabels() {
+        var changed = 0;
+        try {
+            (appState.teammates || []).forEach(function (m) {
+                if (m.model && FAKE_ENGINES.test(m.model)) {
+                    m.model = ASSIGNED[m.name] || 'gemini-3.5-flash-lite'; changed++;
+                }
+            });
+        } catch (e) {}
+        return changed;
+    }
+    function lastReceiptFor(seat) {
+        try {
+            var ledger = JSON.parse(localStorage.getItem('idirector-brain-receipts-v1') || '[]');
+            for (var i = ledger.length - 1; i >= 0; i--) if (ledger[i].seat === seat) return ledger[i];
+        } catch (e) {}
+        return null;
+    }
+    function engineLabelFor(member) {
+        if (!member) return '';
+        var resolved = null;
+        try { resolved = (typeof resolveBrainFor === 'function') ? resolveBrainFor(member.name) : null; } catch (e) {}
+        var model = (resolved && resolved.model) || member.model || '';
+        if (FAKE_ENGINES.test(model)) model = ASSIGNED[member.name] || model;
+        var provider = (resolved && resolved.provider) || '';
+        var label = (provider ? provider + ' · ' : '') + model;
+        var rec = lastReceiptFor(member.name);
+        if (rec && rec.model) label += ' · last answered ' + rec.provider + '/' + rec.model;
+        return label;
+    }
+    window.engineLabelFor = engineLabelFor;
+    window.migrateFakeEngineLabels = migrateFakeEngineLabels;
+
+    // ---------- legacy brain-key vault migration ----------
+    var LEGACY = [
+        { ls: 'idirector-brain-v1', name: 'GEMINI_API_KEY', seat: 'Operator' },
+        { ls: 'idirector-deepseek-v1', name: 'DEEPSEEK_API_KEY', seat: 'Operator' },
+        { ls: 'idirector-metamuse-v1', name: 'METAMUSE_API_KEY', seat: 'Operator' },
+        { ls: 'idirector-nvidia-v1', name: 'NVIDIA_API_KEY', seat: 'Operator' }
+    ];
+    var vaultCache = {}; // name/seat -> value, memory only
+    var migrationReport = { migrated: [], keptPlaintext: [], at: null };
+    async function migrateLegacyBrainKeys() {
+        if (!window.AgentFS || !AgentFS.brainVaultRead) return migrationReport;
+        await AgentFS.ready;
+        var durable = AgentFS.backend() === 'indexeddb';
+        for (var i = 0; i < LEGACY.length; i++) {
+            var item = LEGACY[i], raw = null, parsed = null;
+            try { raw = localStorage.getItem(item.ls); parsed = raw ? JSON.parse(raw) : null; } catch (e) {}
+            if (!parsed || !parsed.key) continue;
+            try {
+                await AgentFS.setSecret(item.seat, 'connectors/brain.env', item.name, parsed.key);
+                var back = await AgentFS.brainVaultRead(item.seat, 'connectors/brain.env', item.name);
+                if (back !== parsed.key) throw new Error('vault round-trip mismatch');
+                vaultCache[item.name] = parsed.key;
+                if (durable) {
+                    // Plaintext dies only after verified ciphertext exists.
+                    var kept = Object.assign({}, parsed); delete kept.key;
+                    kept.keyInVault = item.name;
+                    localStorage.setItem(item.ls, JSON.stringify(kept));
+                    migrationReport.migrated.push(item.name);
+                } else {
+                    migrationReport.keptPlaintext.push(item.name + ' (localStorage fallback backend: master key does not persist)');
+                }
+            } catch (e) {
+                migrationReport.keptPlaintext.push(item.name + ' (' + redactText(e.message) + ')');
+            }
+        }
+        // Per-seat own keys: idirector-teammate-brains-v1 {name:{key,model,provider}}
+        try {
+            var tbRaw = localStorage.getItem('idirector-teammate-brains-v1');
+            var tb = tbRaw ? JSON.parse(tbRaw) : null;
+            if (tb) {
+                var changed = false;
+                for (var seat in tb) {
+                    if (!tb[seat] || !tb[seat].key) continue;
+                    var nm = 'BRAIN_API_KEY';
+                    await AgentFS.setSecret(seat, 'connectors/brain.env', nm, tb[seat].key);
+                    var back2 = await AgentFS.brainVaultRead(seat, 'connectors/brain.env', nm);
+                    if (back2 !== tb[seat].key) throw new Error('vault round-trip mismatch for ' + seat);
+                    vaultCache[seat + ':' + nm] = tb[seat].key;
+                    if (durable) { delete tb[seat].key; tb[seat].keyInVault = nm; changed = true; }
+                    migrationReport.migrated.push(seat + ':' + nm);
+                }
+                if (changed) localStorage.setItem('idirector-teammate-brains-v1', JSON.stringify(tb));
+            }
+        } catch (e) {
+            migrationReport.keptPlaintext.push('teammate-brains (' + redactText(e.message) + ')');
+        }
+        migrationReport.at = new Date().toISOString();
+        return migrationReport;
+    }
+    /* Brain config readers consult memory cache first, then legacy LS,
+       so calls keep working after plaintext deletion. */
+    function vaultKey(name, seat) {
+        return vaultCache[(seat ? seat + ':' : '') + name] || vaultCache[name] || '';
+    }
+    async function loadVaultKeys() {
+        if (!window.AgentFS || !AgentFS.brainVaultRead) return;
+        await AgentFS.ready;
+        for (var i = 0; i < LEGACY.length; i++) {
+            try {
+                var v = await AgentFS.brainVaultRead(LEGACY[i].seat, 'connectors/brain.env', LEGACY[i].name);
+                if (v) vaultCache[LEGACY[i].name] = v;
+            } catch (e) {}
+        }
+        try {
+            var seats = AgentFS.seats();
+            for (var s = 0; s < seats.length; s++) {
+                var v2 = await AgentFS.brainVaultRead(seats[s], 'connectors/brain.env', 'BRAIN_API_KEY');
+                if (v2) vaultCache[seats[s] + ':BRAIN_API_KEY'] = v2;
+            }
+        } catch (e) {}
+    }
+    window.BrainVault = { migrate: migrateLegacyBrainKeys, load: loadVaultKeys, key: vaultKey,
+        report: function () { return migrationReport; } };
+
+    // ---------- calendar scheduler runner ----------
+    var DAYS = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+    function parseSchedule(spec) {
+        var s = String(spec || '').trim().toLowerCase(), m;
+        m = s.match(/^every\s+(\d+)\s*(m|min|mins|minutes?|h|hours?|d|days?)$/);
+        if (m && Number(m[1]) > 0) return { kind: 'interval', everyMs: Number(m[1]) * (/^m/.test(m[2]) ? 60000 : /^h/.test(m[2]) ? 3600000 : 86400000) };
+        m = s.match(/^daily\s+(\d{1,2}):(\d{2})$/);
+        if (m && Number(m[1]) < 24 && Number(m[2]) < 60) return { kind: 'daily', hh: Number(m[1]), mm: Number(m[2]) };
+        m = s.match(/^(?:weekly|every)\s+(sun|mon|tue|wed|thu|fri|sat)\w*\s+(?:at\s+)?(\d{1,2}):(\d{2})$/);
+        if (m && Number(m[2]) < 24 && Number(m[3]) < 60) return { kind: 'weekly', day: DAYS[m[1]], hh: Number(m[2]), mm: Number(m[3]) };
+        return null;
+    }
+    function lastOccurrence(sched, now, firstSeen) {
+        if (!sched) return null;
+        if (sched.kind === 'interval') {
+            var anchor = firstSeen || now;
+            if (now < anchor + sched.everyMs) return null;
+            return anchor + Math.floor((now - anchor) / sched.everyMs) * sched.everyMs;
+        }
+        var d = new Date(now);
+        var cand = new Date(d.getFullYear(), d.getMonth(), d.getDate(), sched.hh, sched.mm, 0, 0);
+        if (sched.kind === 'daily') {
+            if (cand.getTime() > now) cand.setDate(cand.getDate() - 1);
+            return cand.getTime();
+        }
+        cand.setDate(cand.getDate() - ((d.getDay() - sched.day + 7) % 7));
+        if (cand.getTime() > now) cand.setDate(cand.getDate() - 7);
+        return cand.getTime();
+    }
+    function readOnlyTab() {
+        try { return !!document.querySelector('[data-idirector-readonly="1"]') ||
+            /READ-ONLY/.test((document.getElementById('single-tab-banner') || {}).textContent || ''); }
+        catch (e) { return false; }
+    }
+    function calendarTick(now) {
+        now = now || Date.now();
+        var fired = [];
+        if (typeof appState === 'undefined' || !Array.isArray(appState.recurring)) return fired;
+        if (readOnlyTab()) return fired;
+        appState.recurring.forEach(function (rec) {
+            if (!rec || rec.status === 'paused' || rec.status === 'done') return;
+            var sched = parseSchedule(rec.schedule);
+            if (!sched) { rec.scheduleError = 'unparseable schedule: ' + rec.schedule; return; }
+            if (!rec.firstSeen) rec.firstSeen = now;
+            var occ = lastOccurrence(sched, now, rec.firstSeen);
+            if (!occ || occ <= (rec.lastFired || 0)) return;
+            var occKey = rec.id + '@' + occ;
+            if ((appState.tasks || []).some(function (t) { return t.occurrenceKey === occKey; })) { rec.lastFired = occ; return; }
+            if (typeof licenseCanDispatch === 'function' && !licenseCanDispatch()) {
+                rec.scheduleError = 'due ' + new Date(occ).toISOString() + ' held: demo dispatch limit';
+                return; // held visibly, not silently dropped or retried
+            }
+            rec.lastFired = occ; rec.nextDue = null; delete rec.scheduleError;
+            var assignee = rec.assignee || 'Operator';
+            var task = window.iDirector.createDispatch(rec.title, rec.prompt || rec.title, assignee, rec.skill || '');
+            task.occurrenceKey = occKey; task.calendarDueAt = new Date(occ).toISOString();
+            fired.push({ occurrenceKey: occKey, title: rec.title, assignee: assignee, taskId: task.id });
+            if (typeof logActivity === 'function') logActivity('Calendar duty fired: "' + rec.title + '" -> ' + assignee + ' (occurrence ' + occKey + ').', 'info');
+            if (window.iDirector && window.iDirector.runDispatch) {
+                Promise.resolve(window.iDirector.runDispatch(task.id)).catch(function () {});
+            }
+        });
+        if (fired.length && typeof renderRecurring === 'function') renderRecurring();
+        return fired;
+    }
+    window.CalendarRunner = { parseSchedule: parseSchedule, lastOccurrence: lastOccurrence, tick: calendarTick };
+
+    // ---------- API tool gate panel (daemon adapters) ----------
+    function daemonBase() {
+        try { return (localStorage.getItem('idirector-daemon-url') || 'http://127.0.0.1:7331').replace(/\/+$/, ''); }
+        catch (e) { return 'http://127.0.0.1:7331'; }
+    }
+    function daemonToken() { try { return sessionStorage.getItem('idirector-daemon-token') || ''; } catch (e) { return ''; } }
+    async function daemonApi(method, path, body) {
+        var headers = { 'Content-Type': 'application/json' };
+        if (daemonToken()) headers['Authorization'] = 'Bearer ' + daemonToken();
+        var r = await fetch(daemonBase() + path, { method: method, headers: headers,
+            body: body === undefined ? undefined : JSON.stringify(body) });
+        var json = null;
+        try { json = await r.json(); } catch (e) {}
+        if (!r.ok) throw new Error((json && json.error) || ('daemon HTTP ' + r.status));
+        return json;
+    }
+    var pendingApproval = null;
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function renderToolPanel() {
+        var host = document.getElementById('agentfs-body');
+        if (!host || document.getElementById('apitools-panel')) return;
+        var panel = document.createElement('div');
+        panel.id = 'apitools-panel';
+        panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
+        panel.innerHTML =
+            '<p class="text-xs font-semibold text-white mb-1">API tools — DeepSeek · Grok · Gemini (Operator-gated)</p>' +
+            '<p class="text-[11px] text-slate-400 mb-2">Official APIs only, run server-side in the local daemon. Keys live in the Operator vault ' +
+            '(<span class="font-mono">connectors/tools.env</span>: DEEPSEEK_API_KEY / XAI_API_KEY / GEMINI_API_KEY) and never enter this page. ' +
+            'Every call needs Operator approval, is redactor-screened, single-use, and hash-audited.</p>' +
+            '<div class="flex flex-wrap gap-2 mb-2">' +
+            '<select id="apitool-provider" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200">' +
+            '<option value="deepseek">DeepSeek (coding)</option><option value="grok">Grok (coding)</option>' +
+            '<option value="gemini">Gemini (UI/UX)</option></select>' +
+            '<input id="apitool-model" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200" placeholder="model (blank = default)">' +
+            '<button onclick="ApiTools.request()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Request Operator approval</button>' +
+            '<button onclick="ApiTools.status()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Tool status</button></div>' +
+            '<textarea id="apitool-prompt" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="Structured-JSON prompt for the tool. No secrets — the redactor blocks secret-shaped text."></textarea>' +
+            '<div id="apitool-gate" class="mt-2"></div>' +
+            '<pre id="apitool-out" class="text-[11px] text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-64 whitespace-pre-wrap font-mono mt-2"></pre>';
+        host.appendChild(panel);
+    }
+    function toolOut(obj) {
+        var el = document.getElementById('apitool-out');
+        if (el) el.textContent = redactText(typeof obj === 'string' ? obj : JSON.stringify(obj, null, 1));
+    }
+    window.ApiTools = {
+        status: async function () {
+            try { toolOut(await daemonApi('GET', '/v1/tools')); }
+            catch (e) { toolOut('Daemon offline/unpaired: ' + e.message + ' — start idirector-daemon and pair first.'); }
+        },
+        request: async function () {
+            var provider = document.getElementById('apitool-provider').value;
+            var model = document.getElementById('apitool-model').value.trim() || undefined;
+            var prompt = document.getElementById('apitool-prompt').value;
+            if (containsSecret(prompt)) { toolOut({ ok: false, decision: 'denied_by_redaction', error: 'secret-shaped prompt blocked in browser before daemon' }); return; }
+            try {
+                var res = await daemonApi('POST', '/v1/tools/approvals', { provider: provider, model: model, prompt: prompt, seat: 'Operator' });
+                pendingApproval = res.approval;
+                var gate = document.getElementById('apitool-gate');
+                gate.innerHTML = '<p class="text-[11px] text-amber-300 mb-1">Operator gate: approve ' + esc(pendingApproval.provider) +
+                    '/' + esc(pendingApproval.model) + ' · ' + pendingApproval.promptChars + ' chars · sha256 ' +
+                    esc(pendingApproval.promptSha256.slice(0, 16)) + '…</p>' +
+                    '<div class="flex gap-2"><button onclick="ApiTools.decide(true)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Operator approve + call</button>' +
+                    '<button onclick="ApiTools.decide(false)" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Deny</button></div>';
+                toolOut({ pendingApproval: pendingApproval });
+            } catch (e) { toolOut('Daemon offline/unpaired: ' + e.message); }
+        },
+        decide: async function (approved) {
+            if (!pendingApproval) return;
+            var appr = pendingApproval; pendingApproval = null;
+            document.getElementById('apitool-gate').innerHTML = '';
+            try {
+                await daemonApi('POST', '/v1/tools/approvals/' + encodeURIComponent(appr.id) + '/' + (approved ? 'approve' : 'deny'), { by: 'Operator' });
+                if (!approved) { toolOut({ ok: false, decision: 'denied_by_approval', approval_id: appr.id }); return; }
+                var prompt = document.getElementById('apitool-prompt').value;
+                toolOut(await daemonApi('POST', '/v1/tools/' + appr.provider + '/call',
+                    { model: appr.model, prompt: prompt, seat: 'Operator', approvalId: appr.id }));
+            } catch (e) { toolOut('Tool call failed: ' + redactText(e.message)); }
+        },
+        /* Programmatic path for Finn/Operator dispatches: same gate,
+           approval still required (returns denied_by_approval + id). */
+        call: function (provider, prompt, opts) {
+            opts = opts || {};
+            if (containsSecret(prompt)) return Promise.resolve({ ok: false, provider: provider, decision: 'denied_by_redaction', content: null });
+            return daemonApi('POST', '/v1/tools/' + provider + '/call',
+                { model: opts.model, prompt: prompt, seat: opts.seat || 'Operator', approvalId: opts.approvalId });
+        }
+    };
+
+    function boot() {
+        migrateFakeEngineLabels();
+        loadVaultKeys().then(migrateLegacyBrainKeys).then(function (rep) {
+            window.__vaultKeysLoaded = true;
+            try { if (window.__refreshHomeTruth) window.__refreshHomeTruth(); } catch (e) {}
+            if (rep.migrated.length && typeof logActivity === 'function') {
+                logActivity('Brain keys vaulted (names only): ' + rep.migrated.join(', ') + '. Plaintext localStorage copies deleted after verified round-trip.', 'success');
+            }
+            try { if (typeof loadBrainConfig === 'function') loadBrainConfig(); } catch (e) {}
+            try { if (typeof renderTeamRoster === 'function') renderTeamRoster(); } catch (e) {}
+        }).catch(function () { window.__vaultKeysLoaded = true; });
+        calendarTick();
+        setInterval(function () { try { calendarTick(); } catch (e) {} }, 30000);
+        document.addEventListener('visibilitychange', function () { if (!document.hidden) calendarTick(); });
+        var tries = 0;
+        var iv = setInterval(function () {
+            renderToolPanel();
+            if (document.getElementById('apitools-panel') || ++tries > 40) clearInterval(iv);
+        }, 500);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+})();
+

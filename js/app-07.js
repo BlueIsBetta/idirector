@@ -1,0 +1,503 @@
+    // ============================================================
+    // v2.37 UNIFIED WORKSPACE + CROSS-INSTANCE COORDINATION
+    // (Bootstrap build, ordered by the Director Dec 9, 2026.)
+    //
+    // Coordination honesty: a claim record in shared storage is NOT
+    // mutual exclusion. The only mechanism treated as mutual
+    // exclusion here is the Web Locks API. Every writer/claimant
+    // participates: runTool's save_memory (via runToolGuarded) and
+    // the Memory box saves take lock 'idirector-memory'; dispatch
+    // claims take lock 'idirector-claims'. A lock prevents
+    // concurrent execution; it does NOT prove exactly-once
+    // execution after a crash, and no such claim is made.
+    // Where Web Locks are unavailable, cross-instance work FAILS
+    // CLOSED behind a presence gate (see __memoryGateClosed).
+    // ============================================================
+    window.__settingsGroup = { office: 1, operator: 1, dispatch: 1, chat: 1, team: 1, reviews: 1, recurring: 1, brain: 1, memory: 1, channels: 1, activity: 1, model: 1, agentfs: 1 };
+
+    function __esc237(s) {
+        if (typeof esc === 'function') return esc(s);
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function __locksAvailable() { return !!(navigator.locks && navigator.locks.request); }
+
+    // ---------- Instance identity + presence ----------
+    var __instanceId = null;
+    function __getInstanceId() {
+        if (__instanceId) return __instanceId;
+        try {
+            __instanceId = sessionStorage.getItem('idirector-instance-v1');
+            if (!__instanceId) { __instanceId = 'win-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); sessionStorage.setItem('idirector-instance-v1', __instanceId); }
+        } catch (e) { __instanceId = 'win-' + Math.random().toString(36).slice(2, 8); }
+        return __instanceId;
+    }
+    var __soleSince = null;
+    function __presenceBeat() {
+        try {
+            var now = Date.now();
+            var reg = {};
+            try { reg = JSON.parse(localStorage.getItem('idirector-presence-v1') || '{}'); if (!reg || typeof reg !== 'object') reg = {}; } catch (e) { reg = {}; }
+            reg[__getInstanceId()] = now;
+            Object.keys(reg).forEach(function (k) { if (now - reg[k] > 6000) delete reg[k]; });
+            localStorage.setItem('idirector-presence-v1', JSON.stringify(reg));
+            var others = Object.keys(reg).some(function (k) { return k !== __getInstanceId(); });
+            if (others) __soleSince = null; else if (!__soleSince) __soleSince = now;
+        } catch (e) {}
+    }
+    function __otherInstancePresent() {
+        try {
+            var reg = JSON.parse(localStorage.getItem('idirector-presence-v1') || '{}');
+            var now = Date.now();
+            return Object.keys(reg).some(function (k) { return k !== __getInstanceId() && (now - reg[k]) <= 6000; });
+        } catch (e) { return false; }
+    }
+    // Fail-closed gate for browsers without Web Locks: cross-instance
+    // work is allowed only when this window has observed itself as the
+    // sole live instance continuously for 6 seconds.
+    window.__memoryGateClosed = function () {
+        if (__locksAvailable()) return false;
+        if (!__otherInstancePresent() && __soleSince && (Date.now() - __soleSince) >= 6000) return false;
+        return true;
+    };
+
+    // ---------- Dispatch claims (cross-instance) ----------
+    function __readClaims() { try { var c = JSON.parse(localStorage.getItem('idirector-claims-v1') || '{}'); return (c && typeof c === 'object') ? c : {}; } catch (e) { return {}; } }
+    function __writeClaims(c) { try { localStorage.setItem('idirector-claims-v1', JSON.stringify(c)); } catch (e) {} }
+    var __heartbeats = {};
+    var __claimLostSet = {};
+    var __skipLogAt = {};
+    window.__claimLost = function (task) { return !!__claimLostSet[task.id]; };
+    window.__claimTask = async function (task) {
+        if (!task.opId) task.opId = 'op-legacy-' + task.id;
+        var my = __getInstanceId();
+        if (!__locksAvailable()) {
+            if (window.__memoryGateClosed()) {
+                logActivity('Dispatch "' + task.title + '" not started in this window: another iDIRECTOR window is open (or this window has not yet established it is alone) and this browser cannot coordinate windows. Close the other window or let it run the work.', 'error');
+                return { ok: false };
+            }
+            return { ok: true, mode: 'sole' };
+        }
+        var res = await navigator.locks.request('idirector-claims', function () {
+            var claims = __readClaims();
+            var now = Date.now();
+            var c = claims[task.id];
+            if (c && c.instance !== my && ((now - (c.beat || 0)) < 25000 ||
+                (c.deadlineAt && c.deadlineAt > now))) return { ok: false };
+            var took = !!(c && c.instance !== my);
+            claims[task.id] = { instance: my, opId: task.opId, at: now, beat: now };
+            __writeClaims(claims);
+            return { ok: true, took: took };
+        });
+        if (!res.ok) {
+            var last = __skipLogAt[task.id] || 0;
+            if (Date.now() - last > 60000) {
+                __skipLogAt[task.id] = Date.now();
+                logActivity('Dispatch "' + task.title + '" is already being worked on in another tab of this app — this tab is watching so the work is not duplicated.', 'info');
+                if (window.logFeed) logFeed('system', 'iDIRECTOR', '"' + task.title + '" is already being worked on in another tab of this app — this tab is watching so the work is not duplicated.', task.id, null);
+            }
+            return res;
+        }
+        if (res.took) {
+            logActivity('Took over dispatch "' + task.title + '" — the window that held it went silent.', 'info');
+            if (window.logFeed) logFeed('system', 'iDIRECTOR', 'Took over "' + task.title + '" — the window that held it went silent.', task.id, null);
+        }
+        __heartbeats[task.id] = setInterval(function () {
+            navigator.locks.request('idirector-claims', function () {
+                var claims = __readClaims();
+                var c = claims[task.id];
+                if (!c || c.instance !== my) { __claimLostSet[task.id] = true; clearInterval(__heartbeats[task.id]); return; }
+                c.beat = Date.now();
+                __writeClaims(claims);
+            });
+        }, 5000);
+        return res;
+    };
+    var __claimBeatAt = {};
+    window.__beatClaim = function (task) {
+        var now = Date.now();
+        if (now - (__claimBeatAt[task.id] || 0) < 4000) return;
+        __claimBeatAt[task.id] = now;
+        try { var claims = __readClaims(); var c = claims[task.id];
+            if (c && c.instance === __getInstanceId()) {
+                c.beat = now; if (task.deadlineAt) c.deadlineAt = task.deadlineAt;
+                __writeClaims(claims); } } catch (e) {}
+    };
+    window.__releaseClaim = function (task) {
+        if (__heartbeats[task.id]) { clearInterval(__heartbeats[task.id]); delete __heartbeats[task.id]; }
+        if (!__locksAvailable()) return;
+        var my = __getInstanceId();
+        navigator.locks.request('idirector-claims', function () {
+            var claims = __readClaims();
+            if (claims[task.id] && claims[task.id].instance === my) { delete claims[task.id]; __writeClaims(claims); }
+        });
+    };
+
+    // ---------- Guarded tool runner ----------
+    // save_memory runs inside the 'idirector-memory' lock with the
+    // task's operation id in scope, so the check-append-record
+    // sequence in runTool is mutually exclusive across windows.
+    window.runToolGuarded = async function (tool, task) {
+        if (tool && tool.tool === 'save_memory') {
+            if (!__locksAvailable() && window.__memoryGateClosed()) {
+                return 'save failed: another iDIRECTOR window is open and this browser cannot coordinate windows — close the other window or save from it.';
+            }
+            var run = function () {
+                window.__currentTaskOpId = (task && task.opId) ? task.opId : null;
+                try { return runTool(tool); } finally { window.__currentTaskOpId = null; }
+            };
+            if (__locksAvailable()) return navigator.locks.request('idirector-memory', run);
+            return run();
+        }
+        return runTool(tool);
+    };
+
+    // ---------- Project feed ----------
+    function __feedRead() { try { var f = JSON.parse(localStorage.getItem('idirector-feed-v1') || '[]'); return Array.isArray(f) ? f : []; } catch (e) { return []; } }
+    function logFeed(kind, actor, text, taskId, reviewId) {
+        // v2.47: feed events are the visible team record — write is
+        // read-back verified and failure is logged loudly, never
+        // swallowed; cap raised so retry/handoff events survive in
+        // a long-lived profile (live v2.46 retry invisibility).
+        var ev = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ts: Date.now(), kind: kind, actor: actor || '', text: String(text == null ? '' : text), taskId: taskId || null, reviewId: reviewId || null };
+        try {
+            var f = __feedRead();
+            f.push(ev);
+            if (f.length > 1000) f = f.slice(-1000);
+            localStorage.setItem('idirector-feed-v1', JSON.stringify(f));
+            var back = __feedRead();
+            if (!back.some(function (e) { return e.id === ev.id; })) throw new Error('feed write read-back missing');
+        } catch (e) {
+            try { if (window.logActivity) window.logActivity('Feed event could not be persisted (' + kind + '): ' + (e && e.message ? e.message : e), 'error'); } catch (e2) {}
+        }
+        renderLiveViews();
+        return ev;
+    }
+    window.logFeed = logFeed;
+    function __loadPendingPlan() {
+        if (appState.pendingPlan && appState.pendingPlan.plan) return appState.pendingPlan;
+        try { var p = JSON.parse(localStorage.getItem('idirector-pending-plan-v1') || 'null'); if (p && p.plan) { appState.pendingPlan = p; return p; } } catch (e) {}
+        return null;
+    }
+    function __storePendingPlan() {
+        try { if (appState.pendingPlan) localStorage.setItem('idirector-pending-plan-v1', JSON.stringify(appState.pendingPlan)); else localStorage.removeItem('idirector-pending-plan-v1'); } catch (e) {}
+    }
+    window.__loadPendingPlan = __loadPendingPlan;
+    window.__storePendingPlan = __storePendingPlan;
+    // Clean v2.40: a newly presented plan REPLACES the old one in the
+    // conversation - remove stored plan entries before posting the new
+    // one, so plan stubs never stack. Other kinds are untouched.
+    window.__removeFeedPlans = function () {
+        try { var f = __feedRead().filter(function (e) { return e.kind !== 'plan'; }); localStorage.setItem('idirector-feed-v1', JSON.stringify(f)); } catch (e) {}
+    };
+
+    function __feedEvents() {
+        var events = [];
+        var feedTaskKinds = {};
+        var feedReviewIds = {};
+        __feedRead().forEach(function (e) {
+            events.push(e);
+            if (e.taskId) feedTaskKinds[e.taskId + ':' + e.kind] = 1;
+            if (e.reviewId) feedReviewIds[e.reviewId] = 1;
+        });
+        (appState.tasks || []).forEach(function (t) {
+            if (!feedTaskKinds[t.id + ':task']) {
+                events.push({ ts: t.id, kind: 'task', actor: 'Operator', taskId: t.id, reviewId: null, text: 'Dispatch: "' + t.title + '" → ' + t.assignee + ' · ' + t.status + (t.error ? ' · ' + t.error : '') + (t.originalOrder ? '\nDirector\'s order (verbatim): "' + t.originalOrder + '"' : '') });
+            }
+        });
+        (appState.reviews || []).forEach(function (r) {
+            if (!feedReviewIds[r.id]) {
+                events.push({ ts: r.id, kind: 'delivery', actor: r.author, taskId: null, reviewId: r.id, text: 'Delivery: "' + r.title + '" — ' + r.status + (r.status === 'pending' ? ' · awaiting your review' : '') + (r.verified === true ? ' · ran clean' : (r.verified === false ? ' · has errors' : '')) + (r.feedback ? '\nDirector\'s feedback: ' + r.feedback : '') });
+            }
+        });
+        events.sort(function (a, b) { return a.ts - b.ts; });
+        return events;
+    }
+
+    function renderProjectFeed() {
+        var wrap = document.getElementById('project-feed');
+        if (!wrap) return;
+        var events = __feedEvents();
+        var live = document.getElementById('project-liveness');
+        if (live) {
+            if (!events.length) live.textContent = 'Live — this view refreshes as work happens. No updates yet.';
+            else live.textContent = (document.hidden ? 'This view refreshes when you return. ' : 'Live — this view refreshes as work happens. ') + 'Last update ' + new Date(events[events.length - 1].ts).toLocaleString() + '.';
+        }
+        var now = document.getElementById('project-now');
+        if (now) {
+            var active = (appState.tasks || []).filter(function (t) {
+                if (t.status === 'queued' || t.status === 'working' || t.status === 'blocked') return true;
+                if (t.status === 'done') return (appState.reviews || []).some(function (r) { return r.status === 'pending' && r.title === t.title && r.author === t.assignee; });
+                return false;
+            });
+            if (!active.length) now.innerHTML = '';
+            else {
+                now.innerHTML = active.map(function (t) {
+                    var lastTs = t.id;
+                    events.forEach(function (e) { if (e.taskId === t.id && e.ts > lastTs) lastTs = e.ts; });
+                    var stale = (t.status === 'working' && (Date.now() - lastTs) > 600000) ? '<div class="text-[11px] text-amber-300 mt-1">No update received since ' + new Date(lastTs).toLocaleString() + ' — that is all this view knows; it does not mean the work failed.</div>' : '';
+                    var blocked = (t.status === 'blocked' && t.error) ? '<div class="text-[11px] text-red-300 mt-1">' + __esc237(t.error) + '</div>' : '';
+                    var statusLabel = ({ queued: 'Waiting to start', working: 'Working on it', blocked: 'Stuck — needs attention', done: 'Finished' })[t.status] || t.status;
+                    var result = (t.status === 'done') ? '<div class="text-[11px] text-emerald-300 mt-1">Result ready — it is waiting for your OK. <button onclick="switchTab(\'decisions\')" class="underline text-indigo-300">Go to Decisions</button></div>' : '';
+                    return '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4"><div class="flex items-center justify-between mb-1"><span class="text-xs font-bold text-white">' + __esc237(t.title) + '</span><span class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-medium">' + __esc237(statusLabel) + '</span></div><div class="text-[11px] text-slate-400">Assigned to ' + __esc237(t.assignee) + '</div>' + blocked + stale + result + '</div>';
+                }).join('');
+            }
+        }
+        var sel = document.getElementById('project-order-assignee');
+        if (sel && sel.options.length <= 1) {
+            (appState.teammates || []).forEach(function (m) {
+                var o = document.createElement('option');
+                o.value = m.name; o.textContent = m.name;
+                sel.appendChild(o);
+            });
+        }
+        if (!events.length) { wrap.innerHTML = '<p class="text-xs text-slate-400">Nothing yet. Give the team an order above and the work will appear here as it happens.</p>'; return; }
+        wrap.innerHTML = events.slice(-200).map(function (e) {
+            var kindLabel = { order: 'Order', task: 'Dispatch', working: 'Working', delivery: 'Delivery', blocker: 'Blocker', decision: 'Decision', system: 'System', tool: 'Tool', plan: 'Plan - waiting for your OK', 'plan-executing': 'Plan', retry: 'Auto-retry', escalation: 'Escalation', handoff: 'Team handoff', claim: 'Claim', report: 'Team report' }[e.kind] || e.kind;
+            var full = '';
+            if (e.kind === 'delivery' && e.reviewId) {
+                var rev = (appState.reviews || []).find(function (r) { return r.id === e.reviewId; });
+                if (rev && rev.content) {
+                    var feedOpen = !!(window.__openFeedDeliveries && window.__openFeedDeliveries[e.reviewId]);
+                    full = '<button id="feed-full-btn-' + e.reviewId + '" onclick="toggleFeedDelivery(' + e.reviewId + ')" class="text-[11px] text-indigo-300 underline mt-2 mb-1">' + (feedOpen ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="feed-full-' + e.reviewId + '" class="' + (feedOpen ? '' : 'hidden ') + 'bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>';
+                }
+            }
+            var planStyle = e.kind === 'plan' ? ' style="max-height:none;overflow:visible"' : '';
+            return '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4"><div class="flex items-center justify-between mb-1"><span class="text-[11px] font-bold text-indigo-300">' + __esc237(e.actor || '') + ' · ' + __esc237(kindLabel) + '</span><span class="text-[10px] text-slate-500">' + new Date(e.ts).toLocaleString() + '</span></div><div class="text-xs text-slate-200 whitespace-pre-wrap"' + planStyle + '>' + __esc237(e.text) + '</div>' + full + '</div>';
+        }).join('');
+    }
+
+    function __htmlToText(html) {
+        var s = String(html || '');
+        s = s.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<script[\s\S]*?<\/script>/gi, ' ');
+        s = s.replace(/<\/(p|div|li|h[1-6]|section|article|tr|header|footer)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li[^>]*>/gi, '- ');
+        s = s.replace(/<[^>]*>/g, '');
+        var ta = document.createElement('textarea'); ta.innerHTML = s; s = ta.value;
+        return s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+    function __deliveryText(content) {
+        var s = String(content || '');
+        if (s.indexOf('<<<FILE ') === -1) return __htmlToText(s);
+        var chunks = s.split(/<<<FILE ([^>]+)>>>/);
+        var out = [];
+        for (var i = 1; i < chunks.length; i += 2) {
+            var name = chunks[i];
+            var body = String(chunks[i + 1] || '').replace(/<<<\s*END[^>]*>>>[\s\S]*$/, '').trim();
+            out.push('- ' + name + ' -\n' + (/\.(html?|xml)$/i.test(name) ? __htmlToText(body) : body));
+        }
+        return out.length ? out.join('\n\n') : __htmlToText(s);
+    }
+    window.toggleDelivery = function (id) {
+        window.__openDeliveries = window.__openDeliveries || {};
+        var el = document.getElementById('dec-full-' + id);
+        var btn = document.getElementById('dec-full-btn-' + id);
+        if (!el) return;
+        var nowHidden = el.classList.toggle('hidden');
+        window.__openDeliveries[id] = !nowHidden;
+        if (btn) btn.textContent = window.__openDeliveries[id] ? 'Hide the full delivery' : 'Read the full delivery';
+    };
+    window.toggleFeedDelivery = function (id) {
+        window.__openFeedDeliveries = window.__openFeedDeliveries || {};
+        var el = document.getElementById('feed-full-' + id);
+        var btn = document.getElementById('feed-full-btn-' + id);
+        if (!el) return;
+        var nowHidden = el.classList.toggle('hidden');
+        window.__openFeedDeliveries[id] = !nowHidden;
+        if (btn) btn.textContent = window.__openFeedDeliveries[id] ? 'Hide the full delivery' : 'Read the full delivery';
+    };
+
+    // ---------- Decisions ----------
+    function renderDecisions() {
+        var list = document.getElementById('decisions-list');
+        var pending = (appState.reviews || []).filter(function (r) { return r.status === 'pending'; });
+        var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length;
+        if (!list) return;
+        var drafts = {};
+        var focusId = (document.activeElement && document.activeElement.id) || '';
+        pending.forEach(function (r) { var el = document.getElementById('dec-feedback-' + r.id); if (el && el.value) drafts[r.id] = el.value; });
+        if (!pending.length) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
+        list.innerHTML = '';
+        pending.forEach(function (rev) {
+            var item = document.createElement('div');
+            item.className = 'bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl';
+            var evidence;
+            evidence = (typeof pendingReviewLine === 'function') ? pendingReviewLine(rev) : (rev.verified === true ? 'Pending review — RAN CLEAN' : (rev.verified === false ? 'Pending review — HAS ERRORS' : 'Checks: not tested.'));
+            var evLine = rev.runEvidence ? '<p class="text-[11px] text-slate-400 mb-2">Run evidence — loaded: ' + (rev.runEvidence.loadFired ? 'yes' : 'no') + ' · runtime errors: ' + ((rev.runEvidence.runtimeErrors || []).length) + ' · DOM: ' + rev.runEvidence.domChildren + ' elements, ' + rev.runEvidence.visibleTextChars + ' visible chars</p>' : '';
+            var bundleLine = rev.bundle ? '<p class="text-[11px] text-slate-400 mb-2">Bundle: ' + __esc237(rev.bundle.project) + ' · ' + __esc237(rev.bundle.language) + ' · entry ' + __esc237(rev.bundle.entry) + ' · ' + (rev.bundle.files || []).length + ' file(s)' + (rev.bundle.assembled ? ' · assembled mechanically by the app' : '') + '</p>' : '';
+            var shapeLine = rev.shapeError ? '<p class="text-[11px] text-red-300 mb-2">Refused at intake: ' + __esc237(rev.shapeError) + '</p>' : '';
+            item.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(rev.author) + '</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Awaiting your review</span></div>'
+                + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(rev.title) + '</h3>'
+                + '<p class="text-xs text-slate-300 mb-2 bg-slate-950/60 p-3 rounded-lg border border-slate-800">' + __esc237(rev.summary || '') + '</p>'
+                + (rev.content ? '<button id="dec-full-btn-' + rev.id + '" onclick="toggleDelivery(' + rev.id + ')" class="text-[11px] text-indigo-300 underline mb-2">' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="dec-full-' + rev.id + '" class="' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? '' : 'hidden ') + 'mb-3 bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>' : '')
+                + '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(evidence) + '</p>' + evLine + bundleLine + shapeLine
+                + '<p class="text-[11px] text-slate-500 mb-3">Approving marks this delivery accepted and records your feedback. It does not deploy, publish, or send anything.</p>'
+                + '<label class="block text-[11px] font-medium text-slate-400 mb-1">Your feedback (required to deny)</label>'
+                + '<input type="text" id="dec-feedback-' + rev.id + '" placeholder="Verdict / Works / Improve…" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 mb-3">'
+                + '<div class="flex items-center space-x-3"><button onclick="decideApprove(' + rev.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Approve</button><button onclick="decideDeny(' + rev.id + ')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Deny</button></div>';
+            var fb = item.querySelector('#dec-feedback-' + rev.id);
+            var hadDraft = !!(fb && drafts[rev.id]);
+            if (hadDraft) fb.value = drafts[rev.id];
+            list.appendChild(item);
+            if (hadDraft && focusId === 'dec-feedback-' + rev.id) { try { fb.focus(); fb.setSelectionRange(fb.value.length, fb.value.length); } catch (e) {} }
+        });
+    }
+    window.decideApprove = function (id) {
+        var inp = document.getElementById('dec-feedback-' + id);
+        approveReview(id, inp || undefined);
+        renderDecisions();
+        if (typeof renderProjectFeed === 'function') renderProjectFeed();
+    };
+    window.decideDeny = function (id) {
+        var inp = document.getElementById('dec-feedback-' + id);
+        rejectReview(id, inp || undefined);
+        renderDecisions();
+        if (typeof renderProjectFeed === 'function') renderProjectFeed();
+    };
+
+    // ---------- Prose-named assignee (v2.38) ----------
+    // An order that opens with a team member's name (from the LIVE roster)
+    // followed by a separator names that member: "Owen — save this...",
+    // "Owen: save this", "Owen, save this". Optional spaces around the
+    // separator are allowed. A name anywhere else in the text, or a longer
+    // word that merely starts with a name ("Owens", "Finnigan"), names
+    // nobody. The Operator is not a dispatch target.
+    window.__detectNamedAssignee = function (text) {
+        try {
+            var roster = (typeof appState !== 'undefined' && appState.teammates) ? appState.teammates : [];
+            var lower = String(text || '').toLowerCase();
+            for (var i = 0; i < roster.length; i++) {
+                var rn = roster[i] && roster[i].name;
+                if (!rn || rn === 'Operator') continue;
+                if (lower.indexOf(rn.toLowerCase()) !== 0) continue;
+                var rest = String(text).slice(rn.length).replace(/^\s+/, '');
+                if (/^[—\-:,]/.test(rest)) return rn;
+            }
+        } catch (e) {}
+        return '';
+    };
+
+    // ---------- Project composer ----------
+    window.submitProjectOrder = function () {
+        var ta = document.getElementById('project-order-input');
+        if (!ta) return;
+        var text = ta.value.trim();
+        if (!text) return;
+        var sel = document.getElementById('project-order-assignee');
+        window.__projectNamedAssignee = sel ? sel.value : '';
+        var input = document.getElementById('surface-director-input');
+        if (input) input.value = text;
+        ta.value = '';
+        var promise = null;
+        if (typeof submitOperatorOrder === 'function') { promise = submitOperatorOrder('surface'); }
+        else { var btn = document.getElementById('surface-send'); if (btn) btn.click(); }
+        var showOutcome = function () {
+            var note = document.getElementById('project-sent-note');
+            var refusal = window.__lastRefusal;
+            if (note) {
+                if (refusal && refusal.order === text && (Date.now() - refusal.at) < 120000) {
+                    note.innerText = 'That order didn\'t go through — ' + refusal.reason;
+                    window.__lastRefusal = null;
+                } else {
+                    note.innerText = 'Sent — your order is in this conversation below. The Operator will show the plan and the progress here.';
+                }
+            }
+            if (typeof renderProjectFeed === 'function') renderProjectFeed();
+        };
+        if (promise && promise.then) promise.then(showOutcome, showOutcome); else showOutcome();
+    };
+
+    // ---------- Home strip ----------
+    function updateHomeStrip() {
+        if (typeof appState === 'undefined') return;
+        var pc = document.getElementById('home-pending-count');
+        if (pc) pc.innerText = appState.reviews.filter(function (r) { return r.status === 'pending'; }).length;
+        var bc = document.getElementById('home-board-counts');
+        if (bc) {
+            var c = { queued: 0, working: 0, blocked: 0, done: 0 };
+            (appState.tasks || []).forEach(function (t) { if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
+            bc.innerText = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
+        }
+        var nd = document.getElementById('home-next-decision');
+        if (nd) {
+            var pend = appState.reviews.filter(function (r) { return r.status === 'pending'; });
+            nd.innerText = pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : '';
+        }
+        var lu = document.getElementById('home-last-update');
+        if (lu && appState.activity && appState.activity.length) lu.innerText = appState.activity[0].time || '—';
+    }
+    window.updateHomeStrip = updateHomeStrip;
+
+    // ---------- Live refresh + cross-window signals ----------
+    function __brainKeyPresent() {
+        try { if (typeof anyBrainKeySaved === 'function' && anyBrainKeySaved()) return true; } catch (e) {}
+        try { if (typeof activeBrainKey === 'function' && activeBrainKey().key) return true; } catch (e) {}
+        try { if (typeof hasAnyBrainKey === 'function' && hasAnyBrainKey()) return true; } catch (e) {}
+        try { if (typeof getBrainConfig === 'function' && getBrainConfig().key) return true; } catch (e) {}
+        try { if (typeof getNvidiaConfig === 'function' && getNvidiaConfig().key) return true; } catch (e) {}
+        return false;
+    }
+    // The badge reports OBSERVED brain state, not saved keys: a saved
+    // key can still be rejected. brainGenerate records every routed
+    // call's outcome in idirector-brain-status-v1 ({state, engine, at})
+    // - 'active' when the preferred route answered, 'fallback' when a
+    // fallback route answered, 'offline' when no route answered. With
+    // no call on record, the state derives from key presence alone:
+    // key saved = unverified; no key = offline.
+    function __recordBrainStatus(state, engine) {
+        try { localStorage.setItem('idirector-brain-status-v1', JSON.stringify({ state: state, engine: engine || '', at: Date.now() })); } catch (e) {}
+    }
+    window.__recordBrainStatus = __recordBrainStatus;
+    function __brainStatus() {
+        var rec = null;
+        try { rec = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); } catch (e) {}
+        if (rec && rec.state) return rec;
+        return { state: __brainKeyPresent() ? 'unverified' : 'offline', engine: '', at: 0 };
+    }
+    function __updateBrainBadge() {
+        var el = document.getElementById('brain-status-badge');
+        if (!el) return;
+        var s = __brainStatus();
+        var name = '';
+        try { if (s.engine && typeof brainDisplayName === 'function') name = brainDisplayName(s.engine); } catch (e) {}
+        if (!name) name = s.engine || '';
+        var dot, cls, label;
+        var when = s.at ? ' · ' + (s.state === 'offline' ? 'last failed ' : 'last answered ') + new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        if (s.state === 'active') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Brain Active' + (name ? ' · ' + name : '') + when; }
+        else if (s.state === 'fallback') { dot = 'bg-amber-500'; cls = 'text-amber-300'; label = 'Brain on Fallback' + (name ? ' · ' + name : '') + when; }
+        else if (s.state === 'unverified') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain Key Saved — Not Verified Yet'; }
+        else { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Brain Offline — Check Keys' + when; }
+        el.innerHTML = '<span class="inline-block w-2 h-2 rounded-full ' + dot + '"></span> ' + label;
+        el.className = 'text-[11px] font-medium ' + cls;
+    }
+    window.__updateBrainBadge = __updateBrainBadge;
+    function renderLiveViews() {
+        __updateBrainBadge();
+        var pt = document.getElementById('tab-project');
+        if (pt && !pt.classList.contains('hidden')) renderProjectFeed();
+        var dt = document.getElementById('tab-decisions');
+        if (dt && !dt.classList.contains('hidden')) renderDecisions();
+        var st = document.getElementById('tab-surface');
+        if (st && !st.classList.contains('hidden')) updateHomeStrip();
+    }
+    window.renderLiveViews = renderLiveViews;
+    window.__idirectorVersion = '2.49';
+    __updateBrainBadge();
+    __presenceBeat();
+    setInterval(__presenceBeat, 2000);
+    setInterval(__updateBrainBadge, 5000);
+    setInterval(renderLiveViews, 15000);
+    window.addEventListener('storage', function (e) {
+        if (!e.key) return;
+        if (e.key === 'idirector-feed-v1') renderLiveViews();
+        if (e.key === 'idirector-memory-v1') {
+            var newVal = (e.newValue === null || e.newValue === undefined) ? '' : e.newValue;
+            if (newVal !== memoryBoxBase) {
+                if (!memoryBoxDirty) {
+                    var el = document.getElementById('shared-memory-textarea');
+                    if (el) el.value = newVal;
+                    memoryBoxBase = newVal;
+                } else {
+                    showMemoryConflict(newVal);
+                }
+            }
+        }
+    });

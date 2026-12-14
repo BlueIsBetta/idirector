@@ -1,0 +1,245 @@
+    // LICENSE — Round 18 (Dec 1, 2026): sell the Studio & Command Edition.
+    // See license-patch.py for the corrected design. No server anywhere:
+    // manual key issuance + client-side format/checksum validation only.
+    (function () {
+        var LICENSE_LS_KEY = 'idirector-license-v1';
+        var LICENSE_USAGE_LS_KEY = 'idirector-license-usage-v1';
+        var LICENSE_CHECKOUT_URL = 'https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01';
+        var LICENSE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        var LICENSE_DEMO_AGENTS = ['Finn', 'Maya', 'Riley'];
+        var LICENSE_DEMO_PER_DAY = 5;
+        var LICENSE_WATERMARK = 'Made with iDIRECTOR Demo';
+
+        function licenseChecksum15(first15) {
+            var sum = 0;
+            for (var i = 0; i < first15.length; i++) sum += LICENSE_CHARSET.indexOf(first15.charAt(i));
+            return LICENSE_CHARSET.charAt(sum % LICENSE_CHARSET.length);
+        }
+        function licenseValidateKey(key) {
+            if (!key || typeof key !== 'string') return false;
+            var k = key.trim().toUpperCase();
+            var m = /^IDR-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})$/.exec(k);
+            if (!m) return false;
+            var chars = (m[1] + m[2] + m[3] + m[4]);
+            return licenseChecksum15(chars.slice(0, 15)) === chars.charAt(15);
+        }
+        function licenseLoad() {
+            try {
+                var raw = localStorage.getItem(LICENSE_LS_KEY);
+                if (!raw) return null;
+                var lic = JSON.parse(raw);
+                if (!lic || !licenseValidateKey(lic.key)) return null;
+                return lic;
+            } catch (e) { return null; }
+        }
+        function licenseIsActive() { return !!licenseLoad(); }
+        function licenseToday() { return new Date().toISOString().slice(0, 10); }
+        function licenseUsage() {
+            try {
+                var raw = localStorage.getItem(LICENSE_USAGE_LS_KEY);
+                var u = raw ? JSON.parse(raw) : null;
+                if (!u || u.date !== licenseToday()) return { date: licenseToday(), count: 0 };
+                return { date: u.date, count: (u.count || 0) };
+            } catch (e) { return { date: licenseToday(), count: 0 }; }
+        }
+        function licenseRecordDispatch() {
+            try {
+                var u = licenseUsage();
+                u.count = (u.count || 0) + 1;
+                localStorage.setItem(LICENSE_USAGE_LS_KEY, JSON.stringify(u));
+            } catch (e) {}
+        }
+        function licenseCanDispatch() {
+            if (licenseIsActive()) return true;
+            return licenseUsage().count < LICENSE_DEMO_PER_DAY;
+        }
+        function licenseState() {
+            var active = licenseIsActive();
+            var u = licenseUsage();
+            return {
+                active: active,
+                edition: active ? 'studio-command' : null,
+                demoLimits: {
+                    dispatchesPerDay: LICENSE_DEMO_PER_DAY,
+                    usedToday: u.count,
+                    remainingToday: active ? null : Math.max(0, LICENSE_DEMO_PER_DAY - u.count),
+                    demoAgents: LICENSE_DEMO_AGENTS.slice(),
+                    reviewsViewOnly: !active,
+                    exports: active ? 'all' : 'txt-only',
+                    watermark: !active
+                }
+            };
+        }
+        function licenseWatermarkText(content) {
+            var text = String(content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            return LICENSE_WATERMARK + '\n\n' + text;
+        }
+        function licenseWatermarkHtml(content) {
+            return '<!-- ' + LICENSE_WATERMARK + ' -->\n' + String(content || '');
+        }
+        function refreshLicenseUI() {
+            try {
+                var active = licenseIsActive();
+                var upBtn = document.getElementById('license-upgrade-btn');
+                var badge = document.getElementById('license-badge');
+                if (upBtn) upBtn.classList.toggle('hidden', active);
+                if (badge) badge.classList.toggle('hidden', !active);
+                document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.toggle('hidden', active); });
+                var st = document.getElementById('license-status-line');
+                if (st) {
+                    if (active) st.innerText = 'Licensed — Studio & Command Edition. Unlimited dispatches, full team, approvals, every export format.';
+                    else st.innerText = 'No license saved in this browser yet — running the free demo.';
+                }
+                var us = document.getElementById('license-usage-line');
+                if (us) {
+                    if (active) us.innerText = 'Licensed — unlimited dispatches.';
+                    else {
+                        var u = licenseUsage();
+                        us.innerText = 'Demo: ' + u.count + ' of ' + LICENSE_DEMO_PER_DAY + ' dispatches used today.';
+                    }
+                }
+            } catch (e) {}
+        }
+        function activateLicense() {
+            var input = document.getElementById('license-key-input');
+            var st = document.getElementById('license-status-line');
+            if (!input) return;
+            var key = (input.value || '').trim().toUpperCase();
+            if (!licenseValidateKey(key)) {
+                if (st) st.innerText = 'That key does not check out — check the format IDR-XXXX-XXXX-XXXX-XXXX and try again.';
+                return;
+            }
+            try { localStorage.setItem(LICENSE_LS_KEY, JSON.stringify({ key: key, edition: 'studio-command', activatedAt: new Date().toISOString() })); } catch (e) {}
+            input.value = '';
+            refreshLicenseUI();
+            try { renderReviews(); } catch (e) {}
+            if (st) st.innerText = 'Licensed — Studio & Command Edition. Unlimited dispatches, full team, approvals, every export format.';
+        }
+        function deactivateLicense() {
+            try { localStorage.removeItem(LICENSE_LS_KEY); } catch (e) {}
+            refreshLicenseUI();
+            try { renderReviews(); } catch (e) {}
+        }
+        function openLicenseModal() {
+            var m = document.getElementById('license-modal');
+            if (m) m.classList.remove('hidden');
+        }
+        function closeLicenseModal() {
+            var m = document.getElementById('license-modal');
+            if (m) m.classList.add('hidden');
+        }
+        var LICENSE_MODAL_HTML = `<div id="license-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4"><div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl"><h3 class="text-sm font-bold text-white mb-1">Studio &amp; Command Edition</h3><p class="text-xs text-slate-400 mb-4">The full iDIRECTOR.</p><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3"><h4 class="text-xs font-bold text-slate-200 mb-2">Free demo</h4><ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside"><li>5 dispatches a day</li><li>Finn, Maya and Riley</li><li>Reviews view-only</li><li>Exports as .txt, demo watermark</li></ul></div><div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3"><h4 class="text-xs font-bold text-amber-300 mb-2">Studio &amp; Command</h4><ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"><li>Unlimited dispatches</li><li>Full team + team builder</li><li>Full reviews with approvals</li><li>Every export format, no watermark</li></ul></div></div><div class="flex items-center space-x-3"><a href="${LICENSE_CHECKOUT_URL}" target="_blank" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold">Continue to Secure Checkout</a><button onclick="closeLicenseModal(); switchTab('brain')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">I already have a key</button><button onclick="closeLicenseModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">Close</button></div><p class="text-[11px] text-slate-500 mt-3">Your license key is emailed to you automatically after checkout, from licenses@getidirector.com. Check spam/promotions if you don't see it in a few minutes.</p></div></div>`;
+        var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, Finn, Maya and Riley, reviews view-only, exports as .txt with a demo watermark. Studio &amp; Command: unlimited dispatches, the full team plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Honest part: no server checks the key — it is checked in this browser only, by format and checksum. Keys are emailed automatically after Stripe checkout. Keep that email — the same key can be re-entered if you switch browsers.</p><div class="flex space-x-2 mt-3"><input type="text" id="license-key-input" placeholder="IDR-XXXX-XXXX-XXXX-XXXX" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
+        (function licenseInjectUI() {
+            var btn = document.querySelector('button[onclick="openNewTaskModal()"]');
+            if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDIRECTOR Studio</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
+            document.body.insertAdjacentHTML('beforeend', LICENSE_MODAL_HTML);
+            var hunt = document.getElementById('hunt-section');
+            if (hunt) hunt.insertAdjacentHTML('afterend', LICENSE_SECTION_HTML);
+            refreshLicenseUI();
+        })();
+        // Control API: report the license; count every dispatch (never block here).
+        if (window.iDirector && window.iDirector.getState) {
+            var _licGetState = window.iDirector.getState;
+            window.iDirector.getState = function () {
+                var s = _licGetState();
+                s.license = licenseState();
+                return s;
+            };
+            var _licCreateDispatch = window.iDirector.createDispatch;
+            window.iDirector.createDispatch = function (title, brief, assignee, skill) {
+                var task = _licCreateDispatch(title, brief, assignee, skill);
+                try { licenseRecordDispatch(); } catch (e) {}
+                return task;
+            };
+        }
+        // Visitor entry points: the cap binds here.
+        var _licSubmitNewTask = submitNewTask;
+        submitNewTask = function () {
+            var statusEl = document.getElementById('new-task-status');
+            var status = statusEl ? statusEl.value : 'queued';
+            if ((status === 'queued' || status === 'working') && !licenseCanDispatch()) {
+                try { logActivity('Order refused at the New Task form: demo limit reached — 5 dispatches a day on the free demo.', 'error'); } catch (e) {}
+                alert('Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.');
+                return;
+            }
+            return _licSubmitNewTask();
+        };
+        // Team Builder add form: in the demo only Riley may be added by hand.
+        // Operator hires (window.__pendingHire) are the owner path and pass.
+        var _licSubmitNewTeammate = submitNewTeammate;
+        submitNewTeammate = function () {
+            var pending = (typeof window !== 'undefined') ? (window.__pendingHire || null) : null;
+            if (!pending && !licenseIsActive()) {
+                var nameEl = document.getElementById('new-team-name');
+                var name = nameEl ? (nameEl.value || '').trim() : '';
+                if (name && LICENSE_DEMO_AGENTS.indexOf(name) === -1) {
+                    alert('Free demo team is Finn, Maya and Riley — add Riley, or upgrade to the Studio & Command Edition to build the full team.');
+                    return;
+                }
+            }
+            return _licSubmitNewTeammate();
+        };
+        // Reviews view-only in the demo: buttons + inputs disabled, with a note.
+        // The approve/reject FUNCTIONS stay open (owner path via control API).
+        var _licRenderReviewsInto = renderReviewsInto;
+        renderReviewsInto = function (list, idPrefix) {
+            _licRenderReviewsInto(list, idPrefix);
+            if (!list || licenseIsActive()) return;
+            var note = document.createElement('div');
+            note.className = 'bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 mb-3';
+            note.setAttribute('data-license-note', 'demo');
+            note.innerHTML = '<p class="text-xs text-amber-300">Free demo — reviews are view-only. Upgrade to the Studio &amp; Command Edition to approve with feedback.</p>';
+            list.insertBefore(note, list.firstChild);
+            var btns = list.querySelectorAll('button');
+            for (var i = 0; i < btns.length; i++) {
+                var t = (btns[i].innerText || btns[i].textContent || '').trim();
+                if (t === 'Approve' || t.indexOf('Reject') === 0) btns[i].disabled = true;
+            }
+            var inputs = list.querySelectorAll('input');
+            for (var j = 0; j < inputs.length; j++) inputs[j].disabled = true;
+        };
+        // Exports: demo downloads .txt with the watermark; licensed keeps .html.
+        var _licDownloadDelivery = downloadDelivery;
+        downloadDelivery = function (id) {
+            var rev = appState.reviews.find(function (r) { return r.id === id; });
+            if (!rev || !rev.content) return;
+            if (licenseIsActive()) return _licDownloadDelivery(id);
+            var blob = new Blob([licenseWatermarkText(rev.content)], { type: 'text/plain' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = rev.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 60) + '.txt';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        };
+        var _licOpenDelivery = openDelivery;
+        openDelivery = function (id) {
+            var rev = appState.reviews.find(function (r) { return r.id === id; });
+            if (!rev || !rev.content) return;
+            if (licenseIsActive()) return _licOpenDelivery(id);
+            var blob = new Blob([licenseWatermarkHtml(rev.content)], { type: 'text/html' });
+            window.open(URL.createObjectURL(blob), '_blank');
+        };
+        window.iDirectorLicense = {
+            validateKey: licenseValidateKey,
+            isActive: licenseIsActive,
+            canDispatch: licenseCanDispatch,
+            recordDispatch: licenseRecordDispatch,
+            usage: licenseUsage,
+            state: licenseState,
+            watermarkText: licenseWatermarkText,
+            watermarkHtml: licenseWatermarkHtml,
+            activate: activateLicense,
+            deactivate: deactivateLicense,
+            CHECKOUT_URL: LICENSE_CHECKOUT_URL,
+            DEMO_AGENTS: LICENSE_DEMO_AGENTS,
+            DEMO_PER_DAY: LICENSE_DEMO_PER_DAY
+        };
+        window.licenseCanDispatch = licenseCanDispatch;
+        window.licenseIsActive = licenseIsActive;
+        window.activateLicense = activateLicense;
+        window.deactivateLicense = deactivateLicense;
+        window.openLicenseModal = openLicenseModal;
+        window.closeLicenseModal = closeLicenseModal;
+    })();
