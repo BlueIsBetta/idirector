@@ -68,3 +68,18 @@
     new MutationObserver(sync).observe(op,{attributes:true,attributeFilter:['data-state']});sync();
   }
 }catch(e){}})();
+
+/* Supreme Pixar cast + logo: detailed portraits are steady state, no toy overlay swap. */
+(function(){try{
+  if(localStorage.getItem('idirector-ui-classic')==='1')return;
+  document.querySelectorAll('.pixar-3d').forEach(function(c){c.remove();});
+  var logo=document.querySelector('.sx-logo');
+  if(logo&&!logo.querySelector('img')){
+    logo.textContent='';
+    var li=document.createElement('img');li.src='assets/favicon-192.png';li.alt='iDIRECTOR';
+    logo.appendChild(li);
+  }
+  document.querySelectorAll('.pixar-avatar').forEach(function(img){
+    img.loading='eager';img.decoding='async';
+  });
+}catch(e){}})();

@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@400;600;700;800&display=swap');
 /* iDIRECTOR Pixar UI theme — additive layer, Dec 14 2026. No logic. Classic: ?classic=1 */
 body.pixar-theme{background:#0B1F4B!important;font-family:Inter,system-ui,sans-serif}
 body.pixar-theme #sx-header{background:#0B1F4B;border-bottom:1px solid rgba(141,180,255,.25)}
@@ -71,3 +72,57 @@ body.pixar-theme .sx-orb-operator.pixar-talking{box-shadow:0 0 0 3px #2F6BFF,0 0
 body.pixar-theme .sx-orb-operator.pixar-talking .pixar-avatar{animation:pixarTalk 1.1s ease-in-out infinite}
 @keyframes pixarTalk{0%,100%{transform:scale(1.04) rotate(-.6deg)}50%{transform:scale(1.09) rotate(.6deg)}}
 @media(prefers-reduced-motion:reduce){body.pixar-theme .sx-orb-operator.pixar-talking .pixar-avatar{animation:none!important}}
+
+/* === Supreme Pixar polish — whole UI, Dec 14 2026. Theme only, logic untouched. === */
+body.pixar-theme{font-family:Inter,system-ui,sans-serif;background:radial-gradient(1200px 700px at 20% -10%,#1D448F 0%,#0B1F4B 55%,#071636 100%)!important;color:#fff}
+body.pixar-theme h1,body.pixar-theme h2,body.pixar-theme h3,body.pixar-theme .sx-title,body.pixar-theme .sx-h2,body.pixar-theme .sx-card-title,body.pixar-theme .pixar-slogan{font-family:Montserrat,Inter,sans-serif}
+body.pixar-theme .sx-title{font-size:clamp(20px,3vw,30px);font-weight:900;letter-spacing:.04em;color:#fff;text-shadow:0 2px 14px rgba(47,107,255,.55)}
+body.pixar-theme .sx-edition{color:#F5B544;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:11px}
+body.pixar-theme #version-stamp{color:#8DB4FF;font-size:11px;font-weight:600}
+body.pixar-theme #brain-status-badge{color:#D7E4FF!important;font-weight:700}
+body.pixar-theme .sx-logo{width:52px;height:52px;border-radius:15px;overflow:hidden;padding:0;background:transparent;box-shadow:0 8px 22px rgba(0,0,0,.45),0 0 0 2px rgba(245,181,68,.65);flex:0 0 auto;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+body.pixar-theme .sx-logo:hover{transform:scale(1.07) rotate(-2deg)}
+body.pixar-theme .sx-logo img{display:block;width:100%;height:100%;object-fit:cover}
+body.pixar-theme #sx-header{background:linear-gradient(180deg,rgba(13,38,92,.97),rgba(9,28,70,.94));backdrop-filter:blur(10px);border-bottom:1px solid rgba(141,180,255,.35);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+body.pixar-theme nav button,body.pixar-theme .sx-hud-tab{font-family:Montserrat,Inter,sans-serif;font-weight:800;letter-spacing:.03em;border-radius:999px!important;padding:10px 20px!important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s,background .22s}
+body.pixar-theme nav button:hover,body.pixar-theme .sx-hud-tab:hover{transform:translateY(-2px) scale(1.03)}
+body.pixar-theme nav button:active,body.pixar-theme .sx-hud-tab:active,body.pixar-theme button:active{transform:scale(.96)}
+body.pixar-theme button{transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s,filter .22s}
+body.pixar-theme button:hover{filter:brightness(1.08)}
+body.pixar-theme button:focus-visible,body.pixar-theme input:focus-visible,body.pixar-theme textarea:focus-visible,body.pixar-theme select:focus-visible{outline:3px solid #F5B544;outline-offset:2px}
+body.pixar-theme .sx-card,body.pixar-theme .sx-crew-card,body.pixar-theme .sx-composer-card,body.pixar-theme .sx-board-card{border-radius:26px!important;box-shadow:0 18px 44px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.65);animation:pixarRise .55s cubic-bezier(.22,1,.36,1) both}
+body.pixar-theme .sx-crew-card{background:linear-gradient(180deg,#FFFFFF,#EAF0FF)!important;color:#0B1F4B}
+body.pixar-theme .sx-crew-name{font-family:Montserrat,sans-serif;font-size:17px;font-weight:900}
+body.pixar-theme .sx-crew-job{color:#2F6BFF;font-weight:800}
+body.pixar-theme .sx-crew-state{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:10px}
+body.pixar-theme .sx-person-name{font-family:Montserrat,sans-serif;font-weight:900;font-size:16px}
+body.pixar-theme .sx-person-role{font-weight:900;letter-spacing:.14em;text-transform:uppercase;font-size:11px}
+body.pixar-theme .sx-person-job{font-weight:600}
+body.pixar-theme .sx-pill-live,body.pixar-theme .sx-pill-visitor,body.pixar-theme .sx-mode-pill,body.pixar-theme .sx-online{border-radius:999px;font-weight:800;letter-spacing:.05em;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+body.pixar-theme .sx-col{background:linear-gradient(180deg,#F4F8FF,#E3ECFF);border-radius:18px;box-shadow:inset 0 1px 0 #fff,0 8px 20px rgba(11,31,75,.14)}
+body.pixar-theme .sx-col-head{background:linear-gradient(90deg,#0B1F4B,#1D448F);border-radius:13px}
+body.pixar-theme .sx-col-title{font-family:Montserrat,sans-serif;letter-spacing:.12em}
+body.pixar-theme .sx-col-count{background:#F5B544;color:#0B1F4B;font-weight:900}
+body.pixar-theme #surface-director-input{box-shadow:inset 0 2px 8px rgba(11,31,75,.12);font-weight:600}
+body.pixar-theme #surface-director-input:focus{box-shadow:0 0 0 3px #2F6BFF,0 10px 26px rgba(47,107,255,.35)}
+body.pixar-theme #surface-send{background:linear-gradient(135deg,#2F6BFF,#1D4ED8)!important;box-shadow:0 12px 28px rgba(47,107,255,.5);font-family:Montserrat,sans-serif;letter-spacing:.04em}
+body.pixar-theme #surface-send:hover{transform:translateY(-2px) scale(1.05)}
+body.pixar-theme .sx-activate{background:linear-gradient(135deg,#16316F,#0B1F4B);border:1px solid rgba(245,181,68,.45);box-shadow:0 14px 34px rgba(0,0,0,.35)}
+body.pixar-theme .sx-activate-btn{background:linear-gradient(135deg,#F5B544,#E8930C);color:#0B1F4B;font-family:Montserrat,sans-serif;box-shadow:0 10px 24px rgba(245,181,68,.45)}
+body.pixar-theme .pixar-approval{border:1px solid rgba(141,180,255,.4);box-shadow:0 16px 38px rgba(0,0,0,.38)}
+body.pixar-theme .pixar-avatar{object-position:center 22%}
+body.pixar-theme .pixar-3d{display:none!important}
+body.pixar-theme .sx-orb,body.pixar-theme .sx-crew-orb{transition:transform .3s cubic-bezier(.34,1.56,.64,1),box-shadow .3s}
+body.pixar-theme .sx-orb:hover,body.pixar-theme .sx-crew-orb:hover{transform:scale(1.06)}
+body.pixar-theme ::-webkit-scrollbar{width:10px;height:10px}
+body.pixar-theme ::-webkit-scrollbar-thumb{background:linear-gradient(#2F6BFF,#16316F);border-radius:999px;border:2px solid #0B1F4B}
+body.pixar-theme ::-webkit-scrollbar-track{background:rgba(255,255,255,.06)}
+/* Screen transitions: cards/sections spring in, tab content cross-fades */
+@keyframes pixarScreenIn{from{opacity:0;transform:translateY(16px) scale(.992)}to{opacity:1;transform:none}}
+body.pixar-theme .sx-stage-grid>*{animation:pixarScreenIn .5s cubic-bezier(.22,1,.36,1) both}
+body.pixar-theme .sx-stage-grid>*:nth-child(2){animation-delay:.07s}
+body.pixar-theme .sx-stage-grid>*:nth-child(3){animation-delay:.14s}
+body.pixar-theme .sx-crew{animation:pixarScreenIn .5s cubic-bezier(.22,1,.36,1) both}
+body.pixar-theme .sx-crew:nth-child(2){animation-delay:.08s}
+body.pixar-theme .sx-crew:nth-child(3){animation-delay:.16s}
+@media(prefers-reduced-motion:reduce){body.pixar-theme *,body.pixar-theme *::before,body.pixar-theme *::after{animation:none!important;transition:none!important}}
