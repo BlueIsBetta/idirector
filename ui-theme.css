@@ -172,3 +172,6 @@ body.pixar-theme #surface-director-input::placeholder{color:#42557F!important}
 body.pixar-theme .sx-activate-title{color:#FFFFFF!important}
 body.pixar-theme .sx-activate-sub{color:#D7E4FF!important}
 body.pixar-theme .sx-classic-btn{color:#FFFFFF!important;background:rgba(255,255,255,.16)!important}
+
+/* Billy Dec 14 2026: version/build wording wiped from the UI */
+#version-stamp{display:none!important}
