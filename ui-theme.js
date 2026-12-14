@@ -1,0 +1,38 @@
+/* iDIRECTOR Pixar UI enhancer — decorative only. No IDs/handlers/storage logic touched.
+   Classic rollback: ?classic=1 or localStorage idirector-ui-classic=1 */
+(function(){
+  try{
+    var q=new URLSearchParams(location.search);
+    if(q.get('classic')==='1'){localStorage.setItem('idirector-ui-classic','1');return;}
+    if(q.get('pixar')==='1'){localStorage.removeItem('idirector-ui-classic');}
+    if(localStorage.getItem('idirector-ui-classic')==='1')return;
+    document.body.classList.add('pixar-theme');
+    var stage=document.querySelector('.sx-stage-card');
+    if(stage&&!document.querySelector('.pixar-hero')){
+      var hero=document.createElement('div');hero.className='pixar-hero';hero.setAttribute('aria-hidden','true');
+      hero.innerHTML='<div class="pixar-slogan">Direct the team. <b>Build the thing.</b></div>'+
+        '<figure class="pixar-office"><img src="assets/office-team.jpg" alt="">'+
+        '<figcaption>Maya writes the spec · Finn builds it · Devon tests it</figcaption></figure>';
+      stage.insertBefore(hero,stage.firstChild);
+    }
+    var board=document.querySelector('.sx-board-card');
+    if(board&&!document.querySelector('.pixar-approval')){
+      var ap=document.createElement('div');ap.className='pixar-approval';
+      ap.innerHTML='<div class="chair">🪑</div><div><strong>Approval Chair — your OK to ship</strong>'+
+        '<span>Nothing ships without the Director.</span></div>'+
+        '<button type="button">Review decisions ✓</button>';
+      ap.querySelector('button').addEventListener('click',function(){if(window.switchTab)switchTab('decisions');});
+      board.appendChild(ap);
+      var ft=document.createElement('div');ft.className='pixar-footer';
+      ft.innerHTML='<span>Created by Billy Fouts</span><span>blueisbetta.github.io/idirector</span>';
+      board.appendChild(ft);
+    }
+    var head=document.querySelector('.sx-head-right');
+    if(head&&!document.querySelector('.pixar-classic-btn')){
+      var b=document.createElement('button');b.className='pixar-classic-btn';b.textContent='Classic view';
+      b.title='Turn off the Pixar theme (rollback)';
+      b.addEventListener('click',function(){localStorage.setItem('idirector-ui-classic','1');location.reload();});
+      head.appendChild(b);
+    }
+  }catch(e){/* theme must never break the app */}
+})();
