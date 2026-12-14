@@ -1,0 +1,43 @@
+/* iDIRECTOR Pixar UI theme — additive layer, Dec 14 2026. No logic. Classic: ?classic=1 */
+body.pixar-theme{background:#0B1F4B!important;font-family:Inter,system-ui,sans-serif}
+body.pixar-theme #sx-header{background:#0B1F4B;border-bottom:1px solid rgba(141,180,255,.25)}
+body.pixar-theme .sx-title{font-weight:900;letter-spacing:.02em}
+body.pixar-theme main{background:#0B1F4B!important}
+.pixar-hero{margin:0 0 14px}
+.pixar-slogan{font-size:clamp(26px,4.2vw,52px);font-weight:900;line-height:1.02;letter-spacing:-.01em;color:#fff;text-transform:uppercase;margin:2px 0 12px;animation:pixarRise .5s ease-out both}
+.pixar-slogan b{color:#8DB4FF;font-weight:900;animation:pixarPop .45s .18s ease-out both;display:inline-block}
+.pixar-office{position:relative;border-radius:24px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);animation:pixarRise .55s .08s ease-out both}
+.pixar-office img{display:block;width:100%;height:auto;animation:pixarBreathe 7s ease-in-out infinite}
+.pixar-office figcaption{position:absolute;left:12px;bottom:10px;background:rgba(11,31,75,.88);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px}
+@keyframes pixarRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pixarPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+@keyframes pixarBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.018)}}
+body.pixar-theme .sx-card{background:#fff!important;color:#0B1F4B;border-radius:26px!important;border:none!important;box-shadow:0 14px 34px rgba(0,0,0,.28)}
+body.pixar-theme .sx-stage-card{background:#16316F!important;color:#fff}
+body.pixar-theme .sx-h2{font-weight:900}
+body.pixar-theme .sx-sub{color:#D7E4FF}
+body.pixar-theme .sx-card-title{color:#0B1F4B;font-weight:900;text-transform:uppercase;letter-spacing:.06em;font-size:14px}
+body.pixar-theme .sx-crew-name{color:#0B1F4B;font-weight:800}
+body.pixar-theme .sx-crew-state{color:#42557F}
+body.pixar-theme #surface-director-input{background:#EAF0FF!important;color:#0B1F4B;border-radius:18px;border:none;padding:16px;font-size:16px}
+body.pixar-theme #surface-send{background:#2F6BFF!important;color:#fff;border-radius:999px;font-weight:900;padding:14px 28px;transition:transform .18s ease-out}
+body.pixar-theme #surface-send:hover{transform:scale(1.04)}
+body.pixar-theme .sx-composer-hint{color:#42557F}
+body.pixar-theme .sx-col{background:#EAF0FF;border-radius:16px;padding:8px}
+body.pixar-theme .sx-col-head{background:#0B1F4B;border-radius:12px;padding:8px 10px}
+body.pixar-theme .sx-col-title{color:#fff!important;font-weight:900;text-transform:uppercase;font-size:12px}
+body.pixar-theme .sx-col-count{background:#fff;color:#0B1F4B;font-weight:900;border-radius:999px;padding:1px 9px}
+body.pixar-theme .sx-live-board{color:#2F6BFF;font-weight:900;letter-spacing:.08em}
+body.pixar-theme .sx-activate{background:#16316F;border-radius:18px;padding:14px}
+body.pixar-theme .sx-activate-title,body.pixar-theme .sx-activate-sub{color:#fff}
+body.pixar-theme .sx-activate-btn{background:#2F6BFF;color:#fff;border-radius:999px;font-weight:900;padding:10px 20px}
+.pixar-approval{display:flex;align-items:center;gap:14px;background:#16316F;color:#fff;border-radius:20px;padding:14px 18px;margin-top:14px;animation:pixarRise .5s .25s ease-out both}
+.pixar-approval .chair{font-size:34px}
+.pixar-approval strong{font-size:17px}
+.pixar-approval span{display:block;font-size:12px;color:#B9CCF5}
+.pixar-approval button{margin-left:auto;background:#2F6BFF;color:#fff;font-weight:900;border:none;border-radius:999px;padding:12px 24px;cursor:pointer;transition:transform .18s ease-out}
+.pixar-approval button:hover{transform:scale(1.05)}
+.pixar-classic-btn{background:rgba(141,180,255,.18);color:#D7E4FF;border:1px solid rgba(141,180,255,.4);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;margin-left:8px}
+.pixar-footer{color:#8DB4FF;font-size:12px;font-weight:700;padding:10px 4px 2px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media(max-width:640px){.pixar-slogan{font-size:28px}.pixar-approval{flex-wrap:wrap}.pixar-approval button{margin-left:0;width:100%}}
+@media(prefers-reduced-motion:reduce){.pixar-hero *{animation:none!important}}
