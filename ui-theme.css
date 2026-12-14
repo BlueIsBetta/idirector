@@ -58,3 +58,7 @@ body.pixar-theme .sx-crew-orb{padding:3px;box-shadow:0 10px 26px rgba(0,0,0,.35)
 body.pixar-theme .sx-crew-orb .sx-orb-in{overflow:hidden;border-radius:9999px;width:100%;height:100%}
 body.pixar-theme .sx-crew:nth-child(2) .pixar-avatar{animation-delay:-2s}
 body.pixar-theme .sx-crew:nth-child(3) .pixar-avatar{animation-delay:-4s}
+
+/* Live 3D avatar canvas over static poster */
+body.pixar-theme .sx-orb-in{position:relative}
+body.pixar-theme .pixar-3d{position:absolute;inset:0;width:100%!important;height:100%!important;border-radius:9999px;pointer-events:none}
