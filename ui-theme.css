@@ -53,3 +53,8 @@ body.pixar-theme .sx-orb-assistant .pixar-avatar{animation-delay:-4s}
 body.pixar-theme .sx-person-name{color:#0B1F4B}
 body.pixar-theme .sx-person-role{color:#2F6BFF}
 body.pixar-theme .sx-person-job{color:#42557F}
+
+body.pixar-theme .sx-crew-orb{padding:3px;box-shadow:0 10px 26px rgba(0,0,0,.35);overflow:hidden}
+body.pixar-theme .sx-crew-orb .sx-orb-in{overflow:hidden;border-radius:9999px;width:100%;height:100%}
+body.pixar-theme .sx-crew:nth-child(2) .pixar-avatar{animation-delay:-2s}
+body.pixar-theme .sx-crew:nth-child(3) .pixar-avatar{animation-delay:-4s}
