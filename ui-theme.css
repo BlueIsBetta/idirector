@@ -62,3 +62,5 @@ body.pixar-theme .sx-crew:nth-child(3) .pixar-avatar{animation-delay:-4s}
 /* Live 3D avatar canvas over static poster */
 body.pixar-theme .sx-orb-in{position:relative}
 body.pixar-theme .pixar-3d{position:absolute;inset:0;width:100%!important;height:100%!important;border-radius:9999px;pointer-events:none}
+
+@media(prefers-reduced-motion:reduce){body.pixar-theme .pixar-avatar{animation:none!important}}
