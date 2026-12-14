@@ -10,7 +10,7 @@
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             var all = t + '\n' + String(text || '');
-            var isPolicy = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(all)
+            var isPolicy = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
                 || !!(window.PolicyFix && PolicyFix.isPolicy(all));
             if (!isPolicy) return assignee;
             var names = teamNames || [];
