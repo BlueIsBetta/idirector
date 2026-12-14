@@ -64,3 +64,10 @@ body.pixar-theme .sx-orb-in{position:relative}
 body.pixar-theme .pixar-3d{position:absolute;inset:0;width:100%!important;height:100%!important;border-radius:9999px;pointer-events:none}
 
 @media(prefers-reduced-motion:reduce){body.pixar-theme .pixar-avatar{animation:none!important}}
+
+/* Consistent Pixar cast: portraits fill orbs, gentle alive motion, no toy overlay */
+body.pixar-theme .pixar-avatar{object-position:center 18%}
+body.pixar-theme .sx-orb-operator.pixar-talking{box-shadow:0 0 0 3px #2F6BFF,0 0 22px rgba(47,107,255,.75)}
+body.pixar-theme .sx-orb-operator.pixar-talking .pixar-avatar{animation:pixarTalk 1.1s ease-in-out infinite}
+@keyframes pixarTalk{0%,100%{transform:scale(1.04) rotate(-.6deg)}50%{transform:scale(1.09) rotate(.6deg)}}
+@media(prefers-reduced-motion:reduce){body.pixar-theme .sx-orb-operator.pixar-talking .pixar-avatar{animation:none!important}}
