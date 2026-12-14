@@ -180,7 +180,7 @@
         window.__isPolicyBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(all)
+            return /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
                 || !!(window.PolicyFix && PolicyFix.isPolicy(all));
         };
         /* L24 plan fix (b20261212-l24x4): a PLAN-APPROVED skeleton
@@ -235,7 +235,7 @@
                tasks — inline strong-wording regex OR PolicyFix, judged on
                originalOrder+title+brief+skill+handoff. Spec/QA plan roles
                are prose seat steps, never chunked bundles. */
-            var __policyText = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|policy\.py|test_policy\.py/i.test(__taskText);
+            var __policyText = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(__taskText);
             var __planProseTitle = /^\s*Plan (spec|QA|critique)\b/i.test(task.title || '');
             var __flywheelText = /\bl25\b|test ladder level 25|ladder l25|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(__taskText);
             var __iDirectorBotText = /idirector[ -]?bot|test 6 idirectorbot|grokbot territory|idirectorbotfix|test_idirector_bot\.py|cited research bot/i.test(__taskText);
