@@ -11,21 +11,21 @@
     if(stage&&!document.querySelector('.pixar-hero')){
       var hero=document.createElement('div');hero.className='pixar-hero';hero.setAttribute('aria-hidden','true');
       hero.innerHTML='<div class="pixar-slogan">Direct the team. <b>Build the thing.</b></div>'+
-        '<figure class="pixar-office"><img src="assets/office-team.jpg" alt="">'+
+        '<figure class="pixar-office"><img src="assets/office-team.jpg?v=20261214-pixar3" alt="">'+
         '<figcaption>Maya writes the spec · Finn builds it · Devon tests it</figcaption></figure>';
       stage.insertBefore(hero,stage.firstChild);
     }
 
-    [['.sx-orb-director','assets/avatar-director.jpg','Director'],
-     ['.sx-orb-operator','assets/avatar-operator.jpg','Operator'],
-     ['.sx-orb-assistant','assets/avatar-assistant.jpg','Assistant']].forEach(function(a){
+    [['.sx-orb-director','assets/avatar-director-pixar-v3.jpg?v=20261214-pixar3','Director'],
+     ['.sx-orb-operator','assets/avatar-operator-pixar-v3.jpg?v=20261214-pixar3','Operator'],
+     ['.sx-orb-assistant','assets/avatar-assistant-pixar-v3.jpg?v=20261214-pixar3','Assistant']].forEach(function(a){
       var orb=document.querySelector(a[0]); if(!orb||orb.querySelector('.pixar-avatar'))return;
       var img=document.createElement('img'); img.className='pixar-avatar'; img.src=a[1]; img.alt=a[2];
       var inner=orb.querySelector('.sx-orb-in')||orb;
       Array.prototype.forEach.call(inner.children,function(c){c.style.display='none';});
       inner.appendChild(img);
     });
-    [['Maya','assets/avatar-maya.jpg'],['Finn','assets/avatar-finn.jpg'],['Devon','assets/avatar-devon.jpg']].forEach(function(a){
+    [['Maya','assets/avatar-maya-pixar-v3.jpg?v=20261214-pixar3'],['Finn','assets/avatar-finn-pixar-v3.jpg?v=20261214-pixar3'],['Devon','assets/avatar-devon-pixar-v3.jpg?v=20261214-pixar3']].forEach(function(a){
       document.querySelectorAll('.sx-crew').forEach(function(crew){
         var name=crew.querySelector('.sx-crew-name');
         if(!name||name.textContent.trim()!==a[0])return;
@@ -74,12 +74,48 @@
   if(localStorage.getItem('idirector-ui-classic')==='1')return;
   document.querySelectorAll('.pixar-3d').forEach(function(c){c.remove();});
   var logo=document.querySelector('.sx-logo');
-  if(logo&&!logo.querySelector('img')){
-    logo.textContent='';
-    var li=document.createElement('img');li.src='assets/favicon-192.png';li.alt='iDIRECTOR';
-    logo.appendChild(li);
+  if(logo){
+    var li=logo.querySelector('img');
+    if(!li){logo.textContent='';li=document.createElement('img');logo.appendChild(li);}
+    li.src='assets/favicon-192.png?v=20261214-pixar3';li.alt='iDIRECTOR';
   }
   document.querySelectorAll('.pixar-avatar').forEach(function(img){
     img.loading='eager';img.decoding='async';
   });
+}catch(e){}})();
+
+/* Steady state: Pixar portraits never swap back to toy/canvas/letter orbs. */
+(function(){try{
+  if(localStorage.getItem('idirector-ui-classic')==='1')return;
+  var CAST={director:'assets/avatar-director-pixar-v3.jpg?v=20261214-pixar3',
+    operator:'assets/avatar-operator-pixar-v3.jpg?v=20261214-pixar3',
+    assistant:'assets/avatar-assistant-pixar-v3.jpg?v=20261214-pixar3',
+    Maya:'assets/avatar-maya-pixar-v3.jpg?v=20261214-pixar3',
+    Finn:'assets/avatar-finn-pixar-v3.jpg?v=20261214-pixar3',
+    Devon:'assets/avatar-devon-pixar-v3.jpg?v=20261214-pixar3'};
+  function paint(orb,src,alt){
+    if(!orb)return;
+    orb.querySelectorAll('.pixar-3d,canvas').forEach(function(c){c.style.display='none';});
+    var inner=orb.querySelector('.sx-orb-in')||orb;
+    var img=inner.querySelector('img.pixar-avatar');
+    if(!img){img=document.createElement('img');img.className='pixar-avatar';inner.appendChild(img);}
+    if(img.getAttribute('src')!==src)img.src=src;
+    img.alt=alt;img.loading='eager';img.decoding='async';img.style.display='block';
+    Array.prototype.forEach.call(inner.children,function(c){if(c!==img)c.style.display='none';});
+  }
+  function apply(){
+    paint(document.querySelector('.sx-orb-director'),CAST.director,'Director');
+    paint(document.querySelector('.sx-orb-operator'),CAST.operator,'Operator');
+    paint(document.querySelector('.sx-orb-assistant'),CAST.assistant,'Assistant');
+    document.querySelectorAll('.sx-crew').forEach(function(crew){
+      var name=crew.querySelector('.sx-crew-name');
+      if(name&&CAST[name.textContent.trim()])paint(crew.querySelector('.sx-crew-orb'),CAST[name.textContent.trim()],name.textContent.trim());
+    });
+    document.querySelectorAll('.pixar-3d').forEach(function(c){c.remove();});
+  }
+  apply();
+  var t=null;
+  new MutationObserver(function(){clearTimeout(t);t=setTimeout(apply,60);})
+    .observe(document.body,{childList:true,subtree:true});
+  setInterval(apply,2000);
 }catch(e){}})();
