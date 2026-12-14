@@ -102,7 +102,7 @@ function buildCharacter(name, cfg){
 
 function stateFor(name, el){
   const t = (document.body.innerText || '').toUpperCase();
-  if (name==='Operator') return t.includes('LISTENING') ? 'speaking' : 'idle';
+  if (name==='Operator'){ const ds=(document.querySelector('#living-operator-avatar')||{}).dataset?.state||''; return /work|plan|speak|listen|talk/i.test(ds)||t.includes('LISTENING') ? 'speaking' : 'idle'; }
   const crew = el.closest('.sx-crew');
   const s = crew ? crew.textContent.toUpperCase() : '';
   if (/WORKING|BUILDING|TYPING/.test(s)) return 'typing';
