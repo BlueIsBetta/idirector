@@ -58,9 +58,13 @@
   }catch(e){/* theme must never break the app */}
 })();
 
-/* Live 3D avatars: lazy module, poster fallback, never blocks app */
+/* Pixar portrait avatars stay the cast: Director/Operator/Assistant match Maya/Finn/Devon hero.
+   Alive motion is CSS on the portraits; Operator glow follows its real data-state. */
 (function(){try{
   if(localStorage.getItem('idirector-ui-classic')==='1')return;
-  var go=function(){import('./avatars-3d.js').catch(function(){});};
-  if('requestIdleCallback' in window)requestIdleCallback(go,{timeout:2500});else setTimeout(go,600);
+  var op=document.querySelector('.sx-orb-operator');
+  if(op&&window.MutationObserver){
+    var sync=function(){op.classList.toggle('pixar-talking',/talk|speak|listen/i.test(op.getAttribute('data-state')||''));};
+    new MutationObserver(sync).observe(op,{attributes:true,attributeFilter:['data-state']});sync();
+  }
 }catch(e){}})();
