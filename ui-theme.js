@@ -45,7 +45,7 @@
       ap.querySelector('button').addEventListener('click',function(){if(window.switchTab)switchTab('decisions');});
       board.appendChild(ap);
       var ft=document.createElement('div');ft.className='pixar-footer';
-      ft.innerHTML='<span>Created by Billy Fouts</span><span>blueisbetta.github.io/idirector</span>';
+      ft.innerHTML='<span>Created by Billy Fouts</span><span>getidirector.com</span>';
       board.appendChild(ft);
     }
   }catch(e){/* theme must never break the app */}
