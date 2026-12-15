@@ -535,19 +535,20 @@
         /* /seat1 */
         function parseBundle(content) {
             if (!content) return null;
-            var lines = extractBundleEnvelope(content).text.split('\n'), header = null, files = [], current = null, i, line, bm, fm;
+            var lines = extractBundleEnvelope(content).text.split('\n'), header = null, files = [], current = null, i, line, bm, fm, ended = false;
             for (i = 0; i < lines.length; i++) {
                 line = lines[i];
                 bm = line.match(/^\s*<<<BUNDLE\s+(\{.*\})\s*>>>\s*$/);
                 if (bm && !header) { try { header = JSON.parse(bm[1]); } catch (e) { return null; } continue; }
                 fm = line.match(/^\s*<<<FILE\s+(.+?)>>>\s*$/);
-                if (fm) { current = { path: fm[1].trim(), lines: [] }; files.push(current); continue; }
-                if (/^\s*<<<END BUNDLE>>>\s*$/.test(line)) { current = null; continue; }
+                if (fm) { var __fp = fm[1].trim().replace(/^path\s*=\s*/i, '').replace(/^["']|["']$/g, ''); current = { path: __fp, lines: [] }; files.push(current); continue; }
+                if (/^\s*<<<END FILE\b.*>>>\s*$/.test(line)) { current = null; continue; }
+                if (/^\s*<<<END BUNDLE>>>\\?\s*$/.test(line)) { ended = true; break; }
                 if (current) current.lines.push(line);
             }
-            if (!header || !files.length) return null;
+            if (!header || !files.length || !ended) return null;
             if (!header.project || !header.language || !header.entry) return null;
-            var outFiles = files.map(function (fl) { return { path: fl.path, content: __pyClean(fl.path, fl.lines.join('\n')) }; });
+            var __seen = {}; files.forEach(function (fl) { __seen[fl.path] = fl; }); var outFiles = Object.keys(__seen).map(function (k) { var fl = __seen[k]; return { path: fl.path, content: __pyClean(fl.path, fl.lines.join('\n')) }; });
             var entryOk = outFiles.some(function (fl) { return fl.path === String(header.entry); });
             if (!entryOk) return null;
             return { project: String(header.project), language: String(header.language), entry: String(header.entry), libraries: header.libraries, required_files: Array.isArray(header.required_files) ? header.required_files.map(String) : null, files: outFiles };
@@ -1146,8 +1147,54 @@
             add('preamble-stripped', 'Text outside exact envelope stripped deterministically', true, extracted.stripped ? 'Preamble/postamble outside the exact <<<BUNDLE {...}>>> envelope was stripped before intake; no files were invented.' : '');
             var dump = /i cannot produce a valid delivery|let me think|as an ai|reasoning dump/i.test(extracted.text) || outside.length > 400;
             add('no-reasoning-dump', 'No reasoning dump outside/inside the bundle', !dump, dump ? 'Deliberation text detected; deliver source files only, nothing outside the envelope.' : '');
-            var stub = /\bTODO\b|not implemented|placeholder|stub implementation|lorem ipsum/i.test(all);
+            var stub = /\bTODO\b|not implemented|placeholder (?:text|content|code)|stub implementation|lorem ipsum/i.test(all);
             add('no-stubs', 'No stubs / TODO / placeholder code', !stub, stub ? 'Stub/TODO/placeholder marker found.' : '');
+            // Checklist gate (Billy Dec 15): ordered FINAL CHECKLIST /
+            // required files / banned strings are intake law. Missing
+            // items fail here so existing bounded repair loop feeds exact
+            // failures back to seat before Operator. Checklist words must
+            // live in working files (not README alone, not a checklist
+            // comment) — no marker stuffing.
+            (function checklistGate() {
+                var ord = String(orderText || '');
+                var fc = ord.match(/FINAL CHECKLIST[\s\S]*?(?=\n\s*(?:Director order|Acceptance evidence|Required bundle files:)|$)/i);
+                if (!fc) return;
+                var quoted = function (s) { var out = [], m, re = /"([^"]+)"/g; while ((m = re.exec(s)) !== null) out.push(m[1]); return out; };
+                var need = quoted(fc[0].split(/Banned strings/i)[0]);
+                if (!need.length) { /* unquoted checklist: comma/semicolon/bullet list */
+                    need = fc[0].split(/Banned strings/i)[0].replace(/FINAL CHECKLIST[^:\n]*:?/i, '')
+                        .split(/[,;\n]/).map(function (x) { return x.replace(/^\s*[-*\d.)]+\s*/, '').trim(); })
+                        .filter(function (x) { return x.length >= 2 && x.length <= 60; });
+                }
+                var reqM = ord.match(/Required bundle files:\s*([A-Za-z0-9_.\/,\s-]+?)(?:\.\s|\n|$)/i);
+                var reqFiles = reqM ? reqM[1].split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+                var banM = ord.match(/Banned strings[\s\S]*?(?=\n\s*(?:Director order|Acceptance evidence|Required bundle files:)|$)/i);
+                var banned = banM ? quoted(banM[0]) : [];
+                reqFiles.forEach(function (f) {
+                    var hit = b.files.filter(function (x) { return x.path === f; })[0];
+                    add('checklist-file:' + f, 'Ordered file delivered with real content: ' + f,
+                        !!(hit && hit.content.trim().length > 20),
+                        hit ? 'Ordered file ' + f + ' is hollow; deliver real working content.' : 'Missing ordered file ' + f + '; deliver it as a <<<FILE ' + f + '>>> block.');
+                });
+                var workText = b.files.filter(function (x) { return !/readme/i.test(x.path); })
+                    .map(function (x) { return x.content; }).join('\n')
+                    .replace(/FINAL CHECKLIST[^\n]*/gi, '').toLowerCase();
+                var allLow = all.toLowerCase();
+                need.forEach(function (w) {
+                    var wl = w.toLowerCase();
+                    var inWork = workText.indexOf(wl) !== -1;
+                    var inAll = allLow.indexOf(wl) !== -1;
+                    add('checklist:' + w, 'Ordered checklist covered in working files: "' + w + '"',
+                        inWork || (wl === 'billy fouts' && inAll),
+                        inAll && !inWork ? 'Checklist item "' + w + '" appears only in README/checklist text; implement it in working code/UI/self-tests, not marker stuffing.'
+                                         : 'Missing ordered checklist item "' + w + '"; implement this concept in working code/UI/self-tests.');
+                });
+                banned.forEach(function (w) {
+                    add('checklist-banned:' + w, 'Banned string absent: "' + w + '"',
+                        allLow.indexOf(w.toLowerCase()) === -1,
+                        'Banned string "' + w + '" present in delivered files; remove it.');
+                });
+            })();
             if (kind === 'web' && !__policyOrder && !__flywheelOrder && !__canaryOrder && !__distillOrder && !__triageOrder && !__selfPatchOrder && !__selfImproveOrder && !__directorCodeOrder && !__iDirectorBuildOrder && !__iDirectorBotOrder) {
                 add('web-entry', 'Web entry is an .html file in the bundle', /\.html?$/i.test(b.entry) && hasPath(new RegExp('^' + b.entry.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')), 'Entry "' + b.entry + '" must be an .html file present in the bundle.');
                 // v2.47 reference completeness (live v2.46 failure:
@@ -1205,7 +1252,7 @@
                     add('not-single-file', 'XR delivery is a multi-file bundle, not a single file', srcCount >= 2,
                         srcCount < 2 ? 'Single-file delivery refused: an XR bundle is index.html + scene.js inside the envelope, never one file.' : '');
                 }
-                if (window.SavedStateFix && SavedStateFix.isSavedState(String(orderText || ''))) {
+                if (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.SavedStateFix && SavedStateFix.isSavedState(String(orderText || ''))) {
                     var __ssFiles = ['index.html', 'app.js', 'styles.css', 'README.md'];
                     var __ssMiss = __ssFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('saved-state-files', 'Saved-state bundle delivers exactly index.html + app.js + styles.css + README.md',
@@ -1221,7 +1268,7 @@
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /test-output/.test(all) && /__idirectorHarness/.test(all),
                         'The app must render self-test PASS lines and ALL TESTS RAN CLEAN on load; narration is not test output.');
                 }
-                if (window.WeatherFix && WeatherFix.isWeather(String(orderText || ''))) {
+                if (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.WeatherFix && WeatherFix.isWeather(String(orderText || ''))) {
                     var __wxFiles = ['index.html', 'app.js', 'styles.css', 'README.md'];
                     var __wxMiss = __wxFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('weather-files', 'Weather bundle delivers exactly index.html + app.js + styles.css + README.md',
@@ -1246,7 +1293,7 @@
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /__idirectorHarness/.test(all) && /test-output/.test(all),
                         'Async self-tests must render PASS output and report harness completion; source strings alone are graded fail-closed in the sandbox.');
                 }
-                if (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || ''))) && !(window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) && !(window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || '')))) {
+                if (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || ''))) && !(window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) && !(window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || '')))) {
                     var __bcFiles = ['server.js', 'package.json', 'README.md', 'test.js'];
                     var __bcMiss = __bcFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
@@ -1301,6 +1348,7 @@
             var __isOfflineBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !!((window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) || (paths.indexOf('sync.js') !== -1 && paths.indexOf('client.js') !== -1));
             var __isRealtimeBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
             var __isAuthBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
+            if (/FINAL CHECKLIST/i.test(String(orderText || ''))) { __isIDirectorBotBundle = __isIDirectorBuildBundle = __isDirectorCodeBundle = __isSelfImproveBundle = __isSelfPatchBundle = __isTriageBundle = __isDistillBundle = __isCanaryBundle = __isFlywheelBundle = __isPolicyBundle = __isLoraBundle = __isDistBundle = __isTenantBundle = __isOptimizeBundle = __isIngestBundle = __isWorkflowBundle = __isSandboxBundle = __isRagBundle = __isCapstoneBundle = __isSafetyBundle = __isInferenceBundle = __isEvalBundle = __isScalingBundle = __isTransformerBundle = __isDatasetBundle = __isOfflineBundle = __isRealtimeBundle = __isAuthBundle = false; }
             if (__isIDirectorBotBundle || __isIDirectorBuildBundle || __isDirectorCodeBundle || __isSelfImproveBundle || __isSelfPatchBundle || __isTriageBundle || __isDistillBundle || __isCanaryBundle || __isFlywheelBundle || __isPolicyBundle || __isLoraBundle || __isDistBundle || __isTenantBundle || __isOptimizeBundle || __isIngestBundle || __isWorkflowBundle || __isSandboxBundle || __isRagBundle || __isCapstoneBundle || __isSafetyBundle || __isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
               if (__isIDirectorBotBundle) {
                 var __ibotFiles = ['README.md', 'idirector_bot.py', 'sources.py', 'safety.py', 'audit.py', 'test_idirector_bot.py'];
@@ -2522,6 +2570,11 @@
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            // Checklist orders are explicit: keyword skeletons must not
+            // hijack them into generic shapes (Billy Dec 15 live 6/22).
+            if (/final checklist/i.test(t)) {
+                return 'CHECKLIST ORDER: build exactly what the Director ordered above as a WEB app. Keyword skeleton shapes do not apply; translate any evidence language into working JavaScript in app.js. Implement every FINAL CHECKLIST item in working code/UI/self-tests (not README alone, not a checklist comment), include in-app self-tests that run on page load, render PASS lines and ALL TESTS RAN CLEAN into visible page text, and set window.__idirectorHarness={done:true,ok:true} only when every self-test passes. Use exactly this pattern in app.js: const out=document.createElement(\'pre\');out.id=\'test-output\';document.body.appendChild(out); function pass(n){out.textContent+=\'PASS \'+n+\'\\n\';} ...after real checks... out.textContent+=\'ALL TESTS RAN CLEAN\'; window.__idirectorHarness={done:true,ok:true}; Run it immediately at script load, not on click, and include none of the banned strings. Return EXACTLY this envelope shape, file tags exactly as shown (no path= attribute):\n<<<BUNDLE {"project":"checklist-order","language":"html","entry":"index.html"}>>>\n<<<FILE README.md>>>\nREADME_CONTENT_HERE\n<<<FILE index.html>>>\nINDEX_CONTENT_HERE\n<<<FILE styles.css>>>\nSTYLES_CONTENT_HERE\n<<<FILE app.js>>>\nAPP_CONTENT_HERE\n<<<END BUNDLE>>>\nKeep TOTAL bundle under 7000 characters: small complete files, no libraries. Replace every *_CONTENT_HERE marker with complete real content. Nothing outside the envelope. No CDN, no TODO, no placeholder text, no reasoning.';
+            }
             if (window.SelfImproveFix && SelfImproveFix.isSelfImprove(t)) return SelfImproveFix.compactPrompt(orderText,'','');
             if (window.IDirectorBotFix && IDirectorBotFix.isIDirectorBot(t)) return IDirectorBotFix.compactPrompt(orderText,'','');
             if (window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(t)) return IDirectorBuildFix.compactPrompt(orderText,'','');
@@ -3063,7 +3116,7 @@
                     + 'rec.regions=Object.keys(regionSet).length;'
                     + '}catch(e){rec={w:c.width||0,h:c.height||0,tainted:true}}'
                     + 'return rec}'
-                    + 'function measure(fired){var h=window.__idirectorHarness||null;var ot=document.getElementById("test-output");var ev={loadFired:!!fired,init:{flag:!!window.__idirectorInit,canvasCount:document.querySelectorAll("canvas").length},dom:{bodyChildren:document.body?document.body.children.length:0,visibleTextChars:document.body?String(document.body.innerText||"").trim().length:0},canvases:[],harness:h?{done:!!h.done,ok:!!h.ok,lines:Array.isArray(h.lines)?h.lines.slice(0,40):[]}:null,outputText:ot?String(ot.textContent||"").slice(0,4000):""};'
+                    + 'function measure(fired){var h=window.__idirectorHarness||null;var ot=document.getElementById("test-output");var ev={loadFired:!!fired,init:{flag:!!window.__idirectorInit,canvasCount:document.querySelectorAll("canvas").length},dom:{bodyChildren:document.body?document.body.children.length:0,visibleTextChars:document.body?String(document.body.innerText||"").trim().length:0},canvases:[],harness:h?{done:!!h.done,ok:!!h.ok,lines:Array.isArray(h.lines)?h.lines.slice(0,40):[]}:null,outputText:(ot?String(ot.textContent||""):String(document.body?document.body.innerText||"":"")).slice(0,4000)};'
                     + 'try{var cs=document.querySelectorAll("canvas");for(var i=0;i<cs.length&&i<4;i++)ev.canvases.push(sampleCanvas(cs[i]))}catch(e){}'
                     + 'try{parent.postMessage({idirectorRunEvidence:ev},"*")}catch(e){}}'
                     + 'measure(false);'

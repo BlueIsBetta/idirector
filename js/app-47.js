@@ -82,7 +82,7 @@
   ];
   function parseFiles(text) {
     var files = {}, re = /<<<FILE\s+(.+?)>>>\n([\s\S]*?)(?=\n<<<FILE\s|\n<<<END BUNDLE>>>|$)/g, m;
-    while ((m = re.exec(String(text || '')))) files[m[1].trim()] = m[2];
+    while ((m = re.exec(String(text || '')))) files[m[1].trim().replace(/^path\s*=\s*/i, '').replace(/^["']|["']$/g, '')] = m[2];
     return files;
   }
   function score(level, delivery) {

@@ -280,7 +280,20 @@
             var __isSavedState = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__isSelfPatch && !__isTriage && !__isDistill && !__isCanary && !__isFlywheel && !__isPolicy && !__isCalculator && !__isWeather && !!(window.SavedStateFix && SavedStateFix.isSavedState(__taskText));
             var __skeletonFix = __isIDirectorBot ? window.IDirectorBotFix : (__isIDirectorBuild ? window.IDirectorBuildFix : (__isDirectorCode ? window.DirectorCodeFix : (__isSelfImprove ? window.SelfImproveFix : (__isSelfPatch ? window.SelfPatchFix : (__isTriage ? window.TriageFix : (__isDistill ? window.DistillFix : (__isCanary ? window.CanaryFix : (__isFlywheel ? window.FlywheelFix : (__isPolicy ? window.PolicyFix : (__isLora ? window.LoraFix : (__isDist ? window.DistFix : (__isTenant ? window.TenantFix : (__isOptimize ? window.OptimizeFix : (__isIngest ? window.IngestFix : (__isWorkflow ? window.WorkflowFix : (__isSandbox ? window.SandboxFix : (__isRag ? window.RagFix : (__isCapstone ? window.CapstoneFix : (__isSafety ? window.SafetyFix : (__isInference ? window.InferenceFix : (__isEval ? window.EvalFix : (__isScaling ? window.ScalingFix : (__isTransformer ? window.TransformerFix : (__isDataset ? window.DatasetFix : (__isOffline ? window.OfflineFix : (__isRealtime ? window.RealtimeFix : (__isAuth ? window.AuthFix : (__isBackendCrud ? window.BackendCrudFix : (__isCalculator ? window.CalculatorFix : (__isWeather ? window.WeatherFix : (__isSavedState ? window.SavedStateFix : null)))))))))))))))))))))))))))))));
             var __isSkeleton = !!__skeletonFix;
-            var __timeoutMs = __isSkeleton ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
+            /* Checklist orders (Billy Dec 15): explicit FINAL CHECKLIST
+               beats keyword skeleton routing — no generic shape, no seed
+               fallback. Checklist gate in validateBundleDelivery +
+               bounded repair loop judge the seat's real work. */
+            var __isChecklistOrder = /FINAL CHECKLIST/i.test(__taskText);
+            if (__isChecklistOrder) {
+                __skeletonFix = null; __isSkeleton = false;
+                __isIDirectorBot = __isIDirectorBuild = __isDirectorCode = __isSelfImprove = __isSelfPatch = false;
+                __isTriage = __isDistill = __isCanary = __isFlywheel = __isPolicy = false;
+                __isWeather = __isSavedState = __isBackendCrud = false;
+                __isLora = __isDist = __isTenant = __isOptimize = __isIngest = __isWorkflow = __isSandbox = __isRag = __isCapstone = __isSafety = __isInference = __isEval = __isScaling = __isTransformer = __isDataset = __isOffline = __isRealtime = __isAuth = __isCalculator = false;
+                task.skeleton = '';
+            }
+            var __timeoutMs = (__isSkeleton || __isChecklistOrder) ? (__wdCfg.chunkedBuildTimeoutMs || 480000)
                 : (__isBuildLease ? __wdCfg.buildTimeoutMs : __wdCfg.timeoutMs);
             var __leaseId = 'lease-' + task.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
             var __now = Date.now();
@@ -361,8 +374,8 @@
                 var brain = resolveBrainFor(mate.name);
                 if (!brain.key && !hasAnyBrainKey()) throw new Error(mate.name + ' has no API key — neither their own key nor the shared key is saved. ' + ((getBrainConfig().provider || 'gemini') === 'deepseek' ? 'Paste the free TokenRouter DeepSeek key in the Brain tab (TokenRouter → API Keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'metamuse' ? 'Paste the Meta Muse key in the Brain tab (dev.meta.ai → Model API → API keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'nvidia' ? 'Paste the NVIDIA key in the Brain tab (build.nvidia.com → API keys) and run it again.' : 'Paste the free key for ' + mate.name + ' in the Brain tab (AI Studio → Create API key) and run it again.'))));
                 try { if (window.AgentFS) { await AgentFS.ready; await AgentFS.ensureSeat(mate); } } catch (e) {}
-                var type = (__isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : dispatchTypeFor(task.title);
-                var basePrompt = ((window.AgentFS && AgentFS.contextFor(mate, task)) || '') + '\nShared Memory & Directives:\n' + sharedMemoryText() + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n';
+                var type = (__isChecklistOrder || __isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : dispatchTypeFor(task.title);
+                var basePrompt = ((window.AgentFS && AgentFS.contextFor(mate, task)) || '') + '\nShared Memory & Directives:\n' + (window.LongMemoryPack ? (LongMemoryPack(task.title + ' ' + (task.brief || '') + ' ' + (task.originalOrder || ''), 4000) || sharedMemoryText()) : sharedMemoryText()) + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n';
                 if (task.originalOrder) basePrompt += "Director's order (verbatim): " + task.originalOrder + '\n';
                 if (task.brief) basePrompt += 'Detailed instructions / brief (verbatim): ' + task.brief + '\n';
                 var sk = task.skill ? (skillsForTeammate(mate).find(function (s) { return s.name === task.skill; }) || null) : null;
@@ -377,7 +390,15 @@
                 if (task.handoffTo) basePrompt += 'Your work hands off next to ' + task.handoffTo + ' — make the handoff usable: exact evidence, exact blockers, no claims beyond the artifact.\n';
                 basePrompt += 'Communicate like a team: claim your piece, use ask_teammate for a genuine follow-up, save_memory only for a verified team fact, and never narrate another seat\'s work as done without its record.\n';
                 basePrompt += '\nYou have two tools. Use one only when the work genuinely needs it, by ending your reply with a line starting with TOOL: followed by one JSON object:\n- save_memory: {"tool":"save_memory","text":"..."} — remember a fact for the whole team.\n- ask_teammate: {"tool":"ask_teammate","teammate":"Name","task":"..."} — hand a follow-up to a teammate.\nMost tasks need no tool.\n\n';
-                if (type === 'build' && __isSkeleton) {
+                if (type === 'build' && __isChecklistOrder) {
+                    /* Cycle4: compact checklist prompt — huge briefs
+                       timed the seat out with no delivery. Order +
+                       checklist + envelope only. */
+                    var __brief = String(task.brief || '');
+                    var __fc = (__brief.match(/FINAL CHECKLIST[\s\S]*?(?=\n\s*(?:Director order|Acceptance evidence|Required bundle files:)|$)/i) || [''])[0].trim();
+                    var __ord = (__brief.match(/Director order[^:]*: "([^"]+)"/) || [])[1] || task.title;
+                    basePrompt = 'You are ' + mate.name + ', iDIRECTOR teammate. Build this web app: ' + __ord + '\n' + __fc + '\n' + buildPromptForOrder(__taskText);
+                } else if (type === 'build' && __isSkeleton) {
                     basePrompt = __skeletonFix.compactPrompt(task.originalOrder || task.title, task.title, task.brief || '');
                 } else if (type === 'build') {
                     basePrompt += buildPromptForOrder((task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')) + ' Your bundle will be assembled by the app (pinned libraries inserted for web, manifest computed), checked for shape first, and web bundles will be RUN in a sandbox before delivery — if it errors, you will be asked to fix it. Android bundles are validated deterministically (required files, manifest, pinned deps); device acceptance is the Director A16 run.';
@@ -388,7 +409,7 @@
                 }
                 var __routeOpts = function (kind) {
                     if (__isSkeleton) return __skeletonFix.routing()[kind] || {};
-                    return type === 'build' ? { timeoutMs: 90000, maxProviders: 3 } : {};
+                    return type === 'build' ? { timeoutMs: __isChecklistOrder ? 240000 : 90000, maxProviders: 3 } : {};
                 };
                 var __trackedBrain = async function (prompt, routeOpts, extra) {
                     task._brainInFlight = (task._brainInFlight || 0) + 1;
@@ -480,10 +501,8 @@
                     // ruling uses, so a denial can never arrive with
                     // zero retries because the two judges disagreed.
                     var __judgeBuild = function (text, v) {
-                        if (v && v.ok) {
-                            var val = validateBundleDelivery(text, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
-                            if (!val.ok) return { ok: false, errors: val.errors, evidence: v.evidence || null, assembly: v.assembly || null };
-                        }
+                        var val = validateBundleDelivery(text, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        if (!val.ok) return { ok: false, errors: (v && v.errors ? v.errors : []).concat(val.errors), evidence: v ? v.evidence : null, assembly: v ? v.assembly : null };
                         return v;
                     };
                     asm = await assembleDelivery(cleanText);

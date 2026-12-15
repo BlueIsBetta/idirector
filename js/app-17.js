@@ -253,7 +253,7 @@
   function isWeather(text) {
     var t = String(text || '').toLowerCase();
     if (/(idrop|webxr|immersive|augmented reality|hit-test|arcore|kotlin|gradle)/.test(t)) return false;
-    return /test ladder level 4|weather page|weather app|forecast data|stubbed weather|api \+ data|api\/data\/error|error states/.test(t);
+    return /test ladder level 4\b|weather page|weather app|forecast data|stubbed weather|api \+ data|api\/data\/error|error states/.test(t);
   }
   function routing() {
     /* Same fast-first caps as the L3 fix: one slow provider can
