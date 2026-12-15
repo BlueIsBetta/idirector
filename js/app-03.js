@@ -2428,6 +2428,32 @@
             var errors = checks.filter(function (c) { return !c.pass; }).map(function (c) { return c.label + (c.detail ? ': ' + c.detail : ''); });
             return { ok: errors.length === 0, kind: kind, bundle: b, checks: checks, errors: errors };
         }
+        // Delivery score evidence: numeric passed/total from the actual
+        // ruling checks — never invented. Stored on the review at ruling
+        // time (persists with appState); legacy reviews derive it from
+        // their stored operatorRuling.checks. No checks = no score shown.
+        function deliveryScoreOf(checks) {
+            if (!Array.isArray(checks) || !checks.length) return null;
+            var passed = checks.filter(function (c) { return c && c.pass; }).length;
+            return { passed: passed, total: checks.length, pct: Math.round(100 * passed / checks.length) };
+        }
+        function reviewScore(rev) {
+            if (!rev) return null;
+            // Stored score is re-derived, never trusted as-is: coerce and
+            // recompute pct so tampered persisted state cannot inject
+            // markup or a fake percentage into the card.
+            var __derived = deliveryScoreOf(rev.operatorRuling && rev.operatorRuling.checks);
+            if (__derived) return __derived;
+            if (rev.score && isFinite(rev.score.passed) && isFinite(rev.score.total) && rev.score.total > 0) {
+                var __p = Math.max(0, Math.min(Math.floor(rev.score.passed), Math.floor(rev.score.total)));
+                var __t = Math.floor(rev.score.total);
+                return { passed: __p, total: __t, pct: Math.round(100 * __p / __t) };
+            }
+            return null;
+        }
+        function __stampScore(review, checks) { var sc = deliveryScoreOf(checks); if (sc) review.score = sc; return sc; }
+        window.reviewScore = reviewScore;
+        window.deliveryScoreOf = deliveryScoreOf;
         function structuredFeedback(verdict, checks, extraErrors) {
             var works = checks.filter(function (c) { return c.pass; }).map(function (c) { return c.label; });
             var improve = checks.filter(function (c) { return !c.pass; }).map(function (c) { return c.label + (c.detail ? ' — ' + c.detail : ''); });
@@ -2449,6 +2475,7 @@
                 review.checkErrors = reportOk ? [] : ['Plan-role ' + planRole + ' report missing or deliberation text (HAS ERRORS).'];
                 review.status = reportOk ? 'approved' : 'rejected';
                 review.feedback = structuredFeedback(reportOk ? 'APPROVED by Operator (plan-role ' + planRole + ' report received; not artifact proof)' : 'DENIED by Operator (HAS ERRORS)', reportChecks, reportOk ? [] : review.checkErrors);
+                __stampScore(review, reportChecks);
                 review.operatorRuling = { verdict: reportOk ? 'approved' : 'denied', kind: 'plan-' + planRole, checks: reportChecks, regressions: [], feedback: review.feedback, at: new Date().toISOString() };
                 logActivity('Operator ruled plan-role ' + planRole + ' report "' + review.title + '": ' + (reportOk ? 'APPROVED.' : 'DENIED — HAS ERRORS.'), reportOk ? 'success' : 'error');
                 if (window.logFeed) logFeed('decision', 'Operator', (reportOk ? 'Approved: "' : 'Denied: "') + review.title + '" — ' + review.feedback, null, review.id);
@@ -2481,6 +2508,7 @@
                 review.shapeError = null;
                 review.status = proseOk ? 'approved' : 'rejected';
                 review.feedback = structuredFeedback(proseOk ? 'APPROVED by Operator (prose delivery graded as prose; not artifact proof)' : 'DENIED by Operator (HAS ERRORS)', proseChecks, proseOk ? [] : review.checkErrors);
+                __stampScore(review, proseChecks);
                 review.operatorRuling = { verdict: proseOk ? 'approved' : 'denied', kind: 'prose', checks: proseChecks, regressions: [], feedback: review.feedback, at: new Date().toISOString() };
                 logActivity('Operator ruled prose delivery "' + review.title + '": ' + (proseOk ? 'APPROVED (prose).' : 'DENIED — HAS ERRORS.'), proseOk ? 'success' : 'error');
                 if (window.logFeed) logFeed('decision', 'Operator', (proseOk ? 'Approved: "' : 'Denied: "') + review.title + '" — ' + review.feedback, null, review.id);
@@ -2489,6 +2517,7 @@
             var isBuild = !!(parseBundle(review.content || '') || (review.bundle) || deliveryKind === 'bundle');
             var validation = validateBundleDelivery(review.content || '', task ? ((task.originalOrder || '') + '\n' + (task.title || '') + '\n' + (task.brief || '')) : '');
             if (!isBuild && validation.kind === 'unknown' && !/i cannot produce|let me think/i.test(review.content || '')) {
+                __stampScore(review, validation.checks);
                 review.operatorRuling = { verdict: 'surface-to-director', at: new Date().toISOString(), checks: validation.checks, feedback: 'Verdict: Director call\nWorks: non-bundle delivery\nImprove: Operator cannot verify this deterministically; Director rules.' };
                 return review;
             }
@@ -2523,6 +2552,7 @@
             review.status = pass ? 'approved' : 'rejected';
             review.feedback = structuredFeedback(pass ? 'APPROVED by Operator (all checks passed)' : 'DENIED by Operator (HAS ERRORS)', validation.checks, pass ? [] : errors) + __deliveryEvidenceLine(review);
             if (!pass && review.escalation) review.feedback += '\n' + review.escalation;
+            __stampScore(review, validation.checks);
             review.operatorRuling = { verdict: pass ? 'approved' : 'denied', kind: validation.kind, checks: validation.checks, regressions: regressions, feedback: review.feedback, at: new Date().toISOString() };
             logActivity('Operator ruled "' + review.title + '": ' + (pass ? 'APPROVED — all checks passed.' : 'DENIED — ' + errors.join('; ')), pass ? 'success' : 'error');
             if (window.logFeed) logFeed('decision', 'Operator', (pass ? 'Approved: "' : 'Denied: "') + review.title + '" — ' + review.feedback, null, review.id);
@@ -4355,6 +4385,13 @@
                 var rejectOnclick = idPrefix ? 'rejectReview(' + rev.id + ', document.getElementById(\'' + idPrefix + 'feedback-' + rev.id + '\'))' : 'rejectReview(' + rev.id + ')';
                 var __verdictLine = (typeof window.pendingReviewLine === 'function') ? window.pendingReviewLine(rev) : '';
                 var __hasErr = __verdictLine.indexOf('HAS ERRORS') !== -1 || rev.verified === false;
+                var __score = reviewScore(rev);
+                var __files = (rev.bundle && Array.isArray(rev.bundle.files)) ? rev.bundle.files : [];
+                var __fileBytes = __files.reduce(function (n, bf) { return n + (Number(bf.bytes) || 0); }, 0);
+                var __isBundle = !!rev.bundle || rev.deliveryKind === 'bundle';
+                var __demoDl = (typeof window.licenseIsActive === 'function') && !window.licenseIsActive();
+                var __zipName = String((rev.bundle && rev.bundle.project) || rev.title || 'delivery').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 60) + '.zip';
+                var __dlLabel = __demoDl ? 'Download (.txt demo)' : (__isBundle ? 'Download ZIP' : 'Download');
                 item.innerHTML = `
                     <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
                         <span class="text-xs font-bold text-indigo-300">${rev.author}</span>
@@ -4363,14 +4400,19 @@
                     </div>
                     <h3 class="text-sm font-bold text-white mb-1">${rev.title}</h3>
                     ${__verdictLine ? `<p class="text-[11px] ${__hasErr ? 'text-red-300' : 'text-slate-300'} mb-2">${esc(__verdictLine)}</p>` : ''}
+                    <div class="flex items-center flex-wrap gap-2 mb-3" data-delivery-evidence="${rev.id}">
+                        <span class="text-xs font-bold ${__score ? (__score.pct === 100 && !__hasErr && rev.status !== 'rejected' ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'} bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__score ? 'Checks score: ' + __score.passed + '/' + __score.total + ' · ' + __score.pct + '%' + (rev.status === 'rejected' ? ' · denied — see verdict' : '') : 'Checks score: not graded yet'}</span>
+                        ${__files.length ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__files.length} file${__files.length === 1 ? '' : 's'} · ${__fileBytes} bytes${__isBundle && !__demoDl ? ' · ' + esc(__zipName) : ''}</span>` : ''}
+                        ${rev.content ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
+                    </div>
                     ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Provider receipt: ${esc(rev.providerReceipt.provider)}${rev.providerReceipt.model ? ' · ' + esc(rev.providerReceipt.model) : ''}${rev.providerReceipt.fallback ? ' · fallback from ' + esc(rev.providerReceipt.preferred) : ' · fallback: no'} · ${rev.providerReceipt.latencyMs}ms · ${rev.providerReceipt.responseChars} chars · ${esc(rev.providerReceipt.at)}</p>` : ''}
                     <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${rev.summary}</p>
-                    ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project)} · ${esc(rev.bundle.language)} · entry: ${esc(rev.bundle.entry)}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${rev.bundle.files.map(function (bf) { return '<div>' + esc(bf.path) + ' — ' + bf.bytes + ' bytes — sha256 ' + esc(bf.sha256) + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest)}</div></div>` : ''}
+                    ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project)} · ${esc(rev.bundle.language)} · entry: ${esc(rev.bundle.entry)}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${rev.bundle.files.map(function (bf) { return '<div>' + esc(bf.path) + ' — ' + (Number(bf.bytes) || 0) + ' bytes — sha256 ' + esc(bf.sha256) + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest)}</div></div>` : ''}
                     ${rev.runEvidence ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold text-slate-100">Run evidence</span> — loaded: ${rev.runEvidence.loadFired ? 'yes' : 'no'} · runtime errors: ${(rev.runEvidence.runtimeErrors || []).length}${(rev.runEvidence.canvases || []).map(function (cv) { return cv.tainted ? ' · canvas: ' + cv.w + '×' + cv.h + ', could not be sampled' : ' · canvas: ' + cv.w + '×' + cv.h + ', ' + cv.drawnPct + '% drawn, ' + cv.colors + ' colors, σ ' + cv.lumStd + ', ' + cv.regions + '/9 regions'; }).join('')} · DOM: ${rev.runEvidence.domChildren} elements, ${rev.runEvidence.visibleTextChars} visible chars</div>` : ''}
                     ${(rev.checkErrors && rev.checkErrors.length && rev.verified === false) ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Grading:</span><br>${rev.checkErrors.map(function (ce) { return esc(ce); }).join('<br>')}</p>` : ''}
                     ${rev.shapeError ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
                     ${rev.feedback ? `<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">Director's feedback:</span> ${esc(rev.feedback)}</p>` : ''}
-                    ${rev.content ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Download</button></div></div>` : ''}
+                    ${rev.content ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div></div>` : ''}
                     <div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-medium text-slate-400 mb-1">Feedback / Rejection Reason (Required for rejection)</label>

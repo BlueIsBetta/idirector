@@ -9,6 +9,7 @@
         window.__policyBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isPolicy = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
                 || !!(window.PolicyFix && PolicyFix.isPolicy(all));
@@ -32,6 +33,7 @@
         window.__selfImproveBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isSelfImprove = /\bl30\b|test ladder level 30|ladder l30|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(all)
                 || !!(window.SelfImproveFix && SelfImproveFix.isSelfImprove(all));
@@ -50,6 +52,7 @@
         window.__iDirectorBotBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isB = /idirector[ -]?bot|test 6 idirectorbot|grokbot territory|idirectorbotfix|test_idirector_bot\.py|cited research bot/i.test(all)
                 || !!(window.IDirectorBotFix && IDirectorBotFix.isIDirectorBot(all));
@@ -66,6 +69,7 @@
         window.__iDirectorBuildBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isB = /idirector[ -]?build|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(all)
                 || !!(window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(all));
@@ -84,6 +88,7 @@
         window.__directorCodeBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isDirectorCode = /director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|claude code territory|directorcodefix|test_director_code\.py/i.test(all)
                 || !!(window.DirectorCodeFix && DirectorCodeFix.isDirectorCode(all));
@@ -100,6 +105,7 @@
         window.__selfPatchBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isSelfPatch = /\bl29\b|test ladder level 29|ladder l29|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(all)
                 || !!(window.SelfPatchFix && SelfPatchFix.isSelfPatch(all));
@@ -116,6 +122,7 @@
         window.__triageBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isTriage = /\bl28\b|test ladder level 28|ladder l28|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(all)
                 || !!(window.TriageFix && TriageFix.isTriage(all));
@@ -132,6 +139,7 @@
         window.__distillBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isDistill = /\bl27\b|test ladder level 27|ladder l27|level 27\b|distillation|distill\.py|test_distill\.py/i.test(all)
                 || !!(window.DistillFix && DistillFix.isDistill(all));
@@ -148,6 +156,7 @@
         window.__canaryBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isCanary = /\bl26\b|test ladder level 26|ladder l26|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(all)
                 || !!(window.CanaryFix && CanaryFix.isCanary(all));
@@ -164,6 +173,7 @@
         window.__flywheelBuildSeat = function (title, text, assignee, teamNames) {
             var t = String(title || '');
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
+            if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
             var isFlywheel = /\bl25\b|test ladder level 25|ladder l25|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(all)
                 || !!(window.FlywheelFix && FlywheelFix.isFlywheel(all));
@@ -286,6 +296,17 @@
                bounded repair loop judge the seat's real work. */
             var __isChecklistOrder = /FINAL CHECKLIST/i.test(__taskText);
             if (__isChecklistOrder) {
+                __skeletonFix = null; __isSkeleton = false;
+                __isIDirectorBot = __isIDirectorBuild = __isDirectorCode = __isSelfImprove = __isSelfPatch = false;
+                __isTriage = __isDistill = __isCanary = __isFlywheel = __isPolicy = false;
+                __isWeather = __isSavedState = __isBackendCrud = false;
+                __isLora = __isDist = __isTenant = __isOptimize = __isIngest = __isWorkflow = __isSandbox = __isRag = __isCapstone = __isSafety = __isInference = __isEval = __isScaling = __isTransformer = __isDataset = __isOffline = __isRealtime = __isAuth = __isCalculator = false;
+                task.skeleton = '';
+            }
+            if (task.allSeatFanOut && !__isChecklistOrder) {
+                /* Explicit all-15-seat order: each seat does its own
+                   part; single-seat skeleton routing (Finn wording)
+                   must not hijack the other 14 jobs. */
                 __skeletonFix = null; __isSkeleton = false;
                 __isIDirectorBot = __isIDirectorBuild = __isDirectorCode = __isSelfImprove = __isSelfPatch = false;
                 __isTriage = __isDistill = __isCanary = __isFlywheel = __isPolicy = false;
@@ -862,16 +883,17 @@
                 if (!mate) throw new Error('unknown teammate: ' + assignee);
                 var keptSkill = (skill && skillsForTeammate(mate).some(function (s) { return s.name === skill; })) ? skill : '';
                 var __tid = Date.now();
-                var __iDirectorBotStamp = window.__isIDirectorBotBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __iDirectorBuildStamp = !__iDirectorBotStamp && window.__isIDirectorBuildBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __directorCodeStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && window.__isDirectorCodeBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __selfImproveStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && window.__isSelfImproveBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __selfPatchStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && window.__isSelfPatchBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __triageStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && window.__isTriageBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __distillStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && window.__isDistillBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __canaryStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && !__distillStamp && window.__isCanaryBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __flywheelStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && !__distillStamp && !__canaryStamp && window.__isFlywheelBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
-                var __policyStamp = !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && !__distillStamp && !__canaryStamp && !__flywheelStamp && window.__isPolicyBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                while (appState.tasks.some(function (t) { return t.id === __tid; })) __tid++; /* all-15 fan-out creates in one ms: ids must stay individual */
+                var __iDirectorBotStamp = !window.__allSeatFanOut && window.__isIDirectorBotBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __iDirectorBuildStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && window.__isIDirectorBuildBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __directorCodeStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && window.__isDirectorCodeBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __selfImproveStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && window.__isSelfImproveBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __selfPatchStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && window.__isSelfPatchBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __triageStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && window.__isTriageBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __distillStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && window.__isDistillBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __canaryStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && !__distillStamp && window.__isCanaryBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __flywheelStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && !__distillStamp && !__canaryStamp && window.__isFlywheelBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
+                var __policyStamp = !window.__allSeatFanOut && !__iDirectorBotStamp && !__iDirectorBuildStamp && !__directorCodeStamp && !__selfImproveStamp && !__selfPatchStamp && !__triageStamp && !__distillStamp && !__canaryStamp && !__flywheelStamp && window.__isPolicyBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));
                 var task = { id: __tid, title: title, brief: brief || '', assignee: mate.name, planRole: (__iDirectorBotStamp || __iDirectorBuildStamp || __directorCodeStamp || __selfImproveStamp || __selfPatchStamp || __triageStamp || __distillStamp || __canaryStamp || __flywheelStamp || __policyStamp) ? 'build' : '', skeleton: __iDirectorBotStamp ? 'IDirectorBotFix' : (__iDirectorBuildStamp ? 'IDirectorBuildFix' : (__directorCodeStamp ? 'DirectorCodeFix' : (__selfImproveStamp ? 'SelfImproveFix' : (__selfPatchStamp ? 'SelfPatchFix' : (__triageStamp ? 'TriageFix' : (__distillStamp ? 'DistillFix' : (__canaryStamp ? 'CanaryFix' : (__flywheelStamp ? 'FlywheelFix' : (__policyStamp ? 'PolicyFix' : ''))))))))), deliveryKind: (__iDirectorBotStamp || __iDirectorBuildStamp || __directorCodeStamp || __selfImproveStamp || __selfPatchStamp || __triageStamp || __distillStamp || __canaryStamp || __flywheelStamp || __policyStamp) ? 'bundle' : '', status: 'queued', model: (typeof engineLabelFor === 'function' ? engineLabelFor(mate) : mate.model), skill: keptSkill, opId: 'op-' + __tid + '-' + Math.random().toString(36).slice(2, 8), originalOrder: (window.__pendingOriginalOrder || ''), watchdogAttempts: 0, lease: null, startedAt: null, heartbeatAt: null, deadlineAt: null, notBefore: null };
                 if (window.logFeed) logFeed('task', 'Operator', 'Dispatch created: "' + title + '" for ' + mate.name + '.', task.id, null);
                 appState.tasks.push(task);

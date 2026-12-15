@@ -570,6 +570,85 @@
             if (byName) return byName;
             return team.find(function (m) { return m.role === role; }) || null;
         }
+        // All-15-seat fan-out (Billy, Dec 15): an Operator order that
+        // dispatches all 15 seats creates ONE individual job per seat,
+        // deterministically — no single-assignee brain plan, so a
+        // named-assignee mismatch can never stop the whole order, and
+        // no Maya/Finn/Devon-only build plan. A seat missing/renamed
+        // on the roster is logged and skipped; the other seats still
+        // get their jobs. Operator is the dispatcher, not a seat here.
+        var OP_ALL_SEATS = ['Finn', 'Elias', 'Clara', 'Marcus', 'Soren', 'Maya', 'Zoe', 'Devon', 'Ivy', 'Leo', 'Aria', 'Nova', 'Priya', 'Owen', 'Tessa'];
+        window.OP_ALL_SEATS = OP_ALL_SEATS;
+        function opIsAllSeatOrder(order) {
+            var t = String(order || '');
+            if (!t || opWantsPlanFirst(t)) return false;
+            var verb = /\b(dispatch|assign|send|give|task|jobs?|work|build|create|make|write|do|run|start|put)\b/i.test(t);
+            if (!verb) return false;
+            var named = OP_ALL_SEATS.filter(function (name) { return new RegExp('\\b' + name + '\\b', 'i').test(t); });
+            if (named.length === OP_ALL_SEATS.length) return true;
+            return /\b(?:all|every|each)(?:\s+of)?\s+(?:the\s+)?(?:15|fifteen|seats?|teammates?|team members?|crew|team)\b/i.test(t)
+                || /\b(?:15|fifteen)\s+(?:seats?|teammates?|team members?)\b/i.test(t)
+                || /\b(?:whole|entire|full)\s+team\b/i.test(t);
+        }
+        window.opIsAllSeatOrder = opIsAllSeatOrder;
+        async function opRunAllSeatFanOut(order, surface) {
+            if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — all-seat order held, no dispatch created.'); return; }
+            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 15 seats creates 15 individual jobs, past the free demo limit of 5 dispatches a day — upgrade to the Studio & Command Edition and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 5-a-day limit, nothing created.'); return; }
+            var roster = appState.teammates || [];
+            var created = [], failed = [];
+            var prevFanOut = window.__allSeatFanOut;
+            window.__allSeatFanOut = true;
+            window.__pendingNamedAssignee = '';
+            try {
+                OP_ALL_SEATS.forEach(function (seat) {
+                    var mate = roster.find(function (m) { return m && String(m.name || '').trim().toLowerCase() === seat.toLowerCase(); });
+                    if (!mate) { failed.push(seat + ' (not on the roster under that name)'); opLog('All-seat dispatch: ' + seat + ' is not on the roster under that name — skipped, the other seats continue.'); return; }
+                    try {
+                        var task = window.iDirector.createDispatch(seat + ': ' + String(order).slice(0, 70),
+                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 15 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order,
+                            mate.name, '');
+                        task.originalOrder = String(order || '');
+                        task.allSeatFanOut = true;
+                        task.planRole = 'all-seat';
+                        task.handoffFrom = 'Operator';
+                        task.handoffTo = 'Operator';
+                        created.push(task);
+                    } catch (e) {
+                        failed.push(seat + ' (' + (e && e.message ? e.message : e) + ')');
+                        opLog('All-seat dispatch: ' + seat + ' job could not be created (' + (e && e.message ? e.message : e) + ') — the other seats continue.');
+                    }
+                });
+            } finally {
+                window.__allSeatFanOut = prevFanOut;
+                window.__pendingOriginalOrder = '';
+                window.__pendingNamedAssignee = '';
+            }
+            if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
+            var report = 'All-seat dispatch: created ' + created.length + ' individual job(s) — ' + created.map(function (t) { return t.assignee; }).join(', ') + '.' + (failed.length ? ' Skipped/failed: ' + failed.join(', ') + '.' : '');
+            opLog(report);
+            if (window.logFeed) logFeed('plan-executing', 'Operator', report, null, null);
+            window.__lastAllSeatFanOut = { created: created.map(function (t) { return { id: t.id, assignee: t.assignee }; }), failed: failed.slice(), at: Date.now() };
+            if (!created.length) { opSetReport(report); return; }
+            opSetReport(report + ' Running them now — the queue pump starts seats in parallel up to its cap, the rest stay queued visibly.');
+            // Start through the queue pump (parallel cap, one running
+            // job per seat) and wait for terminal states; a seat that
+            // blocks or errors never stops the others.
+            var deadline = Date.now() + 900000;
+            var pumpError = '';
+            while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
+                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); }
+                catch (e) { pumpError = (e && e.message ? e.message : String(e)); opLog('All-seat dispatch: queue pump failed (' + pumpError + ') — jobs created but not started by the pump.'); break; }
+                if (!created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) break;
+                await new Promise(function (r) { setTimeout(r, 500); });
+            }
+            var done = created.filter(function (t) { return t.status === 'done'; }).length;
+            var blocked = created.filter(function (t) { return t.status === 'blocked'; }).length;
+            var finalReport = report + ' Finished: ' + done + ' done, ' + blocked + ' blocked, ' + (created.length - done - blocked) + ' still queued/working.' + (pumpError ? ' Queue pump failed: ' + pumpError + '.' : '');
+            opLog(finalReport);
+            opSetReport(finalReport);
+            window.__lastAllSeatFanOut.created = created.map(function (t) { return { id: t.id, assignee: t.assignee, status: t.status }; });
+        }
+        window.opRunAllSeatFanOut = opRunAllSeatFanOut;
         // v2.46: Dec 3 team communication, grounded in records.
         // Handoffs/claims/reports are feed events derived from actual
         // task/review state — never seat narration treated as proof.
@@ -870,6 +949,11 @@
                 return;
             }
             if (window.__loadPendingPlan) __loadPendingPlan();
+            if (opIsAllSeatOrder(order)) {
+                try { await opRunAllSeatFanOut(order, surface); }
+                catch (err) { opSetReport('Something went wrong while I ran that: ' + (err.message || String(err))); opLog('All-seat dispatch failed: ' + (err.message || String(err))); }
+                renderOperatorTab(); renderReviews(); return;
+            }
             if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && opIsBuildOrder(order)) {
                 try {
                     /* Routing fix: Operator backend first, crew second.
