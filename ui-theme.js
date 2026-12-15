@@ -116,7 +116,8 @@
 /* Billy Dec 14 2026: no version/build wording visible anywhere in the UI.
    Decorative text scrub only — machinery, IDs, storage, dispatch untouched. */
 (function(){try{
-  var PATTERNS=[/v2\.49\s*·\s*b20261212-idirectorbot2/g,/b20261212-idirectorbot2/g,/\bv2\.49\b/g,/idirectorbot2/gi];
+  var PATTERNS=[/v2\.49\s*·\s*b20261212-idirectorbot2/g,/b20261212-idirectorbot2/g,/\bv2\.49\b/g,/idirectorbot2/gi,/#\d{10,}/g,/Engine:\s*\S+/g,/REFUSED ORDER:\s*/g];
+  var REPLACEMENTS=[[/Stuck — needs attention/g,'Waiting on you'],[/· blocked/g,'· waiting'],[/\bblocked\b/g,'waiting']];
   var busy=false;
   function scrub(){
     if(busy)return; busy=true;
@@ -133,6 +134,7 @@
       nodes.forEach(function(n){
         var t=n.nodeValue, out=t;
         PATTERNS.forEach(function(p){out=out.replace(p,'');});
+        REPLACEMENTS.forEach(function(r){out=out.replace(r[0],r[1]);});
         if(out!==t)n.nodeValue=out.replace(/\s{2,}/g,' ').trim()?out:'';
       });
     }catch(e){}

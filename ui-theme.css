@@ -175,3 +175,19 @@ body.pixar-theme .sx-classic-btn{color:#FFFFFF!important;background:rgba(255,255
 
 /* Billy Dec 14 2026: version/build wording wiped from the UI */
 #version-stamp{display:none!important}
+
+/* Billy Dec 14 2026: every page same Pixar navy — Home/Project/Decisions/Settings unified */
+body.pixar-theme main,body.pixar-theme main>section,body.pixar-theme main>div{background:transparent!important;color:#EAF0FF}
+body.pixar-theme .sx-card,body.pixar-theme .sx-crew-card,body.pixar-theme .sx-board-card,body.pixar-theme main .bg-white,body.pixar-theme main .bg-slate-50,body.pixar-theme main .bg-slate-100,body.pixar-theme main .bg-gray-50,body.pixar-theme main .bg-gray-100,body.pixar-theme main .bg-indigo-50,body.pixar-theme main .bg-blue-50{background:linear-gradient(180deg,#16316F,#0B1F4B)!important;color:#EAF0FF!important;border:1px solid rgba(141,180,255,.4)!important;border-radius:24px!important;box-shadow:0 16px 38px rgba(0,0,0,.38)}
+body.pixar-theme .sx-col{background:linear-gradient(180deg,#122A63,#0B1F4B)!important;border:1px solid rgba(141,180,255,.35);color:#EAF0FF!important}
+body.pixar-theme .sx-col-body,body.pixar-theme .sx-col-body:empty::after{color:#D7E4FF!important}
+body.pixar-theme main h1,body.pixar-theme main h2,body.pixar-theme main h3,body.pixar-theme main h4,body.pixar-theme .sx-card-title,body.pixar-theme .sx-crew-card .sx-card-title,body.pixar-theme .sx-board-card .sx-card-title{color:#FFFFFF!important;font-family:Montserrat,Inter,sans-serif}
+body.pixar-theme main .text-slate-900,body.pixar-theme main .text-slate-800,body.pixar-theme main .text-gray-900,body.pixar-theme main .text-gray-800,body.pixar-theme main .text-indigo-900{color:#FFFFFF!important}
+body.pixar-theme main .text-slate-700,body.pixar-theme main .text-slate-600,body.pixar-theme main .text-slate-500,body.pixar-theme main .text-gray-700,body.pixar-theme main .text-gray-600,body.pixar-theme main .text-gray-500,body.pixar-theme .sx-composer-hint,body.pixar-theme .pixar-footer{color:#C9D9FA!important}
+body.pixar-theme main .border-slate-200,body.pixar-theme main .border-slate-300,body.pixar-theme main .border-gray-200,body.pixar-theme main .border-gray-300{border-color:rgba(141,180,255,.35)!important}
+body.pixar-theme main input,body.pixar-theme main textarea,body.pixar-theme main select,body.pixar-theme #surface-director-input{background:#0A1B42!important;color:#FFFFFF!important;border:1px solid rgba(141,180,255,.5)!important;border-radius:16px!important;font-family:Inter,sans-serif}
+body.pixar-theme main input::placeholder,body.pixar-theme main textarea::placeholder,body.pixar-theme #surface-director-input::placeholder{color:#9FB6E8!important}
+body.pixar-theme main button{font-family:Montserrat,Inter,sans-serif;border-radius:999px;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s}
+body.pixar-theme main button:active{transform:scale(.96)}
+body.pixar-theme .sx-online{color:#3DDC97!important}
+body.pixar-theme .sx-live-board{color:#F5B544!important}
