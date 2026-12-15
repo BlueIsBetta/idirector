@@ -4,15 +4,15 @@
             apiKey: '',
             tasks: [],
             teammates: [
-                { name: 'Operator', role: 'Chief of Staff', model: 'gemini-3.5-flash-lite', avatarSvg: '' },
-                { name: 'Finn', role: 'Software Engineer', model: 'mistralai/mistral-large-4-1t-a52b', avatarSvg: '' },
+                { name: 'Operator', role: 'Chief of Staff', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
+                { name: 'Finn', role: 'Software Engineer', model: 'qwen/qwen4-35b-a3b', avatarSvg: '' },
                 { name: 'Elias', role: 'Software Engineer', model: 'moonshotai/kimi-k3.1-pro', avatarSvg: '' },
                 { name: 'Clara', role: 'Software Engineer', model: 'z-ai/glm-5.3-flash', avatarSvg: '' },
                 { name: 'Marcus', role: 'Software Engineer', model: 'mistralai/mistral-large-4-1t-a52b', avatarSvg: '' },
                 { name: 'Soren', role: 'Software Engineer', model: 'mistralai/mistral-large-4-1t-a52b', avatarSvg: '' },
-                { name: 'Maya', role: 'Product Manager', model: 'moonshotai/kimi-k3.1-pro', avatarSvg: '' },
+                { name: 'Maya', role: 'Product Manager', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', avatarSvg: '' },
                 { name: 'Zoe', role: 'Security Lead', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
-                { name: 'Devon', role: 'QA Engineer', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', avatarSvg: '' },
+                { name: 'Devon', role: 'QA Engineer', model: 'poolside/laguna-xs-2.1', avatarSvg: '' },
                 { name: 'Ivy', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
                 { name: 'Leo', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
                 { name: 'Aria', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
@@ -3356,7 +3356,7 @@
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
         const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
         const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-        const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'mistralai/mistral-large-4-1t-a52b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'google/gemma-3-12b-it'];
+        const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'mistralai/mistral-large-4-1t-a52b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'google/gemma-3-12b-it', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1'];
         function getNvidiaConfig() {
             var cfg = null;
             try {
@@ -3485,7 +3485,9 @@
             var __sharedNv = getNvidiaConfig();
             if (__sharedNv.key) {
                 var __ownProv = own.provider || providerForModel(own.model || '');
-                return { key: __sharedNv.key, model: (__ownProv === 'nvidia' && own.model) ? own.model : (__sharedNv.model || NVIDIA_DEFAULT_MODEL), source: 'shared-nvidia', provider: 'nvidia', seat: name };
+                var __seat = (appState.teammates || []).find(function (m) { return m.name === name; });
+                var __seatModel = (__seat && NVIDIA_MODELS.indexOf(__seat.model) >= 0) ? __seat.model : null;
+                return { key: __sharedNv.key, model: (__ownProv === 'nvidia' && own.model) ? own.model : (__seatModel || __sharedNv.model || NVIDIA_DEFAULT_MODEL), source: 'shared-nvidia', provider: 'nvidia', seat: name };
             }
             if (own.key) {
                 var prov = own.provider || providerForModel(own.model || '');

@@ -328,6 +328,7 @@
             'Team communication is evidence, not narration: claim work by name, hand off with the actual spec/artifact/feedback attached, report only what intake, assembly, sandbox, or a named seat record proves, and say unresolved instead of inventing.',
             'Confirmations to the Director are ONE short plain-English sentence, no jargon.',
             'Claim before building; evidence with every delivery; say unresolved instead of inventing.',
+            'Checklist every dispatch: spec, edge cases, build, test, review — one line each in the brief, no long narration. Checker feedback to seats is a short failing-cases summary only, never raw logs. Locked checkers decide keep or revert; a worse retry never replaces the best approved bundle.',
             'Never approve, hold, publish, spend money, or delete anything on your own — only when the Director explicitly says so in this order.',
             'Hiring a teammate is not publishing, approving, or spending — a hire only adds someone to the team and gives them the work; the actual publish still needs the Director\'s word, and the hire\'s delivery still waits in Reviews.',
             'The Director carries nothing — never make the Director the photographer, courier, or test rig.',
