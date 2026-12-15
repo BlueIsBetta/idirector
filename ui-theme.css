@@ -191,3 +191,20 @@ body.pixar-theme main button{font-family:Montserrat,Inter,sans-serif;border-radi
 body.pixar-theme main button:active{transform:scale(.96)}
 body.pixar-theme .sx-online{color:#3DDC97!important}
 body.pixar-theme .sx-live-board{color:#F5B544!important}
+
+/* Billy Dec 14 2026 correction: old pages changed to new UI, functionality stays */
+body.pixar-theme .tab-content{background:radial-gradient(1000px 600px at 20% -10%,#1D448F 0%,#0B1F4B 60%,#071636 100%)!important;color:#EAF0FF;font-family:Inter,system-ui,sans-serif}
+body.pixar-theme [class*="bg-slate-950"],body.pixar-theme [class*="bg-slate-900"],body.pixar-theme [class*="bg-slate-850"],body.pixar-theme [class*="bg-slate-880"]{background:linear-gradient(180deg,#16316F,#0B1F4B)!important}
+body.pixar-theme [class*="bg-slate-800"],body.pixar-theme [class*="bg-slate-700"]{background:rgba(47,107,255,.22)!important}
+body.pixar-theme .tab-content [class*="rounded"]{border-radius:18px!important}
+body.pixar-theme .tab-content h1,body.pixar-theme .tab-content h2,body.pixar-theme .tab-content h3,body.pixar-theme .tab-content h4{font-family:Montserrat,Inter,sans-serif!important;color:#FFFFFF!important;letter-spacing:.01em}
+body.pixar-theme .tab-content [class*="border-slate"]{border-color:rgba(141,180,255,.35)!important}
+body.pixar-theme .tab-content [class*="text-slate-400"],body.pixar-theme .tab-content [class*="text-slate-500"]{color:#B9CCF5!important}
+body.pixar-theme .tab-content [class*="text-slate-300"],body.pixar-theme .tab-content [class*="text-slate-200"]{color:#EAF0FF!important}
+body.pixar-theme .tab-content [class*="bg-indigo-600"],body.pixar-theme .tab-content [class*="bg-indigo-500"]{background:linear-gradient(135deg,#2F6BFF,#1D4ED8)!important;color:#FFFFFF!important;box-shadow:0 10px 24px rgba(47,107,255,.45)}
+body.pixar-theme .tab-content button{font-family:Montserrat,Inter,sans-serif!important;border-radius:999px!important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s}
+body.pixar-theme .tab-content button:hover{transform:translateY(-1px)}
+body.pixar-theme .tab-content button:active{transform:scale(.96)}
+body.pixar-theme .tab-content input,body.pixar-theme .tab-content textarea,body.pixar-theme .tab-content select{background:#0A1B42!important;color:#FFFFFF!important;border:1px solid rgba(141,180,255,.5)!important;border-radius:16px!important}
+body.pixar-theme .tab-content input::placeholder,body.pixar-theme .tab-content textarea::placeholder{color:#9FB6E8!important}
+body.pixar-theme [role="dialog"],body.pixar-theme .modal,body.pixar-theme [id*="modal"]>div{background:linear-gradient(180deg,#16316F,#0B1F4B)!important;color:#EAF0FF!important;border:1px solid rgba(141,180,255,.4)!important;border-radius:24px!important;font-family:Inter,sans-serif}
