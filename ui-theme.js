@@ -48,13 +48,6 @@
       ft.innerHTML='<span>Created by Billy Fouts</span><span>blueisbetta.github.io/idirector</span>';
       board.appendChild(ft);
     }
-    var head=document.querySelector('.sx-head-right');
-    if(head&&!document.querySelector('.pixar-classic-btn')){
-      var b=document.createElement('button');b.className='pixar-classic-btn';b.textContent='Classic view';
-      b.title='Turn off the Pixar theme (rollback)';
-      b.addEventListener('click',function(){localStorage.setItem('idirector-ui-classic','1');location.reload();});
-      head.appendChild(b);
-    }
   }catch(e){/* theme must never break the app */}
 })();
 
