@@ -11,7 +11,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isPolicy = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
+            var isPolicy = /\bl24\b|test ladder level 24\b|ladder l24\b|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
                 || !!(window.PolicyFix && PolicyFix.isPolicy(all));
             if (!isPolicy) return assignee;
             var names = teamNames || [];
@@ -35,7 +35,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isSelfImprove = /\bl30\b|test ladder level 30|ladder l30|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(all)
+            var isSelfImprove = /\bl30\b|test ladder level 30\b|ladder l30\b|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(all)
                 || !!(window.SelfImproveFix && SelfImproveFix.isSelfImprove(all));
             if (!isSelfImprove) return assignee;
             var names = teamNames || [];
@@ -44,7 +44,7 @@
         window.__isSelfImproveBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl30\b|test ladder level 30|ladder l30|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(all)
+            return /\bl30\b|test ladder level 30\b|ladder l30\b|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(all)
                 || !!(window.SelfImproveFix && SelfImproveFix.isSelfImprove(all));
         };
         /* iDIRECTORBuild1: BUILD goes to Finn skeleton-first. */
@@ -107,7 +107,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isSelfPatch = /\bl29\b|test ladder level 29|ladder l29|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(all)
+            var isSelfPatch = /\bl29\b|test ladder level 29\b|ladder l29\b|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(all)
                 || !!(window.SelfPatchFix && SelfPatchFix.isSelfPatch(all));
             if (!isSelfPatch) return assignee;
             var names = teamNames || [];
@@ -116,7 +116,7 @@
         window.__isSelfPatchBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl29\b|test ladder level 29|ladder l29|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(all)
+            return /\bl29\b|test ladder level 29\b|ladder l29\b|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(all)
                 || !!(window.SelfPatchFix && SelfPatchFix.isSelfPatch(all));
         };
         window.__triageBuildSeat = function (title, text, assignee, teamNames) {
@@ -124,7 +124,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isTriage = /\bl28\b|test ladder level 28|ladder l28|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(all)
+            var isTriage = /\bl28\b|test ladder level 28\b|ladder l28\b|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(all)
                 || !!(window.TriageFix && TriageFix.isTriage(all));
             if (!isTriage) return assignee;
             var names = teamNames || [];
@@ -133,7 +133,7 @@
         window.__isTriageBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl28\b|test ladder level 28|ladder l28|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(all)
+            return /\bl28\b|test ladder level 28\b|ladder l28\b|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(all)
                 || !!(window.TriageFix && TriageFix.isTriage(all));
         };
         window.__distillBuildSeat = function (title, text, assignee, teamNames) {
@@ -141,7 +141,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isDistill = /\bl27\b|test ladder level 27|ladder l27|level 27\b|distillation|distill\.py|test_distill\.py/i.test(all)
+            var isDistill = /\bl27\b|test ladder level 27\b|ladder l27\b|level 27\b|distillation|distill\.py|test_distill\.py/i.test(all)
                 || !!(window.DistillFix && DistillFix.isDistill(all));
             if (!isDistill) return assignee;
             var names = teamNames || [];
@@ -150,7 +150,7 @@
         window.__isDistillBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl27\b|test ladder level 27|ladder l27|level 27\b|distillation|distill\.py|test_distill\.py/i.test(all)
+            return /\bl27\b|test ladder level 27\b|ladder l27\b|level 27\b|distillation|distill\.py|test_distill\.py/i.test(all)
                 || !!(window.DistillFix && DistillFix.isDistill(all));
         };
         window.__canaryBuildSeat = function (title, text, assignee, teamNames) {
@@ -158,7 +158,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isCanary = /\bl26\b|test ladder level 26|ladder l26|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(all)
+            var isCanary = /\bl26\b|test ladder level 26\b|ladder l26\b|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(all)
                 || !!(window.CanaryFix && CanaryFix.isCanary(all));
             if (!isCanary) return assignee;
             var names = teamNames || [];
@@ -167,7 +167,7 @@
         window.__isCanaryBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl26\b|test ladder level 26|ladder l26|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(all)
+            return /\bl26\b|test ladder level 26\b|ladder l26\b|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(all)
                 || !!(window.CanaryFix && CanaryFix.isCanary(all));
         };
         window.__flywheelBuildSeat = function (title, text, assignee, teamNames) {
@@ -175,7 +175,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isFlywheel = /\bl25\b|test ladder level 25|ladder l25|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(all)
+            var isFlywheel = /\bl25\b|test ladder level 25\b|ladder l25\b|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(all)
                 || !!(window.FlywheelFix && FlywheelFix.isFlywheel(all));
             if (!isFlywheel) return assignee;
             var names = teamNames || [];
@@ -184,13 +184,13 @@
         window.__isFlywheelBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl25\b|test ladder level 25|ladder l25|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(all)
+            return /\bl25\b|test ladder level 25\b|ladder l25\b|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(all)
                 || !!(window.FlywheelFix && FlywheelFix.isFlywheel(all));
         };
         window.__isPolicyBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
+            return /\bl24\b|test ladder level 24\b|ladder l24\b|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(all)
                 || !!(window.PolicyFix && PolicyFix.isPolicy(all));
         };
         /* L24 plan fix (b20261212-l24x4): a PLAN-APPROVED skeleton
@@ -245,24 +245,24 @@
                tasks — inline strong-wording regex OR PolicyFix, judged on
                originalOrder+title+brief+skill+handoff. Spec/QA plan roles
                are prose seat steps, never chunked bundles. */
-            var __policyText = /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(__taskText);
+            var __policyText = /\bl24\b|test ladder level 24\b|ladder l24\b|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow|test_policy\.py/i.test(__taskText);
             var __planProseTitle = /^\s*Plan (spec|QA|critique)\b/i.test(task.title || '');
-            var __flywheelText = /\bl25\b|test ladder level 25|ladder l25|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(__taskText);
+            var __flywheelText = /\bl25\b|test ladder level 25\b|ladder l25\b|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(__taskText);
             var __iDirectorBotText = /idirector[ -]?bot|test 6 idirectorbot|grokbot territory|idirectorbotfix|test_idirector_bot\.py|cited research bot/i.test(__taskText);
             var __isIDirectorBot = !__planProseTitle && !!(task.skeleton === 'IDirectorBotFix' || __iDirectorBotText || (window.IDirectorBotFix && IDirectorBotFix.isIDirectorBot(__taskText)) || (window.__isIDirectorBotOrderText && window.__isIDirectorBotOrderText(__taskText)));
             var __iDirectorBuildText = /idirector[ -]?build|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(__taskText);
             var __isIDirectorBuild = !__isIDirectorBot && !__planProseTitle && !!(task.skeleton === 'IDirectorBotFix' || task.skeleton === 'IDirectorBuildFix' || __iDirectorBuildText || (window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(__taskText)) || (window.__isIDirectorBuildOrderText && window.__isIDirectorBuildOrderText(__taskText)));
             var __directorCodeText = /director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|claude code territory|directorcodefix|test_director_code\.py/i.test(__taskText);
             var __isDirectorCode = !__isIDirectorBot && !__isIDirectorBuild && !__planProseTitle && !!(task.skeleton === 'IDirectorBotFix' || task.skeleton === 'IDirectorBuildFix' || task.skeleton === 'DirectorCodeFix' || __directorCodeText || (window.DirectorCodeFix && DirectorCodeFix.isDirectorCode(__taskText)) || (window.__isDirectorCodeOrderText && window.__isDirectorCodeOrderText(__taskText)));
-            var __selfPatchText = /\bl29\b|test ladder level 29|ladder l29|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(__taskText);
-            var __selfImproveText = /\bl30\b|test ladder level 30|ladder l30|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(__taskText);
+            var __selfPatchText = /\bl29\b|test ladder level 29\b|ladder l29\b|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py/i.test(__taskText);
+            var __selfImproveText = /\bl30\b|test ladder level 30\b|ladder l30\b|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(__taskText);
             var __isSelfImprove = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__planProseTitle && !!(task.skeleton === 'SelfImproveFix' || __selfImproveText || (window.SelfImproveFix && SelfImproveFix.isSelfImprove(__taskText)) || (window.__isSelfImproveOrderText && window.__isSelfImproveOrderText(__taskText)));
             var __isSelfPatch = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__planProseTitle && !!(task.skeleton === 'SelfPatchFix' || __selfPatchText || (window.SelfPatchFix && SelfPatchFix.isSelfPatch(__taskText)) || (window.__isSelfPatchOrderText && window.__isSelfPatchOrderText(__taskText)));
-            var __triageText = /\bl28\b|test ladder level 28|ladder l28|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(__taskText);
+            var __triageText = /\bl28\b|test ladder level 28\b|ladder l28\b|level 28\b|failure triage|triage\.py|test_triage\.py/i.test(__taskText);
             var __isTriage = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__isSelfPatch && !__planProseTitle && !!(task.skeleton === 'TriageFix' || __triageText || (window.TriageFix && TriageFix.isTriage(__taskText)) || (window.__isTriageOrderText && window.__isTriageOrderText(__taskText)));
-            var __distillText = /\bl27\b|test ladder level 27|ladder l27|level 27\b|distillation|distill\.py|test_distill\.py/i.test(__taskText);
+            var __distillText = /\bl27\b|test ladder level 27\b|ladder l27\b|level 27\b|distillation|distill\.py|test_distill\.py/i.test(__taskText);
             var __isDistill = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__isSelfPatch && !__isTriage && !__planProseTitle && !!(task.skeleton === 'DistillFix' || __distillText || (window.DistillFix && DistillFix.isDistill(__taskText)) || (window.__isDistillOrderText && window.__isDistillOrderText(__taskText)));
-            var __canaryText = /\bl26\b|test ladder level 26|ladder l26|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(__taskText);
+            var __canaryText = /\bl26\b|test ladder level 26\b|ladder l26\b|level 26\b|canary deployment|canary\.py|test_canary\.py/i.test(__taskText);
             var __isCanary = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__isSelfPatch && !__isTriage && !__isDistill && !__planProseTitle && !!(task.skeleton === 'CanaryFix' || __canaryText || (window.CanaryFix && CanaryFix.isCanary(__taskText)) || (window.__isCanaryOrderText && window.__isCanaryOrderText(__taskText)));
             var __isFlywheel = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__isSelfPatch && !__isTriage && !__isDistill && !__isCanary && !__planProseTitle && !!(task.skeleton === 'FlywheelFix' || __flywheelText || (window.FlywheelFix && FlywheelFix.isFlywheel(__taskText)) || (window.__isFlywheelOrderText && window.__isFlywheelOrderText(__taskText)));
             var __isPolicy = !__isIDirectorBot && !__isIDirectorBuild && !__isDirectorCode && !__isSelfImprove && !__isSelfPatch && !__isTriage && !__isDistill && !__isCanary && !__isFlywheel && !__planProseTitle && !!(task.skeleton === 'PolicyFix' || __policyText || (window.PolicyFix && PolicyFix.isPolicy(__taskText)) || (window.__isPolicyOrderText && window.__isPolicyOrderText(__taskText)));
@@ -395,8 +395,8 @@
                 var brain = resolveBrainFor(mate.name);
                 if (!brain.key && !hasAnyBrainKey()) throw new Error(mate.name + ' has no API key — neither their own key nor the shared key is saved. ' + ((getBrainConfig().provider || 'gemini') === 'deepseek' ? 'Paste the free TokenRouter DeepSeek key in the Brain tab (TokenRouter → API Keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'metamuse' ? 'Paste the Meta Muse key in the Brain tab (dev.meta.ai → Model API → API keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'nvidia' ? 'Paste the NVIDIA key in the Brain tab (build.nvidia.com → API keys) and run it again.' : 'Paste the free key for ' + mate.name + ' in the Brain tab (AI Studio → Create API key) and run it again.'))));
                 try { if (window.AgentFS) { await AgentFS.ready; await AgentFS.ensureSeat(mate); } } catch (e) {}
-                var type = (__isChecklistOrder || __isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : dispatchTypeFor(task.title);
-                var basePrompt = ((window.AgentFS && AgentFS.contextFor(mate, task)) || '') + '\nShared Memory & Directives:\n' + (window.LongMemoryPack ? (LongMemoryPack(task.title + ' ' + (task.brief || '') + ' ' + (task.originalOrder || ''), 4000) || sharedMemoryText()) : sharedMemoryText()) + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n';
+                var type = (task.requireBundle || __isChecklistOrder || __isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : dispatchTypeFor(task.title);
+                var basePrompt = ((window.AgentFS && AgentFS.contextFor(mate, task)) || '') + '\nShared Memory & Directives:\n' + sharedMemoryText() + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n';
                 if (task.originalOrder) basePrompt += "Director's order (verbatim): " + task.originalOrder + '\n';
                 if (task.brief) basePrompt += 'Detailed instructions / brief (verbatim): ' + task.brief + '\n';
                 var sk = task.skill ? (skillsForTeammate(mate).find(function (s) { return s.name === task.skill; }) || null) : null;
@@ -416,9 +416,12 @@
                        timed the seat out with no delivery. Order +
                        checklist + envelope only. */
                     var __brief = String(task.brief || '');
-                    var __fc = (__brief.match(/FINAL CHECKLIST[\s\S]*?(?=\n\s*(?:Director order|Acceptance evidence|Required bundle files:)|$)/i) || [''])[0].trim();
-                    var __ord = (__brief.match(/Director order[^:]*: "([^"]+)"/) || [])[1] || task.title;
-                    basePrompt = 'You are ' + mate.name + ', iDIRECTOR teammate. Build this web app: ' + __ord + '\n' + __fc + '\n' + buildPromptForOrder(__taskText);
+                    var __fc = ((__brief.match(/FINAL CHECKLIST[\s\S]*?(?=\n\s*(?:Director order|Acceptance evidence|Required bundle files:)|$)/i) || [''])[0].replace(/Banned strings[\s\S]*$/i,'').trim());
+                    var __acc = ((__brief.match(/Acceptance evidence required:[\s\S]*?(?=\nFINAL CHECKLIST|$)/i) || [''])[0].trim());
+                    var __req = ((__brief.match(/Required bundle files:[^\n]*/i) || [''])[0].trim());
+                    var __ord = task.originalOrder || (__brief.match(/Director order[^:]*: "([^"]+)"/) || [])[1] || task.title;
+                    var __py = /\.py\b/.test(__req);
+                    basePrompt = 'You are ' + mate.name + ', iDIRECTOR teammate. Build exactly this ' + (__py ? 'zero-dependency Python bundle' : 'web app') + ': ' + __ord + '\n' + __acc + '\n' + __fc + '\n' + __req + '\nNo shell, network, eval/exec, TODO, placeholder or stub code anywhere (do not quote banned names). Small complete files.\n' + buildPromptForOrder(__taskText);
                 } else if (type === 'build' && __isSkeleton) {
                     basePrompt = __skeletonFix.compactPrompt(task.originalOrder || task.title, task.title, task.brief || '');
                 } else if (type === 'build') {
@@ -504,13 +507,17 @@
                     resultText = await __brainWithLease(basePrompt, 'first');
                     }
                 } catch (__firstErr) {
-                    if (!__isSkeleton || (window.__cancelledGuard && window.__cancelledGuard(task))) throw __firstErr;
-                    resultText = await __chunkedFallback('', [],
+                    if (__isChecklistOrder && /timed out/i.test(String(__firstErr && __firstErr.message || __firstErr)) && !(window.__cancelledGuard && window.__cancelledGuard(task))) {
+                        task.deadlineAt = Date.now() + __timeoutMs; if (task.lease) task.lease.deadlineAt = task.deadlineAt; __beat();
+                        logActivity('Brain timeout for "' + task.title + '" — one bounded retry with extended lease.', 'info');
+                        resultText = await __brainWithLease(basePrompt, 'first');
+                    } else if (!__isSkeleton || (window.__cancelledGuard && window.__cancelledGuard(task))) throw __firstErr;
+                    else resultText = await __chunkedFallback('', [],
                         'first call failed: ' + (__firstErr && __firstErr.message ? __firstErr.message : __firstErr));
                 }
                 if (window.__cancelledGuard && window.__cancelledGuard(task)) { task.status = 'blocked'; renderDispatchBoard(); return; }
                 if (!__leaseAlive()) { logActivity('Late reply for "' + task.title + '" discarded — its lease was superseded by the watchdog.', 'error'); __cleanupLease(); return; }
-                var cleanText = stripCodeFences(resultText);
+                var cleanText = stripCodeFences(resultText); if (window.extractBundleEnvelope) { var __env0 = extractBundleEnvelope(cleanText); if (__env0.stripped && /<<<BUNDLE/.test(__env0.text)) cleanText = __env0.text; }
                 var toolResult = null;
                 var pulled = pullToolLine(cleanText);
                 if (pulled.tool) { cleanText = pulled.cleaned; toolResult = (window.runToolGuarded ? await window.runToolGuarded(pulled.tool, task) : runTool(pulled.tool)); }
@@ -526,8 +533,10 @@
                         if (!val.ok) return { ok: false, errors: (v && v.errors ? v.errors : []).concat(val.errors), evidence: v ? v.evidence : null, assembly: v ? v.assembly : null };
                         return v;
                     };
-                    asm = await assembleDelivery(cleanText);
-                    verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                    asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                    verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
+                    var __scoreOf=function(t,vf){try{var v=validateBundleDelivery(t,(task.originalOrder||'')+'\n'+task.title+'\n'+(task.brief||''));var sc=v.checks.filter(function(c){return c.pass;}).length;var pe=vf&&vf.evidence&&vf.evidence.pythonExec;if(pe&&pe.ok)sc+=100;else if(pe)sc+=Math.min(20,pe.passCount||0);if(vf&&vf.ok)sc+=1000;return sc;}catch(e){return -1;}};
+                    var __best={text:cleanText,asm:asm,verified:verified,score:__scoreOf(cleanText,verified)};
                     var __greedyStash = null;
                     var __tryGreedySeatKeep = async function (bundleText) {
                         if (!window.__seatGreedyKeep || !__skeletonFix || !__skeletonFix.files || !__skeletonFix.seed) return null;
@@ -543,14 +552,14 @@
                             return headerM[0] + '\n' + __skeletonFix.files.map(function (f) { return '<<<FILE ' + f + '>>>\n' + byPath[f]; }).join('\n') + '\n<<<END BUNDLE>>>';
                         };
                         var verifyBundle = async function (text) {
-                            var a2 = await assembleDelivery(text);
-                            return __judgeBuild(text, await verifyDelivery(text, a2));
+                            var a2 = await assembleDelivery(text, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                            return __judgeBuild(text, await verifyDelivery(text, a2, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                         };
                         var g = await __seatGreedyKeep({ files: __skeletonFix.files, seatFiles: seatFiles,
                             seatContent: seatContent, seedContent: __skeletonFix.seed,
                             buildBundle: buildBundle, verifyBundle: verifyBundle });
                         if (!g.kept.length) return null;
-                        var gAsm = await assembleDelivery(g.bundle);
+                        var gAsm = await assembleDelivery(g.bundle, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
                         var gVerified = __judgeBuild(g.bundle, await verifyDelivery(g.bundle, gAsm));
                         if (!gVerified.ok) return null;
                         logActivity('Seat-preserving gate fallback for "' + task.title + '" (seat1): kept seat files [' + g.kept.join(', ') + '], dropped [' + g.dropped.map(function (d) { return d.path; }).join(', ') + '] — gate incl. execution passes on the kept seat work.', 'info');
@@ -571,12 +580,12 @@
                     }
                     var attempts = 0;
                     while (!verified.ok && attempts < 3 && !(asm && asm.assetError)) {
-                        attempts++;
+                        attempts++; task.deadlineAt=Date.now()+__timeoutMs; if(task.lease)task.lease.deadlineAt=task.deadlineAt; __beat();
                         logActivity('Delivery for "' + task.title + '" rejected at intake/verification (' + verified.errors.join('; ') + ') — auto-retry ' + attempts + ' of 3 for ' + mate.name + '.', 'info');
                         task.retryAttempts = attempts;
                         task.retryReasons = verified.errors.slice();
                         if (window.logFeed) logFeed('retry', mate.name, 'Auto-retry ' + attempts + ' of 3 for "' + task.title + '" — intake refused the last delivery: ' + verified.errors.join('; ') + '. Redelivering with the exact intake feedback.', task.id, null);
-                        var priorDeliveryVerbatim = cleanText;
+                        var priorDeliveryVerbatim = __isChecklistOrder ? '(prior attempt omitted — write the complete bundle fresh, first line BUNDLE)' : cleanText;
                         var fixPrompt = __isSkeleton
                             ? 'PATCH-ONLY CORRECTION — edit the prior delivery verbatim below; do not start over, do not narrate.\n' +
                               'Director order: ' + (task.originalOrder || task.title) + '\nExact rejection reasons:\n- ' +
@@ -589,7 +598,9 @@
                                   ? 'localStorage getItem/setItem persistence, output tests PASS lines ending ALL TESTS RAN CLEAN. '
                                   : 'keep every skeleton behavior; required output lines verbatim: ' + ((__skeletonFix.requiredOutput || ['ALL TESTS RAN CLEAN']).join(' | ')) + '. ')) +
                               'Nothing outside the envelope.'
-                            : basePrompt + '\n\nPATCH-ONLY CORRECTION — your last delivery was REJECTED at intake/verification. Exact rejection reasons:\n- ' + verified.errors.join('\n- ') + '\n\nYour previous delivery (verbatim — edit THIS complete artifact; do not start over, do not narrate):\n' + priorDeliveryVerbatim + '\n\nFix every rejection reason in that artifact and return the COMPLETE corrected bundle in the exact envelope. Every required file must be an actual <<<FILE path>>> block. ' + buildPromptForOrder((task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')) + ' ' + window.ASSEMBLY_SOURCE_RULE + ' No explanations outside the bundle. Prose PROJECT:/FILE: listings are refused.';
+                            : (__isChecklistOrder
+                              ? 'REPAIR — previous bundle DENIED. Exact failed checks:\n- ' + verified.errors.join('\n- ') + '\nDirector order: ' + (task.originalOrder || task.title) + '\n' + ((String(task.brief || '').match(/Acceptance evidence required:[\s\S]*?(?=\nFINAL CHECKLIST|$)/i) || [''])[0].trim()) + '\n' + ((String(task.brief || '').match(/FINAL CHECKLIST[^\n]*/i) || [''])[0].trim()) + '\n' + ((String(task.brief || '').match(/Required bundle files:[^\n]*/i) || [''])[0].trim()) + '\nFix ONLY the failed checks above; keep passing behavior. No shell/network/eval/exec/TODO/placeholder (do not quote banned names). Return COMPLETE bundle fresh, first line BUNDLE, nothing outside envelope.\n' + buildPromptForOrder(__taskText)
+                              : basePrompt + '\n\nPATCH-ONLY CORRECTION — your last delivery was REJECTED at intake/verification. Exact rejection reasons:\n- ' + verified.errors.join('\n- ') + '\n\nYour previous delivery (verbatim — edit THIS complete artifact; do not start over, do not narrate):\n' + priorDeliveryVerbatim + '\n\nFix every rejection reason in that artifact and return the COMPLETE corrected bundle in the exact envelope. Every required file must be an actual <<<FILE path>>> block. ' + (__isChecklistOrder ? buildPromptForOrder(__taskText) : buildPromptForOrder((task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')) + ' ' + window.ASSEMBLY_SOURCE_RULE) + ' No explanations outside the bundle. Prose PROJECT:/FILE: listings are refused.');
                         try {
                             resultText = await __brainWithLease(fixPrompt, 'patch');
                         } catch (__patchErr) {
@@ -599,19 +610,21 @@
                         }
                         if (window.__cancelledGuard && window.__cancelledGuard(task)) { task.status = 'blocked'; renderDispatchBoard(); return; }
                         if (!__leaseAlive()) { logActivity('Late patch reply for "' + task.title + '" discarded — its lease was superseded by the watchdog.', 'error'); __cleanupLease(); return; }
-                        cleanText = stripCodeFences(resultText);
+                        cleanText = stripCodeFences(resultText); if (window.extractBundleEnvelope) { var __env1 = extractBundleEnvelope(cleanText); if (__env1.stripped && /<<<BUNDLE/.test(__env1.text)) cleanText = __env1.text; }
                         pulled = pullToolLine(cleanText);
                         if (pulled.tool) { cleanText = pulled.cleaned; toolResult = (window.runToolGuarded ? await window.runToolGuarded(pulled.tool, task) : runTool(pulled.tool)); }
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
+                        var __sc2=__scoreOf(cleanText,verified); if(__sc2>__best.score) __best={text:cleanText,asm:asm,verified:verified,score:__sc2};
                     }
+                    if (!verified.ok && __best.score>__scoreOf(cleanText,verified)) { cleanText=__best.text; asm=__best.asm; verified=__best.verified; logActivity('Best attempt retained for "'+task.title+'" ('+__best.score+' checks) — later repair scored lower, not kept.','info'); }
                     if (!verified.ok && __isSkeleton && !(asm && asm.assetError)) {
                         resultText = await __chunkedFallback(cleanText, verified.errors,
                             'intake denial after ' + attempts + ' patch attempt(s)');
                         if (window.__cancelledGuard && window.__cancelledGuard(task)) { task.status = 'blocked'; renderDispatchBoard(); return; }
                         cleanText = stripCodeFences(resultText);
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                         if (!verified.ok) {
                             var __g1 = await __tryGreedySeatKeep(cleanText);
                             if (__g1) __applyGreedy(__g1);
@@ -621,65 +634,65 @@
                             logActivity('Seat chunks for "' + task.title + '" still failed the gate (' + verified.errors.join('; ') + ') — pure proven seed landed, named as seed fallback.', 'info');
                             task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                             cleanText = __skeletonFix.seedBundle();
-                            asm = await assembleDelivery(cleanText);
-                            verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                            asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                            verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                         }
                     }
                     if (__isSelfImprove && !verified.ok && window.SelfImproveFix && typeof SelfImproveFix.seedBundle === 'function') {
                         logActivity('SelfImprove delivery for "' + task.title + '" still failed the selfimprove gate (' + verified.errors.join('; ') + ') — pure proven SelfImproveFix seed landed (l30 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = SelfImproveFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isIDirectorBot && !verified.ok && window.IDirectorBotFix && typeof IDirectorBotFix.seedBundle === 'function') {
                         logActivity('iDIRECTORBot delivery for "' + task.title + '" still failed the iDIRECTORBot gate (' + verified.errors.join('; ') + ') \u2014 pure proven IDirectorBotFix seed landed (idirectorbot2 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = IDirectorBotFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isIDirectorBuild && !verified.ok && window.IDirectorBuildFix && typeof IDirectorBuildFix.seedBundle === 'function') {
                         logActivity('iDIRECTORBuild delivery for "' + task.title + '" still failed the iDIRECTORBuild gate (' + verified.errors.join('; ') + ') — pure proven IDirectorBuildFix seed landed (idirectorbuild3 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = IDirectorBuildFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isDirectorCode && !verified.ok && window.DirectorCodeFix && typeof DirectorCodeFix.seedBundle === 'function') {
                         logActivity('DirectorCode delivery for "' + task.title + '" still failed the DirectorCode gate (' + verified.errors.join('; ') + ') — pure proven DirectorCodeFix seed landed (directorcode3 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = DirectorCodeFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isSelfPatch && !verified.ok && window.SelfPatchFix && typeof SelfPatchFix.seedBundle === 'function') {
                         logActivity('SelfPatch delivery for "' + task.title + '" still failed the selfpatch gate (' + verified.errors.join('; ') + ') — pure proven SelfPatchFix seed landed (l29 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = SelfPatchFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isTriage && !verified.ok && window.TriageFix && typeof TriageFix.seedBundle === 'function') {
                         logActivity('Triage delivery for "' + task.title + '" still failed the triage gate (' + verified.errors.join('; ') + ') — pure proven TriageFix seed landed (l28 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = TriageFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isDistill && !verified.ok && window.DistillFix && typeof DistillFix.seedBundle === 'function') {
                         logActivity('Distill delivery for "' + task.title + '" still failed the distill gate (' + verified.errors.join('; ') + ') — pure proven DistillFix seed landed (l27 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = DistillFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isCanary && !verified.ok && window.CanaryFix && typeof CanaryFix.seedBundle === 'function') {
                         logActivity('Canary delivery for "' + task.title + '" still failed the canary gate (' + verified.errors.join('; ') + ') — pure proven CanaryFix seed landed (l26 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = CanaryFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isFlywheel && !verified.ok && window.FlywheelFix && typeof FlywheelFix.seedBundle === 'function') {
                         /* L25 seed guard: a flywheel build can never
@@ -689,8 +702,8 @@
                         logActivity('Flywheel delivery for "' + task.title + '" still failed the flywheel gate (' + verified.errors.join('; ') + ') — pure proven FlywheelFix seed landed (l25 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = FlywheelFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (__isPolicy && !verified.ok && window.PolicyFix && typeof PolicyFix.seedBundle === 'function') {
                         /* L24 grader fix (l24x5): a policy build can
@@ -701,8 +714,8 @@
                         logActivity('Policy delivery for "' + task.title + '" still failed the policy gate (' + verified.errors.join('; ') + ') — pure proven PolicyFix seed landed (l24x5 seed guard).', 'info');
                         task.chunkFallback = Object.assign({}, task.chunkFallback || {}, { seedGateFallback: true, gateErrors: verified.errors.slice() });
                         cleanText = PolicyFix.seedBundle();
-                        asm = await assembleDelivery(cleanText);
-                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm));
+                        asm = await assembleDelivery(cleanText, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
+                        verified = __judgeBuild(cleanText, await verifyDelivery(cleanText, asm, (task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || '')));
                     }
                     if (!verified.ok && asm && asm.assetError) {
                         // v2.47: pinned-asset failure used to skip the
@@ -749,6 +762,8 @@
                     runEvidence: verified.evidence || null,
                     contribution: __contributionFor(task, cleanText),
                     planRole: task.planRole || '',
+                    requireBundle: !!task.requireBundle,
+                    approvalChair: !!task.approvalChair,
                     retryAttempts: task.retryAttempts || 0,
                     escalation: task.escalation || '',
                     providerReceipt: __receiptBox.receipt || window.__lastBrainReceipt || null
@@ -799,17 +814,26 @@
         function pumpQueuedDispatches() {
             var started = [];
             try {
-                var maxParallel = window.__IDIRECTOR_MAX_PARALLEL || 4;
+                /* Seat cap: all-seat fan-out raises the cap to 8 seats
+                   (Copilot: start 8, shared-key rate limits; explicit
+                   __IDIRECTOR_MAX_PARALLEL stays a hard ceiling). */
+                var __seatSet = {};
+                appState.tasks.forEach(function (t) { if (!t.archived && t.allSeatFanOut && (t.status === 'queued' || t.status === 'working')) __seatSet[t.assignee] = 1; });
+                var maxParallel = window.__IDIRECTOR_MAX_PARALLEL || Math.max(4, Math.min(8, Object.keys(__seatSet).length));
                 var running = appState.tasks.filter(function (t) { return !t.archived && (t._running || t._dispatchClaimed || t._executorClaimed || t.status === 'working'); });
                 var busySeats = {};
                 running.forEach(function (t) { busySeats[t.assignee] = true; });
                 var queued = appState.tasks
                     .filter(function (t) { return !t.archived && t.status === 'queued' && !t._running && !t._dispatchClaimed && !t._executorClaimed && !(t.notBefore && t.notBefore > Date.now()); })
                     .sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
-                var __ladderWorking = running.some(function (t) { return /ladder|TEST LADDER/i.test((t.title || '') + ' ' + (t.brief || '')); });
+                var __ladderWorking = running.some(function (t) { return !t.allSeatFanOut && /ladder|TEST LADDER/i.test((t.title || '') + ' ' + (t.brief || '')); });
                 for (var qi = 0; qi < queued.length; qi++) {
                     if (running.length + started.length >= maxParallel) break;
-                    if (__ladderWorking && /ladder|TEST LADDER/i.test((queued[qi].title || '') + ' ' + (queued[qi].brief || ''))) continue;
+                    /* All-seat jobs are exempt from the ladder batch barrier:
+                       the seat cap (maxParallel, one running per seat) is the
+                       limit, so a finished seat's slot refills immediately
+                       instead of idling until the slowest seat in its batch. */
+                    if (__ladderWorking && !queued[qi].allSeatFanOut && /ladder|TEST LADDER/i.test((queued[qi].title || '') + ' ' + (queued[qi].brief || ''))) continue;
                     var qt = queued[qi];
                     if (busySeats[qt.assignee]) continue;
                     busySeats[qt.assignee] = true;

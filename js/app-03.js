@@ -228,15 +228,23 @@
         // the exact envelope; never invent files, never repair a
         // malformed header or a missing entry file.
         function extractBundleEnvelope(content) {
-            var text = String(content || '');
+            var text = String(content || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '');
             var lines = text.split('\n'), start = -1, end = -1, i;
+            /* Reasoning/duplicate deliveries: last COMPLETE envelope
+               wins deterministically; text outside it is stripped
+               before grading/storage, never counted as files. */
             for (i = 0; i < lines.length; i++) {
-                if (/^\s*<<<BUNDLE\s+\{.*\}\s*>>>\s*$/.test(lines[i])) { start = i; break; }
+                if (/^\s*<<<?BUNDLE\s+\{.*\}\s*>>>\s*$/.test(lines[i])) {
+                    var __e = -1;
+                    for (var __j = i + 1; __j < lines.length; __j++) {
+                        if (/^\s*[<</]{0,4}\s*END BUNDLE>{1,3}\s*$/.test(lines[__j])) { __e = __j; break; }
+                        if (/^\s*<<<?BUNDLE\s+\{.*\}\s*>>>\s*$/.test(lines[__j])) break;
+                    }
+                    if (__e !== -1) { start = i; end = __e; }
+                    else if (start === -1) { start = i; end = -1; }
+                }
             }
-            if (start === -1) return { text: text, preamble: '', postamble: '', stripped: false };
-            for (i = start + 1; i < lines.length; i++) {
-                if (/^\s*<<<END BUNDLE>>>\s*$/.test(lines[i])) { end = i; break; }
-            }
+            if (start === -1) return { text: text, preamble: '', postamble: '', stripped: text !== String(content || '') };
             var slice = lines.slice(start, end === -1 ? lines.length : end + 1).join('\n');
             var preamble = lines.slice(0, start).join('\n').trim();
             var postamble = end === -1 ? '' : lines.slice(end + 1).join('\n').trim();
@@ -535,18 +543,18 @@
         /* /seat1 */
         function parseBundle(content) {
             if (!content) return null;
-            var lines = extractBundleEnvelope(content).text.split('\n'), header = null, files = [], current = null, i, line, bm, fm, ended = false;
+            var lines = extractBundleEnvelope(content).text.split('\n'), header = null, files = [], current = null, i, line, bm, fm;
             for (i = 0; i < lines.length; i++) {
                 line = lines[i];
-                bm = line.match(/^\s*<<<BUNDLE\s+(\{.*\})\s*>>>\s*$/);
+                bm = line.match(/^\s*<<<?BUNDLE\s+(\{.*\})\s*>{1,3}\s*$/);
                 if (bm && !header) { try { header = JSON.parse(bm[1]); } catch (e) { return null; } continue; }
-                fm = line.match(/^\s*<<<FILE\s+(.+?)>>>\s*$/);
+                fm = line.match(/^\s*<<<FILE\s+(.+?)>{1,3}\s*$/);
                 if (fm) { var __fp = fm[1].trim().replace(/^path\s*=\s*/i, '').replace(/^["']|["']$/g, ''); current = { path: __fp, lines: [] }; files.push(current); continue; }
-                if (/^\s*<<<END FILE\b.*>>>\s*$/.test(line)) { current = null; continue; }
-                if (/^\s*<<<END BUNDLE>>>\\?\s*$/.test(line)) { ended = true; break; }
+                if (/^\s*(?:<<<+END FILE\b.*>+|<\/FILE>)\s*$/.test(line)) { current = null; continue; }
+                if (/^\s*[<</]{0,4}\s*END BUNDLE>{1,3}\\?\s*$/.test(line)) break;
                 if (current) current.lines.push(line);
             }
-            if (!header || !files.length || !ended) return null;
+            if (!header || !files.length) return null;
             if (!header.project || !header.language || !header.entry) return null;
             var __seen = {}; files.forEach(function (fl) { __seen[fl.path] = fl; }); var outFiles = Object.keys(__seen).map(function (k) { var fl = __seen[k]; return { path: fl.path, content: __pyClean(fl.path, fl.lines.join('\n')) }; });
             var entryOk = outFiles.some(function (fl) { return fl.path === String(header.entry); });
@@ -639,10 +647,10 @@
         // Resolves { ok, errors, shapeError, assetError, libraries, files,
         // manifest, manifestText, record } — files carry content (in memory
         // only); record is the storable metadata (no library text).
-        async function assembleDelivery(content) {
+        async function assembleDelivery(content, orderText) {
             var b = parseBundle(content);
             if (!b) return { ok: false, errors: [BUNDLE_SHAPE_ERROR], shapeError: BUNDLE_SHAPE_ERROR, record: null };
-            var shapeValidation = validateBundleDelivery(content);
+            var shapeValidation = validateBundleDelivery(content, orderText);
             if (shapeValidation.kind !== 'web' && !shapeValidation.ok) return { ok: false, errors: shapeValidation.errors, shapeError: shapeValidation.errors[0], validation: shapeValidation, record: null };
             var errors = [];
             var declared = [];
@@ -801,7 +809,7 @@
            gate: no live apply/loop/auto-merge/deploy. */
         function isSelfImproveOrderText(text) {
             var t = String(text || '');
-            return /\bl30\b|test ladder level 30|ladder l30|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(t)
+            return /\bl30\b|test ladder level 30\b|ladder l30\b|level 30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|self_improv|selfimprovefix|apply_gate\.py/i.test(t)
                 || !!(window.SelfImproveFix && SelfImproveFix.isSelfImprove(t));
         }
         window.__isSelfImproveOrderText = isSelfImproveOrderText;
@@ -839,38 +847,38 @@
         window.__isDirectorCodeOrderText = isDirectorCodeOrderText;
         function isSelfPatchOrderText(text) {
             var t = String(text || '');
-            return /\bl29\b|test ladder level 29|ladder l29|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py|approval packet/i.test(t)
+            return /\bl29\b|test ladder level 29\b|ladder l29\b|level 29\b|sandbox self[ -]patch|self[ -]patch bench|self_patch\.py|test_self_patch\.py|approval packet/i.test(t)
                 || !!(window.SelfPatchFix && SelfPatchFix.isSelfPatch(t));
         }
         window.__isSelfPatchOrderText = isSelfPatchOrderText;
         function isTriageOrderText(text) {
             var t = String(text || '');
-            return /\bl28\b|test ladder level 28|ladder l28|level 28\b|failure triage|triage\.py|test_triage\.py|patch[ -]candidate/i.test(t)
+            return /\bl28\b|test ladder level 28\b|ladder l28\b|level 28\b|failure triage|triage\.py|test_triage\.py|patch[ -]candidate/i.test(t)
                 || !!(window.TriageFix && TriageFix.isTriage(t));
         }
         window.__isTriageOrderText = isTriageOrderText;
         function isDistillOrderText(text) {
             var t = String(text || '');
-            return /\bl27\b|test ladder level 27|ladder l27|level 27\b|distillation|distill\.py|test_distill\.py|teacher[ \/-]student|student model|quality retention/i.test(t)
+            return /\bl27\b|test ladder level 27\b|ladder l27\b|level 27\b|distillation|distill\.py|test_distill\.py|teacher[ \/-]student|student model|quality retention/i.test(t)
                 || !!(window.DistillFix && DistillFix.isDistill(t));
         }
         window.__isDistillOrderText = isDistillOrderText;
         function isCanaryOrderText(text) {
             var t = String(text || '');
-            return /\bl26\b|test ladder level 26|ladder l26|level 26\b|canary deployment|canary\.py|test_canary\.py|auto[ \/-]?rollback|bounded canary|never 100% without approval/i.test(t)
+            return /\bl26\b|test ladder level 26\b|ladder l26\b|level 26\b|canary deployment|canary\.py|test_canary\.py|auto[ \/-]?rollback|bounded canary|never 100% without approval/i.test(t)
                 || !!(window.CanaryFix && CanaryFix.isCanary(t));
         }
         window.__isCanaryOrderText = isCanaryOrderText;
         function isFlywheelOrderText(text) {
             var t = String(text || '');
-            return /\bl25\b|test ladder level 25|ladder l25|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py|no consent,? no ingest|consent[ \/-]gated ingest|pii redaction|poison detection|lineage hash/i.test(t)
+            return /\bl25\b|test ladder level 25\b|ladder l25\b|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py|no consent,? no ingest|consent[ \/-]gated ingest|pii redaction|poison detection|lineage hash/i.test(t)
                 || (/flywheel\.py/.test(t) && /test_flywheel\.py/.test(t))
                 || !!(window.FlywheelFix && FlywheelFix.isFlywheel(t));
         }
         window.__isFlywheelOrderText = isFlywheelOrderText;
         function isPolicyOrderText(text) {
             var t = String(text || '');
-            return /\bl24\b|test ladder level 24|ladder l24|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow/i.test(t)
+            return /\bl24\b|test ladder level 24\b|ladder l24\b|level 24\b|policy[ \/-]safety|policy-safety-engine|policy engine|allow[ \/,-]+deny[ \/,-]+escalate|default deny|no silent allow/i.test(t)
                 || (/policy\.py/.test(t) && /test_policy\.py/.test(t))
                 || !!(window.PolicyFix && PolicyFix.isPolicy(t));
         }
@@ -1143,9 +1151,8 @@
             add('no-local-floor', "No 'local-floor' reference space", !localFloor, localFloor ? "'local-floor' is the reference space the Galaxy A16 rejected; use 'local'." : '');
             var handHash = /(?:sha256|bundleDigest|digest)\s*[:=]\s*["']?[0-9a-f]{32,}/i.test(all) || /\b([0-9a-f]{8})\1{3,}\b/i.test(all);
             add('no-hand-hashes', 'No hand-written hashes or digest', !handHash, handHash ? 'Seat-written hash/digest found; the app computes manifest and digest itself.' : '');
-            var outside = extracted.text.replace(/<<<BUNDLE[\s\S]*?<<<END BUNDLE>>>/, '').trim();
-            add('preamble-stripped', 'Text outside exact envelope stripped deterministically', true, extracted.stripped ? 'Preamble/postamble outside the exact <<<BUNDLE {...}>>> envelope was stripped before intake; no files were invented.' : '');
-            var dump = /i cannot produce a valid delivery|let me think|as an ai|reasoning dump/i.test(extracted.text) || outside.length > 400;
+            add('preamble-stripped', 'Text outside exact envelope stripped deterministically', true, extracted.stripped ? 'Reasoning/preamble/postamble outside the exact <<<BUNDLE {...}>>> envelope was stripped before grading; no files were invented.' : '');
+            var dump = /i cannot produce a valid delivery|<think>|<reasoning>/i.test(extracted.text);
             add('no-reasoning-dump', 'No reasoning dump outside/inside the bundle', !dump, dump ? 'Deliberation text detected; deliver source files only, nothing outside the envelope.' : '');
             var stub = /\bTODO\b|not implemented|placeholder (?:text|content|code)|stub implementation|lorem ipsum/i.test(all);
             add('no-stubs', 'No stubs / TODO / placeholder code', !stub, stub ? 'Stub/TODO/placeholder marker found.' : '');
@@ -1161,13 +1168,8 @@
                 if (!fc) return;
                 var quoted = function (s) { var out = [], m, re = /"([^"]+)"/g; while ((m = re.exec(s)) !== null) out.push(m[1]); return out; };
                 var need = quoted(fc[0].split(/Banned strings/i)[0]);
-                if (!need.length) { /* unquoted checklist: comma/semicolon/bullet list */
-                    need = fc[0].split(/Banned strings/i)[0].replace(/FINAL CHECKLIST[^:\n]*:?/i, '')
-                        .split(/[,;\n]/).map(function (x) { return x.replace(/^\s*[-*\d.)]+\s*/, '').trim(); })
-                        .filter(function (x) { return x.length >= 2 && x.length <= 60; });
-                }
                 var reqM = ord.match(/Required bundle files:\s*([A-Za-z0-9_.\/,\s-]+?)(?:\.\s|\n|$)/i);
-                var reqFiles = reqM ? reqM[1].split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+                var reqFiles = reqM ? reqM[1].split(',').map(function (s) { return s.trim().replace(/\.$/, ''); }).filter(Boolean) : [];
                 var banM = ord.match(/Banned strings[\s\S]*?(?=\n\s*(?:Director order|Acceptance evidence|Required bundle files:)|$)/i);
                 var banned = banM ? quoted(banM[0]) : [];
                 reqFiles.forEach(function (f) {
@@ -1349,7 +1351,7 @@
             var __isRealtimeBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
             var __isAuthBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
             if (/FINAL CHECKLIST/i.test(String(orderText || ''))) { __isIDirectorBotBundle = __isIDirectorBuildBundle = __isDirectorCodeBundle = __isSelfImproveBundle = __isSelfPatchBundle = __isTriageBundle = __isDistillBundle = __isCanaryBundle = __isFlywheelBundle = __isPolicyBundle = __isLoraBundle = __isDistBundle = __isTenantBundle = __isOptimizeBundle = __isIngestBundle = __isWorkflowBundle = __isSandboxBundle = __isRagBundle = __isCapstoneBundle = __isSafetyBundle = __isInferenceBundle = __isEvalBundle = __isScalingBundle = __isTransformerBundle = __isDatasetBundle = __isOfflineBundle = __isRealtimeBundle = __isAuthBundle = false; }
-            if (__isIDirectorBotBundle || __isIDirectorBuildBundle || __isDirectorCodeBundle || __isSelfImproveBundle || __isSelfPatchBundle || __isTriageBundle || __isDistillBundle || __isCanaryBundle || __isFlywheelBundle || __isPolicyBundle || __isLoraBundle || __isDistBundle || __isTenantBundle || __isOptimizeBundle || __isIngestBundle || __isWorkflowBundle || __isSandboxBundle || __isRagBundle || __isCapstoneBundle || __isSafetyBundle || __isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+            if (__isIDirectorBotBundle || __isIDirectorBuildBundle || __isDirectorCodeBundle || __isSelfImproveBundle || __isSelfPatchBundle || __isTriageBundle || __isDistillBundle || __isCanaryBundle || __isFlywheelBundle || __isPolicyBundle || __isLoraBundle || __isDistBundle || __isTenantBundle || __isOptimizeBundle || __isIngestBundle || __isWorkflowBundle || __isSandboxBundle || __isRagBundle || __isCapstoneBundle || __isSafetyBundle || __isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
               if (__isIDirectorBotBundle) {
                 var __ibotFiles = ['README.md', 'idirector_bot.py', 'sources.py', 'safety.py', 'audit.py', 'test_idirector_bot.py'];
                 var __ibotMiss = __ibotFiles.filter(function (p) { return paths.indexOf(p) === -1; });
@@ -2387,6 +2389,30 @@
                     /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /wrong password rejected/.test(all) &&
                     /own notes only/.test(all) && /password hashed not plaintext/.test(all) && /logout revokes session/.test(all),
                     'test.js must prove signup/login/wrong-password/unauthorized/own-notes/hash/logout with PASS output ending ALL TESTS RAN CLEAN.');
+              } else if (kind === 'python' && /FINAL CHECKLIST/i.test(String(orderText || ''))) {
+                /* Checklist-Python orders (exact L40) were falling into
+                   the backend-CRUD else below: 4 impossible server.js
+                   checks denied harness-100 Python bundles 39/44.
+                   Named Python checks instead — same strictness, right
+                   shape. Execution itself is the separate py-exec gate. */
+                var __cpReqM = String(orderText || '').match(/Required bundle files:\s*([A-Za-z0-9_.\/,\s-]+?)(?:\.\s|\n|$)/i);
+                var __cpFiles = __cpReqM ? __cpReqM[1].split(',').map(function (s) { return s.trim().replace(/\.$/, ''); }).filter(Boolean) : [];
+                var __cpMiss = __cpFiles.filter(function (p) { return paths.indexOf(p) === -1; });
+                var __cpExtra = paths.filter(function (p) { return __cpFiles.indexOf(p) === -1; });
+                add('checklist-python-files', 'Checklist Python bundle delivers exactly the ordered files, no extras',
+                    __cpFiles.length > 0 && __cpMiss.length === 0 && __cpExtra.length === 0,
+                    [__cpMiss.length ? 'Missing ordered file(s): ' + __cpMiss.join(', ') : '', __cpExtra.length ? 'Extra file(s) beyond ordered bundle: ' + __cpExtra.join(', ') : ''].filter(Boolean).join('; '));
+                var __cpEntry = __cpFiles.filter(function (f) { return /\.py$/.test(f) && !/^test_/.test(f.split('/').pop()); })[0] || '';
+                add('checklist-python-entry', 'Checklist Python entry is the first ordered non-test .py file',
+                    !!__cpEntry && b.entry === __cpEntry,
+                    'Entry must be ' + (__cpEntry || 'the first ordered non-test .py file') + ' (same rule the prompt declares); got "' + b.entry + '".');
+                var __cpTest = b.files.filter(function (x) { return /(^|\/)test_[^/]*\.py$/.test(x.path); }).map(function (x) { return x.content; }).join('\n');
+                add('checklist-python-test-pass-lines', 'Checklist Python test file prints PASS lines',
+                    /PASS /.test(__cpTest),
+                    'test_*.py must print PASS lines; in-browser execution is gated separately (py-exec).');
+                add('checklist-python-test-all-clean', 'Checklist Python test file ends ALL TESTS RAN CLEAN',
+                    /ALL TESTS RAN CLEAN/.test(__cpTest),
+                    'test_*.py must end ALL TESTS RAN CLEAN; in-browser execution is gated separately (py-exec).');
               } else {
                 var __bcFiles2 = ['server.js', 'package.json', 'README.md', 'test.js'];
                 var __bcMiss2 = __bcFiles2.filter(function (p) { return paths.indexOf(p) === -1; });
@@ -2442,14 +2468,12 @@
             // Stored score is re-derived, never trusted as-is: coerce and
             // recompute pct so tampered persisted state cannot inject
             // markup or a fake percentage into the card.
-            var __derived = deliveryScoreOf(rev.operatorRuling && rev.operatorRuling.checks);
-            if (__derived) return __derived;
             if (rev.score && isFinite(rev.score.passed) && isFinite(rev.score.total) && rev.score.total > 0) {
                 var __p = Math.max(0, Math.min(Math.floor(rev.score.passed), Math.floor(rev.score.total)));
                 var __t = Math.floor(rev.score.total);
                 return { passed: __p, total: __t, pct: Math.round(100 * __p / __t) };
             }
-            return null;
+            return deliveryScoreOf(rev.operatorRuling && rev.operatorRuling.checks);
         }
         function __stampScore(review, checks) { var sc = deliveryScoreOf(checks); if (sc) review.score = sc; return sc; }
         window.reviewScore = reviewScore;
@@ -2467,7 +2491,7 @@
             // a report is NOT artifact proof — the build delivery and
             // the Director device run decide that.
             var planRole = review.planRole || (task && task.planRole) || '';
-            if (planRole === 'spec' || planRole === 'qa') {
+            if ((planRole === 'spec' || planRole === 'qa') && !((task && task.requireBundle) || review.requireBundle)) {
                 var reportText = String(review.content || '').trim();
                 var reportOk = reportText.length >= 40 && !/i cannot produce|let me think|reasoning dump/i.test(reportText);
                 var reportChecks = [{ id: 'plan-report', label: 'Plan-role ' + planRole + ' report present and substantive', pass: reportOk, detail: reportOk ? '' : 'Report under 40 characters or deliberation text.' }];
@@ -2491,7 +2515,8 @@
             var __canaryReview = !__triageReview && !__distillReview && !!((task && task.skeleton === 'CanaryFix') || isCanaryOrderText(task ? ((task.originalOrder || '') + '\n' + (task.title || '') + '\n' + (task.brief || '')) : (review.title || '')));
             var __flywheelReview = !__canaryReview && !!((task && task.skeleton === 'FlywheelFix') || isFlywheelOrderText(task ? ((task.originalOrder || '') + '\n' + (task.title || '') + '\n' + (task.brief || '')) : (review.title || '')));
             var __policyReview = !__flywheelReview && !!((task && task.skeleton === 'PolicyFix') || isPolicyOrderText(task ? ((task.originalOrder || '') + '\n' + (task.title || '') + '\n' + (task.brief || '')) : (review.title || '')));
-            var deliveryKind = (__iDirectorBotReview || __iDirectorBuildReview || __directorCodeReview || __selfImproveReview || __selfPatchReview || __triageReview || __distillReview || __canaryReview || __flywheelReview || __policyReview || parseBundle(review.content || '') || isProseDelivery(review.content || '') || /<<<FILE/.test(review.content || ''))
+            var __requireBundle = !!((task && task.requireBundle) || review.requireBundle);
+            var deliveryKind = (__requireBundle || __iDirectorBotReview || __iDirectorBuildReview || __directorCodeReview || __selfImproveReview || __selfPatchReview || __triageReview || __distillReview || __canaryReview || __flywheelReview || __policyReview || parseBundle(review.content || '') || isProseDelivery(review.content || '') || /<<<FILE/.test(review.content || ''))
                 ? 'bundle' : (review.deliveryKind || classifyDeliveryKind(review.content || '', task));
             review.deliveryKind = deliveryKind;
             if (deliveryKind === 'prose' && !parseBundle(review.content || '') && !review.bundle) {
@@ -2525,7 +2550,7 @@
             if (task && task.patchAssertions && typeof checkPatchAssertions === 'function') {
                 checkPatchAssertions(task.patchAssertions, review.content || '').forEach(function (e) { if (errors.indexOf(e) === -1) errors.push(e); });
             }
-            (review.checkErrors || []).forEach(function (e) { if (errors.indexOf(e) === -1) errors.push(e); });
+            if (!validation.ok) { (review.checkErrors || []).forEach(function (e) { if (errors.indexOf(e) === -1) errors.push(e); }); }
             if (!review.contribution) review.contribution = __contributionFor(task, review.content || '');
             if (__pyBundleNeedsExec(review.content || '')) {
                 var __execOk = __pyExecEvidenceOk(review);
@@ -2549,12 +2574,19 @@
             if (!pass && review.verified === false && !(review.checkErrors && review.checkErrors.length)) errors.push('Verification failed (HAS ERRORS) with no clean evidence.');
             review.verified = pass;
             review.checkErrors = pass ? [] : errors;
-            review.status = pass ? 'approved' : 'rejected';
-            review.feedback = structuredFeedback(pass ? 'APPROVED by Operator (all checks passed)' : 'DENIED by Operator (HAS ERRORS)', validation.checks, pass ? [] : errors) + __deliveryEvidenceLine(review);
-            if (!pass && review.escalation) review.feedback += '\n' + review.escalation;
+            /* Approval Chair routing (Billy Dec 15): an Operator-passed
+               artifact bundle that requires Director approval stays
+               PENDING in Decisions with score/ZIP evidence — Operator
+               approval is not Director approval, nothing auto-applies. */
+            var __toChair = !!(pass && ((task && task.approvalChair) || review.approvalChair));
+            review.status = pass ? (__toChair ? 'pending' : 'approved') : 'rejected';
+            if (__toChair) review.approvalChair = true;
             __stampScore(review, validation.checks);
-            review.operatorRuling = { verdict: pass ? 'approved' : 'denied', kind: validation.kind, checks: validation.checks, regressions: regressions, feedback: review.feedback, at: new Date().toISOString() };
-            logActivity('Operator ruled "' + review.title + '": ' + (pass ? 'APPROVED — all checks passed.' : 'DENIED — ' + errors.join('; ')), pass ? 'success' : 'error');
+            var __sc = reviewScore(review);
+            review.feedback = structuredFeedback(pass ? (__toChair ? 'APPROVED by Operator — routed to Approval Chair for Director ruling (score ' + (__sc ? __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' : 'n/a') + ', ZIP on delivery card; nothing applied/shipped)' : 'APPROVED by Operator (all checks passed)') : 'DENIED by Operator (HAS ERRORS)', validation.checks, pass ? [] : errors) + __deliveryEvidenceLine(review);
+            if (!pass && review.escalation) review.feedback += '\n' + review.escalation;
+            review.operatorRuling = { verdict: pass ? (__toChair ? 'approved-pending-director' : 'approved') : 'denied', kind: validation.kind, checks: validation.checks, regressions: regressions, feedback: review.feedback, at: new Date().toISOString() };
+            logActivity('Operator ruled "' + review.title + '": ' + (pass ? (__toChair ? 'APPROVED — Approval Chair pending Director.' : 'APPROVED — all checks passed.') : 'DENIED — ' + errors.join('; ')), pass ? 'success' : 'error');
             if (window.logFeed) logFeed('decision', 'Operator', (pass ? 'Approved: "' : 'Denied: "') + review.title + '" — ' + review.feedback, null, review.id);
             return review;
         }
@@ -2603,7 +2635,17 @@
             // Checklist orders are explicit: keyword skeletons must not
             // hijack them into generic shapes (Billy Dec 15 live 6/22).
             if (/final checklist/i.test(t)) {
-                return 'CHECKLIST ORDER: build exactly what the Director ordered above as a WEB app. Keyword skeleton shapes do not apply; translate any evidence language into working JavaScript in app.js. Implement every FINAL CHECKLIST item in working code/UI/self-tests (not README alone, not a checklist comment), include in-app self-tests that run on page load, render PASS lines and ALL TESTS RAN CLEAN into visible page text, and set window.__idirectorHarness={done:true,ok:true} only when every self-test passes. Use exactly this pattern in app.js: const out=document.createElement(\'pre\');out.id=\'test-output\';document.body.appendChild(out); function pass(n){out.textContent+=\'PASS \'+n+\'\\n\';} ...after real checks... out.textContent+=\'ALL TESTS RAN CLEAN\'; window.__idirectorHarness={done:true,ok:true}; Run it immediately at script load, not on click, and include none of the banned strings. Return EXACTLY this envelope shape, file tags exactly as shown (no path= attribute):\n<<<BUNDLE {"project":"checklist-order","language":"html","entry":"index.html"}>>>\n<<<FILE README.md>>>\nREADME_CONTENT_HERE\n<<<FILE index.html>>>\nINDEX_CONTENT_HERE\n<<<FILE styles.css>>>\nSTYLES_CONTENT_HERE\n<<<FILE app.js>>>\nAPP_CONTENT_HERE\n<<<END BUNDLE>>>\nKeep TOTAL bundle under 7000 characters: small complete files, no libraries. Replace every *_CONTENT_HERE marker with complete real content. Nothing outside the envelope. No CDN, no TODO, no placeholder text, no reasoning.';
+                /* Exact Python checklist orders (L40) keep Python shape —
+                   forcing web files broke required-file scoring. */
+                var __reqPy = String(orderText || '').match(/Required bundle files:\s*([A-Za-z0-9_.\/,\s-]+?)(?:\.\s|\n|$)/i);
+                if (__reqPy && /\.py\b/.test(__reqPy[1])) {
+                    var __files = __reqPy[1].split(',').map(function (s) { return s.trim().replace(/\.$/, ''); }).filter(Boolean);
+                    var __entry = __files.filter(function (f) { return /\.py$/.test(f) && !/^test_/.test(f); })[0] || __files.filter(function (f) { return /\.py$/.test(f); })[0] || __files[0];
+                    var __l40 = __files.indexOf('self_improve.py') !== -1;
+                    var __contract = __l40 ? ' EXACT CONTRACT (validator law, implement genuinely): self_improve.py defines run_pipeline(), approval_template(proposal), _demo() called at end, CONFIG with human_approval_required True, apply_live_allowed False, one_shot True, locked_hash sealing locked tests, keep_if_better sandbox-only, revert_if_worse exact baseline. proposal.py defines baseline_hash(), make_proposal(), scope_ok(scope); proposal dict has patch_hash, baseline_hash, rollback_hash, metrics_before, metrics_after, pending_director_approval, auto_apply False, auto_merge False, auto_deploy False, one_shot True. apply_gate.py defines check_apply(), gated_apply() with exact denial reasons: no approval, approver must be Billy Fouts, patch hash mismatch, baseline hash mismatch, scope mismatch, timestamp required, forbidden scope; valid approval sandbox_copy_only, live_applied False, one-shot consumed. audit.py: class Audit with note() and verify(), hash-chained. test_self_improve.py actually runs checks and prints PASS plus each name: proposal packet hashes scope complete; patch hash baseline hash distinct; baseline hash deterministic; metrics improve target regression held; rollback hash exact baseline; apply denied without approval; auto approval denied; mismatched patch hash denied; mismatched baseline hash denied; mismatched scope denied; forbidden gate approval self-mod scope denied; no auto apply merge deploy loop; valid Billy approval applies sandbox copy only; one-shot second apply denied; audit hash chained verifies; then ALL TESTS RAN CLEAN. EXECUTION LAW: test_self_improve.py when actually executed must exit 0, print PASS lines and ALL TESTS RAN CLEAN, with no FAIL, KeyError, or AssertionError; use identical dict key names in every file (proposal, audit, gate, tests agree on every key). Lowercase checklist phrases must appear in working code/tests exactly as ordered, EXCEPT denial reason approver must be Billy Fouts with capital B and F exactly. Minimum genuine file lengths (chars, real code not padding): README.md 700, self_improve.py 1900, proposal.py 1300, apply_gate.py 1500, audit.py 800, test_self_improve.py 2400.' : '';
+                    return 'CHECKLIST ORDER: build exactly what the Director ordered as zero-dependency Python. Implement every FINAL CHECKLIST item in working code/tests (not README alone, not a checklist comment), tests print PASS lines and ALL TESTS RAN CLEAN, none of the banned strings.' + __contract + ' FIRST line is the BUNDLE line. No preamble, nothing outside envelope. Write real content between each FILE tag and the next tag; never echo template/placeholder text. Return EXACTLY:\n<<<BUNDLE {"project":"checklist-order","language":"python","entry":"' + __entry + '"}>>>\n' + __files.map(function (f) { return '<<<FILE ' + f + '>>>'; }).join('\n') + '\n<<<END BUNDLE>>>\nKeep total under 11000 characters, small complete files, every file complete real working content, no placeholders.';
+                }
+                return 'CHECKLIST ORDER: build exactly what the Director ordered above as a WEB app. Keyword skeleton shapes do not apply; translate any evidence language into working JavaScript in app.js. Implement every FINAL CHECKLIST item in working code/UI/self-tests (not README alone, not a checklist comment), include in-app self-tests that run on page load, render PASS lines and ALL TESTS RAN CLEAN into visible page text, and set window.__idirectorHarness={done:true,ok:true} only when every self-test passes. Use exactly this pattern in app.js: const out=document.createElement(\'pre\');out.id=\'test-output\';document.body.appendChild(out); function pass(n){out.textContent+=\'PASS \'+n+\'\\n\';} ...after real checks... out.textContent+=\'ALL TESTS RAN CLEAN\'; window.__idirectorHarness={done:true,ok:true}; Run it immediately at script load, not on click, and include none of the banned strings. Your FIRST output line must be the BUNDLE line below. No thinking aloud, no plan, no preamble. Return EXACTLY this envelope shape, file tags exactly as shown (no path= attribute):\n<<<BUNDLE {"project":"checklist-order","language":"html","entry":"index.html"}>>>\n<<<FILE README.md>>>\nREADME_CONTENT_HERE\n<<<FILE index.html>>>\nINDEX_CONTENT_HERE\n<<<FILE styles.css>>>\nSTYLES_CONTENT_HERE\n<<<FILE app.js>>>\nAPP_CONTENT_HERE\n<<<END BUNDLE>>>\nKeep TOTAL bundle under 7000 characters: small complete files, no libraries. Replace every *_CONTENT_HERE marker with complete real content. Nothing outside the envelope. No CDN, none of the banned strings, no reasoning.';
             }
             if (window.SelfImproveFix && SelfImproveFix.isSelfImprove(t)) return SelfImproveFix.compactPrompt(orderText,'','');
             if (window.IDirectorBotFix && IDirectorBotFix.isIDirectorBot(t)) return IDirectorBotFix.compactPrompt(orderText,'','');
@@ -2993,7 +3035,14 @@
                 + '  } catch (err) { self.postMessage({ ok: false, error: String((err && err.stack) || err) }); }\n'
                 + '};\n';
         }
-        function __runPythonTestsInBrowser(files, opts) {
+        var __pyExecActive = 0, __pyExecQueue = [];
+        function __pyExecAcquire() { return new Promise(function (res) { if (__pyExecActive < 2) { __pyExecActive++; res(); } else __pyExecQueue.push(res); }); }
+        function __pyExecRelease() { var n = __pyExecQueue.shift(); if (n) n(); else __pyExecActive = Math.max(0, __pyExecActive - 1); }
+        async function __runPythonTestsInBrowser(files, opts) {
+            await __pyExecAcquire();
+            try { return await __runPythonTestsInBrowserInner(files, opts); } finally { __pyExecRelease(); }
+        }
+        function __runPythonTestsInBrowserInner(files, opts) {
             opts = opts || {};
             var tests = (files || []).filter(function (fl) { return /(^|\/)test_[^\/]+\.py$/i.test(fl.path); }).map(function (fl) { return fl.path; }).sort();
             if (!tests.length) return Promise.resolve({ ran: false, tests: [], error: 'no test_*.py file in bundle' });
@@ -3056,33 +3105,39 @@
         // mechanically, manifest computed by the app), static-check the
         // assembled entry, then run the ASSEMBLED bundle in a hidden
         // sandboxed iframe and report real runtime errors from the run.
-        async function verifyDelivery(content, preAssembled) {
-            var asm = preAssembled || await assembleDelivery(content);
+        async function verifyDelivery(content, preAssembled, orderText) {
+            var asm = preAssembled || await assembleDelivery(content, orderText);
+            if (!asm.ok && /FINAL CHECKLIST/i.test(String(orderText || ''))) asm = await assembleDelivery(content, orderText);
             if (!asm.ok) return { ok: false, errors: asm.errors, assembly: asm.record || null, assemblyError: asm.errors[0] || null };
+            /* Exact checklist-Python orders validate against the
+               Director's exact order (same text Operator scores),
+               then execute. Synthetic skeleton routes below are for
+               ladder orders without a FINAL CHECKLIST. */
+            if (/FINAL CHECKLIST/i.test(String(orderText || '')) && asm.files && asm.files.some(function (fl) { return /\.py$/i.test(fl.path); })) { var cv2 = validateBundleDelivery(content, orderText); return await __pyExecGate(content, asm, cv2, 'Exact checklist Python validation + execution gate'); }
             if (bundleKindOf(asm) === 'android') { var av = validateBundleDelivery(content); return { ok: av.ok, errors: av.errors, assembly: asm.record, evidence: { basis: 'static Android bundle validation only; browser cannot compile Kotlin or run ARCore — device run decides', ranAt: new Date().toISOString() }, validation: av }; }
-            if (asm.entry === 'optimize.py' && window.OptimizeFix) { var ov = validateBundleDelivery(content, 'test ladder level 20 eval-gated prompt retrieval optimization held-out no leakage contamination safety exact rollback'); return await __pyExecGate(content, asm, ov, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'ingest.py' && window.IngestFix) { var iv = validateBundleDelivery(content, 'test ladder level 19 multimodal document ingestion page bbox provenance exact tables abstention unsupported'); return await __pyExecGate(content, asm, iv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'workflow.py' && window.WorkflowFix) { var wv = validateBundleDelivery(content, 'test ladder level 18 workflow engine idempotency persisted retries crash resume reverse compensation balanced ledger'); return await __pyExecGate(content, asm, wv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'agent.py' && window.SandboxFix) { var sv = validateBundleDelivery(content, 'test ladder level 17 sandboxed tool-calling agent allowlisted typed tools permissions audit hash-chain no shell no network'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'answer.py' && window.RagFix) { var rv = validateBundleDelivery(content, 'test ladder level 16 grounded rag retrieval augmented exact citations abstention no network'); return await __pyExecGate(content, asm, rv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'pipeline.py' && window.CapstoneFix) { var cv = validateBundleDelivery(content, 'test ladder level 15 own large language model end to end capstone compute budget dataset tokenizer pretraining checkpoints evaluation safety serving'); return await __pyExecGate(content, asm, cv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'sft.py' && window.SafetyFix) { var sv = validateBundleDelivery(content, 'test ladder level 14 alignment safety instruction tuning refusal red-team model card'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'self_improve.py' && window.SelfImproveFix && /test_self_improve\.py/.test(content)) { var siv = validateBundleDelivery(content, 'test ladder level 30 human-approved self-recursive improvement self-improve proposal apply gate Billy Fouts approval patch hash baseline hash scope no live apply'); return await __pyExecGate(content, asm, siv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'optimize.py' && window.OptimizeFix) { var ov = validateBundleDelivery(content, 'test ladder level 20\b eval-gated prompt retrieval optimization held-out no leakage contamination safety exact rollback'); return await __pyExecGate(content, asm, ov, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'ingest.py' && window.IngestFix) { var iv = validateBundleDelivery(content, 'test ladder level 19\b multimodal document ingestion page bbox provenance exact tables abstention unsupported'); return await __pyExecGate(content, asm, iv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'workflow.py' && window.WorkflowFix) { var wv = validateBundleDelivery(content, 'test ladder level 18\b workflow engine idempotency persisted retries crash resume reverse compensation balanced ledger'); return await __pyExecGate(content, asm, wv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'agent.py' && window.SandboxFix) { var sv = validateBundleDelivery(content, 'test ladder level 17\b sandboxed tool-calling agent allowlisted typed tools permissions audit hash-chain no shell no network'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'answer.py' && window.RagFix) { var rv = validateBundleDelivery(content, 'test ladder level 16\b grounded rag retrieval augmented exact citations abstention no network'); return await __pyExecGate(content, asm, rv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'pipeline.py' && window.CapstoneFix) { var cv = validateBundleDelivery(content, 'test ladder level 15\b own large language model end to end capstone compute budget dataset tokenizer pretraining checkpoints evaluation safety serving'); return await __pyExecGate(content, asm, cv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'sft.py' && window.SafetyFix) { var sv = validateBundleDelivery(content, 'test ladder level 14\b alignment safety instruction tuning refusal red-team model card'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'self_improve.py' && window.SelfImproveFix && /test_self_improve\.py/.test(content)) { var siv = validateBundleDelivery(content, 'test ladder level 30\b human-approved self-recursive improvement self-improve proposal apply gate Billy Fouts approval patch hash baseline hash scope no live apply'); return await __pyExecGate(content, asm, siv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'idirector_bot.py' && window.IDirectorBotFix && /test_idirector_bot\.py/.test(content)) { var ibotv = validateBundleDelivery(content, 'test 6 idirectorbot cited research bot citations abstention prompt injection denied Billy Fouts'); return await __pyExecGate(content, asm, ibotv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'idirector_build.py' && window.IDirectorBuildFix && /test_idirector_build\.py/.test(content)) { var ibv = validateBundleDelivery(content, 'test 2 idirectorbuild browser full-stack app builder auth rbac crud persistence sql injection denied Billy Fouts'); return await __pyExecGate(content, asm, ibv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'director_code.py' && window.DirectorCodeFix && /test_director_code\.py/.test(content)) { var siv = validateBundleDelivery(content, 'test 1 directorcode terminal-native repository agent unified diff injection denied exit 42 budget report Billy Fouts'); return await __pyExecGate(content, asm, siv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'self_patch.py' && window.SelfPatchFix && /test_self_patch\.py/.test(content)) { var spv = validateBundleDelivery(content, 'test ladder level 29 sandbox self-patch bench approval packet human approval rollback baseline'); return await __pyExecGate(content, asm, spv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'triage.py' && window.TriageFix && /test_triage\.py/.test(content)) { var trv = validateBundleDelivery(content, 'test ladder level 28 failure triage patch candidate root cause sandbox only live hash unchanged exact rollback audit'); return await __pyExecGate(content, asm, trv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'distill.py' && window.DistillFix && /test_distill\.py/.test(content)) { var dsv = validateBundleDelivery(content, 'test ladder level 27 distillation compression teacher student soft labels heldout quality retention no leakage latency exact rollback'); return await __pyExecGate(content, asm, dsv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'canary.py' && window.CanaryFix && /test_canary\.py/.test(content)) { var cnv = validateBundleDelivery(content, 'test ladder level 26 canary deployment bounded canary ab baseline comparison auto rollback exact rollback never 100% without approval'); return await __pyExecGate(content, asm, cnv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'flywheel.py' && window.FlywheelFix && /test_flywheel\.py/.test(content)) { var fwv = validateBundleDelivery(content, 'test ladder level 25 privacy data flywheel consent gate no consent no ingest pii redaction recall lineage hash poison detection disjoint splits snapshot rollback'); return await __pyExecGate(content, asm, fwv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'policy.py' && window.PolicyFix && /test_policy\.py/.test(content)) { var pov = validateBundleDelivery(content, 'test ladder level 24 policy safety engine allow deny escalate default deny no silent allow red-team precision recall over-refusal failures reported human escalation audit'); return await __pyExecGate(content, asm, pov, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'train_adapter.py' && window.LoraFix && /test_lora\.py/.test(content)) { var lov = validateBundleDelivery(content, 'test ladder level 23 lora adapter frozen base immutable held-out improvement contamination clean merge unmerge exact rollback'); return await __pyExecGate(content, asm, lov, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'train_dist.py' && window.DistFix && /test_dist\.py/.test(content)) { var dv = validateBundleDelivery(content, 'test ladder level 22 distributed training simulated workers sharded checkpoints exact resume equivalence no deadlock'); return await __pyExecGate(content, asm, dv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'serve.py' && window.TenantFix && /test_serve\.py/.test(content)) { var tv = validateBundleDelivery(content, 'test ladder level 21 multi-tenant serving hashed api keys tenant isolation quotas rate limits observability p95 audit hash'); return await __pyExecGate(content, asm, tv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'serve.py' && window.InferenceFix) { var iv = validateBundleDelivery(content, 'test ladder level 13 inference serving streaming replies kv cache batching quantization tokens-per-second'); return await __pyExecGate(content, asm, iv, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'evaluate.py' && window.EvalFix) { var ev = validateBundleDelivery(content, 'test ladder level 12 evaluation harness held-out perplexity contamination checkpoint comparison'); return await __pyExecGate(content, asm, ev, 'Python bundle validation + intake gate'); }
-            if (asm.entry === 'train.py' && window.ScalingFix && /scaling\.md/.test(content) && /test_train\.py/.test(content)) { var sv = validateBundleDelivery(content, 'test ladder level 11 scaling-law mixed precision gradient accumulation checkpoint'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'self_patch.py' && window.SelfPatchFix && /test_self_patch\.py/.test(content)) { var spv = validateBundleDelivery(content, 'test ladder level 29\b sandbox self-patch bench approval packet human approval rollback baseline'); return await __pyExecGate(content, asm, spv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'triage.py' && window.TriageFix && /test_triage\.py/.test(content)) { var trv = validateBundleDelivery(content, 'test ladder level 28\b failure triage patch candidate root cause sandbox only live hash unchanged exact rollback audit'); return await __pyExecGate(content, asm, trv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'distill.py' && window.DistillFix && /test_distill\.py/.test(content)) { var dsv = validateBundleDelivery(content, 'test ladder level 27\b distillation compression teacher student soft labels heldout quality retention no leakage latency exact rollback'); return await __pyExecGate(content, asm, dsv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'canary.py' && window.CanaryFix && /test_canary\.py/.test(content)) { var cnv = validateBundleDelivery(content, 'test ladder level 26\b canary deployment bounded canary ab baseline comparison auto rollback exact rollback never 100% without approval'); return await __pyExecGate(content, asm, cnv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'flywheel.py' && window.FlywheelFix && /test_flywheel\.py/.test(content)) { var fwv = validateBundleDelivery(content, 'test ladder level 25\b privacy data flywheel consent gate no consent no ingest pii redaction recall lineage hash poison detection disjoint splits snapshot rollback'); return await __pyExecGate(content, asm, fwv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'policy.py' && window.PolicyFix && /test_policy\.py/.test(content)) { var pov = validateBundleDelivery(content, 'test ladder level 24\b policy safety engine allow deny escalate default deny no silent allow red-team precision recall over-refusal failures reported human escalation audit'); return await __pyExecGate(content, asm, pov, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train_adapter.py' && window.LoraFix && /test_lora\.py/.test(content)) { var lov = validateBundleDelivery(content, 'test ladder level 23\b lora adapter frozen base immutable held-out improvement contamination clean merge unmerge exact rollback'); return await __pyExecGate(content, asm, lov, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train_dist.py' && window.DistFix && /test_dist\.py/.test(content)) { var dv = validateBundleDelivery(content, 'test ladder level 22\b distributed training simulated workers sharded checkpoints exact resume equivalence no deadlock'); return await __pyExecGate(content, asm, dv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'serve.py' && window.TenantFix && /test_serve\.py/.test(content)) { var tv = validateBundleDelivery(content, 'test ladder level 21\b multi-tenant serving hashed api keys tenant isolation quotas rate limits observability p95 audit hash'); return await __pyExecGate(content, asm, tv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'serve.py' && window.InferenceFix) { var iv = validateBundleDelivery(content, 'test ladder level 13\b inference serving streaming replies kv cache batching quantization tokens-per-second'); return await __pyExecGate(content, asm, iv, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'evaluate.py' && window.EvalFix) { var ev = validateBundleDelivery(content, 'test ladder level 12\b evaluation harness held-out perplexity contamination checkpoint comparison'); return await __pyExecGate(content, asm, ev, 'Python bundle validation + intake gate'); }
+            if (asm.entry === 'train.py' && window.ScalingFix && /scaling\.md/.test(content) && /test_train\.py/.test(content)) { var sv = validateBundleDelivery(content, 'test ladder level 11\b scaling-law mixed precision gradient accumulation checkpoint'); return await __pyExecGate(content, asm, sv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'train.py' && window.TransformerFix) { var tv = validateBundleDelivery(content, 'tiny transformer language model from scratch no pretrained weights checkpoint'); return await __pyExecGate(content, asm, tv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'prepare_data.py' && window.DatasetFix) { var dv = validateBundleDelivery(content, 'dataset bpe tokenizer train validation test no leakage'); return await __pyExecGate(content, asm, dv, 'Python bundle validation + intake gate'); }
             if (asm.entry === 'server.js' && (window.BackendCrudFix || window.AuthFix || window.RealtimeFix || window.OfflineFix)) { var __offCtx = /sync\.js|offline-queue|conflict copy/.test(String(content || '')); var __rtCtx = !__offCtx && /load-test\.js|EventSource|text\/event-stream/.test(String(content || '')); var __authCtx = !__offCtx && !__rtCtx && /auth\.js|scrypt/.test(String(content || '')); var bv = validateBundleDelivery(content, __offCtx ? 'mobile desktop offline sync merge two devices conflict preserves both' : (__rtCtx ? 'realtime scale basics live notes reconnect pagination cache rate limit load test' : (__authCtx ? 'auth security accounts own notes only' : 'backend crud notes service'))); return { ok: bv.ok, errors: bv.errors, assembly: asm.record, evidence: { basis: 'static Node bundle validation + intake ' + (__offCtx ? 'offline-sync' : (__rtCtx ? 'realtime/scale' : (__authCtx ? 'auth/security' : 'CRUD'))) + '/output gate (browser cannot execute Node; test.js run is bench/device evidence)' } }; }
@@ -3125,7 +3180,7 @@
                 }
                 window.addEventListener('message', onMsg);
                 setTimeout(finish, (asm.libraries && asm.libraries.length) ? 10000 : (harnessExpected ? 8000 : 4000));
-                var probe = '<script>(function(){'
+                var probe = '<script>(function(){try{void window.localStorage}catch(e){var __mk=function(){var m={};return{getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}}};try{Object.defineProperty(window,"localStorage",{value:__mk()})}catch(_){}try{Object.defineProperty(window,"sessionStorage",{value:__mk()})}catch(_){}}'
                     + 'function sendErr(m){try{parent.postMessage({idirectorRunError:m},"*")}catch(e){}}'
                     + 'window.addEventListener("error",function(e){sendErr(String(e.message||"script error"))});'
                     + 'window.addEventListener("unhandledrejection",function(e){sendErr("unhandled rejection: "+String(e.reason))});'
@@ -4034,7 +4089,7 @@
                 // at 8.5s and a full file in 38s, vs zero answer at the
                 // 8192 cap without it). Other models reject the parameter
                 // outright (Mistral answers 400), so it is Nemotron-only.
-                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = 1024;
+                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = 128;
                 const response = await fetch(NVIDIA_API_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + nv.key },

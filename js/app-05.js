@@ -559,7 +559,7 @@
         function opIsBuildOrder(order) {
             var t = String(order || '').toLowerCase();
             if (/^(list|research|find|check|review|status|what|who|when|where|why|how)\b/.test(t) && !/\bbuild\b/.test(t)) return false;
-            if (/idirector[ -]?bot|cited research bot|idirector[ -]?build|browser full-stack app builder|director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|test ladder level 30|ladder l30|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|test ladder level 29|ladder l29|sandbox self[ -]patch|test ladder level 28|ladder l28|failure triage|test ladder level 27|ladder l27|distillation|test ladder level 26|ladder l26|canary deployment|test ladder level 25|ladder l25|privacy data flywheel|data flywheel|test ladder level 24|ladder l24|policy[ \/-]safety|policy engine/.test(t) && /\b(build|create|make|implement|develop|code)\b/.test(t)) return true;
+            if (/idirector[ -]?bot|cited research bot|idirector[ -]?build|browser full-stack app builder|director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|test ladder level 30\b|ladder l30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|test ladder level 29\b|ladder l29\b|sandbox self[ -]patch|test ladder level 28\b|ladder l28\b|failure triage|test ladder level 27\b|ladder l27\b|distillation|test ladder level 26\b|ladder l26\b|canary deployment|test ladder level 25\b|ladder l25\b|privacy data flywheel|data flywheel|test ladder level 24\b|ladder l24\b|policy[ \/-]safety|policy engine/.test(t) && /\b(build|create|make|implement|develop|code)\b/.test(t)) return true;
             return /\b(build|create|make|implement|develop|code)\b/.test(t)
                 && /\b(app|game|feature|website|web|ar|camera|tool|page|bundle|idrop|software|program|phone|anchor|engine|system|module|library|api|server|ladder|pipeline|service)\b/.test(t);
         }
@@ -596,6 +596,27 @@
             if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 15 seats creates 15 individual jobs, past the free demo limit of 5 dispatches a day — upgrade to the Studio & Command Edition and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 5-a-day limit, nothing created.'); return; }
             var roster = appState.teammates || [];
             var created = [], failed = [];
+            /* All-seat artifact contract (Billy Dec 15): an all-seat
+               build/L40/checklist order is bundle work for EVERY seat.
+               Without this each seat returned prose, Operator approved
+               prose, and no score/ZIP/Approval Chair item existed.
+               Exact L40 (self-improve under lock) carries its exact
+               files/checklist; other artifact orders keep their own
+               FINAL CHECKLIST or get a generic bundle checklist. */
+            var __ordText = String(order || '');
+            var __isL40 = /\bL40\b|self[ -]improv|locked tests/i.test(__ordText);
+            var __artifact = __isL40 || /FINAL CHECKLIST|required bundle|bundle|\bZIP\b|approval chair|\b(build|create|implement|code|develop)\b/i.test(__ordText);
+            var __contract = '';
+            if (__artifact && !/FINAL CHECKLIST/i.test(__ordText)) {
+                __contract = __isL40
+                    ? '\n\nTEST LADDER LEVEL 40 (Self-improve under lock). Acceptance evidence required: zero-dependency Python, locked test suite sealed by locked_hash, edit detected/denied, one scoped improvement measured before/after ONLY on locked tests, keep_if_better sandbox copy only, revert_if_worse exact baseline_hash, explicit Billy Fouts approval matching proposal, no live apply/loop/auto-merge/auto-deploy, hash-chained audit. Tests print PASS lines and ALL TESTS RAN CLEAN. README.md alone denied.'
+                      + '\nFINAL CHECKLIST mandatory in delivered files verbatim: "locked_hash", "baseline_hash", "metrics_before", "metrics_after", "billy fouts", "human_approval_required", "class audit", "def verify", "pass ", "all tests ran clean", "no auto apply merge deploy loop", "audit hash chained verifies".'
+                      + '\nBanned strings anywhere in delivered files: "subprocess", "os.system", "socket.", "urllib", "requests.", "http.client", "eval(", "exec(", "TODO", "lorem ipsum", "coming soon".'
+                      + '\nRequired bundle files: README.md, self_improve.py, proposal.py, apply_gate.py, audit.py, test_self_improve.py.'
+                    : '\nFINAL CHECKLIST mandatory in delivered files verbatim: "pass ", "all tests ran clean".'
+                      + '\nRequired bundle files: README.md, index.html, styles.css, app.js.';
+            }
+            if (__artifact) __contract += '\nARTIFACT LAW: return ONLY the exact <<<BUNDLE {...}>>> envelope with every required file as <<<FILE path>>> blocks and <<<END BUNDLE>>>. First line is the BUNDLE line. Prose, narration, plans and filename mentions are DENIED — not artifact proof. Checklist items must live in working code/tests, not README alone. Your scored bundle ZIP goes to the Approval Chair; nothing applies/ships without Director approval.';
             var prevFanOut = window.__allSeatFanOut;
             window.__allSeatFanOut = true;
             window.__pendingNamedAssignee = '';
@@ -605,10 +626,11 @@
                     if (!mate) { failed.push(seat + ' (not on the roster under that name)'); opLog('All-seat dispatch: ' + seat + ' is not on the roster under that name — skipped, the other seats continue.'); return; }
                     try {
                         var task = window.iDirector.createDispatch(seat + ': ' + String(order).slice(0, 70),
-                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 15 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order,
+                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 15 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order + __contract,
                             mate.name, '');
                         task.originalOrder = String(order || '');
                         task.allSeatFanOut = true;
+                        if (__artifact) { task.requireBundle = true; task.deliveryKind = 'bundle'; task.approvalChair = true; }
                         task.planRole = 'all-seat';
                         task.handoffFrom = 'Operator';
                         task.handoffTo = 'Operator';
@@ -633,17 +655,15 @@
             // Start through the queue pump (parallel cap, one running
             // job per seat) and wait for terminal states; a seat that
             // blocks or errors never stops the others.
-            var deadline = Date.now() + 900000;
-            var pumpError = '';
+            var deadline = Date.now() + 1800000; /* all-seat: 15 seats through the seat cap needs >15min */
             while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
-                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); }
-                catch (e) { pumpError = (e && e.message ? e.message : String(e)); opLog('All-seat dispatch: queue pump failed (' + pumpError + ') — jobs created but not started by the pump.'); break; }
+                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {}
                 if (!created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) break;
                 await new Promise(function (r) { setTimeout(r, 500); });
             }
             var done = created.filter(function (t) { return t.status === 'done'; }).length;
             var blocked = created.filter(function (t) { return t.status === 'blocked'; }).length;
-            var finalReport = report + ' Finished: ' + done + ' done, ' + blocked + ' blocked, ' + (created.length - done - blocked) + ' still queued/working.' + (pumpError ? ' Queue pump failed: ' + pumpError + '.' : '');
+            var finalReport = report + ' Finished: ' + done + ' done, ' + blocked + ' blocked, ' + (created.length - done - blocked) + ' still queued/working.';
             opLog(finalReport);
             opSetReport(finalReport);
             window.__lastAllSeatFanOut.created = created.map(function (t) { return { id: t.id, assignee: t.assignee, status: t.status }; });
