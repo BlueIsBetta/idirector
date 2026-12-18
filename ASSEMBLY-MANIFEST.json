@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12213804,
+  "total_bytes_listed": 12218946,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -422,8 +422,8 @@
     },
     {
       "path": "idirector/checks.py",
-      "bytes": 31073,
-      "sha256": "4bf1ff6ab31f10e2fa6f2f6228af7b010a9e5fabe32347af2a5d2b86d7ae2fef"
+      "bytes": 35323,
+      "sha256": "ec91c193788346bf55b348a19a40052e63b274ee25cf86430f3b3aa49f9acc45"
     },
     {
       "path": "idirector/cli.py",
@@ -472,13 +472,13 @@
     },
     {
       "path": "idirector/gates.py",
-      "bytes": 27239,
-      "sha256": "40bb1fd2660d7f7a440a2a237ce800f4bf250ac8a029a4244fcea4c6de1e3773"
+      "bytes": 28039,
+      "sha256": "31753f390b44f63ddf99593378a290ead3895bd9db2866b30d14f61fb79db0e3"
     },
     {
       "path": "idirector/golden_parity.py",
-      "bytes": 36072,
-      "sha256": "ad7e07bf4e5cec0c272eebc8a67f6d541d7850e0ed45a079987fc9c44274c420"
+      "bytes": 36106,
+      "sha256": "50b2234ae6f8c7601cb12be3ec3f9302325c6f025b385265fda4682c62bc364e"
     },
     {
       "path": "idirector/hosting.py",
@@ -487,8 +487,8 @@
     },
     {
       "path": "idirector/inventory.py",
-      "bytes": 3252,
-      "sha256": "0abebb3f9b6f06d45e737cc6501dde00b0627fc6c581c07ef76b2d5c9c534747"
+      "bytes": 3310,
+      "sha256": "d49f70d92a83920e343a09c91b1d8c827c348f592aef31930291284e97d4022b"
     },
     {
       "path": "idirector/license.py",

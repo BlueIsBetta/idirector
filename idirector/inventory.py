@@ -30,7 +30,8 @@ def inventory_dir(root: str) -> dict[str, Any]:
     if not os.path.isdir(root):
         raise InvalidError(f"not a directory: {root}")
     files: list[dict[str, Any]] = []
-    for dirpath, _dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d != ".git"]
         for fn in filenames:
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, root).replace(os.sep, "/")

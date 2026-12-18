@@ -39,6 +39,7 @@ def tree_fingerprint(root: Path = APP_ROOT) -> tuple[int, str]:
         p.relative_to(root).as_posix()
         for p in root.rglob("*")
         if p.is_file() and "__pycache__" not in p.parts
+        and ".git" not in p.parts
         and p.suffix != ".pyc")
     h = hashlib.sha256()
     for rel in files:

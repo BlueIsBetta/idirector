@@ -103,7 +103,7 @@ def tree_fingerprint(root: str) -> str:
                            field="candidate_path")
     entries: list[tuple[str, str]] = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+        dirnames[:] = [d for d in dirnames if d not in ("__pycache__", ".git")]
         for fn in filenames:
             if fn.endswith(".pyc"):
                 continue
@@ -196,6 +196,40 @@ def load_gate_definitions(gate: str, path: str | None = None) -> Any:
                     params.get("candidate_fingerprint", "")):
                 raise InvalidError(
                     f"{d['id']} manual_evidence is not fingerprint-bound")
+    # Critical parameters are pinned too, not only (id, kind): a substituted
+    # definitions file must not weaken needles, labels, expected values, or
+    # golden tolerances while keeping the pinned row set.
+    if gate == "l43":
+        for d, seat in zip(checks, [s for s in BUILDER_SEATS for _ in (0, 1)]):
+            params = d.get("parameters") or {}
+            if params.get("member") != seat:
+                raise InvalidError(f"{d['id']} member is pinned to {seat}")
+            if d["kind"] == "file_contains":
+                if params.get("needle") != f'"{seat}"' or params.get("path") != "{candidate_path}/idirector/teams.py":
+                    raise InvalidError(f"{d['id']} seat needle/path is pinned")
+            else:
+                if params.get("allowed_evidence_labels") != ["live", "staging"]:
+                    raise InvalidError(f"{d['id']} labels are pinned to live/staging")
+                if params.get("expected_values") != {"member": seat, "mode": "parallel_team"}:
+                    raise InvalidError(f"{d['id']} expected member/mode is pinned")
+                if set(params.get("required_fields") or {}) != {"member", "mode", "task_id", "started_at", "finished_at", "overlapping_seats", "shared_state_path"}:
+                    raise InvalidError(f"{d['id']} required_fields are pinned")
+    if gate == "golden_parity":
+        if data.get("tolerances") != {"differing_files": 0, "only_in_staging": 0, "only_in_golden": 0}:
+            raise InvalidError("golden tolerances are pinned at zero")
+        rules = data.get("comparison_rules") or {}
+        if rules.get("allowed_differences") != [] or rules.get("identical_required") is not True or rules.get("only_in_staging_allowed") is not False or rules.get("only_in_golden_allowed") is not False:
+            raise InvalidError("golden comparison_rules are pinned")
+        by_id = {d["id"]: (d.get("parameters") or {}) for d in checks}
+        for cid, ph in (("GOLD-01", "{golden_path}"), ("GOLD-02", "{staging_path}"), ("GOLD-03", "{production_path}")):
+            if by_id[cid].get("path") != ph:
+                raise InvalidError(f"{cid} path is pinned to {ph}")
+        if by_id["GOLD-04"].get("allowed_evidence_labels") != ["bench", "staging"]:
+            raise InvalidError("GOLD-04 labels are pinned")
+        if by_id["GOLD-05"].get("allowed_evidence_labels") != ["director_decision"] or by_id["GOLD-05"].get("expected_any_of") != {"decision": ["allowed_differences_approved", "none"], "decided_by": ["Director", "Billy"]}:
+            raise InvalidError("GOLD-05 Director decision contract is pinned")
+        if by_id["GOLD-06"].get("allowed_evidence_labels") != ["director_decision", "staging"] or by_id["GOLD-06"].get("expected_values") != {"verdict": "pass"}:
+            raise InvalidError("GOLD-06 verdict contract is pinned")
     return data
 
 
@@ -352,6 +386,30 @@ def validate_manual_evidence(definition: dict[str, Any],
         a, b = distinct
         if evidence.get(a) is not None and evidence.get(a) == evidence.get(b):
             problems.append(f"fields {a} and {b} must differ")
+    # Parallel-team evidence semantics: overlapping seats must be real
+    # other builders (unique, never self/unknown) and the interval must
+    # not finish before it starts; shape alone never proves overlap.
+    overlap = evidence.get("overlapping_seats")
+    if overlap is not None:
+        if not isinstance(overlap, list) or not overlap:
+            problems.append("overlapping_seats must be a nonempty list")
+        else:
+            if len(set(map(str, overlap))) != len(overlap):
+                problems.append("overlapping_seats must not contain duplicates")
+            unknown = [s for s in overlap if s not in BUILDER_SEATS]
+            if unknown:
+                problems.append(f"overlapping_seats not builder seats: {unknown!r}")
+            if evidence.get("member") in overlap:
+                problems.append("overlapping_seats must not include the member itself")
+    started, finished = evidence.get("started_at"), evidence.get("finished_at")
+    if _is_iso8601(started) and _is_iso8601(finished):
+        s = datetime.fromisoformat(str(started).replace("Z", "+00:00"))
+        f = datetime.fromisoformat(str(finished).replace("Z", "+00:00"))
+        try:
+            if f < s:
+                problems.append("finished_at must not be before started_at")
+        except TypeError:
+            problems.append("started_at/finished_at timezones must be comparable")
     for key, value in evidence.items():
         if _SECRET_KEY.search(str(key)) and value not in (None, "", False, 0):
             problems.append(f"secret-looking field present: {key}")

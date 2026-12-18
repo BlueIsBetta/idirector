@@ -351,23 +351,32 @@ class GateService:
                           "only_in_golden": 0}
             if by_id.get("GOLD-05", {}).get("status") == "PASS":
                 decision = self._read_evidence(defs, "GOLD-05", context)
-                if decision:
+                # decision="none" approves nothing: any allowed list or
+                # tolerances riding along are ignored, never applied.
+                if decision and decision.get("decision") == "allowed_differences_approved":
                     allowed = [str(p) for p in
                                decision.get("allowed_differences") or []]
                     raw_tol = decision.get("tolerances") or {}
                     for key in tolerances:
                         value = raw_tol.get(key, 0)
-                        if isinstance(value, int) and value >= 0:
+                        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
                             tolerances[key] = value
             disallowed = [p for p in diff["differing"] if p not in allowed]
             only_staging = diff.get("only_a", [])
             only_golden = diff.get("only_b", [])
+            # A Director-approved allowed list names exact paths in any
+            # bucket (differing / only-in-staging / only-in-golden);
+            # tolerances then apply only to what remains unapproved.
+            unapproved_staging = [p for p in only_staging if p not in allowed]
+            unapproved_golden = [p for p in only_golden if p not in allowed]
             ok = (len(disallowed) <= tolerances["differing_files"]
-                  and len(only_staging) <= tolerances["only_in_staging"]
-                  and len(only_golden) <= tolerances["only_in_golden"])
-            if disallowed:
+                  and len(unapproved_staging) <= tolerances["only_in_staging"]
+                  and len(unapproved_golden) <= tolerances["only_in_golden"])
+            if disallowed or unapproved_staging or unapproved_golden:
                 blockers.append({"reason": "disallowed_differences",
-                                 "paths": disallowed})
+                                 "paths": disallowed,
+                                 "only_in_staging": unapproved_staging,
+                                 "only_in_golden": unapproved_golden})
             row = by_id["GOLD-04"]
             row["status"] = "PASS" if ok else "FAIL"
             row["evidence_label"] = "inventory_diff"
