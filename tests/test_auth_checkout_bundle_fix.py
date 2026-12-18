@@ -41,7 +41,8 @@ class FixBase(unittest.TestCase):
     def make_bundle(self, files=None):
         src = os.path.join(self.tmp.name, "src"+secrets.token_hex(3)); os.makedirs(src)
         for n,c in (files or {"index.html":"<h1>RUNMARKER</h1>"}).items():
-            p=os.path.join(src,n); os.makedirs(os.path.dirname(p),exist_ok=True); open(p,"w").write(c)
+            p=os.path.join(src,n); os.makedirs(os.path.dirname(p),exist_ok=True)
+            with open(p,"w") as fh: fh.write(c)
         s,b = self.j("POST","/api/bundles",{"project_id":"p1","source_dir":src},headers=self.H)
         assert s==201, b; return b["data"]["bundle_id"], src
 
@@ -168,18 +169,20 @@ class TestBundleRollbackPromotion(FixBase):
         from idirector.rollback import RollbackService
         rb=RollbackService(self.ctx.db,self.ctx.events)
         stage=os.path.join(self.tmp.name,"stage"); os.makedirs(os.path.join(stage,"sub"))
-        open(os.path.join(stage,"x.py"),"w").write("orig")
-        open(os.path.join(stage,"sub","y.py"),"w").write("y")
+        with open(os.path.join(stage,"x.py"),"w") as fh: fh.write("orig")
+        with open(os.path.join(stage,"sub","y.py"),"w") as fh: fh.write("y")
         rec=rb.snapshot(stage,"t",os.path.join(self.tmp.name,"backups"))
-        open(os.path.join(stage,"x.py"),"w").write("mod")
-        open(os.path.join(stage,"added.py"),"w").write("new")
-        os.makedirs(os.path.join(stage,"newdir")); open(os.path.join(stage,"newdir","z.py"),"w").write("z")
+        with open(os.path.join(stage,"x.py"),"w") as fh: fh.write("mod")
+        with open(os.path.join(stage,"added.py"),"w") as fh: fh.write("new")
+        os.makedirs(os.path.join(stage,"newdir"))
+        with open(os.path.join(stage,"newdir","z.py"),"w") as fh: fh.write("z")
         os.remove(os.path.join(stage,"sub","y.py"))
         out=rb.restore(rec["id"],os.path.join(self.tmp.name,"backups"))
         self.assertTrue(out["restored"])
         found=sorted(os.path.relpath(os.path.join(dp,f),stage) for dp,_,fs in os.walk(stage) for f in fs)
         self.assertEqual(found,["sub/y.py","x.py"])
-        self.assertEqual(open(os.path.join(stage,"x.py")).read(),"orig")
+        with open(os.path.join(stage,"x.py")) as fh:
+            self.assertEqual(fh.read(),"orig")
     def test_promotion_machine_gate4_held(self):
         m=PromotionMachine("a"*64)
         with self.assertRaises(BlockedError): m.transition("gate4_held")  # skip

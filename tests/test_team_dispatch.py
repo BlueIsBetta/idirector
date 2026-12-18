@@ -159,13 +159,22 @@ class SleepRouter:
     time; optionally one seat is blocked, or first drafts are rejected
     to exercise the repair loop under parallelism."""
 
-    def __init__(self, artifact_sleep=0.15, blocked_seat=None, repair=False):
+    def __init__(self, artifact_sleep=0.15, blocked_seat=None, repair=False,
+                 expected_concurrent=None):
         self.artifact_sleep = artifact_sleep
         self.blocked_seat = blocked_seat
         self.repair = repair
         self._lock = threading.Lock()
         self.current = 0
         self.peak = 0
+        # Deterministic overlap: when the exact peak is asserted, artifact
+        # calls rendezvous on a barrier so every expected seat is provably
+        # inside route() before any returns. Sleep alone only encourages
+        # overlap; under scheduler stagger early seats exit before late
+        # seats enter and peak < expected flakes. Review calls and
+        # sequential/subset runs (expected_concurrent=None) never wait.
+        self._barrier = (threading.Barrier(expected_concurrent)
+                         if expected_concurrent else None)
 
     def route(self, seat, prompt, system=None):
         with self._lock:
@@ -180,6 +189,10 @@ class SleepRouter:
                     "checks": [{"name": "structured", "passed": ok}],
                     "reasons": [] if ok else ["missing_fixed_marker"]})
             else:
+                if self._barrier is not None:
+                    # Bounded: a seat that never arrives breaks the barrier
+                    # and fails visibly instead of hanging the suite.
+                    self._barrier.wait(timeout=10)
                 time.sleep(self.artifact_sleep)
                 if seat == self.blocked_seat:
                     raise BlockedError("fixture seat blocked",
@@ -218,7 +231,7 @@ class TestParallelDispatch(unittest.TestCase):
         return p
 
     def test_15_seats_real_temporal_overlap(self):
-        router = SleepRouter(artifact_sleep=0.15)
+        router = SleepRouter(artifact_sleep=0.15, expected_concurrent=15)
         shared_path = os.path.join(self.tmp.name, "shared", "state.json")
         start = time.monotonic()
         out = self.dispatcher.dispatch_team(
@@ -226,7 +239,9 @@ class TestParallelDispatch(unittest.TestCase):
             shared_state_path=shared_path)
         elapsed = time.monotonic() - start
         # Sequential would take >= 15 * 0.15 = 2.25s of artifact sleep.
-        self.assertLess(elapsed, 1.2)
+        # Bound stays below that floor with load headroom; exact overlap
+        # is proven by the barrier + peak asserts, not this clock.
+        self.assertLess(elapsed, 2.0)
         self.assertEqual(out["mode"], "parallel_team")
         self.assertEqual(out["proseApproved"], 0)
         self.assertEqual(out["peak_concurrent"], 15)
@@ -275,7 +290,8 @@ class TestParallelDispatch(unittest.TestCase):
 
     def test_default_shared_state_path_beside_db(self):
         out = self.dispatcher.dispatch_team(
-            self._project()["id"], "build", SleepRouter(artifact_sleep=0.05),
+            self._project()["id"], "build",
+            SleepRouter(artifact_sleep=0.05, expected_concurrent=3),
             seats=["Elias", "Clara", "Marcus"])
         self.assertTrue(os.path.isfile(out["shared_state_path"]))
         self.assertEqual(os.path.dirname(out["shared_state_path"]),
@@ -283,7 +299,8 @@ class TestParallelDispatch(unittest.TestCase):
         self.assertEqual(out["peak_concurrent"], 3)
 
     def test_one_seat_failure_does_not_kill_others(self):
-        router = SleepRouter(artifact_sleep=0.1, blocked_seat="Marcus")
+        router = SleepRouter(artifact_sleep=0.1, blocked_seat="Marcus",
+                             expected_concurrent=15)
         out = self.dispatcher.dispatch_team(
             self._project()["id"], "build the fixture app", router)
         self.assertEqual(out["peak_concurrent"], 15)
@@ -308,7 +325,8 @@ class TestParallelDispatch(unittest.TestCase):
         self.assertEqual(tasks["Elias"]["status"], "submitted")
 
     def test_repair_loop_still_works_in_parallel(self):
-        router = SleepRouter(artifact_sleep=0.05, repair=True)
+        router = SleepRouter(artifact_sleep=0.05, repair=True,
+                             expected_concurrent=4)
         out = self.dispatcher.dispatch_team(
             self._project()["id"], "build it", router,
             seats=["Marcus", "Priya", "Owen", "Zoe"])
@@ -371,7 +389,7 @@ class TestL43EvidenceEmission(unittest.TestCase):
         self.shared_path = os.path.join(self.tmp.name, "shared-state.json")
         self.out = self.dispatcher.dispatch_team(
             p["id"], "build the fixture app",
-            SleepRouter(artifact_sleep=0.08),
+            SleepRouter(artifact_sleep=0.08, expected_concurrent=15),
             shared_state_path=self.shared_path)
         self.fingerprint = tree_fingerprint(APP_ROOT)
 

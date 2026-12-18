@@ -188,13 +188,14 @@ class RollbackService:
                 manifest_path = legacy
         if os.path.exists(manifest_path):
             with open(manifest_path, encoding="utf-8") as fh:
-                raw_dirs = json.load(fh).get("dirs", [])
+                manifest = json.load(fh)
+            raw_dirs = manifest.get("dirs", [])
             if not isinstance(raw_dirs, list):
                 raise InvalidError("rollback manifest dirs is not a list")
             dirs = [_safe_rel(d, "manifest dirs") for d in raw_dirs]
             if len(set(dirs)) != len(dirs) or set(dirs) & seen:
                 raise InvalidError("rollback manifest dirs duplicate or collide with files")
-            raw_files = json.load(open(manifest_path, encoding="utf-8")).get("files")
+            raw_files = manifest.get("files")
             if raw_files is not None:
                 mf = sorted(({"path": _safe_rel(f.get("path"), "manifest files"),
                               "bytes": f.get("bytes"), "sha256": f.get("sha256")}

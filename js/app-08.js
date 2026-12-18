@@ -82,14 +82,36 @@
                 if (!raw) return null;
                 var lic = JSON.parse(raw);
                 if (!lic || typeof lic !== 'object' || Array.isArray(lic)) return null;
-                if (typeof lic.key !== 'string' || lic.key !== lic.key.trim()) return null;
+                if (lic.deactivated) return null;
                 // Wrapper edition/term, when present, must be the perpetual
                 // Studio & Command values we saved; absent stays accepted
                 // so already-Licensed legacy devices are never downgraded.
                 if (('edition' in lic) && lic.edition !== 'studio-command') return null;
                 if (('term' in lic) && lic.term !== 'perpetual') return null;
-                if (!licenseValidateKey(lic.key)) return null;
-                return lic;
+                if (typeof lic.key === 'string' && lic.key) {
+                    // Pre-migration plaintext record, preserved verbatim
+                    // until BrainVault migration verifies ciphertext and
+                    // scrubs it. Never rewritten from here.
+                    if (lic.key !== lic.key.trim() || !licenseValidateKey(lic.key)) return null;
+                    return lic;
+                }
+                if (lic.keyInVault === 'LICENSE_KEY') {
+                    // Masked marker: written only after a verified vault
+                    // set. Once the vault check has settled, the marker
+                    // alone is not enough — the vaulted key must exist
+                    // and validate. Before it settles (this file loads
+                    // before the vault), an already-Licensed device
+                    // stays Licensed offline, never downgraded.
+                    var vaulted = (window.BrainVault && BrainVault.key)
+                        ? BrainVault.key('LICENSE_KEY', 'Operator') : '';
+                    if (vaulted) {
+                        return licenseValidateKey(vaulted)
+                            ? Object.assign({}, lic, { key: vaulted }) : null;
+                    }
+                    if (window.__vaultKeysLoaded && !window.__vaultKeysTimedOut && window.BrainVault) return null;
+                    return lic;
+                }
+                return null;
             } catch (e) { return null; }
         }
         function licenseIsActive() { return !!licenseLoad(); }
@@ -179,18 +201,34 @@
             legacy_past_window: 'That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.',
             unreachable: 'We could not reach the license server, so your key was not checked and has not been refused. Your key stays in the box — check your connection and press Activate again. If this device was already Licensed, it stays Licensed while offline.'
         };
-        function licenseSaveAndShow(input, st, key, legacy) {
-            try { localStorage.setItem(LICENSE_LS_KEY, JSON.stringify({ key: key, edition: 'studio-command', term: 'perpetual', activatedAt: new Date().toISOString() })); } catch (e) {}
+        async function licenseSaveAndShow(input, st, key, legacy) {
+            // Vault-first, fail-closed: the license key is never written
+            // to localStorage. Only a masked marker ({key:'',keyInVault})
+            // rests there, and only after a verified durable vault set.
+            // On any failure the typed key stays in the box and nothing
+            // is activated or claimed saved.
+            var result = null;
+            try {
+                if (!window.BrainVault || !BrainVault.set) throw new Error('vault-unavailable');
+                result = await BrainVault.set('LICENSE_KEY', 'Operator', key);
+                if (!result || !result.durable) throw new Error('vault-not-durable');
+                localStorage.setItem(LICENSE_LS_KEY, JSON.stringify({ key: '', keyInVault: 'LICENSE_KEY', edition: 'studio-command', term: 'perpetual', activatedAt: new Date().toISOString() }));
+                var back = JSON.parse(localStorage.getItem(LICENSE_LS_KEY) || 'null');
+                if (!back || back.key || back.keyInVault !== 'LICENSE_KEY') throw new Error('license marker read-back mismatch');
+            } catch (e) {
+                if (st) st.innerText = 'That key checks out, but this browser would not save it in the secure vault, so the demo is still running and your key was not stored anywhere else. Allow site storage, then press Activate again. Your key stays in the box.';
+                return;
+            }
             if (!licenseIsActive()) {
                 if (st) st.innerText = 'That key checks out, but this browser would not save it (storage is full or blocked), so the demo is still running. Free up space or allow site storage, then paste the key again. Your key stays in the box.';
                 return;
             }
-            input.value = ''; // cleared only on success
+            input.value = ''; // cleared only on verified success
             refreshLicenseUI();
             try { renderReviews(); } catch (e) {}
             if (st) st.innerText = legacy
-                ? 'Licensed — Studio & Command Edition. Your earlier IDR key was accepted during the transition, and a signed replacement key is being emailed to you — use the new key next time. Your perpetual license does not expire: unlimited dispatches, full team, approvals, every export format.'
-                : 'Licensed — Studio & Command Edition. Your perpetual license is active: unlimited dispatches, full team, approvals, every export format. No expiry, no subscription.';
+                ? 'Licensed \u2014 Studio & Command Edition. Your earlier IDR key was accepted during the transition, and a signed replacement key is being emailed to you \u2014 use the new key next time. Your perpetual license does not expire: unlimited dispatches, full team, approvals, every export format.'
+                : 'Licensed \u2014 Studio & Command Edition. Your perpetual license is active: unlimited dispatches, full team, approvals, every export format. No expiry, no subscription.';
         }
         function activateLicense() {
             var input = document.getElementById('license-key-input');
@@ -247,10 +285,28 @@
             // Licensed state is untouched and stays Licensed offline.
             if (st) st.innerText = LICENSE_ERROR_MESSAGES.unreachable;
         }
-        function deactivateLicense() {
-            try { localStorage.removeItem(LICENSE_LS_KEY); } catch (e) {}
+        async function deactivateLicense() {
+            var st = document.getElementById('license-status-line');
+            // Tombstone first (masked, no key value): even if the vault
+            // clear below cannot be verified, this device reads as
+            // deactivated and the marker can never heal back. The
+            // plaintext legacy copy, if any, dies with this write.
+            try {
+                localStorage.setItem(LICENSE_LS_KEY, JSON.stringify({ key: '', deactivated: true, edition: 'studio-command', term: 'perpetual', deactivatedAt: new Date().toISOString() }));
+            } catch (e) {
+                if (st) st.innerText = 'This browser would not save that change, so nothing was deactivated. Allow site storage, then press Deactivate again.';
+                return;
+            }
+            var cleared = true;
+            try {
+                if (!window.BrainVault || !BrainVault.clear) throw new Error('vault-unavailable');
+                await BrainVault.clear('LICENSE_KEY', 'Operator');
+            } catch (e) { cleared = false; }
             refreshLicenseUI();
             try { renderReviews(); } catch (e) {}
+            if (st) st.innerText = cleared
+                ? 'Deactivated in this browser. Your perpetual license key stays in your license email if you want to activate again.'
+                : 'Deactivated in this browser. The vault copy could not be cleared just now, but it will not reactivate this browser; your key stays in your license email.';
         }
         function openLicenseModal() {
             if (licenseIsActive()) { goToLicenseEntry(); return; }
@@ -423,6 +479,7 @@
             DEMO_AGENTS: LICENSE_DEMO_AGENTS,
             DEMO_PER_DAY: LICENSE_DEMO_PER_DAY
         };
+        window.__refreshLicenseUI = refreshLicenseUI;
         window.licenseCanDispatch = licenseCanDispatch;
         window.licenseIsActive = licenseIsActive;
         window.activateLicense = activateLicense;

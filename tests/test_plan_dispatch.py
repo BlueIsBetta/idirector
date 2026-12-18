@@ -125,13 +125,15 @@ class PlanDispatchTests(unittest.TestCase):
         for wave in (1, 2):
             path = f"{self.state}.wave{wave}"
             self.assertTrue(os.path.isfile(path), path)
-            state = json.load(open(path))
+            with open(path) as fh:
+                state = json.load(fh)
             self.assertEqual(state["wave"], wave)
             for key, rec in state["seats"].items():
                 self.assertEqual(
                     key, f"plan-1:wave-{wave}:{rec['member']}")
                 self.assertEqual(rec["state_key"], key)
-        wave1 = json.load(open(f"{self.state}.wave1"))
+        with open(f"{self.state}.wave1") as fh:
+            wave1 = json.load(fh)
         self.assertEqual(len(wave1["seats"]), 1)  # only entry ready
 
     def test_wrong_path_overrides_verifier_accept(self):

@@ -97,66 +97,168 @@
     var LEGACY = [
         { ls: 'idirector-brain-v1', name: 'GEMINI_API_KEY', seat: 'Operator' },
         { ls: 'idirector-metamuse-v1', name: 'METAMUSE_API_KEY', seat: 'Operator' },
-        { ls: 'idirector-nvidia-v1', name: 'NVIDIA_API_KEY', seat: 'Operator' }
+        { ls: 'idirector-nvidia-v1', name: 'NVIDIA_API_KEY', seat: 'Operator' },
+        { ls: 'idirector-license-v1', name: 'LICENSE_KEY', seat: 'Operator', license: true }
     ];
     var vaultCache = {}; // name/seat -> value, memory only
     var vaultQueue = Promise.resolve();
     var sessionDirty = {}; // names saved/cleared this session win boot races
+    var sessionOnly = {}; // slots held in memory only (non-durable backend)
     function queueVault(fn) {
         var run = vaultQueue.then(fn, fn);
         vaultQueue = run.then(function () {}, function () {});
         return run;
     }
     var VAULT_NAMES = { GEMINI_API_KEY: 1, NVIDIA_API_KEY: 1,
-        METAMUSE_API_KEY: 1, BRAIN_API_KEY: 1 };
+        METAMUSE_API_KEY: 1, BRAIN_API_KEY: 1, LICENSE_KEY: 1 };
     var migrationReport = { migrated: [], keptPlaintext: [], at: null };
-    async function migrateLegacyBrainKeys() {
-        if (!window.AgentFS || !AgentFS.brainVaultRead) return migrationReport;
+    function lsRecord(ls) {
+        try { var r = JSON.parse(localStorage.getItem(ls) || 'null');
+            return (r && typeof r === 'object' && !Array.isArray(r)) ? r : null; }
+        catch (e) { return null; }
+    }
+    function licenseKeyShape(key) {
+        return /^IDR-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$/.test(key) ||
+            /^IDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key);
+    }
+    function writeScrubbedRecord(ls, rec) {
+        // Masked metadata only: never a key value. Verified by read-back
+        // before any caller may claim the plaintext copy is gone.
+        if (rec.key) throw new Error('refusing to write a plaintext key record');
+        localStorage.setItem(ls, JSON.stringify(rec));
+        var back = lsRecord(ls);
+        if (!back || back.key) throw new Error('scrubbed record read-back mismatch');
+    }
+    function isClearedRecord(rec) {
+        // Clear writes {key:'', model/provider...} with no keyInVault
+        // (brain/teammate) or {deactivated:true} (license): a tombstone
+        // that must win over any vault copy a failed clear left behind.
+        return !!rec && !rec.key && !rec.keyInVault &&
+            (!!rec.deactivated || 'model' in rec || 'provider' in rec);
+    }
+    async function clearDurableSecret(seat, name) {
+        try {
+            if (AgentFS.backend() === 'indexeddb') {
+                await AgentFS.setSecret(seat, 'connectors/brain.env', name, '');
+                if (await AgentFS.brainVaultRead(seat, 'connectors/brain.env', name)) {
+                    throw new Error('vault clear not verified');
+                }
+            }
+        } catch (e) { /* loading stays fail-closed either way */ }
+        delete vaultCache[(name === 'BRAIN_API_KEY' && seat ? seat + ':' : '') + name];
+        delete sessionOnly[(name === 'BRAIN_API_KEY' && seat ? seat + ':' : '') + name];
+    }
+    // Migration and load run on the same queue as set/clear, so a save or
+    // clear typed during boot can never be overwritten or resurrected by
+    // a legacy plaintext copy read moments earlier. Values are never
+    // logged; the report carries names only.
+    async function migrateLegacyBrainKeys() { return queueVault(migrateLegacyBrainKeysNow); }
+    async function migrateLegacyBrainKeysNow() {
+        migrationReport = { migrated: [], keptPlaintext: [], at: null };
+        if (!window.AgentFS || !AgentFS.brainVaultRead || !AgentFS.setSecret) {
+            LEGACY.forEach(function (item) {
+                var rec = lsRecord(item.ls);
+                if (rec && rec.key) migrationReport.keptPlaintext.push(item.name + ' (vault unavailable; plaintext left untouched)');
+            });
+            var tb0 = lsRecord('idirector-teammate-brains-v1');
+            if (tb0) Object.keys(tb0).forEach(function (seat) {
+                if (tb0[seat] && tb0[seat].key) migrationReport.keptPlaintext.push(seat + ':BRAIN_API_KEY (vault unavailable; plaintext left untouched)');
+            });
+            migrationReport.at = new Date().toISOString();
+            return migrationReport;
+        }
         await AgentFS.ready;
         var durable = AgentFS.backend() === 'indexeddb';
         for (var i = 0; i < LEGACY.length; i++) {
-            var item = LEGACY[i], raw = null, parsed = null;
-            try { raw = localStorage.getItem(item.ls); parsed = raw ? JSON.parse(raw) : null; } catch (e) {}
-            if (!parsed || !parsed.key || sessionDirty[item.name]) continue;
+            var item = LEGACY[i];
+            var parsed = lsRecord(item.ls);
+            if (!parsed || !parsed.key || parsed.deactivated || sessionDirty[item.name]) continue;
+            if (item.license && !licenseKeyShape(String(parsed.key))) {
+                migrationReport.keptPlaintext.push(item.name + ' (stored key shape not recognized; left untouched)');
+                continue;
+            }
+            if (!durable) {
+                // Session memory only; the plaintext record is the only
+                // durable copy, so it is preserved verbatim, never
+                // rewritten and never deleted on a non-durable backend.
+                vaultCache[item.name] = parsed.key;
+                sessionOnly[item.name] = true;
+                migrationReport.keptPlaintext.push(item.name + ' (localStorage fallback backend: master key does not persist)');
+                continue;
+            }
             try {
                 await AgentFS.setSecret(item.seat, 'connectors/brain.env', item.name, parsed.key);
                 var back = await AgentFS.brainVaultRead(item.seat, 'connectors/brain.env', item.name);
                 if (back !== parsed.key) throw new Error('vault round-trip mismatch');
                 vaultCache[item.name] = parsed.key;
-                if (durable) {
-                    // Plaintext dies only after verified ciphertext exists.
-                    var kept = Object.assign({}, parsed); delete kept.key;
-                    kept.keyInVault = item.name;
-                    localStorage.setItem(item.ls, JSON.stringify(kept));
-                    migrationReport.migrated.push(item.name);
-                } else {
-                    migrationReport.keptPlaintext.push(item.name + ' (localStorage fallback backend: master key does not persist)');
-                }
+                delete sessionOnly[item.name];
+                // Plaintext dies only after verified ciphertext exists.
+                var kept = Object.assign({}, parsed); delete kept.key;
+                kept.key = ''; kept.keyInVault = item.name;
+                writeScrubbedRecord(item.ls, kept);
+                migrationReport.migrated.push(item.name);
             } catch (e) {
                 migrationReport.keptPlaintext.push(item.name + ' (' + redactText(e.message) + ')');
             }
         }
         // Per-seat own keys: idirector-teammate-brains-v1 {name:{key,model,provider}}
         try {
-            var tbRaw = localStorage.getItem('idirector-teammate-brains-v1');
-            var tb = tbRaw ? JSON.parse(tbRaw) : null;
+            var tb = lsRecord('idirector-teammate-brains-v1');
             if (tb) {
-                var changed = false;
+                var changed = false, keptSeats = false, pending = [];
                 for (var seat in tb) {
-                  try {
-                    if (!tb[seat] || !tb[seat].key || sessionDirty[seat + ':BRAIN_API_KEY']) continue;
-                    var nm = 'BRAIN_API_KEY';
-                    await AgentFS.setSecret(seat, 'connectors/brain.env', nm, tb[seat].key);
-                    var back2 = await AgentFS.brainVaultRead(seat, 'connectors/brain.env', nm);
-                    if (back2 !== tb[seat].key) throw new Error('vault round-trip mismatch for ' + seat);
-                    vaultCache[seat + ':' + nm] = tb[seat].key;
-                    if (durable) { delete tb[seat].key; tb[seat].keyInVault = nm; changed = true; }
-                    migrationReport.migrated.push(seat + ':' + nm);
-                  } catch (e3) {
-                    migrationReport.keptPlaintext.push(seat + ':BRAIN_API_KEY (' + redactText(e3.message) + ')');
-                  }
+                    var entry = tb[seat];
+                    if (!entry || typeof entry !== 'object') continue;
+                    if (entry.provider === 'deepseek' || String(entry.model || '').indexOf('deepseek/') === 0) {
+                        // Removed provider: scrub, never vault its key.
+                        if (entry.key) { tb[seat] = { key: '', model: '', provider: '' }; changed = true; }
+                        continue;
+                    }
+                    if (!entry.key) continue;
+                    if (sessionDirty[seat + ':BRAIN_API_KEY']) { keptSeats = true; continue; }
+                    if (!durable) {
+                        vaultCache[seat + ':BRAIN_API_KEY'] = entry.key;
+                        sessionOnly[seat + ':BRAIN_API_KEY'] = true;
+                        keptSeats = true;
+                        migrationReport.keptPlaintext.push(seat + ':BRAIN_API_KEY (localStorage fallback backend: master key does not persist)');
+                        continue;
+                    }
+                    try {
+                        await AgentFS.setSecret(seat, 'connectors/brain.env', 'BRAIN_API_KEY', entry.key);
+                        var back2 = await AgentFS.brainVaultRead(seat, 'connectors/brain.env', 'BRAIN_API_KEY');
+                        if (back2 !== entry.key) throw new Error('vault round-trip mismatch for ' + seat);
+                        vaultCache[seat + ':BRAIN_API_KEY'] = entry.key;
+                        delete sessionOnly[seat + ':BRAIN_API_KEY'];
+                        entry.key = ''; entry.keyInVault = 'BRAIN_API_KEY';
+                        changed = true; pending.push(seat + ':BRAIN_API_KEY');
+                    } catch (e3) {
+                        keptSeats = true;
+                        migrationReport.keptPlaintext.push(seat + ':BRAIN_API_KEY (' + redactText(e3.message) + ')');
+                    }
                 }
-                if (changed) localStorage.setItem('idirector-teammate-brains-v1', JSON.stringify(tb));
+                var remainingPlaintext = Object.keys(tb).some(function (s) { return tb[s] && tb[s].key; });
+                if (changed && !keptSeats && !remainingPlaintext) {
+                    try {
+                        localStorage.setItem('idirector-teammate-brains-v1', JSON.stringify(tb));
+                        var tbBack = lsRecord('idirector-teammate-brains-v1');
+                        if (!tbBack || Object.keys(tbBack).some(function (s) { return tbBack[s] && tbBack[s].key; })) {
+                            throw new Error('teammate record read-back mismatch');
+                        }
+                        pending.forEach(function (p) { migrationReport.migrated.push(p); });
+                    } catch (e4) {
+                        pending.forEach(function (p) {
+                            migrationReport.keptPlaintext.push(p + ' (' + redactText(e4.message) + ')');
+                        });
+                    }
+                } else if (pending.length) {
+                    // Withhold the whole-record write: rewriting it would
+                    // re-write a kept seat's plaintext. The legacy record
+                    // stays untouched; verified vault copies retry the
+                    // scrub next boot. Nothing is claimed migrated.
+                    pending.forEach(function (p) {
+                        migrationReport.keptPlaintext.push(p + ' (vaulted; plaintext copy kept until every seat migrates)');
+                    });
+                }
             }
         } catch (e) {
             migrationReport.keptPlaintext.push('teammate-brains (' + redactText(e.message) + ')');
@@ -169,22 +271,43 @@
     function vaultKey(name, seat) {
         return vaultCache[(seat ? seat + ':' : '') + name] || vaultCache[name] || '';
     }
-    async function loadVaultKeys() {
+    async function loadVaultKeys() { return queueVault(loadVaultKeysNow); }
+    async function loadVaultKeysNow() {
         if (!window.AgentFS || !AgentFS.brainVaultRead) return;
         await AgentFS.ready;
         for (var i = 0; i < LEGACY.length; i++) {
-            if (sessionDirty[LEGACY[i].name]) continue;
+            var item = LEGACY[i];
+            if (sessionDirty[item.name]) continue;
+            var rec = lsRecord(item.ls);
+            if (isClearedRecord(rec)) { await clearDurableSecret(item.seat, item.name); continue; }
             try {
-                var v = await AgentFS.brainVaultRead(LEGACY[i].seat, 'connectors/brain.env', LEGACY[i].name);
-                if (v) vaultCache[LEGACY[i].name] = v;
+                var v = await AgentFS.brainVaultRead(item.seat, 'connectors/brain.env', item.name);
+                if (v && (!item.license || licenseKeyShape(v))) vaultCache[item.name] = v;
+                else if (v && item.license) delete vaultCache[item.name];
             } catch (e) {}
+            // Heal a missing masked license marker from a verified vault
+            // copy (e.g. marker write failed after activation vaulting).
+            // A tombstone above already returned, so a deactivated
+            // license can never heal back.
+            if (item.license && !rec && vaultCache[item.name]) {
+                try {
+                    writeScrubbedRecord(item.ls, { key: '', keyInVault: 'LICENSE_KEY',
+                        edition: 'studio-command', term: 'perpetual',
+                        activatedAt: new Date().toISOString() });
+                } catch (e) {}
+            }
         }
         try {
+            var tb = lsRecord('idirector-teammate-brains-v1');
             var seats = AgentFS.seats();
             for (var s = 0; s < seats.length; s++) {
                 if (sessionDirty[seats[s] + ':BRAIN_API_KEY']) continue;
-                var v2 = await AgentFS.brainVaultRead(seats[s], 'connectors/brain.env', 'BRAIN_API_KEY');
-                if (v2) vaultCache[seats[s] + ':BRAIN_API_KEY'] = v2;
+                var entry = tb ? tb[seats[s]] : null;
+                if (isClearedRecord(entry)) { await clearDurableSecret(seats[s], 'BRAIN_API_KEY'); continue; }
+                try {
+                    var v2 = await AgentFS.brainVaultRead(seats[s], 'connectors/brain.env', 'BRAIN_API_KEY');
+                    if (v2) vaultCache[seats[s] + ':BRAIN_API_KEY'] = v2;
+                } catch (e) {}
             }
         } catch (e) {}
     }
@@ -211,26 +334,39 @@
             }
             vaultCache[cacheSlot(name, seat)] = value;
             sessionDirty[cacheSlot(name, seat)] = true;
+            if (durable) delete sessionOnly[cacheSlot(name, seat)];
+            else sessionOnly[cacheSlot(name, seat)] = true;
             return { stored: durable ? 'vault' : 'session', durable: durable };
         });
     }
     async function clearVaultKey(name, seat) {
+        // Fail-closed: a clear that cannot be verified against the
+        // durable vault throws, so callers keep the typed input and
+        // never claim "removed" for a key that would resurrect on the
+        // next load. A session-only slot has no durable copy to clear.
         return queueVault(async function () {
-            if (window.AgentFS && AgentFS.setSecret && AgentFS.brainVaultRead) {
+            var slot = cacheSlot(name, seat);
+            if (!window.AgentFS || !AgentFS.setSecret || !AgentFS.brainVaultRead) {
+                if (!sessionOnly[slot]) throw new Error('vault-unavailable');
+            } else {
                 await AgentFS.ready;
                 if (AgentFS.backend() === 'indexeddb') {
                     await AgentFS.setSecret(seat || 'Operator', 'connectors/brain.env', name, '');
                     var back = await AgentFS.brainVaultRead(seat || 'Operator', 'connectors/brain.env', name);
                     if (back) throw new Error('vault clear not verified');
+                } else if (!sessionOnly[slot]) {
+                    throw new Error('vault-unavailable');
                 }
             }
-            delete vaultCache[cacheSlot(name, seat)];
-            sessionDirty[cacheSlot(name, seat)] = true;
+            delete vaultCache[slot];
+            delete sessionOnly[slot];
+            sessionDirty[slot] = true;
             return true;
         });
     }
     window.BrainVault = { migrate: migrateLegacyBrainKeys, load: loadVaultKeys, key: vaultKey,
         set: setVaultKey, clear: clearVaultKey,
+        durable: function (name, seat) { var slot = cacheSlot(name, seat); return !!vaultCache[slot] && !sessionOnly[slot]; },
         report: function () { return migrationReport; } };
 
     // ---------- calendar scheduler runner ----------
@@ -467,14 +603,16 @@
                 window.__vaultKeysTimedOut = true;
                 try { if (window.__updateBrainBadge) window.__updateBrainBadge(); } catch (e) {}
                 try { if (window.__refreshHomeTruth) window.__refreshHomeTruth(); } catch (e) {}
+                try { if (window.__refreshLicenseUI) window.__refreshLicenseUI(); } catch (e) {}
             }
         }, 8000);
         loadVaultKeys().then(migrateLegacyBrainKeys).then(function (rep) {
             window.__vaultKeysLoaded = true;
             try { if (window.__updateBrainBadge) window.__updateBrainBadge(); } catch (e) {}
             try { if (window.__refreshHomeTruth) window.__refreshHomeTruth(); } catch (e) {}
+            try { if (window.__refreshLicenseUI) window.__refreshLicenseUI(); } catch (e) {}
             if (rep.migrated.length && typeof logActivity === 'function') {
-                logActivity('Brain keys vaulted (names only): ' + rep.migrated.join(', ') + '. Plaintext localStorage copies deleted after verified round-trip.', 'success');
+                logActivity('Keys vaulted (names only): ' + rep.migrated.join(', ') + '. Plaintext localStorage copies deleted after verified round-trip.', 'success');
             }
             try { if (typeof loadBrainConfig === 'function') loadBrainConfig(); } catch (e) {}
             try { if (typeof renderTeamRoster === 'function') renderTeamRoster(); } catch (e) {}
