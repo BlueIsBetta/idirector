@@ -318,7 +318,7 @@
             '<div class="flex flex-wrap gap-2 mb-2">' +
             '<select id="apitool-provider" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200">' +
             '<option value="gemini">Gemini backup</option></select>' +
-            '<input id="apitool-model" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200" placeholder="Leave blank for the team brain">' +
+            '<input data-dev-only="1" id="apitool-model" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200" placeholder="Leave blank for the team brain">' +
             '<button onclick="ApiTools.request()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Request Operator approval</button>' +
             '<button onclick="ApiTools.status()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Tool status</button></div>' +
             '<textarea id="apitool-prompt" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="Structured-JSON prompt for the tool. No secrets — the redactor blocks secret-shaped text."></textarea>' +

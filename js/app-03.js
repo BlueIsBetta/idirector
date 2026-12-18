@@ -3786,8 +3786,7 @@
                 if (stored) cfg = JSON.parse(stored);
             } catch (e) {}
             if (!cfg) cfg = { key: '', model: appState.defaultModel || DEFAULT_MODEL, provider: 'nvidia', providerExplicit: false };
-            if (!cfg.provider) cfg.provider = 'nvidia';
-            if (['gemini', 'metamuse', 'nvidia'].indexOf(cfg.provider) === -1) {
+            if (cfg.provider && ['gemini', 'metamuse', 'nvidia'].indexOf(cfg.provider) === -1) {
                 // Removed provider saved by an older build: normalize
                 // onto the shared chain, drop its saved key, never
                 // reinterpret that key for another provider.
@@ -3803,6 +3802,10 @@
             return cfg;
         }
 
+        function preferredBrainProvider(cfg) {
+            cfg = cfg || getBrainConfig();
+            return (cfg.providerExplicit && ['gemini', 'metamuse', 'nvidia'].indexOf(cfg.provider) !== -1) ? cfg.provider : 'nvidia';
+        }
         // Removed-router provider deleted Dec 17 game round 3 (Billy
         // Dec 16: removed altogether). Saved configs naming it
         // normalize onto the shared NVIDIA/Gemini chain below.
@@ -3868,11 +3871,11 @@
         }
         function activeBrainKey() {
             var cfg = getBrainConfig();
-            if ((cfg.provider || 'nvidia') === 'metamuse') {
+            if (preferredBrainProvider(cfg) === 'metamuse') {
                 var mm = getMetaMuseConfig();
                 return { provider: 'metamuse', key: mm.key, model: mm.model || METAMUSE_DEFAULT_MODEL };
             }
-            if ((cfg.provider || 'nvidia') === 'nvidia') {
+            if (preferredBrainProvider(cfg) === 'nvidia') {
                 var nv = getNvidiaConfig();
                 return { provider: 'nvidia', key: nv.key, model: nv.model || NVIDIA_DEFAULT_MODEL };
             }
@@ -4105,7 +4108,7 @@
                 statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : 'Rejected — check the key');
                 statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
             }
-            logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
+            logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
         }
         function saveTeammateBrainFromRow(i) {
             var m = appState.teammates[i];
@@ -4126,7 +4129,7 @@
                 statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : 'Rejected — check the key');
                 statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
             }
-            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
+            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
         }
 
 
@@ -4146,15 +4149,15 @@
             // not the Gemini default-model slot.
             if (headerEl) headerEl.innerText = getNvidiaConfig().key ? 'NVIDIA brain' : (brain.key ? 'Gemini backup' : 'Team brain');
             if (statusEl) statusEl.innerText = brain.key ? 'Gemini backup key saved in this browser.' : 'No key saved in this browser yet.';
-            const provider = (brain.provider && brain.provider !== 'deepseek') ? brain.provider : 'nvidia';
+            const provider = preferredBrainProvider(brain);
             const provEl = document.getElementById('brain-provider-select');
             if (provEl) provEl.value = provider;
             const prefNote = document.getElementById('preferred-brain-note');
-            if (prefNote) prefNote.innerText = provider === 'gemini'
+            if (prefNote) prefNote.innerText = (brain.providerExplicit && provider === 'gemini')
                 ? 'Gemini backup is your saved choice and was kept. NVIDIA brain is still tried first; Gemini is used if NVIDIA does not answer. NVIDIA brain is the recommended default — switch anytime.'
-                : provider === 'metamuse'
+                : (brain.providerExplicit && provider === 'metamuse')
                 ? 'Meta Muse is your saved choice and was kept as an own-key last resort, paid per use. NVIDIA brain is tried first, then the Gemini backup. NVIDIA brain is the recommended default — switch anytime.'
-                : 'NVIDIA brain is recommended and tried first. Each seat runs its assigned NVIDIA brain, then its backup NVIDIA brain, then the Gemini backup, then an own key last. Meta is an own-key last resort only, never part of the shared chain. The app says which brain answered.';
+                : 'NVIDIA brain is the recommended default and is tried first. Each seat runs its assigned NVIDIA brain, then its backup NVIDIA brain, then the Gemini backup, then an own key last. Meta is an own-key last resort only, never part of the shared chain. Pick a different preferred brain and your choice will be kept.';
             const mm = getMetaMuseConfig();
             const mmKeyEl = document.getElementById('metamuse-api-key');
             if (mmKeyEl) mmKeyEl.value = mm.key || '';
@@ -4188,7 +4191,7 @@
         function saveApiKey() {
             const key = document.getElementById('brain-api-key').value.trim();
             const model = document.getElementById('brain-model-select').value || DEFAULT_MODEL;
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: key, model: model, provider: getBrainConfig().provider || 'nvidia', providerExplicit: !!getBrainConfig().providerExplicit })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: key, model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
             appState.apiKey = key;
             appState.defaultModel = model;
             const statusEl = document.getElementById('brain-status-line');
@@ -4201,7 +4204,7 @@
 
         function clearApiKey() {
             const model = document.getElementById('brain-model-select').value || appState.defaultModel || DEFAULT_MODEL;
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', model: model, provider: getBrainConfig().provider || 'nvidia', providerExplicit: !!getBrainConfig().providerExplicit })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
             document.getElementById('brain-api-key').value = '';
             appState.apiKey = '';
             appState.defaultModel = model;
@@ -4230,11 +4233,11 @@
                     { key: g.key, model: model, provider: 'gemini', exactProvider: true,
                       maxProviders: 1, timeoutMs: 45000, brainStatusHint: 'none' });
                 if (statusEl) statusEl.innerText = 'Works — the Gemini backup answered on its own.';
-                logActivity('Gemini fallback key test: works (' + model + ').', 'success');
+                logActivity('Gemini fallback key test: works — the Gemini backup answered.', 'success');
                 renderBrainFallbackStatus();
             } catch (e) {
                 if (statusEl) statusEl.innerText = 'Rejected — the Gemini backup did not answer; check the saved key.';
-                logActivity('Gemini fallback key test: rejected (' + model + ').', 'error');
+                logActivity('Gemini fallback key test: rejected — check the saved key.', 'error');
             }
         }
 
@@ -4242,11 +4245,11 @@
             if (!/^gemini-[\w.-]+$/i.test(modelVal || '')) modelVal = DEFAULT_MODEL;
             appState.defaultModel = modelVal;
             const brain = getBrainConfig();
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || 'nvidia', providerExplicit: !!brain.providerExplicit })); } catch (e) {}
-            document.getElementById('header-model-display').innerText = 'Gemini backup';
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || undefined, providerExplicit: brain.providerExplicit ? true : undefined })); } catch (e) {}
+            try { loadBrainConfig(); } catch (e) {}
             const statusEl = document.getElementById('brain-status-line');
             if (statusEl && brain.key) statusEl.innerText = 'Gemini backup key saved in this browser.';
-            logActivity(`Default model updated to ${modelVal}`, 'success');
+            logActivity('Gemini backup choice saved.', 'success');
         }
 
         // Brain provider switch
@@ -4294,7 +4297,7 @@
         async function brainGenerate(prompt, brainOverride) {
             window.__brainLastActivityAt = Date.now();
             var seat = (brainOverride && brainOverride.seat) || '';
-            var seatProvider = (brainOverride && brainOverride.provider) ? brainOverride.provider : (getBrainConfig().provider || 'nvidia');
+            var seatProvider = (brainOverride && brainOverride.provider) ? brainOverride.provider : preferredBrainProvider();
             if (seatProvider === 'deepseek') {
                 seatProvider = 'gemini';
                 if (brainOverride) brainOverride = Object.assign({}, brainOverride, { key: '', provider: 'gemini' });
@@ -4362,7 +4365,7 @@
                 var legObj = legs[i];
                 var prov = legObj.provider;
                 var keyObj = { key: legObj.key, model: legObj.model, provider: prov };
-                tried.push((typeof providerModelLabel === 'function') ? providerModelLabel(prov, legObj.model) : legObj.model);
+                tried.push(brainDisplayName(prov));
                 window.__brainLastActivityAt = Date.now();
                 var __t0 = Date.now();
                 try {
@@ -4391,7 +4394,7 @@
                         /* receipt only; badge/fallback state untouched */
                     } else if (i > 0) {
                         lastBrainFallback = { preferred: preferred, answered: prov, tried: tried.slice(), reason: lastErr ? String(lastErr.message || lastErr) : '' };
-                        try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' (' + legObj.model + ') — ' + tried.slice(0, -1).join(', ') + ' did not answer.', 'info'); } catch (e) {}
+                        try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' — ' + tried.slice(0, -1).join(', ') + ' did not answer.', 'info'); } catch (e) {}
                     } else {
                         lastBrainFallback = null;
                     }
