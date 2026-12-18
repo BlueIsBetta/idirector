@@ -31,7 +31,21 @@
        to a ReferenceError; app-03 replaces this stub and app-06
        replays __pendingTab. Lease semantics unchanged. */
     if (typeof window.switchTab !== 'function') {
-        window.switchTab = function (tabId) { window.__pendingTab = tabId; };
+        window.__switchTabStub = true;
+        window.switchTab = function (tabId) {
+            window.__pendingTab = tabId;
+            /* Fallback nav: if the core script (app-03) failed or is
+               still loading, a click must still switch tabs instead
+               of queueing forever. The real switchTab replaces this
+               stub when app-03 executes and replays __pendingTab. */
+            try {
+                var el = document.getElementById('tab-' + tabId) || document.getElementById('tab-settings') || document.getElementById('tab-surface');
+                if (!el) return;
+                document.querySelectorAll('.tab-content').forEach(function (t) { t.classList.add('hidden'); });
+                el.classList.remove('hidden');
+                if (tabId === 'surface' && typeof window.updateHomeStrip === 'function') window.updateHomeStrip();
+            } catch (e) {}
+        };
     }
     var owner = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     var primary = false;

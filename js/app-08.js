@@ -164,8 +164,8 @@
             };
         }
         // Visitor entry points: the cap binds here.
-        var _licSubmitNewTask = submitNewTask;
-        submitNewTask = function () {
+        var _licSubmitNewTask = (typeof submitNewTask === 'function') ? submitNewTask : null;
+        if (_licSubmitNewTask) submitNewTask = function () {
             var statusEl = document.getElementById('new-task-status');
             var status = statusEl ? statusEl.value : 'queued';
             if ((status === 'queued' || status === 'working') && !licenseCanDispatch()) {
@@ -177,8 +177,8 @@
         };
         // Team Builder add form: in the demo only Devon may be added by hand.
         // Operator hires (window.__pendingHire) are the owner path and pass.
-        var _licSubmitNewTeammate = submitNewTeammate;
-        submitNewTeammate = function () {
+        var _licSubmitNewTeammate = (typeof submitNewTeammate === 'function') ? submitNewTeammate : null;
+        if (_licSubmitNewTeammate) submitNewTeammate = function () {
             var pending = (typeof window !== 'undefined') ? (window.__pendingHire || null) : null;
             if (!pending && !licenseIsActive()) {
                 var nameEl = document.getElementById('new-team-name');
@@ -192,8 +192,8 @@
         };
         // Reviews view-only in the demo: buttons + inputs disabled, with a note.
         // The approve/reject FUNCTIONS stay open (owner path via control API).
-        var _licRenderReviewsInto = renderReviewsInto;
-        renderReviewsInto = function (list, idPrefix) {
+        var _licRenderReviewsInto = (typeof renderReviewsInto === 'function') ? renderReviewsInto : null;
+        if (_licRenderReviewsInto) renderReviewsInto = function (list, idPrefix) {
             _licRenderReviewsInto(list, idPrefix);
             if (!list || licenseIsActive()) return;
             var note = document.createElement('div');
@@ -210,8 +210,8 @@
             for (var j = 0; j < inputs.length; j++) inputs[j].disabled = true;
         };
         // Exports: demo downloads .txt with the watermark; licensed keeps .html.
-        var _licDownloadDelivery = downloadDelivery;
-        downloadDelivery = function (id) {
+        var _licDownloadDelivery = (typeof downloadDelivery === 'function') ? downloadDelivery : null;
+        if (_licDownloadDelivery) downloadDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
             if (!rev || !rev.content) return;
             if (licenseIsActive()) return _licDownloadDelivery(id);
@@ -223,8 +223,8 @@
             a.click();
             a.remove();
         };
-        var _licOpenDelivery = openDelivery;
-        openDelivery = function (id) {
+        var _licOpenDelivery = (typeof openDelivery === 'function') ? openDelivery : null;
+        if (_licOpenDelivery) openDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
             if (!rev || !String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost.');

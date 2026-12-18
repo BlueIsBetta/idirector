@@ -1,7 +1,7 @@
     (function () {
         // ---------- (1) State persistence ----------
         var APP_STATE_KEY = 'idirector-app-state-v1';
-        var SEED_TEAMMATES = JSON.parse(JSON.stringify(appState.teammates));
+        var SEED_TEAMMATES = (typeof appState !== 'undefined' && appState.teammates) ? JSON.parse(JSON.stringify(appState.teammates)) : [];
         // Canonical chain order: Assistant, Operator, then the 15 builders in seed order.
         function normalizeTeammateOrder() {
             /* Saved roster avatar overrides never outrank the shipped
@@ -194,8 +194,8 @@
                 return true;
             } catch (e) { return false; }
         }
-        var _logActivity = logActivity;
-        logActivity = function (text, type) { _logActivity(text, type); saveAppState(); };
+        var _logActivity = (typeof logActivity === 'function') ? logActivity : function () {};
+        logActivity = function (text, type) { _logActivity(text, type); try { saveAppState(); } catch (e) {} };
         window.logActivity = logActivity;
         // Round 24: window.onload can fire twice (jsdom re-fires it when
         // the verifyDelivery sandbox iframe loads; a real browser fires
@@ -300,11 +300,10 @@
                 }).join('');
             }
         }
-        var _openDevice = openDevice;
-        openDevice = function (memberName) { _openDevice(memberName); renderDevicePanels(); };
-        window.openDevice = openDevice;
-        var _executeTerminalCommand = executeTerminalCommand;
-        executeTerminalCommand = function (inputEl) {
+        var _openDevice = (typeof openDevice === 'function') ? openDevice : null;
+        if (_openDevice) { openDevice = function (memberName) { _openDevice(memberName); renderDevicePanels(); }; window.openDevice = openDevice; }
+        var _executeTerminalCommand = (typeof executeTerminalCommand === 'function') ? executeTerminalCommand : null;
+        if (_executeTerminalCommand) executeTerminalCommand = function (inputEl) {
             var cmd = inputEl.value.trim();
             if (!cmd) return;
             var output = document.getElementById('terminal-output');

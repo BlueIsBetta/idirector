@@ -452,26 +452,29 @@
 
     // ---------- Home strip ----------
     function updateHomeStrip() {
-        if (typeof appState === 'undefined') return;
+        var __state = (typeof appState !== 'undefined') ? appState : null;
+        if (!__state) { try { __state = JSON.parse(localStorage.getItem('idirector-app-state-v1') || 'null'); } catch (e) {} }
+        if (!__state) __state = { tasks: [], reviews: [], activity: [] };
         var pc = document.getElementById('home-pending-count');
-        var __blockedCt = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }).length;
-        var __pendCt = appState.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; }).length;
+        var __blockedCt = (__state.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }).length;
+        var __pendCt = (__state.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; }).length;
         if (pc) pc.innerText = __pendCt + __blockedCt;
         var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendCt + __blockedCt;
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
-            (appState.tasks || []).forEach(function (t) { if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
+            (__state.tasks || []).forEach(function (t) { if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
             bc.innerText = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
+            ['queued','working','blocked','done'].forEach(function (k) { var el = document.getElementById('surface-count-' + k); if (el && (el.innerText === '—' || typeof appState === 'undefined')) el.innerText = c[k]; });
         }
         var nd = document.getElementById('home-next-decision');
         if (nd) {
-            var pend = appState.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; });
-            var __blk = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
+            var pend = (__state.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; });
+            var __blk = (__state.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
             nd.innerText = pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : (__blk.length ? ' Next decision waiting: blocked dispatch "' + __blk[0].title + '"' : '');
         }
         var lu = document.getElementById('home-last-update');
-        if (lu && appState.activity && appState.activity.length) lu.innerText = appState.activity[0].time || '—';
+        if (lu && __state.activity && __state.activity.length) lu.innerText = __state.activity[0].time || '—';
     }
     window.updateHomeStrip = updateHomeStrip;
 

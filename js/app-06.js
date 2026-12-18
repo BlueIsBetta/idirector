@@ -92,7 +92,8 @@
             function _runBootChain() {
                 if (_bootChainRan) return;
                 _bootChainRan = true;
-                if (_surfaceOnload) _surfaceOnload();
+                try { if (_surfaceOnload) _surfaceOnload(); } catch (e) {}
+                try { if (typeof window.updateHomeStrip === 'function') window.updateHomeStrip(); } catch (e) {}
                 try {
                     var pending = window.__pendingTab;
                     window.__pendingTab = null;

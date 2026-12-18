@@ -3778,6 +3778,8 @@
             if(tabId === 'surface' && typeof updateHomeStrip === 'function') updateHomeStrip();
         }
 
+        window.switchTab = switchTab;
+        window.__switchTabStub = false;
         // Brain Settings Actions (persisted to localStorage, key idirector-brain-v1)
         function getBrainConfig() {
             var cfg = null;
