@@ -333,7 +333,7 @@
             }
             var tasks = memberTasks(m.name);
             var reviews = memberReviews(m.name);
-            var title = { chat: 'Chat', tasks: 'Dispatches', deliveries: 'Deliveries', blocked: 'Blocked', terminal: 'Terminal' }[which] || 'Feed';
+            var title = { chat: 'Chat', tasks: 'Dispatches', deliveries: 'Deliveries', blocked: 'Blocked', terminal: 'Work list' }[which] || 'Feed';
             var html = '<div class="flex items-center justify-between mb-3"><h4 class="text-xs font-bold text-white">' + esc(m.name) + ' — ' + title + '</h4><button onclick="document.getElementById(\'phone-feed\').remove()" class="text-[11px] text-indigo-300">Back</button></div>';
             if (which === 'chat') {
                 var hist = (typeof chatHistories !== 'undefined' && chatHistories[m.name]) ? chatHistories[m.name] : [];
