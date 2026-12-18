@@ -7,8 +7,12 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
+  "excluded_scope": [
+    "bench/",
+    "__pycache__/"
+  ],
   "total_bytes_listed": 12588743,
-  "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
+  "note": "Manifest lists in-scope files only: it excludes itself, bench/, and __pycache__/. total_files_in_tree counts listed files plus this manifest, not every file in the git tree. Tree fingerprint (idirector/checks.py) is SHA-256 over sorted relpath + NUL + sha256hex + LF for every file except __pycache__/ and *.pyc, including bench/ and this manifest.",
   "files": [
     {
       "path": "CLEAN1-RECEIPT.md",
