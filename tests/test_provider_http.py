@@ -86,10 +86,11 @@ class TestProviderHTTP(unittest.TestCase):
         self.assertEqual(res["secondary_model"], "nvidia-secondary-model")
 
     def test_fallback_and_ledger_reason(self):
-        cfg = _cfg(chain=["deepseek", "gemini"])
+        cfg = _cfg(chain=["nvidia_primary", "nvidia_secondary", "gemini"])
         db = RecordingDB()
         transports = {
-            "deepseek": lambda *a: {"status": 500, "body": "boom"},
+            "nvidia_primary": lambda *a: {"status": 500, "body": "boom"},
+            "nvidia_secondary": lambda *a: {"status": 500, "body": "boom"},
             "gemini": lambda *a: _ok_body("gemini answer", "gemini-model"),
         }
         router = self._router(cfg, transports, db)
@@ -100,10 +101,10 @@ class TestProviderHTTP(unittest.TestCase):
         self.assertEqual(res["content"], "gemini answer")
         row = db.ledger_rows[0]
         # Secondary is the configured secondary model, not the failed provider.
-        self.assertEqual(row["primary"], "deepseek-model")
-        self.assertEqual(row["secondary"], "gemini-model")
-        self.assertEqual(res["primary_model"], "deepseek-model")
-        self.assertEqual(res["secondary_model"], "gemini-model")
+        self.assertEqual(row["primary"], "nvidia-primary-model")
+        self.assertEqual(row["secondary"], "nvidia-secondary-model")
+        self.assertEqual(res["primary_model"], "nvidia-primary-model")
+        self.assertEqual(res["secondary_model"], "nvidia-secondary-model")
         self.assertIn("http_500", row["reason"])
         self.assertEqual(row["label"], "fixture")
 
