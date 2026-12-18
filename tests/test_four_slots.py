@@ -1,5 +1,6 @@
 """Bench tests: four staging slots status/BLOCKED + checkout socket
 negatives. Fixture secrets only; nothing here is live/BUY proof."""
+import base64
 import json
 import os
 import tempfile
@@ -226,7 +227,7 @@ class TestCheckoutSocket(EnvIsolated):
 
 
 class TestLicenseRejection(EnvIsolated):
-    def test_wrong_secret_expired_tampered_rejected(self):
+    def test_wrong_secret_perpetual_tampered_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(os.path.join(tmp, "t.db"))
             lic = LicenseService(db, EventLog(db), secret="fixture-a")
@@ -236,8 +237,15 @@ class TestLicenseRejection(EnvIsolated):
             self.assertFalse(validate_license_key(key, None))
             tampered = key[:-1] + ("0" if key[-1] != "0" else "1")
             self.assertFalse(lic.validate(tampered))
-            expired = lic.issue_key("seed", expires_at=int(time.time()) - 10)
-            self.assertFalse(lic.validate(expired))
+            payload = json.loads(base64.urlsafe_b64decode(
+                key.split(".")[1] + "=="))
+            self.assertEqual(payload["term"], "perpetual")
+            self.assertNotIn("exp", payload)
+            self.assertTrue(validate_license_key(
+                key, lic._secret,
+                now=int(time.time()) + 10 * 365 * 86400))
+            with self.assertRaises(TypeError):
+                lic.issue_key("seed", expires_at=int(time.time()) - 10)
             with self.assertRaises(InvalidError):
                 lic.activate(tampered)
             self.assertTrue(lic.state()["demo"])
