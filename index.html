@@ -486,17 +486,18 @@
                         <div class="grid grid-cols-3 gap-4 mt-3 text-center">
                             <div class="bg-slate-900 p-3 rounded-lg border border-slate-800">
                                 <span class="text-[10px] text-slate-400 block">Total Tokens</span>
-                                <span class="text-sm font-bold font-mono text-indigo-400">142,850</span>
+                                <span class="text-sm font-bold font-mono text-indigo-400" id="health-total-tokens">—</span>
                             </div>
                             <div class="bg-slate-900 p-3 rounded-lg border border-slate-800">
                                 <span class="text-[10px] text-slate-400 block">Avg Latency</span>
-                                <span class="text-sm font-bold font-mono text-emerald-400">284ms</span>
+                                <span class="text-sm font-bold font-mono text-emerald-400" id="health-avg-latency">—</span>
                             </div>
                             <div class="bg-slate-900 p-3 rounded-lg border border-slate-800">
                                 <span class="text-[10px] text-slate-400 block">Success Rate</span>
-                                <span class="text-sm font-bold font-mono text-purple-400">99.4%</span>
+                                <span class="text-sm font-bold font-mono text-purple-400" id="health-success-rate">—</span>
                             </div>
                         </div>
+                        <p class="text-[11px] text-slate-500 mt-2" id="health-note">No usage recorded yet in this browser — token, latency and success totals are not recorded, so no numbers are shown.</p>
                     </div>
                 </div>
             </div>
@@ -646,7 +647,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
                         <h3 class="text-xs font-bold text-white mb-3">Translation Log</h3>
                         <div id="op-translation-log" class="space-y-2 font-mono text-[11px] text-slate-300">
-                            <p class="text-slate-500">Operator ready. Awaiting Director order.</p>
+                            <p class="text-slate-500">No order yet. Operator status comes from your saved brain key and the live board.</p>
                         </div>
                         <h3 class="text-xs font-bold text-white mt-5 mb-2">Operator Report</h3>
                         <p id="op-report" class="text-xs text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg p-3">No report yet.</p>
@@ -743,10 +744,10 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 <div class="sx-card sx-stage-card">
                     <div class="sx-status-row">
                         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-                            <span class="sx-pill-live"><span class="sx-dot"></span>Operator · Active</span>
+                            <span class="sx-pill-live" id="sx-operator-pill"><span class="sx-dot"></span>Operator · Checking…</span>
                             <span class="sx-pill-visitor" id="sx-mode-pill">Checking license…</span>
                         </div>
-                        <div class="sx-voice"><span class="sx-wave"><i></i><i></i><i></i><i></i><i></i></span><span id="sx-voice-label">LISTENING</span></div>
+                        <div class="sx-voice" id="sx-voice"><span class="sx-wave"><i></i><i></i><i></i><i></i><i></i></span><span id="sx-voice-label">CHECKING</span></div>
                     </div>
                     <div class="sx-trio">
                         <div class="sx-person">
@@ -765,7 +766,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                                 <div class="sx-ring" style="border:1px solid rgba(52,211,153,.55)"></div>
                                 <div class="sx-ring2" style="border:1px solid rgba(204,190,255,.28)"></div>
                                 <div class="sx-orb sx-orb-center sx-orb-operator"><div class="sx-orb-in">
-                                    <div id="living-operator-avatar" data-state="listening" title="Living Operator — listening" aria-label="Living Operator avatar"><canvas id="living-avatar-canvas" width="72" height="72"></canvas></div>
+                                    <div id="living-operator-avatar" data-state="standby" title="Living Operator — checking" aria-label="Living Operator avatar"><canvas id="living-avatar-canvas" width="72" height="72"></canvas></div>
                                 </div></div>
                             </div>
                             <div>
@@ -796,8 +797,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     </div>
                     <div class="sx-cue">
                         <button class="sx-play" onclick="if(window.refreshOperatorAvatar)refreshOperatorAvatar()" aria-label="Operator state"><span style="font-size:11px">&#9654;</span></button>
-                        <span class="sx-cue-meta" id="sx-cue-clock">00:00:00:00</span>
-                        <span class="sx-cue-label" id="sx-cue-label">CUE 01 · STANDBY</span>
+                        <span class="sx-cue-meta" id="sx-cue-clock">—</span>
+                        <span class="sx-cue-label" id="sx-cue-label">CUE 01 · CHECKING</span>
                         <div class="sx-progress"><i id="sx-cue-progress"></i></div>
                         <span class="sx-cue-meta" id="sx-cue-pct">0%</span>
                     </div>
@@ -814,26 +815,26 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 <div class="sx-card sx-crew-card">
                     <div class="sx-card-head">
                         <h2 class="sx-card-title">Living Crew on Set</h2>
-                        <span class="sx-online">3 ONLINE</span>
+                        <span class="sx-online" id="sx-crew-online">CHECKING…</span>
                     </div>
                     <div class="sx-crew-grid">
                         <div class="sx-crew" onclick="openDevice('Maya')" title="Open Maya's workstation">
                             <div class="sx-crew-orb" style="background:linear-gradient(45deg,#5B4CE0,#CCBEFF)"><div class="sx-orb-in"><span style="color:#C1B1FF;font-size:22px;font-weight:700">M</span></div></div>
                             <div class="sx-crew-name">Maya</div>
                             <div class="sx-crew-job" style="color:#C1B1FF">Spec</div>
-                            <div class="sx-crew-state">Ready</div>
+                            <div class="sx-crew-state" id="sx-crew-state-maya">Checking…</div>
                         </div>
                         <div class="sx-crew" onclick="openDevice('Finn')" title="Open Finn's workstation">
                             <div class="sx-crew-orb" style="background:linear-gradient(45deg,#38BDF8,#5B4CE0)"><div class="sx-crew-in sx-orb-in"><span style="color:#38BDF8;font-size:22px;font-weight:700">F</span></div></div>
                             <div class="sx-crew-name">Finn</div>
                             <div class="sx-crew-job sx-blue">Engineer</div>
-                            <div class="sx-crew-state">Listening</div>
+                            <div class="sx-crew-state" id="sx-crew-state-finn">Checking…</div>
                         </div>
                         <div class="sx-crew" onclick="openDevice('Devon')" title="Open Devon's workstation">
                             <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#34D399)"><div class="sx-orb-in"><span style="color:#FFB868;font-size:22px;font-weight:700">D</span></div></div>
                             <div class="sx-crew-name">Devon</div>
                             <div class="sx-crew-job sx-gold">QA</div>
-                            <div class="sx-crew-state">Standby</div>
+                            <div class="sx-crew-state" id="sx-crew-state-devon">Checking…</div>
                         </div>
                     </div>
                 </div>
@@ -894,7 +895,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div id="device-avatar-container" class="w-7 h-7 rounded-full bg-indigo-900 flex items-center justify-center overflow-hidden border border-indigo-500"></div>
                     <div>
                         <h3 id="device-title" class="text-xs font-bold text-white">Finn's Workstation</h3>
-                        <p id="device-subtitle" class="text-[10px] text-slate-400">Coding Session Active</p>
+                        <p id="device-subtitle" class="text-[10px] text-slate-400">Workstation preview</p>
                     </div>
                 </div>
                 <div class="flex items-center space-x-2">
@@ -928,11 +929,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         </div>
                         <div id="comp-browser-content" class="flex-1 bg-slate-900/50 border border-slate-800 rounded-lg p-6 overflow-auto">
                             <h4 class="text-sm font-bold text-white mb-2">Workspace Preview</h4>
-                            <p class="text-xs text-slate-300 mb-4">Active preview of running artifact or web service.</p>
-                            <div class="p-4 bg-indigo-950/30 border border-indigo-500/30 rounded-lg text-xs font-mono text-indigo-200">
-                                &gt; Status: Server running on port 3000<br>
-                                &gt; 0 errors, 0 warnings. All unit tests passed.
-                            </div>
+                            <p class="text-xs text-slate-300 mb-4">Preview only — open a teammate to see their real dispatches from the live board. No server is running here.</p>
                         </div>
                     </div>
 
@@ -970,9 +967,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                             <div id="terminal-output" class="space-y-1 text-slate-300">
                                 <span class="text-indigo-400">iDIRECTOR Terminal</span><br>
                                 Type commands below or inspect agent runtime logs.<br>
-                                <span class="text-emerald-450">$ idirector run --self-contained</span><br>
-                                &gt; Initializing neural execution context...<br>
-                                &gt; Ready for input.
+                                &gt; Workstation preview — type a command to list this teammate's real dispatches and their status.
                             </div>
                             <div class="flex items-center space-x-2 mt-4 pt-2 border-t border-slate-800">
                                 <span class="text-indigo-400">$</span>
@@ -1189,7 +1184,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=0e17a1aab6"></script>
+<script src="js/app-05.js?v=068ef43f69"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
@@ -1202,7 +1197,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-08.js?v=182940123e"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
-<script src="js/app-10.js?v=212d530f12"></script>
+<script src="js/app-10.js?v=8640e46f2c"></script>
 <script src="js/app-11.js?v=a5b5fe7359"></script>
 <script src="js/app-12.js?v=bab932e4ea"></script>
 <script src="js/app-13.js?v=e317e8832d"></script>
@@ -1303,7 +1298,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-48.js?v=9c9e1ceaff"></script>
 
 
-<script src="js/app-49.js?v=714c70c248"></script>
+<script src="js/app-49.js?v=c45df050ef"></script>
     <script src="ui-theme.js?v=20261215-getlink" defer></script>
     <script src="oss-enhance.js?v=20261214-oss1" defer></script>
     <script src="long-memory.js?v=20261215-longmemory" defer></script>

@@ -894,7 +894,8 @@
                 else if (latest && latest.status === 'rejected') setOperatorState('denied');
                 else if (latest && latest.status === 'approved') setOperatorState('evidence');
                 else if (queued) setOperatorState('planning');
-                else setOperatorState('listening');
+                else if (window.__liveStatus) { var __ls = window.__liveStatus(); setOperatorState((__ls.brain === 'active' || __ls.brain === 'fallback') ? 'ready' : __ls.brain); }
+                else setOperatorState('standby');
             } catch (e) {}
         }
         window.refreshOperatorAvatar = refreshOperatorAvatar;
@@ -909,12 +910,12 @@
             if (!cv || !cv.getContext) return;
             var ctx = cv.getContext('2d');
             var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            var palette = { listening: '#FACC15', planning: '#38BDF8', working: '#38BDF8', evidence: '#22C55E', approval: '#FACC15', denied: '#EF4444' };
+            var palette = { standby: '#94A3B8', checking: '#94A3B8', offline: '#EF4444', unverified: '#FACC15', ready: '#22C55E', planning: '#38BDF8', working: '#38BDF8', evidence: '#22C55E', approval: '#FACC15', denied: '#EF4444' };
             var tick = 0;
             function frame() {
                 tick += 0.04;
                 var host = document.getElementById('living-operator-avatar');
-                var mode = host ? host.getAttribute('data-state') : 'listening';
+                var mode = host ? host.getAttribute('data-state') : 'standby';
                 var color = palette[mode] || '#FACC15';
                 var cx = 36, cy = 36;
                 ctx.clearRect(0, 0, 72, 72);

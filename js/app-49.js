@@ -13,14 +13,98 @@
       if (s && (s.state === 'active' || s.state === 'fallback')) return true; } catch (e) {}
     return false;
   }
-  function refreshHomeTruth() {
+  /* Single live-status source. Every status word on Home + health
+     derives here from actual signals only: the saved license, a
+     saved brain key, the observed brain record written when a real
+     call answered/failed (idirector-brain-status-v1, app-07), vault
+     load completion, and real working tasks with leases. No signal
+     -> Checking / Offline / not verified / 0 ONLINE / no timer /
+     no health numbers. Nothing here writes storage, keys or state. */
+  function brainRecord() {
+    try { return JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); }
+    catch (e) { return null; }
+  }
+  function liveStatus() {
     var licensed = false;
     try { licensed = !!(window.iDirectorLicense && iDirectorLicense.isActive()); } catch (e) {}
-    var pill = document.getElementById('sx-mode-pill');
-    if (pill) pill.textContent = licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo';
-    if (keyPresent()) { var nk = document.getElementById('surface-nokey'); if (nk) nk.remove(); }
-    return { licensed: licensed, keyPresent: keyPresent() };
+    var key = keyPresent();
+    var vault = !!window.__vaultKeysLoaded;
+    var rec = brainRecord();
+    var brain;
+    if (rec && (rec.state === 'active' || rec.state === 'fallback') && (key || !vault)) brain = rec.state;
+    else if (key && rec && rec.state === 'offline' && rec.at && (Date.now() - rec.at) <= 30 * 60 * 1000) brain = 'offline';
+    else if (key) brain = 'unverified';
+    else if (vault) brain = 'offline';
+    else brain = 'checking';
+    var tasks = [];
+    try { tasks = (typeof appState !== 'undefined' && appState.tasks) || []; } catch (e) {}
+    var working = tasks.filter(function (t) { return t && t.status === 'working'; });
+    var queued = tasks.filter(function (t) { return t && t.status === 'queued'; });
+    var started = working.map(function (t) { return (t.lease && t.lease.startedAt) || t.startedAt || 0; })
+      .filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; })[0] || 0;
+    return { licensed: licensed, keyPresent: key, vaultLoaded: vault, brain: brain,
+             brainAt: (rec && rec.at) || 0, working: working, queued: queued, startedAt: started };
   }
+  function elapsedText(startedAt) {
+    if (!startedAt) return '\u2014';
+    var s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
+  }
+  function refreshHomeTruth() {
+    var st = liveStatus();
+    var brainLive = st.brain === 'active' || st.brain === 'fallback';
+    var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
+    set('sx-mode-pill', st.licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo');
+    if (st.keyPresent) { var nk = document.getElementById('surface-nokey'); if (nk) nk.remove(); }
+    var operator, voice, cue;
+    if (st.working.length) { operator = 'Operator \u00b7 Working'; voice = 'WORKING'; cue = 'WORKING'; }
+    else if (brainLive) { operator = 'Operator \u00b7 Active'; voice = 'READY'; cue = 'READY'; }
+    else if (st.brain === 'checking') { operator = 'Operator \u00b7 Checking\u2026'; voice = 'CHECKING'; cue = 'CHECKING'; }
+    else if (st.brain === 'unverified') { operator = 'Operator \u00b7 Key saved \u2014 not verified'; voice = 'NOT VERIFIED'; cue = 'STANDBY'; }
+    else { operator = 'Operator \u00b7 Offline \u2014 add a brain key'; voice = 'OFFLINE'; cue = 'STANDBY'; }
+    var opPill = document.getElementById('sx-operator-pill');
+    if (opPill) opPill.innerHTML = '<span class="sx-dot"></span>' + operator;
+    set('sx-voice-label', voice);
+    set('sx-cue-label', 'CUE 01 \u00b7 ' + cue);
+    set('sx-cue-clock', st.working.length ? elapsedText(st.startedAt) : '\u2014');
+    var voiceBox = document.getElementById('sx-voice');
+    if (voiceBox && voiceBox.style) voiceBox.style.opacity = (st.working.length || brainLive) ? '1' : '0.55';
+    var avatar = document.getElementById('living-operator-avatar');
+    if (avatar && !st.working.length) {
+      var aState = brainLive ? 'ready' : st.brain;
+      avatar.setAttribute('data-state', aState);
+      avatar.setAttribute('title', 'Living Operator \u2014 ' + aState);
+    }
+    var crew = ['Maya', 'Finn', 'Devon'];
+    var online = 0;
+    crew.forEach(function (name) {
+      var isWorking = st.working.some(function (t) { return t.assignee === name; });
+      var isQueued = st.queued.some(function (t) { return t.assignee === name; });
+      var label;
+      if (isWorking) label = 'Working';
+      else if (isQueued) label = 'Queued';
+      else if (brainLive) label = 'Ready';
+      else if (st.brain === 'checking') label = 'Checking\u2026';
+      else if (st.brain === 'unverified') label = 'Key saved \u2014 not verified';
+      else label = 'Offline \u2014 add a brain key';
+      if (isWorking || brainLive) online++;
+      set('sx-crew-state-' + name.toLowerCase(), label);
+    });
+    set('sx-crew-online', st.brain === 'checking' && !st.working.length ? 'CHECKING\u2026' : online + ' ONLINE');
+    /* Health: no token/latency/success usage is recorded anywhere in
+       this browser, so the numbers stay \u2014 until real usage exists.
+       The only observed signal named is the last brain answer/failure. */
+    set('health-total-tokens', '\u2014');
+    set('health-avg-latency', '\u2014');
+    set('health-success-rate', '\u2014');
+    var when = st.brainAt ? new Date(st.brainAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    set('health-note', brainLive && when
+      ? 'Brain last answered ' + when + '. Token, latency and success totals are not recorded in this browser yet, so no numbers are shown.'
+      : 'No usage recorded yet in this browser \u2014 token, latency and success totals are not recorded, so no numbers are shown.');
+    return st;
+  }
+  window.__liveStatus = liveStatus;
   window.__refreshHomeTruth = refreshHomeTruth;
   setInterval(refreshHomeTruth, 1000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshHomeTruth(); });

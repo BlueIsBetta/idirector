@@ -1,18 +1,15 @@
-/* Stitch stage live sync: cue/voice/progress read real state only. */
+/* Stitch stage live sync: status delegated to app-49 single source;
+   progress below reads real board counts only. */
 (function () {
     function pad(x) { return String(x).padStart(2, '0'); }
     function sync() {
         try {
-            var host = document.getElementById('living-operator-avatar');
-            var state = host ? (host.getAttribute('data-state') || 'listening') : 'listening';
-            var v = document.getElementById('sx-voice-label');
-            if (v) v.textContent = state.toUpperCase();
-            var cue = document.getElementById('sx-cue-label');
-            if (cue) cue.textContent = 'CUE 01 · ' + (state === 'listening' ? 'STANDBY' : state.toUpperCase());
-            var now = new Date();
-            var clock = document.getElementById('sx-cue-clock');
-            if (clock) clock.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' +
-                pad(now.getSeconds()) + ':' + pad(Math.floor(now.getMilliseconds() / 10));
+            /* Status truth has ONE source: __refreshHomeTruth (app-49)
+               derives Operator/voice/cue/clock/crew/health from the
+               license, saved keys, the observed brain record and real
+               working tasks. This sync never invents LISTENING or a
+               wall-clock timer; before app-49 loads, Checking stands. */
+            if (window.__refreshHomeTruth) window.__refreshHomeTruth();
             var counts = ['queued', 'working', 'blocked', 'done'].map(function (k) {
                 var el = document.getElementById('surface-count-' + k);
                 return el ? (parseInt(el.textContent, 10) || 0) : 0;
