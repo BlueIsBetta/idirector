@@ -513,23 +513,33 @@
     function __brainStatus() {
         var rec = null;
         try { rec = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); } catch (e) {}
+        /* Vault guard: saved keys live in the IndexedDB vault and are
+           invisible until app-13 finishes loading them, so "no key
+           visible" before then proves nothing. Never downgrade an
+           observed active/fallback record to offline pre-vault, and
+           read Checking (not offline) with no record. Once the vault
+           load completes or fails (__vaultKeysLoaded, set by app-13
+           in both paths), a truly keyless state reads offline. */
+        var vaultReady = (typeof window !== 'undefined' && !!window.__vaultKeysLoaded);
         if (rec && rec.state) {
             // A stale offline verdict must not pin the header red
             // forever after keys change: past 30 minutes with a
             // key saved it reads unverified until the next call.
             if (rec.at && rec.at > Date.now() + 5 * 60 * 1000)
-                return { state: __brainKeyPresent() ? 'unverified' : 'offline', engine: '', at: 0 };
+                return { state: __brainKeyPresent() ? 'unverified' : (vaultReady ? 'offline' : 'checking'), engine: '', at: 0 };
             // Only a stale OFFLINE verdict expires to unverified. A
             // stale active/fallback record stays as observed, with
             // its last-answered time shown — never downgraded to
             // "not verified yet" while the key demonstrably worked.
             if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && __brainKeyPresent())
                 return { state: 'unverified', engine: '', at: 0 };
-            if (!__brainKeyPresent() && rec.state !== 'offline')
+            if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && !vaultReady)
+                return { state: 'checking', engine: '', at: 0 };
+            if (!__brainKeyPresent() && vaultReady && rec.state !== 'offline')
                 return { state: 'offline', engine: '', at: 0 };
             return rec;
         }
-        return { state: __brainKeyPresent() ? 'unverified' : 'offline', engine: '', at: 0 };
+        return { state: __brainKeyPresent() ? 'unverified' : (vaultReady ? 'offline' : 'checking'), engine: '', at: 0 };
     }
     function __updateBrainBadge() {
         var el = document.getElementById('brain-status-badge');
@@ -543,6 +553,7 @@
         if (s.state === 'active') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Brain Active' + (name ? ' · ' + name : '') + when; }
         else if (s.state === 'fallback') { dot = 'bg-amber-500'; cls = 'text-amber-300'; label = 'Brain on Fallback' + (name ? ' · ' + name : '') + when; }
         else if (s.state === 'unverified') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain Key Saved — Not Verified Yet'; }
+        else if (s.state === 'checking') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain — Checking…'; }
         else { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Brain Offline — Check Keys' + when; }
         el.innerHTML = '<span class="inline-block w-2 h-2 rounded-full ' + dot + '"></span> ' + label;
         el.className = 'text-[11px] font-medium ' + cls;

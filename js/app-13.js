@@ -416,13 +416,14 @@
         migrateFakeEngineLabels();
         loadVaultKeys().then(migrateLegacyBrainKeys).then(function (rep) {
             window.__vaultKeysLoaded = true;
+            try { if (window.__updateBrainBadge) window.__updateBrainBadge(); } catch (e) {}
             try { if (window.__refreshHomeTruth) window.__refreshHomeTruth(); } catch (e) {}
             if (rep.migrated.length && typeof logActivity === 'function') {
                 logActivity('Brain keys vaulted (names only): ' + rep.migrated.join(', ') + '. Plaintext localStorage copies deleted after verified round-trip.', 'success');
             }
             try { if (typeof loadBrainConfig === 'function') loadBrainConfig(); } catch (e) {}
             try { if (typeof renderTeamRoster === 'function') renderTeamRoster(); } catch (e) {}
-        }).catch(function () { window.__vaultKeysLoaded = true; });
+        }).catch(function () { window.__vaultKeysLoaded = true; try { if (window.__updateBrainBadge) window.__updateBrainBadge(); } catch (e) {} try { if (window.__refreshHomeTruth) window.__refreshHomeTruth(); } catch (e) {} try { if (typeof loadBrainConfig === 'function') loadBrainConfig(); } catch (e) {} });
         calendarTick();
         setInterval(function () { try { calendarTick(); } catch (e) {} }, 30000);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) calendarTick(); });

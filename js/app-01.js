@@ -23,6 +23,16 @@
     var host = (location.hostname || '').toLowerCase();
     var CANONICAL_HOSTS = { 'blueisbetta.github.io': 1, 'getidirector.com': 1, 'www.getidirector.com': 1 };
     var originBlocked = false;
+    var CANONICAL = 'getidirector.com';
+    var ALIASES = {};
+    var aliasRedirect = false;
+    /* Early nav queue: the real switchTab is defined in app-03, long
+       after the nav paints. Queue an early click instead of losing it
+       to a ReferenceError; app-03 replaces this stub and app-06
+       replays __pendingTab. Lease semantics unchanged. */
+    if (typeof window.switchTab !== 'function') {
+        window.switchTab = function (tabId) { window.__pendingTab = tabId; };
+    }
     var owner = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     var primary = false;
     var blockedWrites = 0;

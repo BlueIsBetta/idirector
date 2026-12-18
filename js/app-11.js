@@ -702,10 +702,18 @@
             });
         }
     };
-    // Init after window load: loadAppState + buyer-clean migration run in
-    // the earlier onload chain, so BODY imports ruled licensed history
-    // and never resurrects cleared demo state.
-    if (document.readyState === 'complete') init();
-    else window.addEventListener('load', function () { init(); });
+    // Init at DOMContentLoaded: the app-06 boot chain (loadAppState +
+    // buyer-clean migration) registers its DOMContentLoaded listener
+    // earlier, so it still runs first and BODY imports ruled licensed
+    // history and never resurrects cleared demo state. Vault keys then
+    // hydrate bounded by IndexedDB, not images/fonts. Window load is
+    // the fallback trigger; init runs once only.
+    var _initStarted = false;
+    function startInit() { if (_initStarted) return; _initStarted = true; init(); }
+    if (document.readyState === 'complete') startInit();
+    else {
+        document.addEventListener('DOMContentLoaded', startInit);
+        window.addEventListener('load', startInit);
+    }
 })();
 

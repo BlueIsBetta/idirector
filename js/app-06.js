@@ -82,8 +82,43 @@
         // alike start at "What would you like to build?".
         (function () {
             var _surfaceOnload = window.onload;
-            window.onload = function () {
+            var _bootChainRan = false;
+            function _visibleTabId() {
+                try {
+                    var open = document.querySelector('.tab-content:not(.hidden)');
+                    return open && open.id ? open.id.replace(/^tab-/, '') : '';
+                } catch (e) { return ''; }
+            }
+            function _runBootChain() {
+                if (_bootChainRan) return;
+                _bootChainRan = true;
                 if (_surfaceOnload) _surfaceOnload();
-                try { switchTab('surface'); } catch (e) {}
-            };
+                try {
+                    var pending = window.__pendingTab;
+                    window.__pendingTab = null;
+                    var visible = _visibleTabId();
+                    if (visible && visible !== 'surface') {
+                        /* The user already opened a tab (e.g. Settings):
+                           never yank them back to Home. */
+                    } else if (pending) switchTab(pending);
+                    else switchTab('surface');
+                } catch (e) {}
+            }
+            /* Hydrate at DOMContentLoaded (all app scripts parsed, DOM
+               ready) instead of window load (images/fonts/CDN), so the
+               board/license truth is not gated on subresources. The
+               chain itself is unchanged and runs once only; window
+               load stays as the fallback trigger. */
+            window.onload = _runBootChain;
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _runBootChain);
+            /* A queued Settings click opens now that the real switchTab
+               exists: Settings has no seed-state render branch, so this
+               cannot paint false counts. Other queued tabs replay in
+               _runBootChain after saved state loads. */
+            try {
+                if (window.__pendingTab === 'settings') {
+                    window.__pendingTab = null;
+                    switchTab('settings');
+                }
+            } catch (e) {}
         })();

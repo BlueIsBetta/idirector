@@ -84,6 +84,8 @@
                 var badge = document.getElementById('license-badge');
                 if (upBtn) upBtn.classList.toggle('hidden', active);
                 if (badge) badge.classList.toggle('hidden', !active);
+                var pill = document.getElementById('sx-mode-pill');
+                if (pill) pill.textContent = active ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo';
                 document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.toggle('hidden', active); });
                 var st = document.getElementById('license-status-line');
                 if (st) {

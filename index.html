@@ -20,7 +20,7 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="iDIRECTOR — Studio & Command Edition">
     <meta name="twitter:description" content="DIRECT THE TEAM. BUILD THE THING. Direct an AI software team in plain English. Free demo: 5 dispatches a day.">
-<script src="js/app-01.js?v=42955ff207"></script>
+<script src="js/app-01.js?v=901504e374"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
 <script src="js/app-02.js?v=e84d25279e"></script>
@@ -49,7 +49,7 @@
             <nav>
                 <button onclick="switchTab('surface')" id="nav-surface" class="bg-indigo-600 text-white"><span>Home</span></button>
                 <button onclick="switchTab('project')" id="nav-project"><span>Project</span></button>
-                <button onclick="switchTab('decisions')" id="nav-decisions"><span>Decisions</span><span id="decisions-badge">0</span></button>
+                <button onclick="switchTab('decisions')" id="nav-decisions"><span>Decisions</span><span id="decisions-badge">—</span></button>
                 <button onclick="switchTab('settings')" id="nav-settings"><span>Settings</span></button>
             </nav>
             <div class="sx-head-right">
@@ -250,7 +250,7 @@
                             <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
                             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300">Queued</h3>
                         </div>
-                        <span id="count-queued" class="bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full text-[10px] font-mono">0</span>
+                        <span id="count-queued" class="bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full text-[10px] font-mono">—</span>
                     </div>
                     <div id="col-queued" class="flex-1 p-3 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondrop="dropTask(event, 'queued')"></div>
                 </div>
@@ -262,7 +262,7 @@
                             <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse"></span>
                             <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Working</h3>
                         </div>
-                        <span id="count-working" class="bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded-full text-[10px] font-mono">0</span>
+                        <span id="count-working" class="bg-indigo-950 text-indigo-300 px-2 py-0.5 rounded-full text-[10px] font-mono">—</span>
                     </div>
                     <div id="col-working" class="flex-1 p-3 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondrop="dropTask(event, 'working')"></div>
                 </div>
@@ -274,7 +274,7 @@
                             <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
                             <h3 class="text-xs font-bold uppercase tracking-wider text-red-300">Blocked</h3>
                         </div>
-                        <span id="count-blocked" class="bg-red-950 text-red-300 px-2 py-0.5 rounded-full text-[10px] font-mono">0</span>
+                        <span id="count-blocked" class="bg-red-950 text-red-300 px-2 py-0.5 rounded-full text-[10px] font-mono">—</span>
                     </div>
                     <div id="col-blocked" class="flex-1 p-3 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondrop="dropTask(event, 'blocked')"></div>
                 </div>
@@ -286,7 +286,7 @@
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                             <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">Done</h3>
                         </div>
-                        <span id="count-done" class="bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded-full text-[10px] font-mono">0</span>
+                        <span id="count-done" class="bg-emerald-950 text-emerald-300 px-2 py-0.5 rounded-full text-[10px] font-mono">—</span>
                     </div>
                     <div id="col-done" class="flex-1 p-3 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondrop="dropTask(event, 'done')"></div>
                 </div>
@@ -744,7 +744,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div class="sx-status-row">
                         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                             <span class="sx-pill-live"><span class="sx-dot"></span>Operator · Active</span>
-                            <span class="sx-pill-visitor" id="sx-mode-pill">Visitor Demo</span>
+                            <span class="sx-pill-visitor" id="sx-mode-pill">Checking license…</span>
                         </div>
                         <div class="sx-voice"><span class="sx-wave"><i></i><i></i><i></i><i></i><i></i></span><span id="sx-voice-label">LISTENING</span></div>
                     </div>
@@ -788,7 +788,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     </div>
                     <div class="sx-stage-copy">
                         <h2 class="sx-h2">What would you like to build?</h2>
-                        <p class="sx-sub">Decisions waiting: <span id="home-pending-count" style="color:#FFB868;font-weight:700">0</span> <button onclick="switchTab('decisions')">Review them</button> · Board: <span id="home-board-counts">—</span> · Last update: <span id="home-last-update">—</span></p>
+                        <p class="sx-sub">Decisions waiting: <span id="home-pending-count" style="color:#FFB868;font-weight:700">—</span> <button onclick="switchTab('decisions')">Review them</button> · Board: <span id="home-board-counts">—</span> · Last update: <span id="home-last-update">—</span></p>
                         <p class="sx-sub">Say what you want built &rarr; the team plans it and builds it &rarr; the result waits for your OK in Decisions.<span id="home-next-decision"></span></p>
                         <div id="surface-thread">
                             <div class="surface-op-msg">Hi, I am the Operator — I run this team. Tell me what you want done in plain English and I will get the team on it.</div>
@@ -843,7 +843,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         <div class="sx-hud-tabs">
                             <button id="surface-sub-team" onclick="switchSurfaceView('team')" class="sx-hud-tab"><span>Team</span></button>
                             <button id="surface-sub-dispatch" onclick="switchSurfaceView('dispatch')" class="sx-hud-tab bg-indigo-600"><span>Dispatches</span></button>
-                            <button id="surface-sub-reviews" onclick="switchSurfaceView('reviews')" class="sx-hud-tab"><span>Reviews</span><span id="surface-review-badge">0</span></button>
+                            <button id="surface-sub-reviews" onclick="switchSurfaceView('reviews')" class="sx-hud-tab"><span>Reviews</span><span id="surface-review-badge">—</span></button>
                         </div>
                         <span class="sx-live-board">LIVE BOARD</span>
                     </div>
@@ -853,19 +853,19 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div id="surface-view-dispatch">
                         <div class="sx-board-grid">
                             <div class="sx-col">
-                                <div class="sx-col-head"><h3 class="sx-col-title">Queued</h3><span id="surface-count-queued" class="sx-col-count">0</span></div>
+                                <div class="sx-col-head"><h3 class="sx-col-title">Queued</h3><span id="surface-count-queued" class="sx-col-count">—</span></div>
                                 <div id="surface-col-queued" class="sx-col-body" ondragover="allowDrop(event)" ondrop="dropTask(event, 'queued')"></div>
                             </div>
                             <div class="sx-col">
-                                <div class="sx-col-head"><h3 class="sx-col-title" style="color:#C1B1FF">Working</h3><span id="surface-count-working" class="sx-col-count">0</span></div>
+                                <div class="sx-col-head"><h3 class="sx-col-title" style="color:#C1B1FF">Working</h3><span id="surface-count-working" class="sx-col-count">—</span></div>
                                 <div id="surface-col-working" class="sx-col-body" ondragover="allowDrop(event)" ondrop="dropTask(event, 'working')"></div>
                             </div>
                             <div class="sx-col">
-                                <div class="sx-col-head"><h3 class="sx-col-title" style="color:#FFB4AB">Blocked</h3><span id="surface-count-blocked" class="sx-col-count">0</span></div>
+                                <div class="sx-col-head"><h3 class="sx-col-title" style="color:#FFB4AB">Blocked</h3><span id="surface-count-blocked" class="sx-col-count">—</span></div>
                                 <div id="surface-col-blocked" class="sx-col-body" ondragover="allowDrop(event)" ondrop="dropTask(event, 'blocked')"></div>
                             </div>
                             <div class="sx-col">
-                                <div class="sx-col-head"><h3 class="sx-col-title" style="color:#34D399">Done</h3><span id="surface-count-done" class="sx-col-count" style="background:rgba(52,211,153,.2);color:#34D399">0</span></div>
+                                <div class="sx-col-head"><h3 class="sx-col-title" style="color:#34D399">Done</h3><span id="surface-count-done" class="sx-col-count" style="background:rgba(52,211,153,.2);color:#34D399">—</span></div>
                                 <div id="surface-col-done" class="sx-col-body" ondragover="allowDrop(event)" ondrop="dropTask(event, 'done')"></div>
                             </div>
                         </div>
@@ -1195,17 +1195,17 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          the app (Surface tab: chat left, live app right). The Surface chat runs
          the same in-app Operator (submitOperatorOrder) and shows the same live
          Team / Dispatches / Reviews views via the app's own render functions. -->
-<script src="js/app-06.js?v=1282b78602"></script>
+<script src="js/app-06.js?v=ae2a52a132"></script>
 
-<script src="js/app-07.js?v=2a346fc7f9"></script>
+<script src="js/app-07.js?v=3fc63f5179"></script>
 
-<script src="js/app-08.js?v=a0e372dfc0"></script>
+<script src="js/app-08.js?v=53fec4b2c3"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=212d530f12"></script>
-<script src="js/app-11.js?v=47d1094267"></script>
+<script src="js/app-11.js?v=a5b5fe7359"></script>
 <script src="js/app-12.js?v=bab932e4ea"></script>
-<script src="js/app-13.js?v=08597a31c9"></script>
+<script src="js/app-13.js?v=e317e8832d"></script>
 <script src="js/app-14.js?v=0d91628775"></script>
 
 <script src="js/app-15.js?v=395add1731"></script>
