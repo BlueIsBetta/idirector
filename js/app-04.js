@@ -923,7 +923,7 @@
                 assignee = __guarded;
                 var mate = appState.teammates.find(function (m) { return m.name === assignee; });
                 if (!mate) throw new Error('unknown teammate: ' + assignee);
-                var keptSkill = (skill && skillsForTeammate(mate).some(function (s) { return s.name === skill; })) ? skill : '';
+                var keptSkill = (typeof routeMasterSkill === 'function') ? routeMasterSkill(mate, title + '\n' + String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''), skill) : ((skill && skillsForTeammate(mate).some(function (s) { return s.name === skill; })) ? skill : '');
                 var __tid = Date.now();
                 while (appState.tasks.some(function (t) { return t.id === __tid; })) __tid++; /* all-15 fan-out creates in one ms: ids must stay individual */
                 var __iDirectorBotStamp = !window.__allSeatFanOut && window.__isIDirectorBotBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));

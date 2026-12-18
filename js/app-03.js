@@ -80,6 +80,15 @@
                 { name: 'Analyze numbers and report findings', desc: 'Turn numbers into findings.', instructions: 'Report what the numbers say: what went up, what went down, and by how much. Quote the real numbers. Say plainly when the data does not support a conclusion.' },
                 { name: 'Build a simple chart page', desc: 'Show numbers as a chart in a project bundle.', instructions: 'Build a source-only project bundle (index.html entry, plus chart.js if needed) that shows the numbers as a chart with the real values labelled. Never write manifest.json, hashes, or a digest — the app computes the manifest. No markdown code fences. Do not truncate the code.' },
                 { name: 'Clean a data list', desc: 'Clean a messy list into a usable one.', instructions: 'Clean the list: remove duplicates, fix obvious errors, and keep the original order. Say how many rows you removed and why.' }
+            ],
+            'Chief of Staff': [
+                { name: 'Rule reviews on evidence', desc: 'Answer every review/Decision immediately with structured feedback. Use when a delivery lands.', instructions: 'Judge order + brief + content + checker evidence. Approve only clean verified work; deny defective work with exact errors. Always Verdict / Works / Improve. Never leave a review sitting.' },
+                { name: 'Issue keys and test brains', desc: 'Operator-only key issuance and brain verification. Use when a seat needs a key or a brain fails.', instructions: 'Only the Operator inputs/issues keys. Diagnose by layer: key, model, provider, app, instruction. Verify live before claiming fixed. Never expose a key value.' },
+                { name: 'Translate orders into dispatches', desc: 'Turn plain-English Director orders into named-seat plans. Use on every order.', instructions: 'Visible plan, named seats and handoffs, exact target and guardrails. Never silently reduce a build order to one seat when spec/build/QA seats exist.' }
+            ],
+            "Director's Assistant": [
+                { name: 'Verify in the open', desc: 'Check work live in front of the Director. Use before reporting anything done.', instructions: 'Open the real surface, test the real flow, report exact evidence. Bench counts and narration are not proof.' },
+                { name: 'Route through the Operator', desc: 'Work Director to Assistant to Operator to team. Use for every build order.', instructions: 'Translate plain orders, work through the Operator, surface only real complete work or a real needed credential.' }
             ]
         };
         function skillsForRole(role) { return (ROLE_SKILLS[role] || []).slice(); }
@@ -90,6 +99,90 @@
             if (!sk.length) return '';
             return '<div class="flex flex-wrap gap-1 mt-1">' + sk.map(function (s) { return '<span class="text-[10px] bg-emerald-500/15 text-emerald-300 px-2 py-0.5 rounded-full border border-emerald-500/30" title="' + esc(s.desc || '') + '">' + esc(s.name) + '</span>'; }).join('') + '</div>';
         }
+        // ---------- Master seat contracts + skill routing ----------
+        // One contract per chain seat: Assistant + Operator manage,
+        // 15 builders build. Focus tags mirror the Python roster;
+        // skills stay the role skills above. Everest's external skills
+        // are routing references only — never claimed bundled here.
+        const SEAT_CONTRACTS = {
+            Assistant: { chain: 'management', role: "Director's Assistant", focus: ['plain-English translation', 'unknowns', 'live verification'], verifier: 'Operator', stop: 'Never dispatch builders directly; route through Operator.' },
+            Operator: { chain: 'management', role: 'Chief of Staff', focus: ['dispatch routing', 'aggregation', 'evidence rulings'], verifier: 'Assistant', stop: 'Never build solo or approve prose; Director edges stay Director-only.' },
+            Finn: { chain: 'builder', role: 'Software Engineer', focus: ['coding', 'build systems', 'bundle generation', 'never audio'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
+            Elias: { chain: 'builder', role: 'Software Engineer', focus: ['architecture', 'backend', 'integration', 'exact-match patching'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
+            Clara: { chain: 'builder', role: 'Software Engineer', focus: ['frontend', 'state', 'contracts', 'regression repair'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
+            Marcus: { chain: 'builder', role: 'Software Engineer', focus: ['backend', 'APIs', 'persistence', 'deployment preparation'], verifier: 'Devon', stop: 'No account, spending, or production release without Director word.' },
+            Soren: { chain: 'builder', role: 'Software Engineer', focus: ['systems', 'concurrency', 'runtime', 'performance'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
+            Maya: { chain: 'builder', role: 'Product Manager', focus: ['specification', 'acceptance criteria', 'sequencing', 'scope control'], verifier: 'Devon', stop: 'No invented requirements; unknowns stay named.' },
+            Zoe: { chain: 'builder', role: 'Security Lead', focus: ['threat modeling', 'secret hygiene', 'approval edges', 'sandbox policy'], verifier: 'Devon', stop: 'Never expose or move a secret value outside iDIRECTOR.' },
+            Devon: { chain: 'builder', role: 'QA Engineer', focus: ['test design', 'regression', 'negative proof', 'evidence verification'], verifier: 'Maya', stop: 'Bench or narration never counts as live proof.' },
+            Ivy: { chain: 'builder', role: 'Designer', focus: ['UX flows', 'visual system', 'accessibility'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Leo: { chain: 'builder', role: 'Designer', focus: ['interaction design', 'responsive layout', 'motion'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Aria: { chain: 'builder', role: 'Designer', focus: ['cinematic UI', 'avatars', 'visual polish'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Nova: { chain: 'builder', role: 'Designer', focus: ['3D/design systems', 'visual QA', 'asset consistency'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Priya: { chain: 'builder', role: 'Data Analyst', focus: ['data models', 'metrics', 'evidence analysis', 'dataset validation'], verifier: 'Owen', stop: 'Quote real numbers; unresolved stays unresolved.' },
+            Owen: { chain: 'builder', role: 'Researcher', focus: ['primary-source research', 'competitor capability evidence', 'unknowns'], verifier: 'Priya', stop: 'Name only real sources; never invent evidence.' },
+            Tessa: { chain: 'builder', role: 'Content Writer', focus: ['plain-English documentation', 'release notes', 'Director-facing explanations'], verifier: 'Maya', stop: 'No claim without evidence; no price inside the app.' }
+        };
+        const MASTER_SKILL_ROUTES = {
+            'Build project bundle': ['build', 'create', 'implement', 'app', 'bundle', 'self-build', 'self build'],
+            'Build a 3D game': ['3d', 'three.js', 'webxr', 'game'],
+            'Fix JavaScript errors': ['fix', 'bug', 'error', 'javascript', 'patch'],
+            'Write a technical plan': ['technical plan', 'architecture', 'plan the build'],
+            'Write a product brief': ['brief', 'spec', 'acceptance', 'product'],
+            'List competitors with sources': ['competitor', 'rival', 'market'],
+            'Prioritize a backlog': ['backlog', 'prioritize', 'sequence'],
+            'Review code for security holes': ['security', 'vulnerability', 'holes', 'secret'],
+            'Write a security checklist': ['security checklist', 'secure release'],
+            'Write a threat model': ['threat', 'attack'],
+            'Test a build and list failures': ['test', 'qa', 'failures', 'verify the build'],
+            'Write a test checklist': ['test checklist', 'checks'],
+            'Verify a bug fix': ['verify', 'regression', 'bug fix'],
+            'Research a topic with sources': ['research', 'source', 'evidence', 'find out'],
+            'Summarize findings': ['summarize findings', 'summary of findings'],
+            'Compare options': ['compare', 'options', 'versus'],
+            'Design a UI layout': ['design', 'layout', 'ui', 'screen', 'pixar'],
+            'Review a UI for consistency': ['consistency', 'visual qa', 'review the ui'],
+            'Write a design spec': ['design spec', 'visual spec'],
+            'Draft a post or announcement': ['post', 'announcement', 'content'],
+            'Write documentation': ['documentation', 'docs', 'guide', 'explain'],
+            'Summarize a long text': ['summarize', 'summary'],
+            'Analyze numbers and report findings': ['analyze', 'data', 'metrics', 'numbers', 'score'],
+            'Build a simple chart page': ['chart', 'graph'],
+            'Clean a data list': ['clean', 'dataset', 'duplicates'],
+            'Rule reviews on evidence': ['review', 'approve', 'reject', 'decision', 'verdict'],
+            'Issue keys and test brains': ['key', 'brain', 'provider', 'gemini', 'nvidia'],
+            'Translate orders into dispatches': ['dispatch', 'route', 'order', 'assign'],
+            'Verify in the open': ['verify', 'live', 'check', 'refresh', 'play'],
+            'Route through the Operator': ['operator', 'route', 'order', 'director']
+        };
+        function masterSeatContract(name) {
+            var c = SEAT_CONTRACTS[name];
+            if (!c) return null;
+            return { name: name, chain: c.chain, role: c.role, focus: c.focus.slice(),
+                verifier: c.verifier, stop: c.stop,
+                skills: skillsForRole(c.role).map(function (s) { return s.name; }) };
+        }
+        function routeMasterSkill(mate, text, requestedSkill) {
+            var skills = skillsForTeammate(mate);
+            if (requestedSkill && skills.some(function (s) { return s.name === requestedSkill; })) return requestedSkill;
+            var t = String(text || '').toLowerCase();
+            if (/reply with exactly|reply exactly|say only|exactly this and nothing else/.test(t)) return '';
+            var best = '', bestScore = 0;
+            skills.forEach(function (s) {
+                var score = t.indexOf(s.name.toLowerCase()) !== -1 ? 10 : 0;
+                (MASTER_SKILL_ROUTES[s.name] || []).forEach(function (kw) {
+                    if (t.indexOf(kw) !== -1) score += kw.indexOf(' ') !== -1 ? 3 : 1;
+                });
+                if (score > bestScore) { bestScore = score; best = s.name; }
+            });
+            return bestScore > 0 ? best : '';
+        }
+        window.iDirectorMasterRouting = {
+            contracts: SEAT_CONTRACTS,
+            contractFor: masterSeatContract,
+            routeSkill: routeMasterSkill,
+            skillsForTeammate: skillsForTeammate
+        };
         const BRAIN_LS_KEY = 'idirector-brain-v1';
         const CHAT_LS_KEY = 'idirector-chat-v1';
         const MEMORY_LS_KEY = 'idirector-memory-v1';
@@ -601,7 +694,7 @@
         function assemblyPathError(path) {
             var p = String(path == null ? '' : path);
             if (!p) return 'empty file path';
-            if (/[\u0000-\u001f\u007f]/.test(p)) return 'control character in file path "' + p + '"';
+            if (/[^@-^_\u007f]/.test(p)) return 'control character in file path "' + p + '"';
             if (p.indexOf('\\') !== -1) return 'backslash in file path "' + p + '" (paths use forward slashes; backslash traversal is refused)';
             if (p.charAt(0) === '/' || /^[a-zA-Z]:/.test(p)) return 'absolute file path "' + p + '"';
             for (var i = 0; i < p.length; i++) {
