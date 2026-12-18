@@ -458,7 +458,14 @@
     function __brainStatus() {
         var rec = null;
         try { rec = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); } catch (e) {}
-        if (rec && rec.state) return rec;
+        if (rec && rec.state) {
+            // A stale offline verdict must not pin the header red
+            // forever after keys change: past 30 minutes with a
+            // key saved it reads unverified until the next call.
+            if (rec.state === 'offline' && rec.at && (Date.now() - rec.at) > 30 * 60 * 1000 && __brainKeyPresent())
+                return { state: 'unverified', engine: '', at: 0 };
+            return rec;
+        }
         return { state: __brainKeyPresent() ? 'unverified' : 'offline', engine: '', at: 0 };
     }
     function __updateBrainBadge() {

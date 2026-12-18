@@ -6,20 +6,20 @@
             teammates: [
                 { name: 'Operator', role: 'Chief of Staff', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
                 { name: 'Finn', role: 'Software Engineer', model: 'qwen/qwen4-35b-a3b', avatarSvg: '' },
-                { name: 'Elias', role: 'Software Engineer', model: 'moonshotai/kimi-k3.1-pro', avatarSvg: '' },
-                { name: 'Clara', role: 'Software Engineer', model: 'z-ai/glm-5.3-flash', avatarSvg: '' },
-                { name: 'Marcus', role: 'Software Engineer', model: 'mistralai/mistral-large-4-1t-a52b', avatarSvg: '' },
-                { name: 'Soren', role: 'Software Engineer', model: 'mistralai/mistral-large-4-1t-a52b', avatarSvg: '' },
+                { name: 'Elias', role: 'Software Engineer', model: 'poolside/laguna-xs-2.1', avatarSvg: '' },
+                { name: 'Clara', role: 'Software Engineer', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', avatarSvg: '' },
+                { name: 'Marcus', role: 'Software Engineer', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
+                { name: 'Soren', role: 'Software Engineer', model: 'qwen/qwen4-35b-a3b', avatarSvg: '' },
                 { name: 'Maya', role: 'Product Manager', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', avatarSvg: '' },
                 { name: 'Zoe', role: 'Security Lead', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
                 { name: 'Devon', role: 'QA Engineer', model: 'poolside/laguna-xs-2.1', avatarSvg: '' },
-                { name: 'Ivy', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
-                { name: 'Leo', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
-                { name: 'Aria', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
-                { name: 'Nova', role: 'Designer', model: 'google/gemma-3-12b-it', avatarSvg: '' },
+                { name: 'Ivy', role: 'Designer', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', avatarSvg: '' },
+                { name: 'Leo', role: 'Designer', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
+                { name: 'Aria', role: 'Designer', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
+                { name: 'Nova', role: 'Designer', model: 'minimaxai/minimax-m3.1-flash', avatarSvg: '' },
                 { name: 'Priya', role: 'Data Analyst', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', avatarSvg: '' },
                 { name: 'Owen', role: 'Researcher', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
-                { name: 'Tessa', role: 'Content Writer', model: 'mistralai/mistral-large-4-1t-a52b', avatarSvg: '' }
+                { name: 'Tessa', role: 'Content Writer', model: 'minimaxai/minimax-m3.1-flash', avatarSvg: '' }
             ],
             reviews: [],
             recurring: [],
@@ -3545,7 +3545,14 @@
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
         const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
         const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-        const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'mistralai/mistral-large-4-1t-a52b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'google/gemma-3-12b-it', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1'];
+        const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-bolt-e4b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1'];
+        // Servability-proven dead (Dec 16): mistral-large 410 EOL,
+        // gemma-3 404. A saved config naming one is normalized to
+        // the seat/shared model, never called and never displayed.
+        const DEAD_NVIDIA_MODELS = ['mistralai/mistral-large-4-1t-a52b', 'google/gemma-3-12b-it'];
+        // Per-seat NVIDIA secondary (Dec 16 brain table): seat Test
+        // and dispatch fall primary -> secondary -> Gemini overall.
+        const SEAT_SECONDARY_MODEL = { Operator: 'nvidia/nemotron-3-ultra-550b-a55b', Assistant: 'nvidia/nemotron-3.5-lightning-30b-a3b', Finn: 'poolside/laguna-xs-2.1', Elias: 'qwen/qwen4-35b-a3b', Clara: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Marcus: 'qwen/qwen4-35b-a3b', Soren: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Maya: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Zoe: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Devon: 'qwen/qwen4-35b-a3b', Ivy: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Leo: 'nvidia/nemotron-3.5-bolt-e4b', Aria: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Nova: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Priya: 'nvidia/nemotron-3-ultra-550b-a55b', Owen: 'nvidia/nemotron-3.5-lightning-30b-a3b', Tessa: 'nvidia/nemotron-3.5-lightning-30b-a3b' };
         function getNvidiaConfig() {
             var cfg = null;
             try {
@@ -3553,6 +3560,7 @@
                 if (stored) cfg = JSON.parse(stored);
             } catch (e) {}
             if (!cfg) cfg = { key: '', model: NVIDIA_DEFAULT_MODEL };
+            if (DEAD_NVIDIA_MODELS.indexOf(cfg.model) !== -1) cfg.model = NVIDIA_DEFAULT_MODEL;
             if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('NVIDIA_API_KEY');
             return cfg;
         }
@@ -3641,12 +3649,13 @@
                 try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
                 return { key: '', model: '' };
             }
+            if (DEAD_NVIDIA_MODELS.indexOf(own.model) !== -1) { own = { key: own.key || '', model: '', provider: 'nvidia' }; }
             if (!own.key && window.BrainVault) own.key = BrainVault.key('BRAIN_API_KEY', name);
             return own;
         }
         function saveTeammateBrain(name, key, model) {
             var all = getTeammateBrains();
-            var m = (model && String(model).indexOf('deepseek/') !== 0) ? model : DEFAULT_MODEL;
+            var m = (model && String(model).indexOf('deepseek/') !== 0 && DEAD_NVIDIA_MODELS.indexOf(model) === -1) ? model : DEFAULT_MODEL;
             if (model && String(model).indexOf('deepseek/') === 0) key = '';
             all[name] = { key: String(key || '').trim(), model: m, provider: providerForModel(m) };
             try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
@@ -3667,7 +3676,9 @@
                 var __ownProv = own.provider || providerForModel(own.model || '');
                 var __seat = (appState.teammates || []).find(function (m) { return m.name === name; });
                 var __seatModel = (__seat && NVIDIA_MODELS.indexOf(__seat.model) >= 0) ? __seat.model : null;
-                return { key: __sharedNv.key, model: (__ownProv === 'nvidia' && own.model) ? own.model : (__seatModel || __sharedNv.model || NVIDIA_DEFAULT_MODEL), source: 'shared-nvidia', provider: 'nvidia', seat: name };
+                var __ownModel = (__ownProv === 'nvidia' && NVIDIA_MODELS.indexOf(own.model) >= 0) ? own.model : null;
+                var __assistModel = name === 'Assistant' ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : null;
+                return { key: __sharedNv.key, model: __seatModel || __assistModel || __ownModel || __sharedNv.model || NVIDIA_DEFAULT_MODEL, source: 'shared-nvidia', provider: 'nvidia', seat: name };
             }
             if (own.key && own.provider !== 'deepseek' && String(own.model || '').indexOf('deepseek/') !== 0) {
                 var prov = own.provider || providerForModel(own.model || '');
@@ -3708,21 +3719,36 @@
             // key must not read Rejected while dispatch works.
             var __r = resolveBrainFor(name);
             if (__r && __r.key) __push({ key: __r.key, model: __r.model, provider: __r.provider });
+            // Seat secondary on the same NVIDIA key: a dead/slow
+            // primary model (Devon laguna live) must not read
+            // Rejected when the seat's named secondary answers.
+            var __seatRow = (appState.teammates || []).find(function (m) { return m.name === name; });
+            if (__seatRow && getNvidiaConfig().key && NVIDIA_MODELS.indexOf(__seatRow.model) >= 0) __push({ key: getNvidiaConfig().key, model: __seatRow.model, provider: 'nvidia' });
+            var __sec = SEAT_SECONDARY_MODEL[name];
+            var __nvShared = getNvidiaConfig();
+            if (__sec && __nvShared.key) __push({ key: __nvShared.key, model: __sec, provider: 'nvidia' });
             var __g = getBrainConfig();
             if (__g.key) __push({ key: __g.key, model: __g.model || DEFAULT_MODEL, provider: 'gemini' });
             if (own.key && own.provider !== 'deepseek' && String(own.model || '').indexOf('deepseek/') !== 0) {
                 var prov = own.provider || providerForModel(own.model || '');
                 __push({ key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov });
             }
-            if (!targets.length) return false;
+            if (!targets.length) return 'nokey';
             for (var __i = 0; __i < targets.length; __i++) {
                 var target = targets[__i];
                 try {
-                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name });
+                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name, timeoutMs: 45000 });
                     return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : target.provider;
                 } catch (e) { /* try next named slot */ }
             }
             return false;
+        }
+        function teammateModelOptions(selected) {
+            var opts = [['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite (Gemini free)'], ['muse-spark-1.3', 'muse-spark-1.3 (Meta Muse)']]
+                .concat(NVIDIA_MODELS.map(function (m) { return [m, m + ' (NVIDIA free)']; }));
+            return opts.map(function (o) {
+                return '<option value="' + esc(o[0]) + '"' + (selected === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+            }).join('');
         }
         function renderTeammateBrains() {
             var list = document.getElementById('teammate-brains-list');
@@ -3737,17 +3763,7 @@
                     + '<span id="tm-status-' + i + '" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                     + '<select id="tm-model-' + i + '" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
-                    + '<option value="gemini-3.5-flash-lite"' + ((own.model || 'gemini-3.5-flash-lite') === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>'
-                    + '<option value="gemini-1.5-pro"' + (own.model === 'gemini-1.5-pro' ? ' selected' : '') + '>gemini-1.5-pro</option>'
-                    + '<option value="muse-spark-1.3"' + (own.model === 'muse-spark-1.3' ? ' selected' : '') + '>muse-spark-1.3 (Meta Muse)</option>'
-                    + '<option value="nvidia/nemotron-3.5-super-vl-120b-a12b"' + (own.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b' ? ' selected' : '') + '>nvidia nemotron-3.5-super-vl (NVIDIA free)</option>'
-                    + '<option value="nvidia/nemotron-3.5-lightning-30b-a3b"' + (own.model === 'nvidia/nemotron-3.5-lightning-30b-a3b' ? ' selected' : '') + '>nvidia nemotron-3.5-lightning (NVIDIA free)</option>'
-                    + '<option value="nvidia/nemotron-3-ultra-550b-a55b"' + (own.model === 'nvidia/nemotron-3-ultra-550b-a55b' ? ' selected' : '') + '>nvidia nemotron-3-ultra (NVIDIA free)</option>'
-                    + '<option value="mistralai/mistral-large-4-1t-a52b"' + (own.model === 'mistralai/mistral-large-4-1t-a52b' ? ' selected' : '') + '>mistral large 4 (NVIDIA free)</option>'
-                    + '<option value="moonshotai/kimi-k3.1-pro"' + (own.model === 'moonshotai/kimi-k3.1-pro' ? ' selected' : '') + '>kimi k3.1 pro (NVIDIA free)</option>'
-                    + '<option value="z-ai/glm-5.3-flash"' + (own.model === 'z-ai/glm-5.3-flash' ? ' selected' : '') + '>glm-5.3 flash (NVIDIA free)</option>'
-                    + '<option value="minimaxai/minimax-m3.1-flash"' + (own.model === 'minimaxai/minimax-m3.1-flash' ? ' selected' : '') + '>minimax m3.1 flash (NVIDIA free)</option>'
-                    + '<option value="google/gemma-3-12b-it"' + (own.model === 'google/gemma-3-12b-it' ? ' selected' : '') + '>gemma-3 12b (NVIDIA free)</option></select>'
+                    + teammateModelOptions(own.model || m.model || '') + '</select>'
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                     + '<button onclick="testTeammateBrainFromRow(' + i + ')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
             }).join('');
@@ -3768,10 +3784,10 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
             var answered = await testTeammateBrain(m.name);
             if (statusEl) {
-                statusEl.innerText = answered ? ('Works — ' + brainDisplayName(answered) + ' answered') : 'Rejected — check the key';
-                statusEl.className = 'text-[11px] ' + (answered ? 'text-emerald-400' : 'text-red-400');
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered) + ' answered') : 'Rejected — check the key');
+                statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
             }
-            logActivity(m.name + '\'s key test: ' + (answered ? ('works (' + brainDisplayName(answered) + ' answered)') : 'rejected') + '.', answered ? 'success' : 'error');
+            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered) + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
         }
 
 
@@ -3828,6 +3844,7 @@
             const statusEl = document.getElementById('brain-status-line');
             if (statusEl) statusEl.innerText = key ? ('Key saved in this browser · model: ' + model) : 'No key saved in this browser yet.';
             logActivity('Gemini brain configuration saved successfully.', 'success');
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             alert('API Key saved successfully!');
             renderBrainFallbackStatus();
         }
@@ -3841,6 +3858,7 @@
             const statusEl = document.getElementById('brain-status-line');
             if (statusEl) statusEl.innerText = 'Key removed. Model preserved: ' + model;
             logActivity('API key cleared. Current model preserved.', 'info');
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             alert('API key cleared. Selected model was preserved.');
             renderBrainFallbackStatus();
         }
@@ -3965,7 +3983,10 @@
                 }
             }
             lastBrainFallback = null;
-            if (window.__recordBrainStatus) __recordBrainStatus('offline', preferred);
+            // A pinned one-slot test (seat Test) failing proves
+            // that slot only — it must not flip the whole header
+            // to Brain Offline while another brain answers.
+            if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus('offline', preferred);
             if (tried.length === 0) {
                 if (lastErr) throw lastErr;
                 throw new Error(brainDisplayName(preferred) + ' 401: API key needed in Brain tab.');
@@ -3992,6 +4013,7 @@
             if (statusEl) statusEl.innerText = 'Meta Muse key removed.';
             logActivity('Meta Muse key cleared.', 'info');
             alert('Meta Muse key cleared.');
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             renderBrainFallbackStatus();
         }
         async function testMetaMuseKey() {
@@ -3999,6 +4021,7 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; }
             try {
                 await metamuseGenerate('Reply with the single word ok.');
+                if (window.__recordBrainStatus) __recordBrainStatus('active', 'metamuse');
                 if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getMetaMuseConfig().model || METAMUSE_DEFAULT_MODEL);
                 logActivity('Meta Muse key test: works.', 'success');
             } catch (e) {
@@ -4053,6 +4076,7 @@
             if (statusEl) statusEl.innerText = 'NVIDIA key removed.';
             logActivity('NVIDIA key cleared.', 'info');
             alert('NVIDIA key cleared.');
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             renderBrainFallbackStatus();
         }
         async function testNvidiaKey() {
@@ -4060,6 +4084,7 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; }
             try {
                 await nvidiaGenerate('Reply with the single word ok.');
+                if (window.__recordBrainStatus) __recordBrainStatus('active', 'nvidia');
                 if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getNvidiaConfig().model || NVIDIA_DEFAULT_MODEL);
                 logActivity('NVIDIA key test: works.', 'success');
             } catch (e) {

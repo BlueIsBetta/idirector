@@ -146,7 +146,9 @@
                 // seed is the appState literal, captured at script time.)
                 try {
                     (SEED_TEAMMATES || []).forEach(function (m) {
-                        if (!appState.teammates.some(function (t) { return t.name === m.name; })) appState.teammates.push(JSON.parse(JSON.stringify(m)));
+                        var __savedSeat = appState.teammates.find(function (t) { return t.name === m.name; });
+                        if (!__savedSeat) appState.teammates.push(JSON.parse(JSON.stringify(m)));
+                        else if (m.model) __savedSeat.model = m.model; // Dec 16 brain table wins over stale saved model
                     });
                 } catch (e) {}
                 if (Array.isArray(saved.reviews)) appState.reviews = saved.reviews;
