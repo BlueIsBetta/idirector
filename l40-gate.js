@@ -17,10 +17,10 @@ window.selfImproveGate={
   if(sandbox)sandbox.applied=pkt.patchHash;log('apply-sandbox',pkt);return{ok:true,sandboxOnly:true};},
  audit:function(){return audit.slice();}
 };
-function panel(){if(document.getElementById('self-improve-lock'))return;
+function panel(){try{if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1');if(localStorage.getItem('idirector-dev-tools-v1')!=='1')return;}catch(e){return;}if(document.getElementById('self-improve-lock'))return;
  var d=document.createElement('section');d.id='self-improve-lock';
  d.style.cssText='background:#0B1D3A;color:#fff;border:1px solid #2E9BFF;border-radius:16px;padding:16px;margin:16px;font-family:Inter,system-ui,sans-serif';
- d.innerHTML='<h2 style="font-family:Montserrat,Inter,sans-serif;margin:0 0 8px">Self-improve under lock</h2><p style="margin:0">Propose a change, prove it better on locked tests, revert if worse. Nothing applies without Billy Fouts approval — sandbox only.</p>';
+ d.innerHTML='<h2 style="font-family:Montserrat,Inter,sans-serif;margin:0 0 8px">Self-improve under lock</h2><p style="margin:0">Propose a change, prove it better on locked tests, revert if worse. Nothing applies without Director approval — sandbox only.</p>';
  (document.querySelector('main')||document.body).appendChild(d);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',panel);else panel();
 })();

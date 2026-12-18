@@ -134,6 +134,7 @@
       : 'No usage recorded yet in this browser \u2014 token, latency and success totals are not recorded, so no numbers are shown.');
     return st;
   }
+  try{var __dev=false;try{if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1');__dev=localStorage.getItem('idirector-dev-tools-v1')==='1';}catch(e){}document.querySelectorAll('[data-dev-only]').forEach(function(el){el.style.display=__dev?'':'none';});}catch(e){}
   window.__liveStatus = liveStatus;
   window.__refreshHomeTruth = refreshHomeTruth;
   setInterval(refreshHomeTruth, 1000);

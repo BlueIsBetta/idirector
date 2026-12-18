@@ -227,6 +227,7 @@
     }).join('');
   }
   function mount() {
+    try{if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1');if(localStorage.getItem('idirector-dev-tools-v1')!=='1')return;}catch(e){return;}
     if (document.getElementById('tab-ladder')) { render(); return; }
     var settings = document.getElementById('tab-settings');
     if (!settings) return;
@@ -235,7 +236,7 @@
     sec.innerHTML = '<div class="max-w-[860px] mx-auto"><h2 class="text-lg font-bold text-white mb-1">Test Ladder — incrementally harder builds</h2>' +
       '<p class="text-xs text-slate-400 mb-4">Forget one proof app: prove iDIRECTOR level by level, single-file calculator to its own large language model. ' +
       'Each level is an average-buyer order run through the team; the delivery bundle is scored by machine checks, ' +
-      'a deliberately broken fixture must be denied, and the next level unlocks only on a pass. Creator: Billy Fouts.</p>' +
+      'a deliberately broken fixture must be denied, and the next level unlocks only on a pass. Director approval required.</p>' +
       '<button onclick="TestLadder.stop(\'stop all\');TestLadder.render()" style="background:#b91c1c;color:#fff;border:0;border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;margin-bottom:10px">STOP all queued/working</button>' +
       '<div id="ladder-body"></div></div>';
     settings.parentNode.insertBefore(sec, settings.nextSibling);

@@ -3692,6 +3692,8 @@
         };
         // Navigation Controller
         function switchTab(tabId) {
+            var __dev=false; try { if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1'); __dev=localStorage.getItem('idirector-dev-tools-v1')==='1'; } catch(e) {}
+            if(!__dev && ['operator','memory','agentfs','activity','model','ladder','nano-op-panel'].indexOf(tabId)>-1) tabId='settings';
             try { localStorage.setItem('idirector-tab-v1', tabId); } catch (e) {}
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('header nav button').forEach(el => {

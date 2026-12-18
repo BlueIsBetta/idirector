@@ -179,6 +179,7 @@
     });
   }
   function mount() {
+    try{if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1');if(localStorage.getItem('idirector-dev-tools-v1')!=='1')return;}catch(e){return;}
     var settings = document.getElementById('tab-settings');
     if (!settings || document.getElementById('tab-nano-op-panel')) return;
     var c = cfg();
@@ -190,7 +191,7 @@
       'Without it, the Operator keeps working in this browser and nothing is broken. If you run the helper, connect it in Agent Files, ' +
       'paste its pairing code below (write-only, never shown again), tap Health check, then turn it on. ' +
       'Approvals wait for the Director and are never automatic. The Operator saying something is done is never proof — ' +
-      'the team\'s checks decide Works. Creator: Billy Fouts.</p>' +
+      'the team\'s checks decide Works. Director approval required.</p>' +
       '<label class="text-xs text-slate-300"><input type="checkbox" id="nano-op-enabled" ' + (c.enabled ? 'checked' : '') + '> Use the helper on this computer for the Operator seat</label>' +
       '<div class="flex flex-wrap gap-2 mt-3">' +
       '<input id="nano-op-url" type="hidden" value="http://127.0.0.1:8787">' +
@@ -199,7 +200,7 @@
       '<button id="nano-op-health" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold">Health check</button>' +
       '<button id="nano-op-approvals-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold">Sentinel approvals</button>' +
       '<button id="nano-op-cancel" class="px-3 py-1.5 bg-red-800 hover:bg-red-700 text-white rounded-lg text-xs font-semibold">Cancel Operator job</button>' +
-      '<button id="nano-op-send-nvidia" class="px-3 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg text-xs font-semibold">Send NVIDIA key to nanoMuse</button></div>' +
+      '<button id="nano-op-send-nvidia" class="px-3 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg text-xs font-semibold">Send NVIDIA key to helper</button></div>' +
       '<p class="text-[11px] text-slate-400 mt-2">Send NVIDIA key: your saved NVIDIA key is sent write-only to the connected helper on this computer, for the Operator seat. It is never displayed, logged, or exported.</p>' +
       '<div id="nano-op-approvals" class="mt-3"></div>' +
       '<pre id="nano-op-out" class="text-[11px] text-slate-300 whitespace-pre-wrap mt-3"></pre></div>';

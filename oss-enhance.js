@@ -108,6 +108,7 @@
   }
   /* Studio Tools panel — same Pixar navy UI */
   function panel() {
+    try{if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1');if(localStorage.getItem('idirector-dev-tools-v1')!=='1')return;}catch(e){return;}
     if (document.getElementById('oss-tools-btn')) return;
     var btn = document.createElement('button');
     btn.id = 'oss-tools-btn'; btn.textContent = 'Studio Tools';
