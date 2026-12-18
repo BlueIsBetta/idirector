@@ -148,6 +148,7 @@ app08 = open(os.path.join(src, "js/app-08.js")).read()
 index = open(os.path.join(src, "index.html")).read()
 checkout = open(os.path.join(src, "idirector/checkout.py")).read()
 license_py = open(os.path.join(src, "idirector/license.py")).read()
+license_email = open(os.path.join(src, "idirector/license_email.py")).read()
 for label, marker in [("modal", "LICENSE_MODAL_HTML"), ("section", "LICENSE_SECTION_HTML")]:
     seg = app08[app08.index(marker):app08.index(marker) + 4000]
     need = ["$14.99", "one time", "Perpetual license: no expiry, no subscription",
@@ -181,9 +182,9 @@ check("CO python Stripe: mode=payment, test-key only, livemode refused",
       '"mode": "payment"' in checkout and "sk_test_/rk_test_" in checkout and 'data.get("livemode") is not False' in checkout)
 check("CO python checkout asserts $14.99/1499 amount+currency of price",
       "1499" in checkout, "price_id is opaque env; amount/recurring nature unverified in code")
-check("CO license-email sender exists in a312 tree (claim verifiable in-repo)",
-      any(w in checkout.lower() for w in ["resend", "smtp", "send_email", "sendmail"]),
-      "no mailer in checkout.py; tree worker/ is nvidia-relay only -> emailed-automatically depends on out-of-tree Worker")
+check("CO license-email sender exists in tree (idirector/license_email.py)",
+      "resend" in license_email.lower() and "licenses@getidirector.com" in license_email,
+      "sender needle stale: expected Resend sender in idirector/license_email.py")
 
 fails = [n for n, ok, _ in R if not ok]
 print(f"\n{len(R)-len(fails)}/{len(R)} pass, {len(fails)} FAIL (bench 0)")
