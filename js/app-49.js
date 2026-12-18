@@ -51,18 +51,48 @@
     var p = function (n) { return String(n).padStart(2, '0'); };
     return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60);
   }
+  /* Tab/file truth: writable is claimed only when this tab holds a
+     fresh single-tab lease AND the AgentFS browser-store probe has
+     actually passed. Read-only only on a fresh lease owned by
+     another tab. Everything else is named unknown/checking/blocked,
+     never silence and never a writable claim. */
+  function tabStateText() {
+    var lock = window.__singleTabLock;
+    if (!lock || typeof lock.isPrimary !== 'function' || typeof lock.lease !== 'function') {
+      return 'Checking whether this tab can save \u2014 no save claim yet.';
+    }
+    var lease = null;
+    try { lease = lock.lease(); } catch (e) {}
+    var fresh = !!(lease && lease.ts && (Date.now() - lease.ts) <= 3500);
+    if (fresh && lease.owner && lock.owner && lease.owner !== lock.owner) {
+      return 'READ-ONLY tab \u2014 iDIRECTOR is already open in another tab. This tab cannot dispatch or save state.';
+    }
+    if (!lock.isPrimary() || !fresh || !lease || lease.owner !== lock.owner) {
+      return 'Checking whether this tab can save \u2014 no save claim yet.';
+    }
+    var health = null;
+    try { health = (window.AgentFS && AgentFS.localHealth) ? AgentFS.localHealth() : null; } catch (e) {}
+    if (health && health.ok) {
+      return 'Writable \u2014 this is the active tab. Your work saves in this browser on this device.';
+    }
+    if (health && !health.ok) {
+      return 'Files are not saving in this browser \u2014 storage is full or blocked. The latest change is only on screen and will not survive a reload.';
+    }
+    return 'This is the active tab \u2014 checking whether files save in this browser\u2026';
+  }
   function refreshHomeTruth() {
     var st = liveStatus();
     var brainLive = st.brain === 'active' || st.brain === 'fallback';
     var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
     set('sx-mode-pill', st.licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo');
+    set('sx-tab-state', tabStateText());
     if (st.keyPresent) { var nk = document.getElementById('surface-nokey'); if (nk) nk.remove(); }
     var operator, voice, cue;
     if (st.working.length) { operator = 'Operator \u00b7 Working'; voice = 'WORKING'; cue = 'WORKING'; }
     else if (brainLive) { operator = 'Operator \u00b7 Active'; voice = 'READY'; cue = 'READY'; }
     else if (st.brain === 'checking') { operator = 'Operator \u00b7 Checking\u2026'; voice = 'CHECKING'; cue = 'CHECKING'; }
-    else if (st.brain === 'unverified') { operator = 'Operator \u00b7 Key saved \u2014 not verified'; voice = 'NOT VERIFIED'; cue = 'STANDBY'; }
-    else { operator = 'Operator \u00b7 Offline \u2014 add a brain key'; voice = 'OFFLINE'; cue = 'STANDBY'; }
+    else if (st.brain === 'unverified') { operator = 'Operator \u00b7 Key saved \u2014 not verified'; voice = 'NOT VERIFIED'; cue = 'NOT VERIFIED'; }
+    else { operator = 'Operator \u00b7 Offline \u2014 add a brain key'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
     var opPill = document.getElementById('sx-operator-pill');
     if (opPill) opPill.innerHTML = '<span class="sx-dot"></span>' + operator;
     set('sx-voice-label', voice);
