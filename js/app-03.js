@@ -2499,6 +2499,10 @@
                 || order.match(new RegExp(verb + "\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*'([^'\\n]{1,200})'", 'i'))
                 || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*[\u201c]([^\u201d\\n]{1,200})[\u201d]', 'i'))
                 || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*`([^`\\n]{1,200})`', 'i'))
+                || order.match(new RegExp(verb + '\\s+(?:exactly|only)\\s+with\\s+(?:this\\s+)?(?:word\\s*)?[:\\-]?\\s*([^\\n]{1,200})', 'i'))
+                || order.match(new RegExp(verb + '\\s+with\\s+exactly\\s+(?:this\\s+|one\\s+|the\\s+)?word\\s*[:\\-]\\s*([^\\n]{1,200})', 'i'))
+                || order.match(/(?:your\s+)?(?:reply|response|answer)\s+must\s+be\s+exactly\s*[:\-]?\s*([^\n]{1,200})/i)
+                || order.match(/only\s+(?:reply|respond|answer)\s+with\s+(\S+)/i)
                 || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)(?:\\s+this)?(?:\\s+and\\s+nothing\\s+else)?\\s*[:\\-]\\s*([^\\n]{1,200})', 'i'))
                 || order.match(new RegExp(verb + '\\s+(?:exactly|only)\\s+(\\S+)\\s+and\\s+nothing\\s+else', 'i'))
                 || order.match(/only\s+reply\s+(\S+)/i)
@@ -2507,6 +2511,7 @@
             if (m) {
                 expected = m[1].trim().replace(/["'\u201d`]+$/, '').trim();
                 expected = expected.replace(/\s*\([^)]*\)\s*$/, '').trim();
+                expected = expected.replace(/\s+and\s+nothing\s+else\.?$/i, '').trim();
                 var __dot = expected.indexOf('. ');
                 if (__dot > 0) expected = expected.slice(0, __dot).trim();
                 if (/^\S+\.$/.test(expected)) expected = expected.slice(0, -1);
