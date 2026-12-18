@@ -4157,20 +4157,26 @@
 
         async function testGeminiKey() {
             const statusEl = document.getElementById('brain-status-line');
-            if (!savedBrainKeyFor('gemini')) { if (statusEl) statusEl.innerText = 'No key saved yet'; return; }
-            if (statusEl) { statusEl.innerText = 'Testing…'; }
+            const g = getBrainConfig();
+            const model = g.model || DEFAULT_MODEL;
+            const typed = (document.getElementById('brain-api-key').value || '').trim();
+            if (!g.key) { if (statusEl) statusEl.innerText = 'No Gemini key saved yet — paste and Save first · model: ' + model; return; }
+            if (typed && typed !== g.key) { if (statusEl) statusEl.innerText = 'Save first — Test checks the saved Gemini key · model: ' + model; return; }
+            if (statusEl) statusEl.innerText = 'Testing Gemini · ' + model + '…';
             try {
-                // Exact Gemini slot only: one tiny direct call, no
-                // NVIDIA/Meta fallback can mask a dead Gemini key.
-                await geminiGenerate('Reply with the single word ok.', savedBrainKeyFor('gemini'));
-                // No badge record: proving the fallback must not
-                // replace NVIDIA Active as the last-answered brain.
-                if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getBrainConfig().model || DEFAULT_MODEL);
-                logActivity('Gemini key test: works.', 'success');
+                // Exact Gemini slot only through brainGenerate, so an
+                // empty reply rejects and no NVIDIA/Meta leg can mask
+                // a dead Gemini key. Observe-only: proving the
+                // fallback must not replace NVIDIA Active badge state.
+                await brainGenerate('Reply with the single word ok.',
+                    { key: g.key, model: model, provider: 'gemini', exactProvider: true,
+                      maxProviders: 1, timeoutMs: 45000, brainStatusHint: 'none' });
+                if (statusEl) statusEl.innerText = 'Works — Gemini · ' + model + ' answered (fallback slot tested on its own)';
+                logActivity('Gemini fallback key test: works (' + model + ').', 'success');
                 renderBrainFallbackStatus();
             } catch (e) {
-                if (statusEl) statusEl.innerText = 'Rejected — check the key';
-                logActivity('Gemini key test: rejected.', 'error');
+                if (statusEl) statusEl.innerText = 'Rejected — Gemini · ' + model + ' did not answer; check the saved key';
+                logActivity('Gemini fallback key test: rejected (' + model + ').', 'error');
             }
         }
 
@@ -4313,7 +4319,8 @@
                             })])
                         : await callBrainProvider(prov, prompt, keyObj);
                     if (!text || !String(text).trim()) throw new Error(brainDisplayName(prov) + ' returned no text.');
-                    lastWorkingBrain = prov;
+                    var __observeOnly = !!(brainOverride && brainOverride.exactProvider && brainOverride.brainStatusHint === 'none');
+                    if (!__observeOnly) lastWorkingBrain = prov;
                     window.__lastBrainReceipt = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat, preferred: preferred, fallback: i > 0 || !!(brainOverride && brainOverride.receiptFallback), fallbackReason: i > 0 && lastErr ? String(lastErr.message || lastErr) : '', tried: tried.slice(), latencyMs: Date.now() - __t0, totalLatencyMs: Date.now() - __tStart, responseChars: String(text).length, at: new Date().toISOString() };
                     if (brainOverride && brainOverride.receiptBox) brainOverride.receiptBox.receipt = window.__lastBrainReceipt;
                     try {
@@ -4321,8 +4328,10 @@
                         __ledger.push(window.__lastBrainReceipt);
                         localStorage.setItem('idirector-brain-receipts-v1', JSON.stringify(__ledger.slice(-50)));
                     } catch (e) {}
-                    if (window.__recordBrainStatus) __recordBrainStatus((brainOverride && brainOverride.exactProvider) ? ((brainOverride.brainStatusHint === 'fallback') ? 'fallback' : 'active') : (i === 0 ? 'active' : 'fallback'), prov);
-                    if (i > 0) {
+                    if (!__observeOnly && window.__recordBrainStatus) __recordBrainStatus((brainOverride && brainOverride.exactProvider) ? ((brainOverride.brainStatusHint === 'fallback') ? 'fallback' : 'active') : (i === 0 ? 'active' : 'fallback'), prov);
+                    if (__observeOnly) {
+                        /* receipt only; badge/fallback state untouched */
+                    } else if (i > 0) {
                         lastBrainFallback = { preferred: preferred, answered: prov, tried: tried.slice(), reason: lastErr ? String(lastErr.message || lastErr) : '' };
                         try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' (' + legObj.model + ') — ' + tried.slice(0, -1).join(', ') + ' did not answer.', 'info'); } catch (e) {}
                     } else {
@@ -4334,7 +4343,7 @@
                     lastErr = err;
                 }
             }
-            lastBrainFallback = null;
+            if (!(brainOverride && brainOverride.exactProvider && brainOverride.brainStatusHint === 'none')) lastBrainFallback = null;
             if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus('offline', preferred);
             if (tried.length === 0) {
                 if (lastErr) throw lastErr;
