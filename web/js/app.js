@@ -59,10 +59,16 @@
       // Poll must never wipe typing, focus, or a seat/bundle selection:
       // re-render only when server data actually changed and the
       // Director is not mid-edit. Explicit actions pass force=true.
-      if ((force || hash !== lastStateHash) && !userIsTyping()) {
+      // While an Open/Download/checkout action is in flight its result
+      // is written into the live panel; re-rendering mid-flight would
+      // detach that panel and the verdict would vanish silently.
+      const panelBusy = (S.get().panelBusy || 0) > 0;
+      if ((force || hash !== lastStateHash) && !userIsTyping() && !panelBusy) {
         window.iDirectorViews.render(document.getElementById("view-root"), S.get().view);
+        lastStateHash = hash;
+      } else if (!panelBusy && !userIsTyping()) {
+        lastStateHash = hash;
       }
-      lastStateHash = hash;
     },
     async approveDecision(id) {
       const r = await api.approveDecision(id);

@@ -575,10 +575,20 @@
     const out = root.querySelector("#" + prefix + "-bundle-result");
     if (!input || !dl || !op) return;
     const st = S.get();
-    if (st.currentBundleId) input.value = st.currentBundleId;
-    const show = (r, verb) => {
+    // Draft survives poll re-renders; Open never clears the entered id.
+    input.value = st.bundleDraft || st.currentBundleId || "";
+    input.oninput = () => { S.state.bundleDraft = input.value; };
+    const saved = (st.bundlePanels || {})[prefix];
+    const remember = (panel) => {
+      const panels = Object.assign({}, S.get().bundlePanels || {});
+      panels[prefix] = panel;
+      S.state.bundlePanels = panels;
+    };
+    const show = (r, verb, replay) => {
       clear(out);
+      if (!replay) remember({ verb, r });
       if (r.ok) {
+        showFieldError(root, prefix + "-bundle-error", "");
         const run = (r.data && r.data.run) || {};
         const ran = verb !== "Open" || run.ran === true;
         out.appendChild(el("div", { class: "verdict-line" }, [
@@ -586,39 +596,70 @@
           el("strong", { text: verb + (ran ? " worked. " : " extracted your build. ") }),
           statusBadge(ran ? "PASS" : "BLOCKED"),
         ]));
-        if (verb === "Open" && run.url && /^https?:\/\//.test(run.url)) {
+        if (verb === "Open" && r.data && r.data.preview_html) {
+          // In-page sandboxed preview: works even when the backend's
+          // loopback preview address cannot be reached by this browser.
+          const frame = el("iframe", { class: "bundle-preview", title: "Your build, preview",
+            sandbox: "allow-scripts", style: "width:100%;height:420px;border:0;border-radius:14px;background:#fff;margin-top:10px;" });
+          frame.srcdoc = r.data.preview_html;
+          out.appendChild(frame);
+          out.appendChild(el("p", { class: "muted",
+            text: "Preview of your build's opening page, running sandboxed here. Download the ZIP to keep every file." }));
+        } else if (verb === "Open" && run.url && /^https?:\/\//.test(run.url)
+            && !/127\.0\.0\.1|localhost/.test(run.url)) {
           const link = el("a", { href: run.url, class: "primary open-build-link",
             text: "Open your build", target: "_blank", rel: "noopener" });
           out.appendChild(el("div", { class: "row-buttons", style: "margin-top:10px;" }, [link]));
         } else if (verb === "Open") {
           out.appendChild(el("p", { class: "muted",
-            text: "Extracted only — this bundle has no running preview to open. Download the ZIP to keep the files." }));
+            text: (r.data && r.data.preview_note)
+              || "Extracted only — this bundle has no running preview to open. Download the ZIP to keep the files." }));
         }
         const detail = el("div", {});
-        prettyJson(detail, r.data);
+        const safe = Object.assign({}, r.data);
+        delete safe.preview_html;
+        if (safe.run && /127\.0\.0\.1|localhost/.test(String(safe.run.url || ""))) {
+          safe.run = Object.assign({}, safe.run); delete safe.run.url;
+        }
+        prettyJson(detail, safe);
         out.appendChild(detail);
       } else {
+        // Plain verdict in the panel itself, not only a field note that
+        // a re-render could wipe. The entered id stays put.
         showFieldError(root, prefix + "-bundle-error", plainError(r.error));
+        out.appendChild(errorCard(r.error));
       }
     };
+    if (saved && saved.r) show(saved.r, saved.verb || "Open", true);
     const needId = () => {
-      showFieldError(root, prefix + "-bundle-error", "Paste the bundle id from your delivery first. Demo download and open need an active license.");
+      const message = "Paste the bundle id from your delivery first. Demo download and open need an active license.";
+      remember({ verb: "Open", r: { ok: false, error: { code: "bundle_id_required", message } } });
+      showFieldError(root, prefix + "-bundle-error", message);
+      clear(out);
+      out.appendChild(el("p", { class: "muted", text: message }));
       input.focus();
     };
-    dl.onclick = async () => {
-      if (!input.value.trim()) return needId();
+    const runAction = async (btn, verb, action) => {
+      const id = input.value.trim();
+      if (!id) return needId();
+      S.state.bundleDraft = id;
       showFieldError(root, prefix + "-bundle-error", "");
-      dl.disabled = true;
-      show(await window.iDirectorActions.downloadBundle(input.value.trim()), "Download");
-      dl.disabled = false;
+      clear(out);
+      out.appendChild(el("p", { class: "muted", text: verb + " working…" }));
+      btn.disabled = true;
+      S.state.panelBusy = (S.get().panelBusy || 0) + 1;
+      try {
+        show(await action(id), verb);
+      } catch (e) {
+        show({ ok: false, error: { code: "network", message: String(e) } }, verb);
+      } finally {
+        S.state.panelBusy = Math.max(0, (S.get().panelBusy || 1) - 1);
+        btn.disabled = false;
+        if (!input.value.trim()) input.value = id;
+      }
     };
-    op.onclick = async () => {
-      if (!input.value.trim()) return needId();
-      showFieldError(root, prefix + "-bundle-error", "");
-      op.disabled = true;
-      show(await window.iDirectorActions.openBundle(input.value.trim()), "Open");
-      op.disabled = false;
-    };
+    dl.onclick = () => runAction(dl, "Download", (id) => window.iDirectorActions.downloadBundle(id));
+    op.onclick = () => runAction(op, "Open", (id) => window.iDirectorActions.openBundle(id));
     input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); op.click(); } };
   }
 
@@ -669,24 +710,62 @@
     root.querySelector("#auth-sign-out").onclick = () => { window.iDirectorActions.signOut(); renderSettings(root); };
     const email = root.querySelector("#checkout-email-input");
     const coOut = root.querySelector("#checkout-result");
+    // Email, validation error, and verdict survive poll re-renders;
+    // checkout never silently clears the field.
+    email.value = S.get().checkoutEmail || "";
+    email.oninput = () => { S.state.checkoutEmail = email.value; };
+    const showCheckout = (panel, replay) => {
+      if (!replay) S.state.checkoutPanel = panel;
+      clear(coOut);
+      if (panel.error) {
+        showFieldError(root, "checkout-error", panel.error);
+        coOut.appendChild(el("div", { class: "card", role: "alert" }, [
+          avatarPortrait("Operator", "avatar-sm"),
+          el("strong", { text: " Stopped: " }),
+          el("span", { text: panel.error }),
+        ]));
+      } else if (panel.url) {
+        showFieldError(root, "checkout-error", "");
+        coOut.appendChild(el("a", { href: panel.url, class: "primary", text: "Continue to secure checkout" }));
+      }
+    };
+    if (S.get().checkoutPanel) showCheckout(S.get().checkoutPanel, true);
     root.querySelector("#checkout-start").onclick = async () => {
       const value = email.value.trim();
+      S.state.checkoutEmail = email.value;
+      if (!value) {
+        showCheckout({ error: "Enter the email your license should be sent to — it cannot be empty." });
+        email.focus();
+        return;
+      }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) {
-        showFieldError(root, "checkout-error", "Enter the email your license should be sent to.");
+        showCheckout({ error: "That email does not look complete. Check it — your license is sent to this address." });
         email.focus();
         return;
       }
       showFieldError(root, "checkout-error", "");
+      clear(coOut);
+      coOut.appendChild(el("p", { class: "muted", text: "Starting secure checkout…" }));
       const btn = root.querySelector("#checkout-start");
       btn.disabled = true;
-      const r = await window.iDirectorActions.startCheckout(value);
-      btn.disabled = false;
-      clear(coOut);
+      S.state.panelBusy = (S.get().panelBusy || 0) + 1;
+      let r;
+      try {
+        r = await window.iDirectorActions.startCheckout(value);
+      } catch (e) {
+        r = { ok: false, error: { code: "network", message: String(e) } };
+      } finally {
+        S.state.panelBusy = Math.max(0, (S.get().panelBusy || 1) - 1);
+        btn.disabled = false;
+        if (!email.value.trim()) email.value = value;
+      }
       if (r.ok && r.data && /^https:\/\//.test(r.data.url || "")) {
-        coOut.appendChild(el("a", { href: r.data.url, class: "primary", text: "Continue to secure checkout" }));
+        showCheckout({ url: r.data.url });
+      } else if (r.ok) {
+        // A session without a secure page is a plain stop, never silence.
+        showCheckout({ error: "Checkout did not return a secure payment page, so nothing was charged. Try again in a moment." });
       } else {
-        showFieldError(root, "checkout-error", plainError(r.error));
-        coOut.appendChild(errorCard(r.error));
+        showCheckout({ error: plainError(r.error) });
       }
     };
     const lic = root.querySelector("#license-key-input");

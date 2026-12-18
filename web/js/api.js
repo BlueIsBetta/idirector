@@ -51,7 +51,7 @@
     let data = null;
     try { data = await resp.json(); } catch (e) { /* non-json */ }
     if (!data) {
-      return { ok: false, error: { code: "bad_response", message: "non-JSON response", status: resp.status } };
+      return { ok: false, error: { code: "bad_response", message: "The studio backend is not answering on this address yet.", status: resp.status } };
     }
     if ((resp.status === 401 || resp.status === 403) && !isPublic) {
       saveSession(null);

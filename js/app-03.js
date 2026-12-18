@@ -2484,6 +2484,24 @@
             (extraErrors || []).forEach(function (e) { if (improve.indexOf(e) === -1) improve.push(e); });
             return 'Verdict: ' + verdict + '\nWorks: ' + (works.length ? works.join('; ') : 'nothing verified yet') + '\nImprove: ' + (improve.length ? improve.join('; ') : 'nothing — every check passed.');
         }
+        // Exact-reply contract (Dec 17 grading fix): when the order
+        // itself demands an exact short reply (e.g. reply exactly
+        // 'PASS <name>'), that contract — not a 40-char floor — is
+        // the grading law. Meeting it exactly approves; verbose
+        // prose that misses it does not. No contract in the order
+        // means the normal substance floor below still applies.
+        function __exactReplyVerdict(task, content) {
+            var order = task ? [task.originalOrder || '', task.title || '', task.brief || ''].join('\n') : '';
+            var seat = (task && task.assignee) ? String(task.assignee).trim() : '';
+            var expected = null;
+            var m = order.match(/(?:reply|respond|answer|return|output|say)\s+(?:with\s+)?(?:exactly|only)\s*[:\-]?\s*["'“]([^"'\n]{1,80})["'”]/i)
+                || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*["'“]?([^\n"']{1,80})/i);
+            if (m) expected = m[1].trim();
+            if (!expected && seat && /\bPASS\b/.test(order) && /(exactly|only|single line|one line|short reply)/i.test(order)) expected = 'PASS ' + seat;
+            if (expected && seat) expected = expected.replace(/<name>|<seat>|your name/gi, seat);
+            if (!expected) return { contract: null, exact: false };
+            return { contract: expected, exact: String(content || '').trim() === expected };
+        }
         function operatorAutoRuleReview(review, task) {
             if (!review || review.status !== 'pending') return review;
             // v2.45 plan-role reports (spec/QA seats in a build plan):
@@ -2493,7 +2511,8 @@
             var planRole = review.planRole || (task && task.planRole) || '';
             if ((planRole === 'spec' || planRole === 'qa') && !((task && task.requireBundle) || review.requireBundle)) {
                 var reportText = String(review.content || '').trim();
-                var reportOk = reportText.length >= 40 && !/i cannot produce|let me think|reasoning dump/i.test(reportText);
+                var __exactPlan = __exactReplyVerdict(task, reportText);
+                var reportOk = (__exactPlan.contract ? __exactPlan.exact : reportText.length >= 40) && !/i cannot produce|let me think|reasoning dump/i.test(reportText);
                 var reportChecks = [{ id: 'plan-report', label: 'Plan-role ' + planRole + ' report present and substantive', pass: reportOk, detail: reportOk ? '' : 'Report under 40 characters or deliberation text.' }];
                 review.verified = reportOk;
                 review.checkErrors = reportOk ? [] : ['Plan-role ' + planRole + ' report missing or deliberation text (HAS ERRORS).'];
@@ -2522,8 +2541,10 @@
             if (deliveryKind === 'prose' && !parseBundle(review.content || '') && !review.bundle) {
                 var proseText = String(review.content || '').trim();
                 var secretShaped = (typeof window.__idirectorContainsSecret === 'function') && window.__idirectorContainsSecret(proseText);
+                var __exactProse = __exactReplyVerdict(task, proseText);
+                var __presentOk = __exactProse.contract ? __exactProse.exact : proseText.length >= 40;
                 var proseChecks = [
-                    { id: 'prose-present', label: 'Prose delivery present and substantive', pass: proseText.length >= 40, detail: proseText.length >= 40 ? '' : 'Under 40 characters.' },
+                    { id: 'prose-present', label: __exactProse.contract ? 'Exact reply contract met' : 'Prose delivery present and substantive', pass: __presentOk, detail: __presentOk ? '' : (__exactProse.contract ? 'Reply does not match the exact contract in the order.' : 'Under 40 characters.') },
                     { id: 'prose-no-deliberation', label: 'Not deliberation/refusal text', pass: !/i cannot produce|let me think|reasoning dump/i.test(proseText), detail: '' },
                     { id: 'prose-no-secrets', label: 'No secret-shaped content', pass: !secretShaped, detail: secretShaped ? 'Secret-shaped string in prose — withheld from approval.' : '' }
                 ];
@@ -3648,15 +3669,32 @@
             return { key: '', model: active.model, source: 'none', provider: active.provider };
         }
         async function testTeammateBrain(name) {
-            // One tiny call on the teammate's OWN key first — if that key
-            // fails, the other saved keys are tried and the brain that
-            // answered is reported (the provider name, or false).
+            // One tiny call pinned to ONE slot (maxProviders: 1) so a
+            // fallback answer can never mask a rejected key: the
+            // teammate's OWN key if saved; otherwise the shared
+            // Gemini fallback slot (the seat's named fallback brain);
+            // otherwise whatever shared brain dispatch would resolve.
+            // Dec 17 fix: a shared-key seat used to return false here
+            // without any call, so the row read 'Rejected — check the
+            // key' even with Gemini saved in the shared slot.
             var own = getTeammateBrain(name);
-            if (!own.key) return false;
-            var prov = own.provider || providerForModel(own.model || '');
+            var target = null;
+            if (own.key) {
+                var prov = own.provider || providerForModel(own.model || '');
+                target = { key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov };
+            } else {
+                var __g = getBrainConfig();
+                if (__g.key) {
+                    target = { key: __g.key, model: __g.model || DEFAULT_MODEL, provider: 'gemini' };
+                } else {
+                    var __r = resolveBrainFor(name);
+                    if (__r && __r.key) target = { key: __r.key, model: __r.model, provider: __r.provider };
+                }
+            }
+            if (!target) return false;
             try {
-                await brainGenerate('Reply with the single word ok.', { key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov, exactProvider: true });
-                return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : prov;
+                await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name });
+                return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : target.provider;
             } catch (e) { return false; }
         }
         function renderTeammateBrains() {
@@ -4707,20 +4745,60 @@
         // delivery code cannot reach iDIRECTOR's localStorage or keys.
         // Assembly failure is loud; an incomplete bundle is never opened
         // as if complete. Non-bundle deliveries keep the prior behavior.
+        // In-page preview dialog: Open must always show something —
+        // a tab, this dialog, or a plain verdict. Never silence.
+        function showDeliveryPreview(title, html) {
+            var old = document.getElementById('delivery-preview-dialog');
+            if (old) old.remove();
+            var wrap = document.createElement('div');
+            wrap.id = 'delivery-preview-dialog';
+            wrap.setAttribute('role', 'dialog');
+            wrap.setAttribute('aria-label', 'Preview: ' + title);
+            wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,.88);display:flex;flex-direction:column;padding:16px;';
+            var bar = document.createElement('div');
+            bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px;';
+            var label = document.createElement('strong');
+            label.style.cssText = 'color:#fff;font-size:14px;';
+            label.textContent = 'Preview — ' + title;
+            var close = document.createElement('button');
+            close.textContent = 'Close preview';
+            close.style.cssText = 'background:#4f46e5;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer;';
+            close.onclick = function () { wrap.remove(); };
+            bar.appendChild(label); bar.appendChild(close);
+            var frame = document.createElement('iframe');
+            frame.setAttribute('sandbox', 'allow-scripts');
+            frame.title = 'Your build, preview';
+            frame.style.cssText = 'flex:1;width:100%;border:0;border-radius:14px;background:#fff;';
+            frame.srcdoc = html;
+            wrap.appendChild(bar); wrap.appendChild(frame);
+            document.body.appendChild(wrap);
+            close.focus();
+        }
+        window.showDeliveryPreview = showDeliveryPreview;
         async function openDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (!rev || !rev.content) return;
+            if (!rev || !rev.content) {
+                alert('Open stopped: this delivery has no content to open yet. Nothing was lost — download is still available when the team delivers files.');
+                return;
+            }
             if (!parseBundle(rev.content)) {
-                const blob = new Blob([rev.content], { type: 'text/html' });
-                window.open(URL.createObjectURL(blob), '_blank');
+                const win0 = window.open(URL.createObjectURL(new Blob([rev.content], { type: 'text/html' })), '_blank');
+                if (!win0) showDeliveryPreview(rev.title || 'your build', rev.content);
                 return;
             }
             const win = window.open('', '_blank');
+            if (win) {
+                try {
+                    win.document.open();
+                    win.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Opening your build — iDIRECTOR</title></head><body style="font-family:system-ui;background:#0b1020;color:#fff;padding:32px"><h1>Opening your build…</h1><p>Assembling and verifying every file. This tab becomes your preview; if assembly stops, the reason appears here.</p></body></html>');
+                    win.document.close();
+                } catch (_) {}
+            }
             try {
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
                 const html = buildSandboxEntryHtml(asm);
-                if (!win) { alert('Open failed: the browser blocked the new tab. Allow popups for iDIRECTOR and try again.'); return; }
+                if (!win) { showDeliveryPreview(asm.project || rev.title || 'your build', html); return; }
                 win.document.open();
                 win.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(asm.project) + ' — assembled by iDIRECTOR</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%;display:block}</style></head><body></body></html>');
                 win.document.close();

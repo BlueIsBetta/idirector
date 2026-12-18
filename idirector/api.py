@@ -30,7 +30,8 @@ from .secrets import SecretManager, slot_status as _four_slot_status
 from .providers import BrainRouter, ProviderRegistry, missing_provider_fields
 from .teams import builder_seats
 from .contracts import build_contract
-from .checkout import CheckoutService, checkout_missing_labels, make_adapter
+from .checkout import (CheckoutService, checkout_missing_labels, make_adapter,
+                       validate_checkout_request)
 from .promotion import PromotionMachine
 
 
@@ -560,13 +561,18 @@ def make_handler(ctx: AppContext):
                 self._ok(ctx.auth.create_session_with_csrf(), status=201)
                 return
             if path in ("/api/checkout", "/api/checkout/sessions"):
+                body = self._body()
+                # Validation first: empty/invalid email gets the plain
+                # verdict even when checkout config is absent.
+                validate_checkout_request(
+                    body.get("email"),
+                    body.get("idempotency_key") or self.headers.get("Idempotency-Key"))
                 if ctx.checkout is None:
                     _missing = list(ctx.checkout_missing_labels
                                     or [ctx.checkout_blocked_reason])
                     raise BlockedError(
                         "checkout not configured; missing: " + ", ".join(_missing),
                         field=ctx.checkout_blocked_reason, missing=_missing)
-                body = self._body()
                 self._ok(ctx.checkout.create_session(
                     body.get("email"), body.get("idempotency_key") or self.headers.get("Idempotency-Key")), status=201)
                 return

@@ -1,6 +1,6 @@
 """Hosting + bundled gate definitions (Everest/tool). Bench only.
 
-Proves: definitions load with pinned denominators/row sets (regression 70,
+Proves: definitions load with pinned denominators/row sets (regression 71,
 BUY8 8, L43 30 full roster, Gate3 6, golden 6, Gemini 5, browser 3),
 manual evidence junk/stale/wrong-check never passes, fingerprint is
 verified against the tree, undefined Gate3 fields and GOLD-05 stay BLOCKED
@@ -38,7 +38,7 @@ class TestGateDefinitions(unittest.TestCase):
 
     def test_definitions_load_with_denominators(self):
         self.assertEqual(GATE_DENOMINATORS,
-                         {"regression": 70, "buy8": 8, "l43": 30,
+                         {"regression": 71, "buy8": 8, "l43": 30,
                           "gate3": 6, "golden_parity": 6,
                           "gemini_fallback": 5, "browser": 3})
         for gate, denominator in GATE_DENOMINATORS.items():

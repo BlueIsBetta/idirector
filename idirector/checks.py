@@ -32,8 +32,8 @@ CHECK_KINDS = {
 # Bundled gate definition files (Everest/tool). Denominators AND the exact
 # (id, kind) row set are fixed here so a null or substituted config
 # definitions_path can never silently shrink a gate or swap in trivial
-# rows (defects D3/D4/D9): regression 70 (63 prior rows + command rows for
-# the 6 test modules that were outside the gate), BUY8 8, L43 30 (all 15
+# rows (defects D3/D4/D9): regression 71 (63 prior rows + command rows for
+# the 7 test modules that were outside the gate, incl. Leg B open/checkout), BUY8 8, L43 30 (all 15
 # builder seats x SEAT+PARALLEL; the old 4-of-15 subset could pass without
 # whole-team parallel proof), Gate3 6, golden 6, Gemini fallback 5,
 # browser 3 (17 views / 18 avatars / clean render; previously no gate row
@@ -61,7 +61,7 @@ BROWSER_AVATARS = ["Director", "Assistant", "Operator"] + BUILDER_SEATS
 def _expected_rows() -> dict[str, list[tuple[str, str]]]:
     regression = [(f"REG-{i:02d}", "command") for i in range(1, 15)]
     regression += [(f"REG-{i:02d}", "file_contains") for i in range(15, 64)]
-    regression += [(f"REG-{i:02d}", "command") for i in range(64, 71)]
+    regression += [(f"REG-{i:02d}", "command") for i in range(64, 72)]
     l43: list[tuple[str, str]] = []
     for seat in BUILDER_SEATS:
         l43.append((f"L43-{seat.upper()}-PARALLEL", "manual_evidence"))

@@ -1013,5 +1013,23 @@
       ],
       "cwd": "{candidate_path}"
     }
+  },
+  {
+    "id": "REG-71",
+    "title": "Regression module tests.test_open_checkout_legb passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_open_checkout_legb"
+      ],
+      "cwd": "{candidate_path}"
+    }
   }
 ]

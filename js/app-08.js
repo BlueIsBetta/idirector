@@ -216,10 +216,17 @@
         var _licOpenDelivery = openDelivery;
         openDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!rev || !rev.content) return;
+            if (!rev || !rev.content) {
+                alert('Open stopped: this delivery has no content to open yet. Nothing was lost.');
+                return;
+            }
             if (licenseIsActive()) return _licOpenDelivery(id);
-            var blob = new Blob([licenseWatermarkHtml(rev.content)], { type: 'text/html' });
-            window.open(URL.createObjectURL(blob), '_blank');
+            var html = licenseWatermarkHtml(rev.content);
+            var win = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
+            if (!win) {
+                if (typeof window.showDeliveryPreview === 'function') window.showDeliveryPreview(rev.title || 'your build', html);
+                else alert('Open failed: the browser blocked the new tab. Allow popups for iDIRECTOR and try again.');
+            }
         };
         window.iDirectorLicense = {
             validateKey: licenseValidateKey,

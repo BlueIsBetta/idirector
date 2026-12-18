@@ -187,11 +187,35 @@ class BundleService:
                    "stdout_tail": proc.stdout[-500:], "stderr_tail": proc.stderr[-500:]}
             if proc.returncode != 0:
                 raise InvalidError("open failed: extracted app exited non-zero", {"run": run})
+        # In-page preview from the VERIFIED zip bytes (never the
+        # extracted dir, so post-extract tamper cannot reach the
+        # preview): the buyer browser may not be able to reach this
+        # backend's loopback preview address when hosted remotely.
+        preview_html = None
+        preview_note = None
+        with zipfile.ZipFile(_io.BytesIO(data)) as zf:
+            names = [i.filename for i in zf.infolist() if not i.is_dir()]
+            entry = next((n for n in ("index.html", "index.htm") if n in names), None)
+            if entry is not None:
+                raw = zf.read(entry)
+                if len(raw) <= 512_000:
+                    preview_html = raw.decode("utf-8", "replace")
+                else:
+                    preview_note = ("Extracted and verified — the opening page is "
+                                    "too large for an in-page preview. Download "
+                                    "the ZIP to keep and open every file.")
+            elif run["mode"] == "extracted_only":
+                preview_note = ("Extracted and verified — this bundle has no "
+                                "opening page to preview. Download the ZIP to "
+                                "keep the files.")
         self.events.record("bundle.opened", "Director", "bundle", bid,
                            {"file_count": manifest["file_count"], "run_mode": run["mode"]})
         return {"bundle_id": bid, "file_count": manifest["file_count"],
                 "manifest_sha256": manifest.get("manifest_sha256"),
-                "fingerprint": manifest.get("fingerprint"), "run": run}
+                "fingerprint": manifest.get("fingerprint"), "run": run,
+                "preview_html": preview_html, "preview_note": preview_note,
+                "verdict": ("Open worked — preview ready." if preview_html
+                            else "Open extracted and verified your build.")}
 
     def close_open(self, bid: str) -> None:
         srv = self._open_servers.pop(bid, None)

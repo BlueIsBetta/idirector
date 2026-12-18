@@ -137,3 +137,53 @@ test("auth session, checkout, bundle download/open wired with CSRF", () => {
   assert.ok(html.includes('data-view="device"'), "device view must be reachable by tab");
 });
 // END FILE: web/js/app.test.js
+import vm from "node:vm";
+test("plainError: backend-absent 405/bad_response is plain, never raw code", () => {
+  const sandbox = { window: {} };
+  vm.createContext(sandbox);
+  vm.runInContext(read("js/components.js"), sandbox);
+  const plainError = sandbox.window.iDirectorComponents.plainError;
+  for (const err of [
+    { code: "bad_response", message: "non-JSON response", status: 405 },
+    { code: "bad_response", message: "non-JSON response", status: 404 },
+    { message: "whatever", status: 405 },
+  ]) {
+    const text = plainError(err);
+    assert.ok(text.includes("not open on this address"), text);
+    assert.ok(text.includes("Nothing was charged"), text);
+    assert.ok(!text.includes("bad_response") && !text.includes("405"), text);
+  }
+  assert.ok(plainError({ code: "bundle_id_required" }).includes("Paste the bundle id"));
+  assert.ok(plainError({ message: "checkout not configured; missing: env.X" })
+    .includes("Nothing was charged"));
+  assert.ok(!plainError({ message: "checkout not configured; missing: env.X" }).includes("env.X"));
+  assert.ok(plainError(null).includes("Nothing was charged"));
+  assert.ok(plainError({ message: "some_machine_code" }).includes("Nothing was charged"));
+});
+
+test("open/checkout panels survive poll: drafts, busy guard, preview, plain stops", () => {
+  const views = read("js/views.js");
+  for (const needle of ["bundleDraft", "checkoutEmail", "bundlePanels",
+                        "checkoutPanel", "panelBusy", "preview_html",
+                        "bundle-preview", "cannot be empty",
+                        "does not look complete",
+                        "did not return a secure payment page"]) {
+    assert.ok(views.includes(needle), `views missing: ${needle}`);
+  }
+  const app = read("js/app.js");
+  assert.ok(app.includes("panelBusy"), "poll must not re-render mid-action");
+  const state = read("js/state.js");
+  for (const needle of ["bundleDraft", "checkoutEmail", "panelBusy"]) {
+    assert.ok(state.includes(needle), `state missing: ${needle}`);
+  }
+});
+
+test("backend-absent bad_response renders plain words, never raw code text", () => {
+  const components = read("js/components.js");
+  assert.ok(components.includes('error.code === "bad_response"'),
+    "plainError must map bad_response (static host HTML for /api) to plain words");
+  assert.ok(components.includes("backend is not answering here"));
+  const api = read("js/api.js");
+  assert.ok(!api.includes("non-JSON"), "raw non-JSON wording must not reach buyers");
+  assert.ok(!components.includes("non-JSON"), "raw non-JSON wording must not render");
+});

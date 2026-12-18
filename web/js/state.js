@@ -28,6 +28,14 @@
     selectedSeat: null,
     agentfsSeat: "Devon",
     currentBundleId: null,
+    // Panel drafts/results survive the 5s poll re-render: typing, a
+    // validation error, or an Open/checkout verdict must never be
+    // wiped (or written into detached DOM) by a background refresh.
+    bundleDraft: "",
+    checkoutEmail: "",
+    bundlePanels: {},
+    checkoutPanel: null,
+    panelBusy: 0,
     providersConfigured: null,
     gateReports: {},
     lastError: null,

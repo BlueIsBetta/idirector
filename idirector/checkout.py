@@ -38,11 +38,26 @@ class CheckoutAdapter(Protocol):
     def create_session(self, email: str, idempotency_key: str) -> dict[str, Any]: ...
     def verify_webhook(self, raw_body: bytes, signature_header: str | None) -> dict[str, Any]: ...
 
+_EMAIL_RE = __import__("re").compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 def _check_email_idem(email: Any, idem: Any) -> None:
-    if not email or not isinstance(email, str) or "@" not in email:
-        raise InvalidError("valid email required", {"field": "email"})
+    if not email or not isinstance(email, str) or not email.strip():
+        raise InvalidError(
+            "Enter the email your license should be sent to — it cannot be empty.",
+            {"field": "email", "code": "email_required"})
+    if not _EMAIL_RE.match(email.strip()):
+        raise InvalidError(
+            "That email does not look complete. Check it — your license "
+            "is sent to this address.",
+            {"field": "email", "code": "email_invalid"})
     if not idem or not isinstance(idem, str):
         raise InvalidError("idempotency_key required", {"field": "idempotency_key"})
+
+def validate_checkout_request(email: Any, idempotency_key: Any) -> None:
+    """Validate before any adapter/config check, so a bad email always
+    gets the plain validation verdict — never a config/blocked error
+    and never silence. Raises InvalidError; returns None when valid."""
+    _check_email_idem(email, idempotency_key)
 
 class _Base:
     name = "base"; prefix = "cs"

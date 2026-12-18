@@ -139,14 +139,31 @@
   }
 
   function plainError(error) {
-    if (!error) return "";
+    if (!error) return "Something stopped that step. Nothing was charged or lost.";
     const status = error.status || (error.details && error.details.status);
+    const msg = String(error.message || "");
     if (error.code === "network") return "The studio backend is not answering. Your work is safe — check the connection and try again.";
-    if (status === 405) return "Checkout is not open on this address yet. The license path opens once the studio backend is hosted — nothing was charged.";
+    // Non-JSON answer (static hosting, e.g. POST -> 405) or a bare 405:
+    // the Python backend is not running on this address. Say so plainly
+    // for Open and checkout alike; never show bad_response/405 raw.
+    if (error.code === "bad_response" || status === 405 || status === 501) {
+      return "That part of the studio is not open on this address yet — the hosted iDIRECTOR backend is not answering here, so checkout and bundle open cannot run from this page yet. Nothing was charged and no work is lost.";
+    }
+    if (error.code === "bundle_id_required" || msg === "bundle_id_required") {
+      return "Paste the bundle id from your delivery first, then tap Open bundle.";
+    }
+    if (/valid email|email.*required/i.test(msg)) {
+      return "Enter a valid email — the address your license should be sent to.";
+    }
+    if (/not configured|missing:/i.test(msg)) {
+      return "Checkout is not open yet — its configuration is not filled inside iDIRECTOR. Nothing was charged.";
+    }
     if (status === 401 || status === 403) return "Sign in as Director first (Settings), then try again.";
     if (status === 404) return "That was not found. Check the id and try again.";
-    if (status === 409) return error.message || "That step is blocked until its configuration is filled inside iDIRECTOR.";
-    return error.message || "Something stopped that step. Nothing was charged or lost.";
+    if (status === 409) return "That step is blocked until its configuration is filled inside iDIRECTOR. Nothing was charged.";
+    // Never render a raw machine code as if it were an explanation.
+    if (!msg || /^[a-z0-9_]+$/.test(msg)) return "Something stopped that step. Nothing was charged or lost.";
+    return msg;
   }
 
   function errorCard(error) {
