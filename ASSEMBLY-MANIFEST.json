@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12266768,
+  "total_bytes_listed": 12267160,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -377,8 +377,8 @@
     },
     {
       "path": "gates/regression.json",
-      "bytes": 25320,
-      "sha256": "eb6f202166bad9d0eaefb0397683f27f5be927361a9c78b3a26b0439a9ffb0a1"
+      "bytes": 25712,
+      "sha256": "0f7e07d43b19e74f9f14e75685c9716bebf75a8cdadc2e6b5dba83981964443a"
     },
     {
       "path": "idirector/__init__.py",

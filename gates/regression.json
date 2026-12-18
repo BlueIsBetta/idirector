@@ -1031,5 +1031,23 @@
       ],
       "cwd": "{candidate_path}"
     }
+  },
+  {
+    "id": "REG-72",
+    "title": "Regression module tests.test_selfbuild_organs passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_selfbuild_organs"
+      ],
+      "cwd": "{candidate_path}"
+    }
   }
 ]
