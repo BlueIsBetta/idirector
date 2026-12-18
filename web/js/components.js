@@ -142,6 +142,8 @@
     if (!error) return "Something stopped that step. Nothing was charged or lost.";
     const status = error.status || (error.details && error.details.status);
     const msg = String(error.message || "");
+    if (error.code === "agentfs_not_connected") return "Teammate files from the hosted studio are not connected on this address yet — that connection is optional here, and nothing was lost. This view cannot check the copy saved in this browser, so it is not claiming those files are saving.";
+    if (error.code === "agentfs_shape") return "Those teammate files did not come back in a readable shape, so nothing was shown as empty. Your work is not lost — try again.";
     if (error.code === "network") return "The studio backend is not answering. Your work is safe — check the connection and try again.";
     // Non-JSON answer (static hosting, e.g. POST -> 405) or a bare 405:
     // the Python backend is not running on this address. Say so plainly
@@ -186,7 +188,7 @@
     if (!error) return null;
     return el("div", { class: "card", role: "alert" }, [
       avatarPortrait("Operator", "avatar-sm"),
-      el("strong", { text: " Stopped: " }),
+      el("strong", { text: error.code === "agentfs_not_connected" ? " Not connected (optional): " : " Stopped: " }),
       el("span", { text: plainError(error) }),
     ]);
   }

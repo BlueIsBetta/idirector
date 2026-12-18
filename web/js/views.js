@@ -5,6 +5,25 @@
   const S = window.iDirectorState;
   const api = window.iDirectorApi;
 
+  // Verified live Stripe payment link (same route as the license modal):
+  // the license key is emailed automatically after checkout. Used only
+  // when backend checkout is unavailable, after the backend was tried
+  // first — a working backend session always stays primary.
+  const CHECKOUT_FALLBACK_URL = "https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01";
+  const CHECKOUT_FALLBACK_VERDICT = "Checkout could not open inside this page, so nothing was charged here. Continue on Stripe's secure page instead — use the same email there, and your license key is emailed to you after checkout.";
+  // Backend checkout unavailable: static hosting answers the POST with
+  // its own non-envelope page, the backend is unreachable, or checkout
+  // is not configured inside iDIRECTOR yet. Validation and generic
+  // checkout failures are not in this list — those keep their verdict.
+  function checkoutUnavailable(error) {
+    if (!error) return false;
+    const status = error.status || (error.details && error.details.status);
+    const msg = String(error.message || "");
+    return error.code === "bad_response" || error.code === "network"
+      || error.code === "blocked" || status === 405 || status === 501
+      || status === 409 || /not configured|not open yet|missing:/i.test(msg);
+  }
+
   function cloneTemplate(id) {
     const tpl = document.getElementById(id);
     if (!tpl) return el("div", { class: "view" }, [el("p", { text: "Template missing: " + id })]);
@@ -732,6 +751,11 @@
           el("strong", { text: " Stopped: " }),
           el("span", { text: panel.error }),
         ]));
+        // A verdict can still carry a working route (Stripe payment
+        // link when backend checkout is unavailable): show both.
+        if (panel.url) {
+          coOut.appendChild(el("a", { href: panel.url, class: "primary", text: "Continue to secure checkout" }));
+        }
       } else if (panel.url) {
         showFieldError(root, "checkout-error", "");
         coOut.appendChild(el("a", { href: panel.url, class: "primary", text: "Continue to secure checkout" }));
@@ -772,6 +796,14 @@
       } else if (r.ok) {
         // A session without a secure page is a plain stop, never silence.
         showCheckout({ error: "Checkout did not return a secure payment page, so nothing was charged. Try again in a moment." });
+      } else if (checkoutUnavailable(r.error)) {
+        // Backend checkout unavailable: plain verdict plus the verified
+        // Stripe payment link, so checkout still reaches Stripe and the
+        // license key is emailed after checkout. Clear lastError so a
+        // poll re-render does not append a contradictory stopped card
+        // under the working link.
+        S.state.lastError = null;
+        showCheckout({ error: CHECKOUT_FALLBACK_VERDICT, url: CHECKOUT_FALLBACK_URL });
       } else {
         showCheckout({ error: plainError(r.error) });
       }
@@ -826,13 +858,18 @@
         avatarPortrait(seat, "avatar-md"),
         el("strong", { text: seat + "'s files" }),
       ]));
-      if (!r.ok) { body.appendChild(errorCard(r.error)); return; }
+      if (!r.ok) {
+        const err = r.error || {};
+        const absent = err.code === "network" || err.code === "bad_response"
+          || err.status === 404 || err.status === 405 || err.status === 501;
+        body.appendChild(errorCard(absent ? { code: "agentfs_not_connected" } : err));
+        return;
+      }
       const files = r.data && (r.data.files || r.data.entries);
       if (!Array.isArray(files)) {
         // A malformed answer is a plain stop, never dressed up as
         // "no files yet" (that would hide lost work).
-        body.appendChild(errorCard({ code: "bad_response",
-          message: "Those teammate files did not come back in a readable shape, so nothing was shown as empty. Your work is not lost — try again." }));
+        body.appendChild(errorCard({ code: "agentfs_shape" }));
         return;
       }
       if (!files.length) {

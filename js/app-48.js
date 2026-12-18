@@ -23,13 +23,24 @@
     catch (e) { return 'http://127.0.0.1:7331'; }
   }
   function daemonToken() { try { return sessionStorage.getItem('idirector-daemon-token') || ''; } catch (e) { return ''; } }
+  function notConnectedError() {
+    var e = new Error('The optional Operator helper on this computer is not connected. That is fine — your team keeps working in this browser. Connect the helper only if you want it.');
+    e.code = 'optional_helper_not_connected';
+    return e;
+  }
   async function api(method, path, body) {
     var headers = { 'Content-Type': 'application/json' };
     if (daemonToken()) headers.Authorization = 'Bearer ' + daemonToken();
-    var r = await fetch(daemonBase() + path, { method: method, headers: headers,
-      body: body === undefined ? undefined : JSON.stringify(body) });
+    var r;
+    try {
+      r = await fetch(daemonBase() + path, { method: method, headers: headers,
+        body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch (e) { throw notConnectedError(); }
     var json = null; try { json = await r.json(); } catch (e) {}
-    if (!r.ok) throw new Error((json && json.error) || ('daemon HTTP ' + r.status));
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403
+      ? 'The helper on this computer refused that pairing code. Pair again, then try once more.'
+      : 'The helper on this computer stopped that step. Nothing was lost.');
+    if (!json || typeof json !== 'object') throw notConnectedError();
     return json;
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -40,8 +51,16 @@
     if (el) el.textContent = typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2);
   }
   async function health() {
-    var r = await api('GET', '/v1/operator/health');
-    out(r.operator); return r.operator;
+    try {
+      var r = await api('GET', '/v1/operator/health');
+      out('Operator helper is connected on this computer.');
+      return Object.assign({ connected: true }, r.operator || {});
+    } catch (e) {
+      var msg = (e && e.code === 'optional_helper_not_connected') ? e.message
+        : 'The optional Operator helper on this computer could not be checked just now. Your team keeps working in this browser.';
+      out(msg);
+      return { connected: false, optional: true, message: msg };
+    }
   }
   /* Write-only NVIDIA key handoff (Billy Fouts, Dec 11 2026):
      reads the saved NVIDIA key IN-PAGE ONLY (BrainVault memory /
@@ -166,26 +185,22 @@
     var sec = document.createElement('section');
     sec.id = 'tab-nano-op-panel'; sec.className = 'tab-content h-full w-full p-6 hidden overflow-auto';
     sec.innerHTML = '<div class="max-w-[860px] mx-auto">' +
-      '<h2 class="text-lg font-bold text-white mb-1">Operator backend</h2>' +
-      '<p class="text-xs text-slate-400 mb-3">The seat label stays <b>Operator</b> everywhere. Backend engine: ' +
-      '<span class="font-mono">nanomuse_service</span> — a separate local nanoMuse service (GPL-3.0-or-later; ' +
-      'no nanoMuse code inside iDIRECTOR), reached only through your paired local daemon. ' +
-      'Install: run <span class="font-mono">nanomuse serve</span> on this computer (loopback 127.0.0.1:8787, auth on), ' +
-      'start <span class="font-mono">idirector-daemon start</span>, pair it in Agent Files, paste the nanoMuse server token below ' +
-      '(write-only into the Operator vault, never shown again), Health check, then enable. ' +
-      'Sentinel approvals default <b>deny</b> and wait for the Director (approve-once only). ' +
-      'Operator narration is never proof — Evidence Gate machine checks decide Works. ' +
-      'Offline orders queue in the daemon; iDIRECTOR never silently swaps brains. Creator: Billy Fouts.</p>' +
-      '<label class="text-xs text-slate-300"><input type="checkbox" id="nano-op-enabled" ' + (c.enabled ? 'checked' : '') + '> Use nanoMuse service as Operator backend</label>' +
+      '<h2 class="text-lg font-bold text-white mb-1">Operator helper (optional)</h2>' +
+      '<p class="text-xs text-slate-400 mb-3">Optional: a helper program on this computer can run the Operator seat. ' +
+      'Without it, the Operator keeps working in this browser and nothing is broken. If you run the helper, connect it in Agent Files, ' +
+      'paste its pairing code below (write-only, never shown again), tap Health check, then turn it on. ' +
+      'Approvals wait for the Director and are never automatic. The Operator saying something is done is never proof — ' +
+      'the team\'s checks decide Works. Creator: Billy Fouts.</p>' +
+      '<label class="text-xs text-slate-300"><input type="checkbox" id="nano-op-enabled" ' + (c.enabled ? 'checked' : '') + '> Use the helper on this computer for the Operator seat</label>' +
       '<div class="flex flex-wrap gap-2 mt-3">' +
-      '<input id="nano-op-url" value="http://127.0.0.1:8787" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="nanoMuse loopback URL">' +
-      '<input id="nano-op-token" type="password" placeholder="nanoMuse server token (write-only)" autocomplete="off" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[240px]" aria-label="nanoMuse token">' +
-      '<button id="nano-op-save" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Save backend</button>' +
+      '<input id="nano-op-url" type="hidden" value="http://127.0.0.1:8787">' +
+      '<input id="nano-op-token" type="password" placeholder="pairing code (write-only)" autocomplete="off" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[240px]" aria-label="Pairing code">' +
+      '<button id="nano-op-save" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold">Save</button>' +
       '<button id="nano-op-health" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold">Health check</button>' +
       '<button id="nano-op-approvals-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold">Sentinel approvals</button>' +
       '<button id="nano-op-cancel" class="px-3 py-1.5 bg-red-800 hover:bg-red-700 text-white rounded-lg text-xs font-semibold">Cancel Operator job</button>' +
       '<button id="nano-op-send-nvidia" class="px-3 py-1.5 bg-green-700 hover:bg-green-600 text-white rounded-lg text-xs font-semibold">Send NVIDIA key to nanoMuse</button></div>' +
-      '<p class="text-[11px] text-slate-400 mt-2">Send NVIDIA key: reads your saved NVIDIA key in this page only and posts it write-only to your paired loopback daemon, which vaults it and configures nanoMuse\'s NVIDIA provider on nvidia/nemotron-3.5-super-vl-120b-a12b (Nemotron 3.5 Super VL). It is never displayed, logged, or exported.</p>' +
+      '<p class="text-[11px] text-slate-400 mt-2">Send NVIDIA key: your saved NVIDIA key is sent write-only to the connected helper on this computer, for the Operator seat. It is never displayed, logged, or exported.</p>' +
       '<div id="nano-op-approvals" class="mt-3"></div>' +
       '<pre id="nano-op-out" class="text-[11px] text-slate-300 whitespace-pre-wrap mt-3"></pre></div>';
     settings.parentNode.insertBefore(sec, settings.nextSibling);
@@ -193,8 +208,8 @@
     if (list) {
       var b = document.createElement('button');
       b.className = 'w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all';
-      b.innerHTML = '<span class="text-sm font-semibold text-white">Operator backend — nanoMuse service</span><br>' +
-        '<span class="text-[11px] text-slate-400">Label stays Operator; local service via daemon proxy, Sentinel default-deny, evidence gate on top.</span>';
+      b.innerHTML = '<span class="text-sm font-semibold text-white">Operator helper (optional)</span><br>' +
+        '<span class="text-[11px] text-slate-400">A helper on this computer can run the Operator seat. Without it, everything keeps working in this browser.</span>';
       b.onclick = function () { if (window.switchTab) switchTab('nano-op-panel'); };
       list.insertBefore(b, list.firstChild);
     }
@@ -207,32 +222,36 @@
         var r = await api('POST', '/v1/operator/config', body);
         document.getElementById('nano-op-token').value = '';
         var cc = cfg(); cc.enabled = false;
-        if (wantEnabled) { await health(); cc.enabled = true; }
+        if (wantEnabled) { var h = await health(); cc.enabled = !!(h && h.connected); }
         saveCfg(cc);
-        out(Object.assign({}, r.operator, { enabled: cc.enabled }));
-      } catch (e) { out('Operator backend save failed: ' + e.message); }
+        out(cc.enabled ? 'Operator helper saved and connected on this computer.'
+          : 'Operator helper settings saved. It is not connected right now — that is optional, and your team keeps working in this browser.');
+      } catch (e) { out(e && e.code === 'optional_helper_not_connected' ? e.message
+        : 'Those Operator helper settings were not saved. Nothing was lost — try again.'); }
     };
     document.getElementById('nano-op-health').onclick = async function () {
-      try { await health(); } catch (e) { out('Operator backend unhealthy: ' + e.message); }
+      await health();
     };
     document.getElementById('nano-op-approvals-btn').onclick = async function () {
-      try { await approvals(); } catch (e) { out('Approvals unavailable (default deny stands): ' + e.message); }
+      try { await approvals(); } catch (e) { out('Approvals are not available right now, so nothing is approved automatically. The Director still decides.'); }
     };
     document.getElementById('nano-op-cancel').onclick = async function () {
       try {
         if (!lastJob) { out('No Operator job in this session to cancel.'); return; }
         out((await api('POST', '/v1/operator/jobs/' + encodeURIComponent(lastJob.id) + '/cancel', {})).job);
-      } catch (e) { out('Cancel failed: ' + e.message); }
+      } catch (e) { out('That job could not be cancelled from here. Nothing else was changed.'); }
     };
     document.getElementById('nano-op-send-nvidia').onclick = async function () {
       try {
-        if (!window.confirm('Send your saved NVIDIA key write-only to your paired loopback daemon for nanoMuse? It will not be displayed or logged.')) return;
-        out('Sending NVIDIA key to paired daemon (masked)…');
+        if (!window.confirm('Send your saved NVIDIA key write-only to the connected helper on this computer? It will not be displayed or logged.')) return;
+        out('Sending your NVIDIA key to the helper on this computer (masked)…');
         var st = await sendNvidiaKey();
         out(st.providerConfigured
-          ? 'NVIDIA key placed in nanoMuse provider (masked). Model: ' + st.model
-          : 'NVIDIA key vaulted in daemon; nanoMuse provider pending — start nanoMuse + save its server token, then Health check. ' + (st.pendingReason || ''));
-      } catch (e) { out('NVIDIA key send failed: ' + e.message); }
+          ? 'Your NVIDIA key was placed with the Operator helper (masked, never shown).'
+          : 'Your NVIDIA key is saved with the helper, but the Operator helper is not ready yet. Save its pairing code above, then tap Health check.');
+      } catch (e) { out(/No saved NVIDIA key/.test(e && e.message || '')
+        ? 'No saved NVIDIA key was found in this browser. Save and test it in Settings first — nothing was sent.'
+        : 'That key was not sent. Connect the optional helper on this computer first, then try again.'); }
     };
   }
   window.NanoOperator = { config: cfg, health: health, dispatch: dispatch, pollJob: pollJob,

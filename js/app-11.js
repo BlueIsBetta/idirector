@@ -32,6 +32,7 @@
     function isSecretPath(path) { return /(^|\/)\.env$/.test(path) || /^connectors\/[^/]+\.env$/.test(path); }
     function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     var storageError = '';
+    var lastLocalHealth = null; // null = not checked yet; never assumed
     function plainStorageError() {
         return 'This browser would not save teammate files (storage is full or blocked), so the latest change is only on screen and will not survive a reload. Free up space or allow site storage, then save again.';
     }
@@ -375,9 +376,47 @@
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
         try { await migrate(); }
         catch (e) { if (!storageError) storageError = plainStorageError(); }
+        try { await probeLocalStorage(); } catch (e) { /* probe reports, never throws */ }
         readyResolve(true);
         try { renderAgentFs(); } catch (e) {}
         return true;
+    }
+
+    // ---------- local health: a real read/write probe, never assumed ----------
+    // Writes a throwaway record, reads it back, deletes it. The probe key
+    // has no seat prefix, so it never lists, exports, or reaches a prompt.
+    async function probeLocalStorage() {
+        var nonce = 'probe-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+        try {
+            if (backend === 'indexeddb') {
+                await idb('files', 'readwrite', function (s) {
+                    s.put({ key: '__health_probe__', content: nonce, bytes: nonce.length, updatedAt: new Date().toISOString() });
+                });
+                var back = await idbGet('files', '__health_probe__');
+                await idb('files', 'readwrite', function (s) { s.delete('__health_probe__'); });
+                if (!back || back.content !== nonce) throw new Error('probe mismatch');
+                lastLocalHealth = { ok: true, store: 'browser',
+                    message: 'Teammate files are saving in this browser, on this device — checked just now.' };
+                return lastLocalHealth;
+            }
+            throw new Error('main store unavailable');
+        } catch (e) {
+            // Main store failed: fall to backup storage and probe that too,
+            // exactly like a real save would. Only a passing probe is healthy.
+            backend = 'localstorage';
+            try {
+                localStorage.setItem('idirector-agentfs-probe-v1', nonce);
+                var got = localStorage.getItem('idirector-agentfs-probe-v1');
+                localStorage.removeItem('idirector-agentfs-probe-v1');
+                if (got !== nonce) throw new Error('probe mismatch');
+                lastLocalHealth = { ok: true, store: 'backup',
+                    message: "Teammate files are saving in this browser's backup storage, on this device — checked just now. (The main browser store was unavailable.)" };
+            } catch (e2) {
+                storageError = plainStorageError();
+                lastLocalHealth = { ok: false, store: 'none', message: storageError };
+            }
+            return lastLocalHealth;
+        }
     }
 
     // ---------- file API ----------
@@ -564,9 +603,9 @@
         }
         host.innerHTML =
             '<p class="text-[11px] text-slate-400 mb-3">Every seat owns <span class="font-mono">~/.mote/</span> — SOUL, BODY, users, skills, calendar, mcp.json, connectors, config, sessions. ' +
-            (backend === 'indexeddb'
-                ? 'Saved in this browser, on this device. '
-                : 'Saved in this browser\'s backup storage, on this device (the main browser store was unavailable). ') +
+            (lastLocalHealth
+                ? escHtml(lastLocalHealth.message) + ' '
+                : 'Checking that teammate files save in this browser… ') +
             'Copy the folder and you have copied the agent — minus secrets, which never leave the vault.</p>' +
             (storageError ? '<p class="text-[11px] text-amber-300 mb-3" role="alert">' + escHtml(storageError) + '</p>' : '') +
             '<div class="flex flex-wrap gap-1.5 mb-3">' + seatBtns + '</div>' +
@@ -586,6 +625,8 @@
         ensureSeat: ensureSeat, contextFor: contextFor, recordOutcome: recordOutcome,
         appendBody: appendBody, exportSeat: exportSeat, importSeat: importSeat,
         backend: function () { return backend; },
+        health: probeLocalStorage,
+        localHealth: function () { return lastLocalHealth; },
         seats: function () { return allSeats().map(function (m) { return m.name; }); },
         selectSeat: function (name) { selectedSeat = name; selectedPath = 'SOUL.md'; renderAgentFs(); },
         selectFile: function (path) { selectedPath = path; renderAgentFs(); },

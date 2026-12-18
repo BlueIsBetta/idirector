@@ -182,7 +182,7 @@
     const r = await api.health();
     if (r.ok) { banner.hidden = true; return; }
     banner.hidden = false;
-    banner.textContent = "Studio backend is not answering on this address yet — the team, dispatch, checkout, and license need the hosted iDIRECTOR backend. Nothing is charged and no work is lost.";
+    banner.textContent = "Studio backend is not answering on this address yet — the team, dispatch, and license need the hosted iDIRECTOR backend. Checkout can still finish from Settings. Nothing is charged and no work is lost.";
   }
 
   async function boot() {

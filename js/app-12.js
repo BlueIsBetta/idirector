@@ -34,7 +34,12 @@
         } catch (e) { return DEFAULT_DAEMON_URL; }
     }
     function localCopyDetail() {
-        return 'Your teammate files are safe in this browser (the local copy is active) and will sync when the helper on this computer is running and paired.';
+        // Only claim the browser copy is saving when AgentFS actually
+        // probed it. Unknown or failed storage is said plainly.
+        var h = (window.AgentFS && AgentFS.localHealth) ? AgentFS.localHealth() : null;
+        if (h && h.ok) return 'Your teammate files are saving in this browser, on this device. They will also sync to disk here if you connect the optional helper.';
+        if (h && !h.ok) return 'This browser would not save teammate files (storage is full or blocked), so the latest change is only on screen and will not survive a reload. Free up space or allow site storage, then save again.';
+        return 'The copy of teammate files in this browser has not been checked yet, so iDIRECTOR is not claiming it is saving.';
     }
     function token() { try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
     function loadBase() {
@@ -222,20 +227,18 @@
             panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
             host.appendChild(panel);
         }
-        var statusColor = state.status === 'synced' || state.status === 'paired' ? 'text-emerald-300'
-            : state.status === 'offline' ? 'text-amber-300' : 'text-slate-300';
-        var statusLabel = { synced: 'Synced', paired: 'Paired', 'found-unpaired': 'Running, not paired',
-            offline: 'Browser copy active', unknown: 'Checking…' }[state.status] || 'Checking…';
+        var statusColor = state.status === 'synced' || state.status === 'paired' ? 'text-emerald-300' : 'text-slate-300';
+        var statusLabel = { synced: 'Synced', paired: 'Connected', 'found-unpaired': 'Running, not connected yet',
+            offline: 'Not connected — optional', unknown: 'Checking…' }[state.status] || 'Checking…';
         panel.innerHTML =
             '<p class="text-xs font-semibold text-white mb-1">Helper on this computer — teammate files on disk</p>' +
-            '<p class="text-[11px] text-slate-400 mb-2">Run <span class="font-mono">idirector-daemon start</span> on your computer, then ' +
-            '<span class="font-mono">idirector-daemon pair</span> and paste the pairing token. Agent folders live at ' +
-            '<span class="font-mono">~/.idirector/agents/&lt;seat&gt;/.mote</span>. No daemon? IndexedDB copy keeps working and syncs later.</p>' +
+            '<p class="text-[11px] text-slate-400 mb-2">Optional: a helper program on this computer can also keep teammate files on disk and sync them. ' +
+            'Without it, files stay in this browser and everything here keeps working. If you run the helper, paste its pairing code here.</p>' +
             '<p class="text-[11px] mb-2"><span class="' + statusColor + ' font-semibold">' + esc(statusLabel) + '</span>' +
             ' <span class="text-slate-400">' + esc(state.detail) + '</span></p>' +
             '<div class="flex flex-wrap gap-2 items-center">' +
-            '<input id="agentdaemon-url" value="' + esc(baseUrl() || DEFAULT_DAEMON_URL) + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="Daemon URL">' +
-            '<input id="agentdaemon-token" type="password" placeholder="pairing token" autocomplete="off" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="Pairing token">' +
+            '<input id="agentdaemon-url" type="hidden" value="' + esc(baseUrl() || DEFAULT_DAEMON_URL) + '">' +
+            '<input id="agentdaemon-token" type="password" placeholder="pairing code" autocomplete="off" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="Pairing code">' +
             '<button onclick="AgentDaemon.connectFromPanel()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Connect + sync</button>' +
             '<button onclick="AgentDaemon.syncNow()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Sync now</button>' +
             '<button onclick="AgentDaemon.disconnect()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Disconnect</button>' +
@@ -248,7 +251,7 @@
         connect: async function (url, tok) {
             if (url && !isLoopbackUrl(url.replace(/\/+$/, ''))) {
                 state.status = 'offline';
-                state.detail = 'That address is not on this computer, so iDIRECTOR will not send the pairing token or secrets there. Use the local helper address (127.0.0.1 or localhost). ' + localCopyDetail();
+                state.detail = 'That address is not on this computer, so iDIRECTOR will not send the pairing code or secrets there. ' + localCopyDetail();
                 renderPanel();
                 return Object.assign({}, state);
             }
