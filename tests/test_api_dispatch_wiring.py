@@ -308,7 +308,7 @@ def _team_transport(url, headers, body, timeout):
         m = re.search(r"You are seat (\w+)", text)
         seat = m.group(1) if m else "Seat"
         content = json.dumps({
-            "artifact": {"seat": seat},
+            "artifact": f"seats/{seat.lower()}.txt",
             "files": [{"path": f"seats/{seat.lower()}.txt",
                        "content": f"{seat} built this\n"}],
             "checks": ["built"], "summary": f"{seat} fixture artifact"})
@@ -449,9 +449,9 @@ class TestApiDispatch(ApiBase):
                                           "reasons": []})
                 else:
                     content = json.dumps({
-                        "artifact": {"seat": seat},
+                        "artifact": f"{seat.lower()}.txt",
                         "files": [{"path": f"{seat.lower()}.txt", "content": seat}],
-                        "checks": [], "summary": "fake"})
+                        "checks": ["built"], "summary": "fake"})
                 return {"ok": True, "provider": "fake", "provider_name": "fake",
                         "model": "fake-model", "primary_model": "fake-primary",
                         "secondary_model": "fake-secondary", "content": content,
@@ -489,10 +489,10 @@ class TestAggregationRefusal(unittest.TestCase):
                                                   "reasons": []})
                         else:
                             content = json.dumps({
-                                "artifact": {"seat": seat},
+                                "artifact": f"{seat.lower()}.txt",
                                 "files": [{"path": f"{seat.lower()}.txt",
                                            "content": seat}],
-                                "checks": [], "summary": "x"})
+                                "checks": ["built"], "summary": "x"})
                         return {"ok": True, "provider": "fake", "model": "fake-model",
                                 "primary_model": "fake-primary",
                                 "secondary_model": "fake-secondary",

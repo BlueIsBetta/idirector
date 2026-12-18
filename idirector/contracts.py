@@ -128,12 +128,17 @@ def parse_deliverable_contract(text: str, seat: str | None = None) -> dict[str, 
 
 def validate_seat_artifact(content: Any, seat: str,
                            contract: dict[str, Any] | None) -> list[str]:
-    """Deterministic acceptance errors for a seat artifact under an
-    explicit contract. Empty list = contract satisfied. This never
-    approves prose: it only rejects; acceptance still requires the
-    verifier seat's structured accepted verdict (proseApproved stays 0)."""
-    if not contract:
-        return []
+    """Deterministic acceptance errors for a seat artifact. Empty list =
+    satisfied. The baseline always applies, contract or not: a JSON
+    object with artifact/files/checks/summary, a non-empty files list of
+    {path, content} with real content, non-empty checks, and a summary.
+    Prose, file-less JSON, and empty checks are rejected even when the
+    objective stated no explicit deliverable contract -- no contract
+    means no *extra* invented terms, never prose approval. Explicit
+    contract terms (count/path/word caps) are checked on top. This only
+    rejects; acceptance still requires the verifier seat's structured
+    accepted verdict (proseApproved stays 0)."""
+    contract = contract or {}
     errors: list[str] = []
     data = None
     if isinstance(content, str):
@@ -183,6 +188,9 @@ def validate_seat_artifact(content: Any, seat: str,
     if want_path is not None and paths and want_path not in paths:
         errors.append(f"path_mismatch: contract path is {want_path}, got {paths}")
     artifact = data.get("artifact")
+    if not isinstance(artifact, str) or not artifact.strip():
+        errors.append("artifact_missing: artifact must be a non-empty string "
+                      "naming the delivered file")
     if isinstance(artifact, str) and _re.search(r"\.[A-Za-z0-9]{1,8}$", artifact.strip()):
         if artifact.strip() not in paths:
             errors.append(f"artifact_name_mismatch: artifact names {artifact.strip()!r} "
@@ -191,6 +199,12 @@ def validate_seat_artifact(content: Any, seat: str,
     if not isinstance(checks, list) or not checks:
         errors.append("checks_empty: checks must be a non-empty list naming "
                       "the verifications performed")
+    elif any(not ((isinstance(c, str) and c.strip()) or
+                  (isinstance(c, dict) and isinstance(c.get("name"), str)
+                   and c["name"].strip()))
+             for c in checks):
+        errors.append("checks_invalid: each check must name a verification "
+                      "performed (non-empty string or {name, ...})")
     summary = data.get("summary")
     if not isinstance(summary, str) or not summary.strip():
         errors.append("summary_missing: summary must be a non-empty string")

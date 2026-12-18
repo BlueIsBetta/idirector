@@ -42,7 +42,7 @@ def _transport(url, headers, body, timeout):
     if "Review this artifact" in text:
         content = json.dumps({"verdict": "accepted", "checks": [{"name": "structured", "passed": True}], "reasons": []})
     else:
-        content = json.dumps({"artifact": {"seat": "fixture"}, "checks": ["built"], "summary": "fixture artifact"})
+        content = json.dumps({"artifact": "fixture.txt", "files": [{"path": "fixture.txt", "content": "fixture contribution"}], "checks": ["built"], "summary": "fixture artifact"})
     return {"status": 200, "body": json.dumps({
         "model": "fixture-model",
         "choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
@@ -185,7 +185,9 @@ class SleepRouter:
                     raise BlockedError("fixture seat blocked",
                                        field="providers.fixture")
                 marker = "FIXED" if prompt.startswith("REPAIR:") else "draft"
-                content = json.dumps({"artifact": marker, "files": [],
+                content = json.dumps({"artifact": f"{seat.lower()}.txt",
+                                      "files": [{"path": f"{seat.lower()}.txt",
+                                                 "content": marker}],
                                       "checks": ["built"], "summary": marker})
             return {"content": content, "provider": "fixture",
                     "model": "fixture-model", "primary_model": "fixture-model",

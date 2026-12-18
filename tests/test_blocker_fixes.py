@@ -39,11 +39,15 @@ class FixtureRouter:
                 "reasons": [] if ok else ["missing_fixed_marker"]})
         elif prompt.startswith("REPAIR:"):
             assert "missing_fixed_marker" in prompt  # reviewer feedback fed back
-            content = json.dumps({"artifact": "FIXED" if self.fixable else "still bad",
-                                  "files": [], "checks": [], "summary": "repair"})
+            content = json.dumps({"artifact": f"{seat.lower()}.txt",
+                                  "files": [{"path": f"{seat.lower()}.txt",
+                                             "content": "FIXED" if self.fixable else "still bad"}],
+                                  "checks": ["built"], "summary": "repair"})
         else:
-            content = json.dumps({"artifact": "first draft", "files": [],
-                                  "checks": [], "summary": "draft"})
+            content = json.dumps({"artifact": f"{seat.lower()}.txt",
+                                  "files": [{"path": f"{seat.lower()}.txt",
+                                             "content": "first draft"}],
+                                  "checks": ["built"], "summary": "draft"})
         return {"content": content, "provider": "fixture", "model": "fixture-model",
                 "primary_model": "fixture-model", "secondary_model": None,
                 "latency_ms": 1, "fallback_used": False, "fallback_reason": None,

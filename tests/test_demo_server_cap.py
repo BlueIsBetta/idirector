@@ -166,9 +166,9 @@ class FakeRouter:
             content = json.dumps({"augmented_spec": {"goal": "fixture"}, "unknowns": []})
         else:
             content = json.dumps({
-                "artifact": {"seat": seat},
+                "artifact": f"{seat.lower()}.txt",
                 "files": [{"path": f"{seat.lower()}.txt", "content": seat}],
-                "checks": [], "summary": "fake"})
+                "checks": ["built"], "summary": "fake"})
         return {"ok": True, "provider": "fake", "provider_name": "fake",
                 "model": "fake-model", "primary_model": "fake-primary",
                 "secondary_model": "fake-secondary", "content": content,

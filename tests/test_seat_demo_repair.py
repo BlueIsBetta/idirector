@@ -14,7 +14,7 @@ import unittest
 from idirector.augmentation import augment_intent
 from idirector.contracts import parse_deliverable_contract, validate_seat_artifact
 from idirector.db import Database
-from idirector.dispatch import Dispatcher
+from idirector.dispatch import AggregationRefusedError, Dispatcher
 from idirector.events import EventLog
 from idirector.reviews import parse_structured_review
 
@@ -80,8 +80,16 @@ class TestSeatContract(unittest.TestCase):
         self.assertEqual(c["summary_max_words"], 15)
 
     def test_no_explicit_contract_no_invented_gate(self):
+        # No explicit contract invents no extra terms (path/count/caps),
+        # but the baseline structured-artifact shape always applies:
+        # prose and file-less JSON are rejected, never approved.
         self.assertIsNone(parse_deliverable_contract("build it", "Marcus"))
-        self.assertEqual(validate_seat_artifact("anything", "Marcus", None), [])
+        self.assertTrue(validate_seat_artifact("anything", "Marcus", None))
+        good = json.dumps({"artifact": "marcus.txt",
+                           "files": [{"path": "marcus.txt",
+                                      "content": "real contribution"}],
+                           "checks": ["built"], "summary": "marcus summary"})
+        self.assertEqual(validate_seat_artifact(good, "Marcus", None), [])
 
     def test_bad_shape_rejected_deterministically(self):
         c = parse_deliverable_contract(OBJECTIVE, "Zoe")
@@ -197,6 +205,41 @@ class TestDispatchRepairLoop(unittest.TestCase):
         for pr in repairs:
             self.assertIn("artifact_name_mismatch", pr)
             self.assertIn("checks_empty", pr)
+
+
+class TestNoContractProseMayaDevon(unittest.TestCase):
+    """Defect 5: prose artifact + accepting verifier still never
+    accepted when no explicit contract was stated."""
+
+    def test_prose_artifact_never_accepted_in_dispatch(self):
+        class ProseRouter:
+            def route(self, seat, prompt, system=None):
+                if prompt.startswith("Review this artifact"):
+                    content = json.dumps({"verdict": "accepted", "checks": [
+                        {"name": "structured", "passed": True}],
+                        "reasons": []})
+                else:
+                    content = "I built it, trust me. Prose only."
+                return {"content": content, "provider": "fixture",
+                        "model": "fixture-model",
+                        "primary_model": "fixture-model",
+                        "secondary_model": None, "latency_ms": 1,
+                        "fallback_used": False, "fallback_reason": None,
+                        "evidence_label": "fixture"}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(os.path.join(tmp, "t.db"))
+            self.addCleanup(db.close)
+            d = Dispatcher(db, EventLog(db))
+            p = d.create_project("T", "build")
+            d.augment(p["id"], lambda intent, project_id=None:
+                      {"augmented_spec": {}, "unknowns": []})
+            d.approve_intent(p["id"])
+            with self.assertRaises(AggregationRefusedError) as ctx:
+                d.dispatch_team(p["id"], "build", ProseRouter(),
+                                seats=["Elias", "Clara"])
+            self.assertEqual(ctx.exception.details["accepted_count"], 0)
+            self.assertEqual(ctx.exception.details["proseApproved"], 0)
 
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")

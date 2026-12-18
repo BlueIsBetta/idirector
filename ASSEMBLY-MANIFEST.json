@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12187985,
+  "total_bytes_listed": 12191819,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -442,8 +442,8 @@
     },
     {
       "path": "idirector/contracts.py",
-      "bytes": 9412,
-      "sha256": "693833bf9e8f10ae2520f88e4fea51ff78484029f0bf9d7d53391968e88aeaf7"
+      "bytes": 10352,
+      "sha256": "58db0bec8471c49486260360b51ca0841de7810abc3f089945ca7cd1957ae704"
     },
     {
       "path": "idirector/db.py",
@@ -872,8 +872,8 @@
     },
     {
       "path": "tests/test_api_dispatch_wiring.py",
-      "bytes": 28201,
-      "sha256": "e25abf134434eb3c9f5c4cf9dc0751e342be24800383001b11390362e2a8f64a"
+      "bytes": 28242,
+      "sha256": "b269f19589451183d4899bc3310db9d40fa0da44766e2ed25bdaed3054007684"
     },
     {
       "path": "tests/test_api_license.py",
@@ -892,8 +892,8 @@
     },
     {
       "path": "tests/test_blocker_fixes.py",
-      "bytes": 12749,
-      "sha256": "84b64eb6dcf5067c2e82450b774e7909907b2b9cdaad3379395bb4691089779e"
+      "bytes": 13051,
+      "sha256": "41e4e02314d9a7f43f2ea6800b3cfc871192bd10bd79d72b37b1d3c400b3dc12"
     },
     {
       "path": "tests/test_bundles_checks_gates.py",
@@ -912,8 +912,8 @@
     },
     {
       "path": "tests/test_demo_server_cap.py",
-      "bytes": 13902,
-      "sha256": "4094755b2a6ab56c0cfb4cd34bcd6595bebaf22b74592a3391bf9ed7f902b7c0"
+      "bytes": 13916,
+      "sha256": "d6d7ecffec574172fe8b11798dfeb9f511cd64f678d621327f0165ce6abdc698"
     },
     {
       "path": "tests/test_dispatch_watchdog.py",
@@ -967,8 +967,8 @@
     },
     {
       "path": "tests/test_seat_demo_repair.py",
-      "bytes": 11292,
-      "sha256": "24dd30145e2207e852ab47230761b35faff51ee1e69ae6c0dd8c336cf7ae57aa"
+      "bytes": 13612,
+      "sha256": "0d404cb1db112161f49dfb3fb507c265da6fdcdb918daaaecf7af524be4d0e36"
     },
     {
       "path": "tests/test_stripe_test_mode_checkout.py",
@@ -977,8 +977,8 @@
     },
     {
       "path": "tests/test_team_dispatch.py",
-      "bytes": 22669,
-      "sha256": "fb280c2c0106ef1853a56027ddd3ef01a44abbdc8a0e0f077e57062dfe4c5545"
+      "bytes": 22886,
+      "sha256": "82e8a1f8170d56940611b8b96bbb37f8b6c76368283a77d797a4b71d0e1d0c39"
     },
     {
       "path": "ui-theme.css",
