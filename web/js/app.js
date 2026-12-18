@@ -135,6 +135,7 @@
         const view = btn.getAttribute("data-view");
         tabs.forEach(b => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
         S.setView(view);
+        btn.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
         window.iDirectorViews.render(document.getElementById("view-root"), view);
       });
     });

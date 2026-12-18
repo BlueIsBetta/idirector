@@ -288,3 +288,36 @@ body{background:radial-gradient(1200px 620px at 6% -10%,rgba(46,155,255,.34),tra
   .pixar-approval img{width:64px;height:64px}
   .pixar-approval .badge{margin-left:auto;align-self:flex-start}
 }
+
+/* ===== Fix4: audit shell/void/hero/grids ===== */
+:root{--shell:1680px;--gutter:32px}
+body{display:flex;flex-direction:column;min-height:100dvh;background-attachment:scroll}
+.view-root{flex:1 0 auto;width:min(var(--shell),100%);max-width:none;padding:24px var(--gutter) 40px}
+.demo-banner,.backend-banner{width:min(calc(var(--shell) - 2*var(--gutter)),calc(100% - 2*var(--gutter)));max-width:none}
+.footer-note{width:min(var(--shell),100%);max-width:none;padding:0 var(--gutter) 30px;margin-top:auto}
+.topbar{padding:8px max(var(--gutter),calc((100vw - var(--shell))/2 + var(--gutter)))}
+.brand-avatar{animation:none}
+.tabs{mask-image:linear-gradient(90deg,#000 94%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 94%,transparent)}
+.card p,.hint{max-width:78ch}
+.pixar-office img.office-img{height:clamp(240px,34vw,520px);max-height:none;object-fit:cover;object-position:center 35%}
+.view-hero{padding:20px 26px}
+.view-hero img.hero-face{width:118px;height:118px}
+.view-hero .hero-copy p{max-width:72ch}
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.counts .stat{min-width:0}
+@media(max-width:860px){
+  #team-leadership-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .topbar{padding:8px 12px}
+}
+@media(min-width:641px) and (max-width:1024px){.split{grid-template-columns:220px minmax(0,1fr)}}
+@media(max-width:640px){
+  :root{--gutter:14px}
+  #team-leadership-grid{grid-template-columns:minmax(0,1fr)}
+  #chat-teammate-list{max-height:232px}
+  .counts{gap:8px;padding:12px}
+  .counts .stat b{font-size:20px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .avatar-lg{width:84px;height:84px}
+  .record-rows .rkey{min-width:104px}
+  .channel-row .muted{margin-left:0}
+}
