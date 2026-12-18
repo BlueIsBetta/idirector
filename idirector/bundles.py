@@ -20,6 +20,7 @@ from .errors import InvalidError, BlockedError, UnsafeError
 from .inventory import inventory_dir, _safe_member
 from .remint import canonical_manifest, manifest_sha256, fingerprint
 from .contracts import validate_manifest_matches
+from .secrets import contains_secret, is_secret_path
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -43,8 +44,25 @@ class BundleService:
         bundle_dir = os.path.join(self.bundles_root, bid)
         if os.path.exists(bundle_dir):
             raise InvalidError(f"bundle id collision: {bid}")
-        os.makedirs(bundle_dir, exist_ok=False)
         inv = inventory_dir(source_dir)
+        if inv.get("secret_paths_excluded"):
+            raise UnsafeError(
+                "A secret file (" + ", ".join(inv["secret_paths_excluded"])
+                + ") is in that folder, so no bundle was made. Remove it "
+                "and build again; secret values never ship in a ZIP.",
+                {"field": "source_dir", "members": inv["secret_paths_excluded"]})
+        for f in inv["files"]:
+            if is_secret_path(f["path"]):
+                raise UnsafeError(
+                    f"{f['path']} is a secret file, so no bundle was made.",
+                    {"field": "source_dir", "member": f["path"]})
+            with open(os.path.join(source_dir, f["path"]), "rb") as fh:
+                if contains_secret(fh.read().decode("utf-8", "ignore")):
+                    raise UnsafeError(
+                        f"{f['path']} looks like it contains a secret, so "
+                        "no bundle was made. Remove it and build again.",
+                        {"field": "source_dir", "member": f["path"]})
+        os.makedirs(bundle_dir, exist_ok=False)
         manifest = canonical_manifest(inv["files"], owner_map=owner_map)
         manifest["manifest_sha256"] = manifest_sha256(manifest)
         manifest["fingerprint"] = fingerprint(manifest)
@@ -113,6 +131,9 @@ class BundleService:
         try:
             zf = zipfile.ZipFile(__import__("io").BytesIO(data))
             names = [i.filename for i in zf.infolist() if not i.is_dir()]
+            for n in names:
+                if is_secret_path(n) or contains_secret(zf.read(n).decode("utf-8", "ignore")):
+                    raise InvalidError("bundle rejected: a file in the zip looks like it contains a secret, so nothing was downloaded or opened")
             if "manifest.json" not in names:
                 raise InvalidError("bundle rejected: manifest.json missing in zip")
             manifest = json.loads(zf.read("manifest.json").decode("utf-8"))

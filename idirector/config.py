@@ -73,6 +73,7 @@ def default_config() -> dict[str, Any]:
                 "max_retries": 2,
                 "backoff_base": 0.5,
                 "chat_path": "chat/completions",
+                "allow_private_network": False,
             },
             "default_chain": ["nvidia_primary", "nvidia_secondary", "gemini", "own_key"],
             "seat_chains": {},
@@ -110,10 +111,12 @@ def default_config() -> dict[str, Any]:
             },
         },
         "connectors": {
-            "http": {"base_url": None, "timeout_seconds": None},
+            "http": {"base_url": None, "timeout_seconds": None,
+                     "allow_private_network": False},
             "command": {"allowed_argv_prefix": None},
             "browser": {"endpoint": None},
-            "daemon": {"endpoint": None, "env_var_token": None},
+            "daemon": {"endpoint": None, "env_var_token": None,
+                       "allow_private_network": False},
         },
         "regression": {
             "definitions_path": None,

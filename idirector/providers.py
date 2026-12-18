@@ -8,18 +8,22 @@ No provider is simulated. Missing config raises BlockedError naming the exact fi
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from typing import Any, Callable
 
 from .config import ASSISTANT_OPERATOR_PINS
 from .errors import BlockedError, FailError
+from .pinned_http import PinnedHTTPError, pinned_request
 from .secrets import SecretManager
+
+# Provider replies were previously read unbounded; cap generously above
+# any real completion (200k tokens of JSON is well under 1 MiB).
+_MAX_PROVIDER_BODY = 8 * 1024 * 1024
 
 # Golden brain chain: NVIDIA primary -> NVIDIA secondary -> Gemini
 # overall fallback -> optional own key last. No other provider is in
@@ -65,7 +69,8 @@ class BrainProvider:
                  backoff_base: float = 0.5, chat_path: str = "chat/completions",
                  transport: Callable[..., dict[str, Any]] | None = None,
                  config_section: str | None = None,
-                 model_field: str = "model") -> None:
+                 model_field: str = "model",
+                 allow_private_network: bool = False) -> None:
         self.endpoint = endpoint
         self.model = model
         self.env_var = env_var
@@ -77,6 +82,7 @@ class BrainProvider:
         self._transport = transport
         self.config_section = config_section or self.name
         self.model_field = model_field
+        self.allow_private_network = allow_private_network is True
 
     # -- configuration gate --
     def require_configured(self, model_override: str | None = None) -> None:
@@ -112,24 +118,51 @@ class BrainProvider:
             if not isinstance(out, dict):
                 return {"error": "transport", "body": ""}
             return out
-        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        # DNS-pinned transport (see pinned_http): resolve once, vet
+        # every answer, dial only the vetted IP with Host/SNI/cert name
+        # = original host. Redirects are never followed (the old
+        # urlopen followed them, bearer attached, to any host); a 3xx
+        # returns as a status and _call_once refuses it non-retryably.
+        parsed = urllib.parse.urlparse(url) if isinstance(url, str) else None
+        host = (parsed.hostname or "").lower() if parsed else ""
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read().decode("utf-8", "replace")
-                return {"status": resp.status, "body": raw}
-        except urllib.error.HTTPError as e:
-            detail = ""
-            try:
-                detail = e.read().decode("utf-8", "replace")
-            except Exception:
-                detail = ""
-            return {"status": e.code, "body": detail, "error": "http"}
-        except urllib.error.URLError as e:
-            return {"status": None, "body": "", "error": "network", "reason": str(e.reason)}
-        except TimeoutError:
-            return {"status": None, "body": "", "error": "timeout"}
-        except OSError as e:
-            return {"status": None, "body": "", "error": "network", "reason": str(e)}
+            loopback = host == "localhost" or \
+                ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = False
+        if parsed is not None and parsed.scheme == "https":
+            policy = "loopback" if loopback else (
+                "private" if self.allow_private_network else "public")
+        elif parsed is not None and parsed.scheme == "http" and loopback:
+            policy = "loopback"
+        elif parsed is not None and parsed.scheme == "http" \
+                and self.allow_private_network:
+            # Explicit opt-in plaintext only ever to a private address;
+            # a public answer refuses, so the key never crosses the WAN
+            # in cleartext.
+            policy = "private_only"
+        else:
+            return {"status": None, "body": "", "error": "unsafe",
+                    "reason": "provider endpoint must be https (http only "
+                              "for loopback or explicit "
+                              "allow_private_network opt-in)"}
+        try:
+            resp = pinned_request(
+                "POST", url, headers=headers, body=body, timeout=timeout,
+                policy=policy, max_body=_MAX_PROVIDER_BODY,
+                field=f"providers.{self.config_section}.endpoint")
+        except PinnedHTTPError as e:
+            if e.code == "timeout":
+                return {"status": None, "body": "", "error": "timeout",
+                        "reason": e.message}
+            if e.kind in ("unsafe", "invalid") \
+                    or e.code == "response_too_large":
+                return {"status": None, "body": "", "error": "unsafe",
+                        "reason": e.message}
+            return {"status": None, "body": "", "error": "network",
+                    "reason": e.message}
+        return {"status": resp.status,
+                "body": resp.body.decode("utf-8", "replace")}
 
     def _extract_content(self, data: dict[str, Any], status: int | None) -> tuple[str, str | None, str | None]:
         choices = data.get("choices")
@@ -194,6 +227,12 @@ class BrainProvider:
         resp = self._http(url or self._url(), headers, body, self.timeout)
         err = resp.get("error")
         status = resp.get("status")
+        if err == "unsafe":
+            raise ProviderError(
+                f"provider {self.name} destination refused",
+                self.name, code="unsafe_destination", retryable=False,
+                details={"reason": resp.get("reason")},
+            )
         if err in ("network", "timeout", "transport"):
             raise ProviderError(
                 f"provider {self.name} {err} error",
@@ -406,6 +445,8 @@ class ProviderRegistry:
             "backoff_base": float(backoff),
             "chat_path": str(chat_path),
             "transport": self.transports.get(key),
+            "allow_private_network": section.get("allow_private_network") is True
+            or d.get("allow_private_network") is True,
         }
 
     def _build(self) -> None:

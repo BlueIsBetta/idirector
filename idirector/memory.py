@@ -1,6 +1,7 @@
 # FILE: idirector/memory.py
 """Long-memory tokenize/stem/synonyms/retrieve/MMR pack with provenance/budget per packet 05 and 07."""
 from __future__ import annotations
+import json
 import re
 import uuid
 from typing import Any
@@ -8,6 +9,9 @@ from typing import Any
 from .db import Database
 from .errors import InvalidError
 from .long_memory import LongMemory
+from .secrets import SecretManager, contains_secret, redact_secrets
+
+_safe_provenance = SecretManager().redact_obj
 
 STOPWORDS = {"the", "a", "an", "and", "or", "of", "to", "in", "for", "on", "with", "is", "it", "this", "that", "be", "as", "at", "by", "from"}
 
@@ -59,11 +63,20 @@ class MemoryService:
     def add_document(self, title: str, content: str, provenance: dict[str, Any] | None = None) -> dict[str, Any]:
         if not title or not title.strip():
             raise InvalidError("memory document title required")
+        if (contains_secret(title) or contains_secret(content or "")
+                or contains_secret(json.dumps(provenance or {}, default=str))):
+            raise InvalidError(
+                "That memory looks like it contains a secret, so nothing "
+                "was saved. Secrets belong in the vault, never in memory.")
         doc_id = f"mem-{uuid.uuid4().hex[:12]}"
         return self.db.save_memory_document(doc_id, title.strip(), content, provenance)
 
     def list_documents(self) -> list[dict[str, Any]]:
-        return self.db.list_memory_documents()
+        # Legacy rows saved before the scan are redacted on the way out
+        # so a stored secret cannot ride into a prompt or an export.
+        return [dict(d, title=redact_secrets(d.get("title", "")),
+                     content=redact_secrets(d.get("content", "")))
+                for d in self.db.list_memory_documents()]
 
     def delete_document(self, doc_id: str) -> None:
         self.db.delete_memory_document(doc_id)
@@ -101,10 +114,10 @@ class MemoryService:
                     snippet = snippet[:max(1, remaining * 4)]
                     est = remaining
                 seen_docs.add(d["id"])
-                packed.append({"doc_id": d["id"], "title": d["title"],
-                               "snippet": snippet, "score": round(item["score"], 6),
-                               "overlap": 0, "provenance": d["provenance"],
-                               "citation": f"[{d['title']}.md@{c['offset']}]"})
+                packed.append({"doc_id": d["id"], "title": redact_secrets(d["title"]),
+                               "snippet": redact_secrets(snippet), "score": round(item["score"], 6),
+                               "overlap": 0, "provenance": _safe_provenance(d["provenance"]),
+                               "citation": f"[{redact_secrets(d['title'])}.md@{c['offset']}]"})
                 used += est
             if packed:
                 return {"items": packed,
@@ -168,10 +181,10 @@ class MemoryService:
                 break
             packed.append({
                 "doc_id": s["doc"]["id"],
-                "title": s["doc"]["title"],
-                "snippet": snippet,
+                "title": redact_secrets(s["doc"]["title"]),
+                "snippet": redact_secrets(snippet),
                 "overlap": s["overlap"],
-                "provenance": s["doc"]["provenance"],
+                "provenance": _safe_provenance(s["doc"]["provenance"]),
             })
             used += est_tokens
         return {

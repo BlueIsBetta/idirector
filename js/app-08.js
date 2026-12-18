@@ -361,6 +361,10 @@
             var rev = appState.reviews.find(function (r) { return r.id === id; });
             if (!rev || !rev.content) return;
             if (licenseIsActive()) return _licDownloadDelivery(id);
+            if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {
+                alert('Download stopped: this delivery looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
+                return;
+            }
             var blob = new Blob([licenseWatermarkText(rev.content)], { type: 'text/plain' });
             var a = document.createElement('a');
             a.href = URL.createObjectURL(blob);

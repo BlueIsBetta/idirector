@@ -18,9 +18,16 @@
     'use strict';
     var SECRET_PATTERNS = [
         /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
+        /sk_(live|test)_[A-Za-z0-9]{16,}/, /rk_(live|test)_[A-Za-z0-9]{16,}/, /whsec_[A-Za-z0-9]{16,}/,
+        /\bAKIA[A-Z0-9]{16}\b/, /\bASIA[A-Z0-9]{16}\b/,
+        /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+        /github_pat_[A-Za-z0-9_]{20,}/, /glpat-[A-Za-z0-9_-]{16,}/, /xai-[A-Za-z0-9]{20,}/,
         /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
+        /\bIDR(?:-[A-Z0-9]{4}){4}\b/, /\bIDIR-[A-Za-z0-9._-]{12,}/, /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/,
         /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /Bearer\s+[A-Za-z0-9._-]{20,}/,
-        /\b(api[_-]?key|password|secret|token)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i
+        /\b(api[_-]?key|password|passwd|secret|token|authorization|license[_-]?key|access[_-]?key|private[_-]?key)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i,
+        /\b(key|license|auth)\s*[:=]\s*['"][A-Za-z0-9._-]{16,}['"]/i,
+        /[a-z][a-z0-9+.-]*:\/\/[^\s\/:@]+:[^\s\/@]{8,}@/i
     ];
     function containsSecret(text) {
         var t = String(text || '');

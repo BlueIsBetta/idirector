@@ -7,6 +7,7 @@ import zipfile
 from typing import Any
 
 from .errors import InvalidError, UnsafeError, BlockedError
+from .secrets import is_secret_path
 
 
 def _sha256_file(path: str) -> str:
@@ -30,30 +31,41 @@ def inventory_dir(root: str) -> dict[str, Any]:
     if not os.path.isdir(root):
         raise InvalidError(f"not a directory: {root}")
     files: list[dict[str, Any]] = []
+    secret_paths_excluded: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d != ".git"]
         for fn in filenames:
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if is_secret_path(rel):
+                # Names only, never hashed into a manifest or bundle.
+                secret_paths_excluded.append(rel)
+                continue
             files.append({"path": rel, "bytes": os.path.getsize(full), "sha256": _sha256_file(full)})
     files.sort(key=lambda f: f["path"])
-    return {"root": root, "files": files, "count": len(files)}
+    return {"root": root, "files": files, "count": len(files),
+            "secret_paths_excluded": sorted(secret_paths_excluded)}
 
 
 def inventory_zip(path: str) -> dict[str, Any]:
     if not os.path.exists(path):
         raise InvalidError(f"archive not found: {path}")
     files: list[dict[str, Any]] = []
+    secret_paths_excluded: list[str] = []
     with zipfile.ZipFile(path, "r") as zf:
         for info in zf.infolist():
             if info.is_dir():
                 continue
             name = _safe_member(info.filename)
+            if is_secret_path(name):
+                secret_paths_excluded.append(name)
+                continue
             data = zf.read(info.filename)
             files.append({"path": name, "bytes": len(data),
                           "sha256": hashlib.sha256(data).hexdigest()})
     files.sort(key=lambda f: f["path"])
-    return {"archive": path, "files": files, "count": len(files)}
+    return {"archive": path, "files": files, "count": len(files),
+            "secret_paths_excluded": sorted(secret_paths_excluded)}
 
 
 def diff_inventories(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
@@ -69,6 +81,10 @@ def diff_inventories(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
         "identical": identical,
         "only_a": only_a,
         "only_b": only_b,
+        "secret_paths_excluded": {
+            "a": a.get("secret_paths_excluded", []),
+            "b": b.get("secret_paths_excluded", []),
+        },
         "counts": {
             "differing": len(differing),
             "identical": len(identical),

@@ -2666,8 +2666,21 @@
         // their stored operatorRuling.checks. No checks = no score shown.
         function deliveryScoreOf(checks) {
             if (!Array.isArray(checks) || !checks.length) return null;
-            var passed = checks.filter(function (c) { return c && c.pass; }).length;
-            return { passed: passed, total: checks.length, pct: Math.round(100 * passed / checks.length) };
+            // Strict grading parity (Python parse_structured_review):
+            // only pass === true counts ("false"/"true"/1 never pass),
+            // a check needs a non-empty string id to pass, and a
+            // repeated id is one slot that passes only if every
+            // occurrence passes — duplicates never inflate the score.
+            var seen = Object.create(null), total = 0, passed = 0;
+            checks.forEach(function (c) {
+                var id = (c && typeof c.id === 'string') ? c.id.trim() : '';
+                if (!id) { total++; return; }
+                if (id in seen) { if (c.pass !== true && seen[id]) { seen[id] = false; passed--; } return; }
+                seen[id] = c.pass === true;
+                total++;
+                if (seen[id]) passed++;
+            });
+            return { passed: passed, total: total, pct: Math.round(100 * passed / total) };
         }
         function reviewScore(rev) {
             if (!rev) return null;
@@ -3088,6 +3101,21 @@
             return (crc ^ 0xffffffff) >>> 0;
         }
         function buildBundleZip(asm) {
+            // Central ZIP choke point (delivery download, team export,
+            // selftest): manifest + every file, text or bytes, is
+            // secret-scanned and path-checked before any ZIP exists.
+            // Fail closed when the scanner is unavailable.
+            var __scan = (typeof window !== 'undefined') ? window.__idirectorContainsSecret : null;
+            if (typeof __scan !== 'function') throw new Error('secret scan unavailable, so nothing was downloaded. Reload and try again.');
+            var __bad = [{ path: 'manifest.json', content: asm.manifestText }].concat(asm.files || []).find(function (en) {
+                var text = en.content;
+                if (text == null && en.bytes instanceof Uint8Array) { try { text = new TextDecoder().decode(en.bytes); } catch (e) { text = ''; } }
+                var p = en.path || '';
+                return (/(^|\/)[^/]*\.env(\.[^/]+)?$/i.test(p) && !/\.(example|sample|template)$/i.test(p)) ||
+                    /(^|\/)(\.envrc|id_rsa|id_ed25519|[^/]+\.(pem|key|p12|pfx))$/i.test(p) ||
+                    /(^|\/)\.\.(\/|$)/.test(p) || /^\//.test(p) || /\\/.test(p) || __scan(text || '');
+            });
+            if (__bad) throw new Error((__bad.path || 'a file') + ' looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
             var encoder = new TextEncoder();
             var entries = [{ path: 'manifest.json', content: asm.manifestText }].concat(
                 asm.files.slice().sort(function (x, y) { return x.path < y.path ? -1 : (x.path > y.path ? 1 : 0); })
@@ -3884,9 +3912,12 @@
         // API testing. The key lives in the browser only, under
         // idirector-nvidia-v1, never in the app files. NVIDIA speaks the
         // OpenAI chat API. NVIDIA's API sends no CORS headers, so a
-        // browser cannot call it directly: NVIDIA calls go to the
-        // same-origin relay at /api/nvidia, which forwards them to
-        // NVIDIA server-side (see api/nvidia.js, deployed with the app).
+        // browser cannot call it directly: NVIDIA calls go through the
+        // iDIRECTOR relay (worker/nvidia-relay.js), which forwards the
+        // caller's key and request to NVIDIA and returns the answer.
+        // This transit is disclosed to the buyer in the Brain tab
+        // (#nvidia-relay-disclosure in index.html). Do not remove the
+        // relay without a Director decision.
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
         const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
         const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
@@ -5483,6 +5514,10 @@
             const rev = appState.reviews.find(r => r.id === id);
             if (!rev || !rev.content) return;
             if (!parseBundle(rev.content)) {
+                if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {
+                    alert('Download stopped: this delivery looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
+                    return;
+                }
                 const blob = new Blob([rev.content], { type: 'text/html' });
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
@@ -5496,7 +5531,7 @@
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
                 var __secretFile = (asm.files || []).find(function (f) {
-                    return /(^|\/)\.env$/.test(f.path || '') ||
+                    return (/(^|\/)[^/]*\.env(\.[^/]+)?$/i.test(f.path || '') && !/\.(example|sample|template)$/i.test(f.path || '')) ||
                         (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(f.content || '')) ||
                         /\bIDR(?:-[A-Z0-9]{4}){4}\b/.test(f.content || '') || /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/.test(f.content || '');
                 });

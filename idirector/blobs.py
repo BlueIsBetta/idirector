@@ -521,8 +521,11 @@ _GENERATED_LICENSE = ("iDIRECTOR generated asset (Billy Fouts); "
                       "provenance: ASSEMBLY-MANIFEST.json")
 _VENDORED_OSS_LICENSE = ("Vendored; see THIRD-PARTY-NOTICES.md for "
                          "per-package MIT/Apache-2.0/ISC terms")
-_VENDORED_THREE_LICENSE = ("Vendored three@0.187.0; provenance: "
-                           "PINNED_LIBRARIES in js/app-03.js")
+_VENDORED_THREE_LICENSE = ("Vendored three@0.187.0 (MIT, Copyright "
+                           "2010-2026 Three.js Authors); see "
+                           "THIRD-PARTY-NOTICES.md")
+_FIRST_PARTY_STATS_LICENSE = ("iDIRECTOR first-party canvas sampler; see "
+                              "stats.js header and THIRD-PARTY-NOTICES.md")
 
 
 def _registry_path_error(path: Any) -> str | None:
@@ -597,8 +600,10 @@ def validate_registry_entry(ref: Any, path: Any, sha256: Any, size: Any,
 def classify_seed_path(path: str) -> tuple[str, str | None] | None:
     """(source, license) for a manifest path, or None = never seeds."""
     ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
-    if path in ("lib/three.module.js", "lib/three.core.js", "stats.js"):
+    if path in ("lib/three.module.js", "lib/three.core.js"):
         return ("vendored", _VENDORED_THREE_LICENSE)
+    if path == "stats.js":
+        return ("pinned", _FIRST_PARTY_STATS_LICENSE)
     if path.startswith("lib/") and ext in (".js", ".wasm"):
         return ("vendored", _VENDORED_OSS_LICENSE)
     if (path.startswith("assets/") or path.startswith("web/assets/")
@@ -612,7 +617,7 @@ def classify_seed_path(path: str) -> tuple[str, str | None] | None:
 def seed_ref_for(source: str, path: str) -> str:
     # Three.js refs match the JS PINNED_LIBRARIES registry exactly, so a
     # plan/blob_ref naming one resolves identically on both sides.
-    if path in ("lib/three.module.js", "lib/three.core.js", "stats.js"):
+    if path in ("lib/three.module.js", "lib/three.core.js"):
         return f"three@0.187.0:{path}"
     return f"{source}:{path}"
 

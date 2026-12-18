@@ -23,14 +23,12 @@ import ipaddress
 import json
 import math
 import os
-import socket
 import subprocess
-import urllib.request
-import urllib.error
 import urllib.parse
 from typing import Any
 
 from .errors import BlockedError, FailError, UnsafeError, InvalidError
+from .pinned_http import PinnedHTTPError, pinned_request
 
 
 RISKY_KINDS = {"write", "execute", "deploy", "spend", "credential",
@@ -83,12 +81,32 @@ def _canonical_target(target: Any) -> str | None:
                       default=str)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-def _open_no_redirect(req, timeout):
-    return urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout)
+def _pinned(method, url, *, headers, body, timeout, policy, field,
+            label, echo_reason, authorize=None):
+    """One DNS-pinned request (see pinned_http): resolve once, vet every
+    answer, dial only the vetted IP with Host/SNI/cert name = original
+    host. Redirects are never followed: 3xx fails here exactly as the
+    old no-redirect opener raised HTTPError for it."""
+    try:
+        resp = pinned_request(method, url, headers=headers, body=body,
+                              timeout=timeout, policy=policy,
+                              max_body=_MAX_BODY, field=field,
+                              authorize=authorize)
+    except PinnedHTTPError as e:
+        details = {"field": field, "code": e.code}
+        if e.kind == "unsafe":
+            raise UnsafeError(e.message, details)
+        if e.kind == "invalid":
+            raise InvalidError(e.message, details)
+        if echo_reason:
+            raise FailError(f"{label} network error",
+                            {**details, "reason": e.message})
+        # Daemon errors never echo internals back to the caller.
+        raise FailError(f"{label} error",
+                        {**details, "reason": "daemon unreachable"})
+    if resp.status >= 300:
+        raise FailError(f"{label} error", {"status": resp.status})
+    return {"status": resp.status, "body": _decode_capped(resp.body)}
 
 def _clamp_timeout(value, default, field):
     t = default if value is None else value
@@ -96,27 +114,10 @@ def _clamp_timeout(value, default, field):
         raise InvalidError("connector timeout must be in (0, 120] seconds", {"field": field})
     return float(t)
 
-def _read_capped(resp):
-    body = resp.read(_MAX_BODY + 1)
+def _decode_capped(body):
     if len(body) > _MAX_BODY:
         raise FailError("connector response too large", {"limit_bytes": _MAX_BODY})
     return body.decode("utf-8", "replace")
-
-def _check_host_public(host, allow_private, field):
-    if allow_private:
-        return
-    if not host:
-        raise UnsafeError("connector url has no host", {"field": field})
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except OSError:
-        raise FailError("connector host did not resolve", {"field": field})
-    if not infos:
-        raise FailError("connector host did not resolve", {"field": field})
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
-            raise UnsafeError("connector destination resolves to a non-public address; set allow_private_network only for a Director-owned local service", {"field": field})
 
 def _confine_http_url(base, url):
     b = urllib.parse.urlparse(base) if isinstance(base, str) else None
@@ -235,25 +236,24 @@ class HTTPConnector(Connector):
         if cfg.get("timeout_seconds") is None and timeout is None:
             raise BlockedError("connectors.http.timeout_seconds missing", field="connectors.http.timeout_seconds")
         t = _clamp_timeout(timeout, cfg.get("timeout_seconds"), "connectors.http.timeout_seconds")
-        _check_host_public(parsed_base.hostname, cfg.get("allow_private_network") is True, "connectors.http.base_url")
-        self.require_approval(
-            decision_id, _effective_kind(kind, "read" if method in ("GET", "HEAD", "OPTIONS") else "write"),
-            target=approval_target("http", method=method, url=url,
-                                   body_sha256=_body_sha256(body)))
         data = None
         headers = {}
         if body is not None:
             import json as _json
             data = _json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        try:
-            with _open_no_redirect(req, timeout=t) as resp:
-                return {"status": resp.status, "body": _read_capped(resp)}
-        except urllib.error.HTTPError as e:
-            raise FailError(f"HTTP connector error", {"status": e.code})
-        except urllib.error.URLError as e:
-            raise FailError(f"HTTP connector network error", {"reason": str(e.reason)})
+        # Approval is consumed inside authorize: after the destination
+        # is resolved+vetted, before the vetted IP is dialed. An unsafe
+        # destination never burns an approval (old order preserved).
+        return _pinned(
+            method, url, headers=headers, body=data, timeout=t,
+            policy="private" if cfg.get("allow_private_network") is True else "public",
+            field="connectors.http.base_url", label="HTTP connector",
+            echo_reason=True,
+            authorize=lambda: self.require_approval(
+                decision_id, _effective_kind(kind, "read" if method in ("GET", "HEAD", "OPTIONS") else "write"),
+                target=approval_target("http", method=method, url=url,
+                                       body_sha256=_body_sha256(body))))
 
 
 class CommandConnector(Connector):
@@ -371,27 +371,33 @@ class DaemonConnector(Connector):
                 "endpoint; configure an https endpoint",
                 {"field": "connectors.daemon.endpoint"})
         rel = _daemon_path(path)
-        self.require_approval(
-            decision_id, _effective_kind(kind, "write"),
-            target=approval_target("daemon", endpoint=endpoint, path=rel,
-                                   body_sha256=_body_sha256(body)))
-        if self.secrets is None:
-            raise BlockedError("secret manager not configured", field="secrets")
-        token = self.secrets.get_value(env_var)
         import json as _json
         base_path = parsed.path.rstrip("/")
         url = urllib.parse.urlunparse(
             (parsed.scheme, parsed.netloc, base_path + "/" + rel, "", "", ""))
         data = _json.dumps(body or {}).encode("utf-8")
-        req = urllib.request.Request(url, data=data,
-                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
-                                     method="POST")
-        try:
-            with _open_no_redirect(req, timeout=30.0) as resp:
-                return {"status": resp.status, "body": _read_capped(resp)}
-        except urllib.error.HTTPError as e:
-            raise FailError("daemon connector error", {"status": e.code})
-        except Exception:
-            # Never echo exception text: it can carry the endpoint, headers,
-            # or other internals back to the caller.
-            raise FailError("daemon connector error", {"reason": "daemon unreachable"})
+        headers = {"Content-Type": "application/json"}
+
+        def _authorize():
+            # Runs after resolve+vet, before dialing: approval order and
+            # token handling match the old code, but the bearer is only
+            # attached once the destination is vetted and pinned.
+            self.require_approval(
+                decision_id, _effective_kind(kind, "write"),
+                target=approval_target("daemon", endpoint=endpoint, path=rel,
+                                       body_sha256=_body_sha256(body)))
+            if self.secrets is None:
+                raise BlockedError("secret manager not configured", field="secrets")
+            headers["Authorization"] = f"Bearer {self.secrets.get_value(env_var)}"
+
+        if _is_loopback(parsed.hostname):
+            policy = "loopback"
+        elif cfg.get("allow_private_network") is True:
+            policy = "private"
+        else:
+            policy = "public"
+        return _pinned("POST", url, headers=headers, body=data,
+                       timeout=30.0, policy=policy,
+                       field="connectors.daemon.endpoint",
+                       label="daemon connector", echo_reason=False,
+                       authorize=_authorize)

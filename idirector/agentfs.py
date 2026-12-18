@@ -18,6 +18,7 @@ from typing import Any
 from .db import Database
 from .errors import InvalidError, UnsafeError
 from .models import COORDINATOR_SEATS
+from .secrets import contains_secret, is_secret_path
 from .teams import require_seat
 
 FORBIDDEN_PATH_RE = re.compile(r"(^/|\.\.|\\|^~|^[A-Za-z][A-Za-z0-9+.-]*://|^[A-Za-z]:)")
@@ -51,12 +52,19 @@ class AgentFS:
         require_seat(seat, "seat")
         reader = require_seat(reader or seat, "reader")
         return [f for f in self.db.list_agent_files(seat)
-                if self._reader_may_read(seat, reader, f.get("visibility", "seat"))]
+                if not is_secret_path(f.get("path", ""))
+                and self._reader_may_read(seat, reader, f.get("visibility", "seat"))]
 
     def get_file(self, seat: str, path: str, reader: str | None = None) -> dict[str, Any]:
         require_seat(seat, "seat")
         reader = require_seat(reader or seat, "reader")
-        rec = self.db.get_agent_file(seat, validate_relative_path(path))
+        path = validate_relative_path(path)
+        if is_secret_path(path):
+            raise UnsafeError(
+                "That is a secret file, so it was not opened. Only secret "
+                "names are recorded; values live in the vault.",
+                {"field": "path", "seat": seat, "reader": reader})
+        rec = self.db.get_agent_file(seat, path)
         if not self._reader_may_read(seat, reader, rec.get("visibility", "seat")):
             raise UnsafeError(
                 f"That file is private to {seat}'s folder, so it was not opened for {reader}.",
@@ -81,6 +89,16 @@ class AgentFS:
         path = validate_relative_path(path)
         if not isinstance(content, str):
             raise InvalidError("That file's content could not be read as text, so nothing was written.")
+        if is_secret_path(path) or self.is_secret_reference(path):
+            raise UnsafeError(
+                "That is a secret file, so nothing was written. Secret "
+                "values belong in the vault; only their names are recorded.",
+                {"field": "path", "seat": seat, "owner": owner})
+        if contains_secret(content):
+            raise UnsafeError(
+                "That file looks like it contains a secret, so nothing "
+                "was written. Remove the secret and save again.",
+                {"field": "content", "seat": seat, "owner": owner})
         sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
         return self.db.put_agent_file(seat, path, content, sha, owner, visibility)
 

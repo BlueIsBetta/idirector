@@ -30,7 +30,7 @@
     function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'seat'; }
     function seatSlug(name) { return slug(name); }
     function key(seat, path) { return seatSlug(seat) + '/' + path; }
-    function isSecretPath(path) { return /(^|\/)\.env$/.test(path) || /^connectors\/[^/]+\.env$/.test(path); }
+    function isSecretPath(path) { return /(^|\/)([^/]*\.env(\.[^/]+)?|\.envrc|id_rsa|id_ed25519|[^/]+\.(pem|key|p12|pfx))$/i.test(path) && !/\.(example|sample|template)$/i.test(path); }
     function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     var storageError = '';
     var lastLocalHealth = null; // null = not checked yet; never assumed
@@ -39,10 +39,16 @@
     }
     var SECRET_PATTERNS = [
         /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
+        /sk_(live|test)_[A-Za-z0-9]{16,}/, /rk_(live|test)_[A-Za-z0-9]{16,}/, /whsec_[A-Za-z0-9]{16,}/,
+        /\bAKIA[A-Z0-9]{16}\b/, /\bASIA[A-Z0-9]{16}\b/,
+        /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+        /github_pat_[A-Za-z0-9_]{20,}/, /glpat-[A-Za-z0-9_-]{16,}/, /xai-[A-Za-z0-9]{20,}/,
         /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
         /\bIDR(?:-[A-Z0-9]{4}){4}\b/, /\bIDIR-[A-Za-z0-9._-]{12,}/, /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/,
         /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /Bearer\s+[A-Za-z0-9._-]{20,}/,
-        /\b(api[_-]?key|password|secret|token)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i
+        /\b(api[_-]?key|password|passwd|secret|token|authorization|license[_-]?key|access[_-]?key|private[_-]?key)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i,
+        /\b(key|license|auth)\s*[:=]\s*['"][A-Za-z0-9._-]{16,}['"]/i,
+        /[a-z][a-z0-9+.-]*:\/\/[^\s\/:@]+:[^\s\/@]{8,}@/i
     ];
     function containsSecret(text) {
         var t = String(text || '');
@@ -116,6 +122,12 @@
     }
 
     function persistFile(k, content) {
+        // Choke point for every non-secret file write (seeds, sessions,
+        // BODY, chat import, write): secret paths never persist as
+        // files, and secret-shaped text is redacted before it rests.
+        // write() refuses earlier with a plainer message.
+        if (isSecretPath(k.slice(k.indexOf('/') + 1))) return Promise.reject(new Error('secret file: values live only in the vault, never in a file'));
+        content = redact(String(content));
         // Cache only after the durable write is read back and matches.
         // Caching first made an unsaved change look saved on screen and
         // in exports, then vanish on reload (split-brain).
@@ -289,8 +301,8 @@
     }
     function skillFile(skill) {
         var name = slug(skill.name);
-        return '---\nname: ' + name + '\ndescription: ' + String(skill.desc || skill.name).replace(/\n/g, ' ').slice(0, 1024) +
-            '\n---\n\n# ' + skill.name + '\n\n' + (skill.instructions || '') + '\n';
+        return redact('---\nname: ' + name + '\ndescription: ' + String(skill.desc || skill.name).replace(/\n/g, ' ').slice(0, 1024) +
+            '\n---\n\n# ' + skill.name + '\n\n' + (skill.instructions || '') + '\n');
     }
     function configSeed(mate) {
         // Exactly 21 settings.
@@ -443,7 +455,7 @@
             var files = await idbAll('files');
             loadedMainFiles = true;
             var mainFiles = {};
-            files.forEach(function (r) { cache[r.key] = r.content; mainFiles[r.key] = r; });
+            files.forEach(function (r) { if (isSecretPath(r.key.slice(r.key.indexOf('/') + 1))) return; cache[r.key] = r.content; mainFiles[r.key] = r; });
             var secs = await idbAll('secrets');
             var mainSecs = {};
             secs.forEach(function (r) {
@@ -508,7 +520,7 @@
             if (!loadedMainFiles) {
                 Object.keys(d.files || {}).forEach(function (k) {
                     var rec = lsFileRecord(d.files[k]);
-                    if (rec) cache[k] = rec.content;
+                    if (rec && !isSecretPath(k.slice(k.indexOf('/') + 1))) cache[k] = rec.content;
                 });
             }
             // If main-store files loaded but a later read failed, keep them:
@@ -569,7 +581,7 @@
         var prefix = seatSlug(seat) + '/';
         var out = [];
         Object.keys(cache).forEach(function (k) {
-            if (k.indexOf(prefix) === 0) out.push({ path: k.slice(prefix.length), bytes: cache[k].length, secret: false });
+            if (k.indexOf(prefix) === 0) out.push({ path: k.slice(prefix.length), bytes: cache[k].length, secret: isSecretPath(k.slice(prefix.length)), names: [] });
         });
         Object.keys(secretMeta).forEach(function (k) {
             if (k.indexOf(prefix) === 0) out.push({ path: k.slice(prefix.length), bytes: 0, secret: true, names: secretMeta[k].names.slice() });
@@ -600,13 +612,15 @@
         await persistFile(k, next.slice(0, 24000));
         return true;
     }
+    function redactDeep(v) {
+        if (typeof v === 'string') return redact(v).slice(0, 2000);
+        if (Array.isArray(v)) return v.map(redactDeep);
+        if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (f) { o[f] = redactDeep(v[f]); }); return o; }
+        return v;
+    }
     async function recordSession(seat, sessionId, events) {
         var path = 'sessions/' + slug(sessionId) + '.jsonl';
-        var lines = events.map(function (e) {
-            var c = {};
-            Object.keys(e).forEach(function (f) { c[f] = typeof e[f] === 'string' ? redact(e[f]).slice(0, 2000) : e[f]; });
-            return JSON.stringify(c);
-        }).join('\n') + '\n';
+        var lines = events.map(function (e) { return JSON.stringify(redactDeep(e)); }).join('\n') + '\n';
         await persistFile(key(seat, path), lines);
         // Cap sessions per seat (config sessionCapPerSeat, default 50).
         var mine = list(seat).filter(function (f) { return /^sessions\/.+\.jsonl$/.test(f.path); });
@@ -648,7 +662,7 @@
             .map(function (f) {
                 var body = get(f.path);
                 var desc = (body.match(/^description:\s*(.+)$/m) || [])[1] || '';
-                return '- ' + f.path.split('/')[1] + ': ' + desc.slice(0, 160);
+                return '- ' + redact(f.path.split('/')[1]) + ': ' + redact(desc).slice(0, 160);
             });
         if (catalog.length) out.push('[skills catalog — full SKILL.md loads only when issued]\n' + catalog.join('\n'));
         if (task && task.skill) {
@@ -656,18 +670,18 @@
             if (issued) out.push('[issued skill — full text]\n' + redact(issued).slice(0, 6000));
         }
         var cal = list(mate.name).filter(function (f) { return f.path.indexOf('calendar/') === 0; })
-            .map(function (f) { return f.path; });
+            .map(function (f) { return redact(f.path); });
         if (cal.length) out.push('[calendar]\n' + cal.join('\n'));
         try {
             var mcp = JSON.parse(get('mcp.json') || '{}');
             var servers = Object.keys(mcp.mcpServers || {});
-            out.push('[mcp.json] servers you may call: ' + (servers.length ? servers.join(', ') : 'none registered'));
+            out.push('[mcp.json] servers you may call: ' + (servers.length ? servers.map(function (s) { return redact(s); }).join(', ') : 'none registered'));
         } catch (e) {}
         var secretNames = [];
         list(mate.name).filter(function (f) { return f.secret; }).forEach(function (f) {
             (f.names || []).forEach(function (n) { secretNames.push(f.path + ':' + n); });
         });
-        out.push('[secrets] ' + (secretNames.length ? 'names on file (values never shown to you): ' + secretNames.join(', ')
+        out.push('[secrets] ' + (secretNames.length ? 'names on file (values never shown to you): ' + redact(secretNames.join(', '))
             : 'none on file') + '. Never ask for, guess, or repeat a secret value; route credential needs to the Operator.');
         return out.join('\n\n') + '\n';
     }
@@ -676,7 +690,7 @@
     function exportSeat(seat) {
         var files = {};
         list(seat).forEach(function (f) {
-            if (!f.secret) files[f.path] = redact(cache[key(seat, f.path)] || '');
+            if (!f.secret && !isSecretPath(f.path)) files[f.path] = redact(cache[key(seat, f.path)] || '');
         });
         var secrets = {};
         list(seat).filter(function (f) { return f.secret; }).forEach(function (f) { secrets[f.path] = (f.names || []).slice(); });
@@ -776,8 +790,15 @@
                 counts: { tasks: work.tasks.length, blocked: work.blocked,
                     deliveries: work.reviews.length, files: entries.length },
                 note: 'Real teammate files plus dispatches and deliveries from this browser. Secret values are never exported.' };
+            // Final export sweep: secret-path entries never ship and
+            // every entry + the manifest is redacted once more, so a
+            // legacy planted file cannot ride out under "no secrets".
+            var droppedSecretPaths = entries.filter(function (en) { return isSecretPath(en.path); }).length;
+            entries = entries.filter(function (en) { return !isSecretPath(en.path); })
+                .map(function (en) { return { path: en.path, content: redact(en.content || '') }; });
+            manifest.counts.files = entries.length;
             if (typeof window.buildBundleZip !== 'function') throw new Error('zip builder unavailable');
-            var zip = window.buildBundleZip({ manifestText: JSON.stringify(manifest, null, 2) + '\n', files: entries });
+            var zip = window.buildBundleZip({ manifestText: redact(JSON.stringify(manifest, null, 2)) + '\n', files: entries });
             var link = document.createElement('a');
             link.href = URL.createObjectURL(zip);
             link.download = 'idirector-' + slug(scope) + '-export.zip';
@@ -785,7 +806,8 @@
             setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 500);
             if (st) st.textContent = 'Exported ' + scope + ': ' + entries.length + ' files, ' +
                 work.tasks.length + ' dispatches (' + work.blocked + ' blocked), ' +
-                work.reviews.length + ' deliveries. No secret values.';
+                work.reviews.length + ' deliveries. No secret values.' +
+                (droppedSecretPaths ? ' ' + droppedSecretPaths + ' secret file(s) were left out.' : '');
         } catch (e) {
             if (st) st.textContent = 'Export stopped: teammate files are not ready in this browser yet, so nothing empty was downloaded. Wait a moment and try again.';
         }

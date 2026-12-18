@@ -477,8 +477,10 @@
     }
     function classifySeedPath(path) {
         var ext = extOf(path);
-        if (path === 'lib/three.module.js' || path === 'lib/three.core.js' || path === 'stats.js')
-            return { source: 'vendored', license: 'Vendored three@0.187.0; provenance: PINNED_LIBRARIES in js/app-03.js' };
+        if (path === 'lib/three.module.js' || path === 'lib/three.core.js')
+            return { source: 'vendored', license: 'Vendored three@0.187.0 (MIT, Copyright 2010-2026 Three.js Authors); see THIRD-PARTY-NOTICES.md' };
+        if (path === 'stats.js')
+            return { source: 'pinned', license: 'iDIRECTOR first-party canvas sampler; see stats.js header and THIRD-PARTY-NOTICES.md' };
         if (path.indexOf('lib/') === 0 && (ext === '.js' || ext === '.wasm'))
             return { source: 'vendored', license: 'Vendored; see THIRD-PARTY-NOTICES.md for per-package MIT/Apache-2.0/ISC terms' };
         if ((path.indexOf('assets/') === 0 || path.indexOf('web/assets/') === 0 || path === 'favicon.ico') &&
@@ -490,7 +492,7 @@
         return null;
     }
     function seedRefFor(source, path) {
-        if (path === 'lib/three.module.js' || path === 'lib/three.core.js' || path === 'stats.js')
+        if (path === 'lib/three.module.js' || path === 'lib/three.core.js')
             return 'three@0.187.0:' + path;
         return source + ':' + path;
     }
