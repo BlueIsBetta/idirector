@@ -162,17 +162,52 @@
                 verifier: c.verifier, stop: c.stop,
                 skills: skillsForRole(c.role).map(function (s) { return s.name; }) };
         }
+        function masterTokens(text) {
+            var stop = { the:1, and:1, for:1, with:1, this:1, that:1, from:1, into:1, your:1, you:1, are:1, was:1, were:1, will:1, can:1, all:1, any:1, one:1, two:1 };
+            var seen = {}, out = [];
+            String(text || '').toLowerCase().split(/[^a-z0-9]+/).forEach(function (t) {
+                if (t.length < 3 || stop[t] || seen[t]) return;
+                seen[t] = 1; out.push(t);
+            });
+            return out;
+        }
+        function seatSkillReward(mate, skillName) {
+            // RL reward from in-app evidence only: verified-clean = +1,
+            // failed delivery = -1. Laplace prior + bounded UCB exploration.
+            // The outside game ledger is never baked into iDIRECTOR.
+            var examples = [];
+            try { examples = (typeof appState !== 'undefined' && appState.modelData && appState.modelData.examples) || []; } catch (e) {}
+            var ok = 0, n = 0;
+            examples.forEach(function (e) {
+                if (!e || e.skill !== skillName) return;
+                if (e.seat ? e.seat === (mate && mate.name) : e.role === (mate && mate.role)) {
+                    n++; if (e.ok) ok++;
+                }
+            });
+            var mean = (ok + 1) / (n + 2);
+            var explore = Math.min(0.35, 0.35 * Math.sqrt(Math.log(examples.length + 2) / (n + 1)));
+            return { n: n, ok: ok, mean: mean, bonus: (mean - 0.5) * 2 + explore };
+        }
         function routeMasterSkill(mate, text, requestedSkill) {
             var skills = skillsForTeammate(mate);
-            if (requestedSkill && skills.some(function (s) { return s.name === requestedSkill; })) return requestedSkill;
             var t = String(text || '').toLowerCase();
             if (/reply with exactly|reply exactly|say only|exactly this and nothing else/.test(t)) return '';
+            if (requestedSkill && skills.some(function (s) { return s.name === requestedSkill; })) return requestedSkill;
+            var queryTokens = masterTokens(t);
+            var contract = mate ? SEAT_CONTRACTS[mate.name] : null;
             var best = '', bestScore = 0;
             skills.forEach(function (s) {
                 var score = t.indexOf(s.name.toLowerCase()) !== -1 ? 10 : 0;
                 (MASTER_SKILL_ROUTES[s.name] || []).forEach(function (kw) {
                     if (t.indexOf(kw) !== -1) score += kw.indexOf(' ') !== -1 ? 3 : 1;
                 });
+                // RAG retrieval over the seat contract + skill text.
+                var doc = masterTokens(s.name + ' ' + (s.desc || '') + ' ' + (s.instructions || '') +
+                    ' ' + (contract ? contract.focus.join(' ') : ''));
+                var hits = queryTokens.filter(function (tok) { return doc.indexOf(tok) !== -1; }).length;
+                score += Math.min(3, hits * 0.5);
+                // Reward only breaks relevance ties; it never invents a skill.
+                if (score > 0) score += seatSkillReward(mate, s.name).bonus;
                 if (score > bestScore) { bestScore = score; best = s.name; }
             });
             return bestScore > 0 ? best : '';
@@ -181,6 +216,7 @@
             contracts: SEAT_CONTRACTS,
             contractFor: masterSeatContract,
             routeSkill: routeMasterSkill,
+            seatSkillReward: seatSkillReward,
             skillsForTeammate: skillsForTeammate
         };
         const BRAIN_LS_KEY = 'idirector-brain-v1';
@@ -3481,11 +3517,13 @@
             if (!appState.modelData) appState.modelData = { examples: [], weights: [0, 0, 0, 0, 0], bias: 0 };
             return appState.modelData;
         }
-        function routerScore(role, type) {
+        function routerScore(role, type, seat, skill) {
             var d = modelData();
             var ok = 0, n = 0;
             d.examples.forEach(function (e) {
-                if (e.role === role && e.type === type) { n++; if (e.ok) ok++; }
+                var seatMatch = seat ? (e.seat ? e.seat === seat : e.role === role) : e.role === role;
+                var skillMatch = skill ? e.skill === skill : true;
+                if (seatMatch && skillMatch && e.type === type) { n++; if (e.ok) ok++; }
             });
             // Laplace-smoothed: starts at 0.5 with no data.
             return (ok + 1) / (n + 2);
@@ -3530,7 +3568,7 @@
         }
         function modelRecord(task, mate, ok, attempts) {
             var d = modelData();
-            d.examples.push({ task: task.title, role: mate ? mate.role : '', type: dispatchTypeFor(task.title || ''), skill: task.skill || '', brief: task.brief || '', ok: !!ok, retries: attempts || 0, time: new Date().toLocaleString() });
+            d.examples.push({ task: task.title, seat: mate ? mate.name : '', role: mate ? mate.role : '', type: dispatchTypeFor(task.title || ''), skill: task.skill || '', brief: task.brief || '', ok: !!ok, reward: ok ? 1 : -1, retries: attempts || 0, time: new Date().toLocaleString() });
             if (d.examples.length > 200) d.examples = d.examples.slice(-200);
             modelTrain();
         }
@@ -3550,7 +3588,9 @@
             var type = dispatchTypeFor(order || '');
             var best = null, bestScore = -1;
             appState.teammates.forEach(function (m) {
-                var s = routerScore(m.role, type);
+                if (m.name === 'Operator' || m.name === 'Assistant') return;
+                var routedSkill = (typeof routeMasterSkill === 'function') ? routeMasterSkill(m, order || '', '') : '';
+                var s = routerScore(m.role, type, m.name, routedSkill || null);
                 if (s > bestScore) { bestScore = s; best = m; }
             });
             if (!best) return '';
@@ -4520,13 +4560,20 @@
             });
         }
 
-        function sharedMemoryText() {
+        function sharedMemoryText(query) {
+            var full = '';
             try {
                 var s = localStorage.getItem(MEMORY_LS_KEY);
-                if (s !== null && s !== undefined) return s;
+                if (s !== null && s !== undefined) full = s;
             } catch (e) {}
-            const el = document.getElementById('shared-memory-textarea');
-            return el ? el.value : '';
+            if (!full) {
+                const el = document.getElementById('shared-memory-textarea');
+                full = el ? el.value : '';
+            }
+            if (query && full.length > 4000 && typeof window.LongMemoryPack === 'function') {
+                try { return window.LongMemoryPack(query, 4000) || full; } catch (e) {}
+            }
+            return full;
         }
 
         // Dispatch Board Controller & Drag-Drop
@@ -4902,7 +4949,7 @@
                 const active = activeBrainKey();
                 if (!active.key) throw new Error(brainDisplayName(active.provider) + ' 401: API key needed in Brain tab.');
                 const type = isBuildLikeDelivery('', task) ? 'build' : dispatchTypeFor(task.title);
-                let prompt = 'Shared Memory & Directives:\n' + sharedMemoryText() + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n\n';
+                let prompt = 'Shared Memory & Directives:\n' + sharedMemoryText(task.title + '\n' + (task.brief || '') + '\n' + (task.skill || '')) + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n\n';
                 if (type === 'build') {
                     prompt += buildPromptForOrder((task.originalOrder || '') + '\n' + task.title + '\n' + (task.brief || ''));
                 } else if (type === 'research') {
@@ -5144,7 +5191,7 @@
             }
             const recent = chatHistories[mate.name].slice(-6).map(m => (m.sender === 'user' ? 'User' : mate.name) + ': ' + m.text).join('\n');
             try { if (window.AgentFS) { await AgentFS.ready; await AgentFS.ensureSeat(mate); } } catch (e) {}
-            const prompt = ((window.AgentFS && AgentFS.contextFor(mate, null)) || '') + '\nYou are ' + mate.name + ', a ' + mate.role + ' powered by engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || brain.model)) + '.\nShared Memory & Guidelines:\n' + sharedMemoryText() + '\n\nRecent conversation:\n' + recent + '\n\nReply to the user as ' + mate.name + ' in plain, friendly English.';
+            const prompt = ((window.AgentFS && AgentFS.contextFor(mate, null)) || '') + '\nYou are ' + mate.name + ', a ' + mate.role + ' powered by engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || brain.model)) + '.\nShared Memory & Guidelines:\n' + sharedMemoryText(text + '\n' + recent) + '\n\nRecent conversation:\n' + recent + '\n\nReply to the user as ' + mate.name + ' in plain, friendly English.';
             try {
                 const reply = await brainGenerate(prompt, brain);
                 chatHistories[mate.name].push({ sender: mate.name, text: reply, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
