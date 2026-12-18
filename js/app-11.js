@@ -116,17 +116,27 @@
     }
 
     function persistFile(k, content) {
-        cache[k] = content;
-        // Fallback records carry updatedAt exactly like main-store records,
-        // so the next main-store boot can reconcile by recency instead of
-        // ignoring backup-storage writes (split-brain) or letting a stale
-        // backup copy overwrite a newer main-store file.
+        // Cache only after the durable write is read back and matches.
+        // Caching first made an unsaved change look saved on screen and
+        // in exports, then vanish on reload (split-brain).
         var rec = { key: k, content: content, bytes: content.length, updatedAt: new Date().toISOString() };
+        function cacheAfter() { cache[k] = content; }
         if (backend === 'indexeddb') {
             return idb('files', 'readwrite', function (s) { s.put(rec); })
+                .then(function () { return idbGet('files', k); })
+                .then(function (back) {
+                    if (!back || back.content !== content) throw new Error('read-back mismatch');
+                    cacheAfter();
+                })
                 .catch(function () { backend = 'localstorage'; return persistFile(k, content); });
         }
         var d = lsLoad(); d.files[k] = rec; lsSave(d);
+        var backRec = lsFileRecord(lsLoad().files[k]);
+        if (!backRec || backRec.content !== content) {
+            storageError = plainStorageError();
+            return Promise.reject(new Error(storageError));
+        }
+        cacheAfter();
         return Promise.resolve();
     }
     function persistSecretMeta(k, rec) {
@@ -428,8 +438,10 @@
         return v && typeof v.content === 'string' ? v : null;
     }
     async function init() {
+        var loadedMainFiles = false;
         try {
             var files = await idbAll('files');
+            loadedMainFiles = true;
             var mainFiles = {};
             files.forEach(function (r) { cache[r.key] = r.content; mainFiles[r.key] = r; });
             var secs = await idbAll('secrets');
@@ -493,10 +505,15 @@
         } catch (e) {
             backend = 'localstorage';
             var d = lsLoad();
-            Object.keys(d.files || {}).forEach(function (k) {
-                var rec = lsFileRecord(d.files[k]);
-                if (rec) cache[k] = rec.content;
-            });
+            if (!loadedMainFiles) {
+                Object.keys(d.files || {}).forEach(function (k) {
+                    var rec = lsFileRecord(d.files[k]);
+                    if (rec) cache[k] = rec.content;
+                });
+            }
+            // If main-store files loaded but a later read failed, keep them:
+            // seeding defaults into backup storage would reconcile over the
+            // real files on the next healthy boot.
             Object.keys(d.secrets || {}).forEach(function (k) {
                 secretMeta[k] = { names: d.secrets[k].names || [], updatedAt: d.secrets[k].updatedAt };
             });

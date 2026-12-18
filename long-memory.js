@@ -45,9 +45,9 @@
   // Falls back to full text when memory is already small (no regression).
   function packSharedMemory(query,budget){
     budget=budget||4000; if(budget<0)return ''; var full='';
-    var el=(typeof document!=='undefined')&&document.getElementById('shared-memory-textarea');
-    full=(el&&el.value)?el.value:'';
-    if(!full){ try{ full=localStorage.getItem('idirector-memory-v1')||''; }catch(e){} }
+    var stored=null; try{ stored=localStorage.getItem('idirector-memory-v1'); }catch(e){}
+    if(stored!==null&&stored!==undefined) full=stored;
+    else { var el=(typeof document!=='undefined')&&document.getElementById('shared-memory-textarea'); full=(el&&el.value)?el.value:''; }
     if(!query||full.length<=budget)return full;
     var lm=new LongMemory(); lm.addDocument('shared-memory.md',full).build();
     var head=full.slice(0,Math.min(800,budget)); // directives head always kept, within budget

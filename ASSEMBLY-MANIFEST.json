@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12218946,
+  "total_bytes_listed": 12214549,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -562,8 +562,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 106228,
-      "sha256": "7ad8faa2808a48109bc4d1397ab27c69c7ad6b85386a330eeaee038a4366895d"
+      "bytes": 99643,
+      "sha256": "30d805ef98f05be476b74071fc0b0798eedcbd82b8afba0aaed041021edf991c"
     },
     {
       "path": "js/app-01.js",
@@ -577,8 +577,8 @@
     },
     {
       "path": "js/app-03.js",
-      "bytes": 498396,
-      "sha256": "2ced831694d4915ea297fc159702234acb5d1abc5a8def704b7d1718ad50cb35"
+      "bytes": 498979,
+      "sha256": "428bfa9177032038de91440c6e4e0014352840db9ace50f5c88b1d3bfc09477b"
     },
     {
       "path": "js/app-04.js",
@@ -617,18 +617,18 @@
     },
     {
       "path": "js/app-11.js",
-      "bytes": 56983,
-      "sha256": "3daa20710ce900356a1bffc3efef44b058b767d1040a7ea2861478db7bf889ef"
+      "bytes": 57782,
+      "sha256": "401263ae7afd706148d22f13311543a4cff7568ff7f670bd1c9bfff3751fc557"
     },
     {
       "path": "js/app-12.js",
-      "bytes": 15668,
-      "sha256": "aed8ba2feded19738a96038dc7b782ee252c35def8b44211af95463ed8163f02"
+      "bytes": 16038,
+      "sha256": "0547fe1007e32bc800adbd65eccaad12072a2d47a2735a147824a1af2df21eaa"
     },
     {
       "path": "js/app-13.js",
-      "bytes": 26670,
-      "sha256": "7e825d1f849a6c30d588fa298007252d31d44adc379f4a2d0997e57bac3b8036"
+      "bytes": 27044,
+      "sha256": "eff04d646387a3d73060c64592d54d0323482b9d14a2c1b23d321ed7997407c1"
     },
     {
       "path": "js/app-14.js",
@@ -847,8 +847,8 @@
     },
     {
       "path": "long-memory.js",
-      "bytes": 5047,
-      "sha256": "844679283f6bfb6a84bc378bf90f32479ccb55d211d62d840a39bd67aeaa5489"
+      "bytes": 5109,
+      "sha256": "5f4956fb09ada8355e4734926d759c4cd64c774f81bbe622b77a992f251157e2"
     },
     {
       "path": "oss-enhance.js",

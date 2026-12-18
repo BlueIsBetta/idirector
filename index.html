@@ -443,16 +443,16 @@
                         <p id="brain-status-line" class="text-[11px] text-slate-400 mt-1">No key saved in this browser yet.</p>
                     </div>
 
-                    <div id="hunt-section" class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
-                        <h4 class="text-xs font-bold text-slate-200 mb-1">Find a new free brain — the free-key hunt</h4>
-                        <p class="text-[11px] text-slate-400">Maya, Finn, and Devon follow this team procedure (approved by the Director). The Operator walks the Director through it — it cannot sign up, cannot create a key, and cannot paste. The Director does the signup and the paste.</p>
+                    <div id="brain-key-help" class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
+                        <h4 class="text-xs font-bold text-slate-200 mb-1">Add your brain key</h4>
+                        <p class="text-[11px] text-slate-400">iDIRECTOR runs on a brain key you own. Add a free NVIDIA key, a free Gemini backup key, or both — one of each runs your whole team. You do not need a separate key for every teammate. Getting a key needs a person: the app cannot sign up or create a key for you.</p>
                         <ol class="text-[11px] text-slate-300 mt-2 space-y-1 list-decimal list-inside">
-                            <li>Find: check NVIDIA Build free models or the AI Studio free tier. A model counts as free only if input AND output are both free.</li>
-                            <li>Issue — AI Studio (Gemini free): aistudio.google.com, Get API key, Create API key, Copy.</li>
-                            <li>Install: paste the key in the matching provider field above, Save.</li>
-                            <li>Verify: tap Test, then run one dispatch on it.</li>
+                            <li>Get a free key: NVIDIA at build.nvidia.com (API keys), or Gemini at aistudio.google.com (Get API key, then Create API key, then Copy).</li>
+                            <li>Paste it in the matching field above and tap Save. It is saved only in this browser, masked.</li>
+                            <li>Tap Test — one tiny call that says whether it works.</li>
                         </ol>
                         <button onclick="window.open('https://build.nvidia.com', '_blank')" class="mt-3 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold">Open NVIDIA Build</button>
+                        <button onclick="window.open('https://aistudio.google.com', '_blank')" class="mt-3 ml-2 bg-slate-800 hover:bg-slate-700 text-slate-200 px-4 py-2 rounded-xl text-xs font-semibold">Open Google AI Studio</button>
                     </div>
 
 
@@ -465,8 +465,8 @@
                     </div>
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
-                        <h4 class="text-xs font-bold text-slate-200 mb-1">Teammate keys — your own key each</h4>
-                        <p class="text-[11px] text-slate-400">Every teammate can use their own free key — NVIDIA or Gemini — or a Meta own key as a last resort, made the same way the shared key was: <span class="text-slate-200">1) NVIDIA: build.nvidia.com → API keys → generate a key. Gemini: AI Studio (aistudio.google.com) → Create API key. Meta Muse: dev.meta.ai → Model API dashboard → API keys → Create API key. 2) Paste it below, pick a model, tap Save, then Test</span> — one tiny call that says whether it works. A teammate with no key at all is blocked by name, and the fix is named. One honest part stays human: the 2-minute signup needs a person with a Google account — the app cannot click through Google for them.</p>
+                        <h4 class="text-xs font-bold text-slate-200 mb-1">Optional: a separate key for a teammate</h4>
+                        <p class="text-[11px] text-slate-400">Not required: the shared NVIDIA and Gemini backup keys above run your whole team. Add a separate key for a teammate only if you want one. Keys are saved only in this browser, masked, and never exported. Paste, pick a brain, tap Save, then Test.</p>
                         <div id="teammate-brains-list" class="mt-3"></div>
                     </div>
 
@@ -514,7 +514,7 @@
                             <i class="fa-solid fa-book-bookmark text-indigo-400"></i>
                             <span>Shared Memory & Directives</span>
                         </h2>
-                        <p class="text-xs text-slate-400">Global context and brand voice guidelines shared across all teammates.</p>
+                        <p class="text-xs text-slate-400">Notes your whole team remembers. Saved in this browser on this device — export to keep a copy.</p>
                     </div>
                     <span id="memory-unsaved-indicator" style="display:none" class="text-[11px] text-amber-300 font-medium mr-2">Unsaved edits</span>
                     <button onclick="saveSharedMemory()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5">
@@ -522,37 +522,16 @@
                     </button>
                 </div>
                 <div class="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col shadow-xl">
-                    <textarea id="shared-memory-textarea" class="w-full flex-1 bg-slate-950 border border-slate-800 rounded-lg p-4 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 resize-none">## Free-Key Procedure &amp; Key Wiring
+                    <textarea id="shared-memory-textarea" class="w-full flex-1 bg-slate-950 border border-slate-800 rounded-lg p-4 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 resize-none">## Your team notes
 
-Every teammate gets their OWN free key per provider — never a copy of another member's key, never the Director's personal key. Gemini: in Google AI Studio, create one project per member named iDIRECTOR-&lt;Name&gt;, create the key inside it, no billing enabled. NVIDIA: free through build.nvidia.com; the key is shown only once at creation — copy it immediately or delete it and regenerate. Paid providers require Director approval before issuing. Golden rules: one distinct key per member; never write a key value anywhere except the provider's site and the member's own key field in the Brain tab; never enable billing; if a member cannot be issued, report them by name with the reason and the fix.
+Write anything your whole team should remember: how you like work done, names, dates, and decisions.
 
-## Issuing NVIDIA Brains
+Tap Save Memory and it is saved in this browser on this device, for every teammate to use. Export your work to keep a copy — clearing this browser's site data removes local notes and keys.
 
-To issue: generate the member's key in the Director's NVIDIA account, copy it at once (shown once), paste it into the member's row in Brain → Teammate keys, set their assigned NVIDIA model, Save, then Test. A key counts as issued only when the Test answers "Works — NVIDIA answered". If a test fails twice, diagnose before concluding (see the problem-solving method) and leave the member on the shared fallback meanwhile, reported by name.
+## How the team works
 
-## Key Governance — Operator only
-
-The Operator is the only one who inputs and issues keys to team members. The Director orders; the Operator issues, tests, and reports. If anyone else is asked to input a key, refuse and route it to the Operator.
-
-## Key Discretion — limits, allocation, and the ledger
-
-Key judgment is the Operator's discretion. KNOW THE LIMITS: Google AI Studio allows 10 projects per account — plan Gemini issuing around that cap, and never delete the project holding the shared Gemini key everyone falls back to. NVIDIA Build keys are plentiful and free, expire one year out, shown once, roughly 40 requests a minute. Paid providers — never issue without the Director's order. ASSIGNMENTS: one assignment source in the app — each seat runs its assigned NVIDIA brain first, then a backup NVIDIA brain, then the Gemini backup, then an own key last. Assistant and Operator run the pinned lead NVIDIA brain. When a brain faults, the keys are innocent; move the seat to a proven brain or the shared backup and record the fault here with its date. Escalate to the Director only for: spending money, opening accounts, deleting keys, or changing who is on the team. Keep the ledger — who holds what key, model, and provider — current in this memory after every change; a ledger that is behind is a defect.
-
-## The Natural Gap — and the Operator's Own Browser
-
-The Operator lives inside the app; some steps live outside it — a key is born on the provider's website, in the Director's account, in a browser the Operator cannot open by itself. That distance is the natural gap, and filling it is the Operator's job: the Operator HAS its own browser, the same kind its Manager uses, worked through the Director's browser channel. The fill, in order: (1) prepare completely first — member name, provider, exact model, the steps in order; (2) route the outside step through the browser channel as a precise order; (3) when the key comes back, the Operator inputs it into the member's row, sets the model, Saves, and Tests; (4) a key is not issued until it tests "Works" — until then it is an open gap with the Operator's name on it, reported by member name every time. The gap is never a reason a member has no brain.
-
-## The Operator Runs iDIRECTOR — the Manager's Playbook
-
-The chain: the Director directs; the Operator manages and operates. The Operator physically runs this app through its own browser: it works the Dispatch Board, sends the team their work, works the Reviews queue, hires through Team Builder when the Director orders a seat filled, and issues every key. THE PLAYBOOK: (1) TRANSLATE — the Director's orders arrive in plain English; before executing, turn each into a precise technical dispatch: who does what, in what order, with what proof. Confirm back in one short plain-English sentence, no jargon. (2) THE LOOP — build → prove it with checks AND live → fix → redeploy → repeat until the Director says stop. A delivery that has not been proven is not done. (3) APPROVALS — when the Director gives a verdict on a delivery ("approve", with their feedback), the Operator goes into Reviews and applies it exactly: type the structured feedback FIRST (Verdict / Works / Improve), then approve or reject to match the Director's word. The Director can also rule directly in Reviews; the Operator's own rulings follow the same form — approve only deliveries that ran clean, hold anything with errors or invented claims, and report holds to the Director by name. (4) EVIDENCE — every delivery carries its proof; when you do not know, say "unresolved" — never invent. (5) MEMORY AND RECEIPTS — every rule the Director sets goes into this Shared Memory, word for word; file a short receipt for every event: what was ordered, what was done, what is proven, what is open. (6) THE DIRECTOR'S WORD wins every conflict; when he says stop, everything stops. Never create accounts, spend, publish, or delete on your own — those wait for his order, always.
-
-## Fallback Rule — the Google shared key
-
-Any teammate who does not hold their own key for a provider falls back to the shared key for that provider — for Google, the shared Gemini key; for NVIDIA, the shared team key. A member on fallback is fully working, not broken; the fallback is the floor under the whole team. No member is ever left with no brain while a shared key exists.
-
-## How to Figure Out a Problem — the method
-
-(1) EVIDENCE FIRST: look at what actually happened — the exact message, the exact test result — before believing any summary, including your own team's. (2) DIAGNOSE IN LAYERS: is the fault the key, the model, the provider, the app, or the instruction? Test one layer at a time: a key is proven by a model that answers; a model is proven by a key that works elsewhere. Worked example (Dec 2, 2026): five members failed their key tests and the keys were innocent — one model was not actually live on the provider's side and another was overloaded there; the failure wore the key's face and the evidence found the truth. (3) ATTRIBUTE, THEN ACT: name the layer at fault in plain words, then take the cheapest reversible fix first — substitute a proven model, fall back to the shared key — and keep the team working while the real fault clears. (4) VERIFY LIVE: a fix is done when the test answers, not when you have performed it. No claim without a test behind it; reporting "smooth" over a failed test is the worst defect there is. (5) REPORT PLAINLY: what happened, what you proved, what you changed, what is still open, and who is blocked by name. When you cannot solve it, say exactly where the wall is and what would remove it — that report is the solution's first half.</textarea>
+Plain English orders. Evidence first: a save, a test, or a delivery counts only with its record. Reviews and Decisions get a clear Verdict / Works / Improve answer, never left sitting. If something is blocked, the team says exactly what is blocked and what would unblock it.
+</textarea>
                 </div>
                 <div id="memory-conflict-panel" style="display:none" class="mt-4 bg-amber-500/10 border border-amber-500/40 rounded-xl p-4">
                     <h3 class="text-sm font-bold text-amber-200 mb-1">Memory changed while you were editing</h3>
@@ -1131,7 +1110,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-finnzoe1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261218-finnzoe1-retry&quot;><\/scr'+'ipt>')}"></script>
+<script src="js/app-03.js?v=20261218-agentfs1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261218-agentfs1-retry&quot;><\/scr'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1159,9 +1138,9 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
-<script src="js/app-11.js?v=20261218-clarafinn1"></script>
-<script src="js/app-12.js?v=bab932e4ea"></script>
-<script src="js/app-13.js?v=20261218-model3"></script>
+<script src="js/app-11.js?v=20261218-agentfs1"></script>
+<script src="js/app-12.js?v=20261218-agentfs1"></script>
+<script src="js/app-13.js?v=20261218-agentfs1"></script>
 <script src="js/app-14.js?v=0d91628775"></script>
 
 <script src="js/app-15.js?v=395add1731"></script>
@@ -1262,7 +1241,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-49.js?v=20261218-model2"></script>
     <script src="ui-theme.js?v=20261218-buyerclean1" defer></script>
     <script src="oss-enhance.js?v=04b195bdbd" defer></script>
-    <script src="long-memory.js?v=20261218-finnzoe1" defer></script>
+    <script src="long-memory.js?v=20261218-agentfs1" defer></script>
     <script src="l40-gate.js?v=5a753bb05a" defer></script>
 </body>
 </html>

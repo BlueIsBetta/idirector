@@ -166,7 +166,16 @@
             }
         } catch (e) {}
     }
+    async function clearVaultKey(name, seat) {
+        delete vaultCache[name];
+        if (seat) delete vaultCache[seat + ':' + name];
+        if (!window.AgentFS || !AgentFS.setSecret) return false;
+        await AgentFS.ready;
+        await AgentFS.setSecret(seat || 'Operator', 'connectors/brain.env', name, '');
+        return true;
+    }
     window.BrainVault = { migrate: migrateLegacyBrainKeys, load: loadVaultKeys, key: vaultKey,
+        clear: clearVaultKey,
         report: function () { return migrationReport; } };
 
     // ---------- calendar scheduler runner ----------

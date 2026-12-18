@@ -88,7 +88,7 @@
             }
             state.status = token() ? 'paired' : 'found-unpaired';
             state.detail = token()
-                ? 'Paired with the helper on this computer. Teammate files sync to disk here.'
+                ? 'Paired with the helper on this computer. Sync has not run yet in this check.'
                 : 'The helper on this computer is running but not paired yet. Paste the pairing token to sync teammate files to disk.';
             return true;
         } catch (e) {
@@ -124,11 +124,12 @@
         }
         var conflictList = Array.isArray(pushed.conflicts) ? pushed.conflicts : [];
         var conflicts = 0;
+        var unpreserved = 0;
         for (var i = 0; i < conflictList.length; i++) {
             var c = conflictList[i];
             if (c && typeof c.path === 'string' && typeof c.daemonContent === 'string') {
                 try { await AgentFS.write(name, c.path + '.conflict-daemon', c.daemonContent); conflicts++; }
-                catch (e) { /* not counted as preserved: the verdict stays honest */ }
+                catch (e) { unpreserved++; }
             }
         }
         // Pull: daemon files the browser has not changed since base.
@@ -149,7 +150,7 @@
                 base[id + '/' + p] = localHash;
             }
         }
-        return conflicts;
+        return { conflicts: conflicts, unpreserved: unpreserved };
     }
     async function syncNow() {
         if (syncing) return state;
@@ -161,13 +162,19 @@
             await api('POST', '/v1/agents/ensure', { seats: seats.map(seatPayload) });
             var base = loadBase();
             var conflicts = 0;
-            for (var i = 0; i < seats.length; i++) conflicts += await syncSeat(seats[i], base);
+            var unpreserved = 0;
+            for (var i = 0; i < seats.length; i++) {
+                var seatResult = await syncSeat(seats[i], base);
+                conflicts += seatResult.conflicts;
+                unpreserved += seatResult.unpreserved;
+            }
             saveBase(base);
             state.status = 'synced';
             state.conflicts = conflicts;
             state.lastSync = new Date().toISOString();
             state.detail = seats.length + ' teammates synced with the helper on this computer' +
-                (conflicts ? ' · ' + conflicts + ' conflict(s) kept beside the original file for you to merge' : ' · no conflicts') + '.';
+                (conflicts ? ' · ' + conflicts + ' conflict(s) kept beside the original file for you to merge' : ' · no conflicts') +
+                (unpreserved ? ' · ' + unpreserved + ' conflict copy/copies could not be kept in this browser — export your work before closing this tab' : '') + '.';
         } catch (e) {
             state.status = 'offline';
             state.detail = 'Sync did not finish. ' + localCopyDetail();

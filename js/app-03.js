@@ -3543,7 +3543,8 @@
                         if (el && !memoryBoxDirty) { el.value = current; memoryBoxBase = current; }
                         return 'saved to shared memory: ' + current + ' [already applied — duplicate execution of the same operation absorbed]';
                     }
-                    var next = current ? current + '\n' + entry : entry;
+                    var seedBase = (!current && el && !memoryBoxDirty) ? el.value : current;
+                    var next = seedBase ? seedBase + '\n' + entry : entry;
                     localStorage.setItem(MEMORY_LS_KEY, next);
                     var readBack = localStorage.getItem(MEMORY_LS_KEY);
                     if (readBack !== next) return 'save failed: read-back mismatch';
@@ -4205,6 +4206,7 @@
         }
 
         function clearApiKey() {
+            try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('GEMINI_API_KEY', 'Operator'); } catch (e) {}
             const model = document.getElementById('brain-model-select').value || appState.defaultModel || DEFAULT_MODEL;
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
             document.getElementById('brain-api-key').value = '';
@@ -4428,6 +4430,7 @@
             renderBrainFallbackStatus();
         }
         function clearMetaMuseKey() {
+            try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('METAMUSE_API_KEY', 'Operator'); } catch (e) {}
             const mm = getMetaMuseConfig();
             try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: '', model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
             document.getElementById('metamuse-api-key').value = '';
@@ -4493,6 +4496,7 @@
             renderBrainFallbackStatus();
         }
         function clearNvidiaKey() {
+            try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('NVIDIA_API_KEY', 'Operator'); } catch (e) {}
             const nv = getNvidiaConfig();
             try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: '', model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
             document.getElementById('nvidia-api-key').value = '';
@@ -4638,6 +4642,7 @@
         // conflict panel and the edit is preserved until the Director
         // resolves it. Every successful write is verified by read-back.
         var memoryBoxBase = '';
+        var memorySeedText = '';
         var memoryBoxDirty = false;
         var memoryBoxWired = false;
         function __withMemoryLock(fn) {
@@ -4650,8 +4655,8 @@
             try {
                 const stored = localStorage.getItem(MEMORY_LS_KEY);
                 if (stored !== null && stored !== undefined) { if (el) el.value = stored; memoryBoxBase = stored; }
-                else { memoryBoxBase = el ? el.value : ''; }
-            } catch (e) { memoryBoxBase = el ? el.value : ''; }
+                else { memorySeedText = el ? el.value : ''; memoryBoxBase = ''; }
+            } catch (e) { memorySeedText = el ? el.value : ''; memoryBoxBase = ''; }
             memoryBoxDirty = false;
             if (el && !memoryBoxWired) {
                 memoryBoxWired = true;
@@ -4748,11 +4753,10 @@
 
         function sharedMemoryText(query) {
             var full = '';
-            try {
-                var s = localStorage.getItem(MEMORY_LS_KEY);
-                if (s !== null && s !== undefined) full = s;
-            } catch (e) {}
-            if (!full) {
+            var storedMemory = null;
+            try { storedMemory = localStorage.getItem(MEMORY_LS_KEY); } catch (e) {}
+            if (storedMemory !== null && storedMemory !== undefined) full = storedMemory;
+            else {
                 const el = document.getElementById('shared-memory-textarea');
                 full = el ? el.value : '';
             }
