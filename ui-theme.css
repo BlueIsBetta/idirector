@@ -259,3 +259,10 @@ body.pixar-theme [role="dialog"],body.pixar-theme .modal,body.pixar-theme [id*="
   body.pixar-theme #license-modal>div>div:last-child{flex-wrap:wrap;gap:8px}
   html,body{overflow-x:hidden}
 }
+@media (max-width:640px){
+  body.pixar-theme #tab-chat,body.pixar-theme #tab-channels{flex-direction:column}
+  body.pixar-theme #tab-chat>div:first-child,body.pixar-theme #tab-channels>div:first-child{width:100%!important;max-height:38%;border-right:none}
+  body.pixar-theme #tab-chat>div:last-child,body.pixar-theme #tab-channels>div:last-child{min-width:0;flex:1}
+  body.pixar-theme #license-section .flex{flex-wrap:wrap;gap:8px}
+  body.pixar-theme #license-key-input{min-width:0;flex:1 1 180px}
+}
