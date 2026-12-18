@@ -75,7 +75,7 @@
                         <p class="text-xs text-slate-400">Workstation floor plan — desk status comes from the live dispatch board.</p>
                     </div>
                     <div class="flex items-center space-x-3 text-xs text-slate-400 bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800">
-                        <span class="flex items-center space-x-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span id="office-active-count">4 desks shown</span></span>
+                        <span class="flex items-center space-x-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span id="office-active-count">4 hero desks shown · Assistant + Operator manage · 15 builders</span></span>
                         <span class="text-slate-600">|</span>
                         <span id="office-board-line">Board counts load with the office</span>
                     </div>
@@ -164,7 +164,7 @@
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-emerald-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Zoe workstation" onclick="openDevice('Zoe')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Zoe');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
-                                    <div class="office-zoe-avatar" aria-hidden="true">Z</div>
+                                    <img src="assets/avatar-zoe-pixar-v3.jpg" alt="Zoe" class="w-10 h-10 rounded-full object-cover border border-emerald-500" />
                                     <div>
                                         <span class="text-xs font-bold text-white">Zoe</span>
                                         <p class="text-[10px] text-emerald-300">Security Lead</p>
@@ -322,7 +322,7 @@
                             <i class="fa-solid fa-users text-indigo-400"></i>
                             <span>Team Builder & Roster</span>
                         </h2>
-                        <p class="text-xs text-slate-400">Configure teammate specializations, models, and studio avatars.</p>
+                        <p class="text-xs text-slate-400">Director &rarr; Assistant &rarr; Operator &rarr; 15 builders. 17 team seats; Assistant and Operator manage, builders take dispatched work.</p>
                     </div>
                     <button onclick="openNewTeammateModal()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center space-x-1.5">
                         <i class="fa-solid fa-user-plus text-[10px]"></i><span>Add Teammate</span>
@@ -744,7 +744,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         <div class="sx-person">
                             <div class="sx-orb-wrap">
                                 <div class="sx-ring" style="border:2px solid rgba(249,157,27,.5)"></div>
-                                <div class="sx-orb sx-orb-side sx-orb-director"><div class="sx-orb-in"><span class="sx-orb-icon sx-gold" style="font-weight:700">You</span></div></div>
+                                <div class="sx-orb sx-orb-side sx-orb-director"><div class="sx-orb-in"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
                             </div>
                             <div>
                                 <div class="sx-person-role">Director</div>
@@ -769,7 +769,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         <div class="sx-person">
                             <div class="sx-orb-wrap">
                                 <div class="sx-ring" style="border:2px solid rgba(56,189,248,.5)"></div>
-                                <div class="sx-orb sx-orb-side sx-orb-assistant"><div class="sx-orb-in"><span class="sx-orb-icon sx-blue" style="font-weight:700">A</span></div></div>
+                                <div class="sx-orb sx-orb-side sx-orb-assistant"><div class="sx-orb-in"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
                             </div>
                             <div>
                                 <div class="sx-person-role">Assistant</div>
@@ -778,6 +778,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                             </div>
                         </div>
                     </div>
+                    <p class="sx-sub" style="text-align:center">Director &rarr; Assistant &rarr; Operator &rarr; 15 builders &middot; 17 team seats</p>
                     <div class="sx-stage-copy">
                         <h2 class="sx-h2">What would you like to build?</h2>
                         <p class="sx-sub">Decisions waiting: <span id="home-pending-count" style="color:#FFB868;font-weight:700">—</span> <button onclick="switchTab('decisions')">Review them</button> · Board: <span id="home-board-counts">—</span> · Last update: <span id="home-last-update">—</span></p>
@@ -805,24 +806,24 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 <!-- Living Crew on Set -->
                 <div class="sx-card sx-crew-card">
                     <div class="sx-card-head">
-                        <h2 class="sx-card-title">Living Crew on Set</h2>
+                        <h2 class="sx-card-title">Living Crew on Set — hero crew, 3 of 15 builders</h2>
                         <span class="sx-online" id="sx-crew-online">CHECKING…</span>
                     </div>
                     <div class="sx-crew-grid">
                         <div class="sx-crew" onclick="openDevice('Maya')" title="Open Maya's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#5B4CE0,#CCBEFF)"><div class="sx-orb-in"><span style="color:#C1B1FF;font-size:22px;font-weight:700">M</span></div></div>
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#5B4CE0,#CCBEFF)"><div class="sx-orb-in"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
                             <div class="sx-crew-name">Maya</div>
                             <div class="sx-crew-job" style="color:#C1B1FF">Spec</div>
                             <div class="sx-crew-state" id="sx-crew-state-maya">Checking…</div>
                         </div>
                         <div class="sx-crew" onclick="openDevice('Finn')" title="Open Finn's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#38BDF8,#5B4CE0)"><div class="sx-crew-in sx-orb-in"><span style="color:#38BDF8;font-size:22px;font-weight:700">F</span></div></div>
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#38BDF8,#5B4CE0)"><div class="sx-crew-in sx-orb-in"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
                             <div class="sx-crew-name">Finn</div>
                             <div class="sx-crew-job sx-blue">Engineer</div>
                             <div class="sx-crew-state" id="sx-crew-state-finn">Checking…</div>
                         </div>
                         <div class="sx-crew" onclick="openDevice('Devon')" title="Open Devon's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#34D399)"><div class="sx-orb-in"><span style="color:#FFB868;font-size:22px;font-weight:700">D</span></div></div>
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#34D399)"><div class="sx-orb-in"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
                             <div class="sx-crew-name">Devon</div>
                             <div class="sx-crew-job sx-gold">QA</div>
                             <div class="sx-crew-state" id="sx-crew-state-devon">Checking…</div>
@@ -1161,7 +1162,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-mobile1"></script>
+<script src="js/app-03.js?v=20261218-pixar1"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1183,7 +1184,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=ae2a52a132"></script>
 
-<script src="js/app-07.js?v=20261218-mobile1"></script>
+<script src="js/app-07.js?v=20261218-pixar1"></script>
 
 <script src="js/app-08.js?v=182940123e"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
@@ -1289,7 +1290,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-48.js?v=d35c8b2623"></script>
 
 
-<script src="js/app-49.js?v=7ad26243cf"></script>
+<script src="js/app-49.js?v=pixar1"></script>
     <script src="ui-theme.js?v=20261218-layout1" defer></script>
     <script src="oss-enhance.js?v=04b195bdbd" defer></script>
     <script src="long-memory.js?v=20261215-longmemory" defer></script>

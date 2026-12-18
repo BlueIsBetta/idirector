@@ -4,6 +4,7 @@
             apiKey: '',
             tasks: [],
             teammates: [
+                { name: 'Assistant', role: "Director's Assistant", model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
                 { name: 'Operator', role: 'Chief of Staff', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
                 { name: 'Finn', role: 'Software Engineer', model: 'qwen/qwen4-35b-a3b', avatarSvg: '' },
                 { name: 'Elias', role: 'Software Engineer', model: 'poolside/laguna-xs-2.1', avatarSvg: '' },
@@ -286,7 +287,8 @@
             else mouthSvg = '<ellipse class="av-mouth" cx="18" cy="19" rx="1.6" ry="1.2" fill="#1e1b4b"/>';
             return '<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="18" fill="' + bg + '"/><g class="av-face">' + hairSvg + '<circle cx="18" cy="15" r="6" fill="' + skin + '"/><g class="av-eyes">' + eyesSvg + '</g>' + mouthSvg + '<path d="M6 32c0-6 6-8 12-8s12 2 12 8" fill="' + shirt + '"/></g></svg>';
         }
-        function avatarFor(mate) { return (mate && mate.avatarSvg) || generateAvatarSVG(mate ? mate.name : 'Teammate'); }
+        var PIXAR_AVATARS = { Director:'director', Assistant:'assistant', Operator:'operator', Maya:'maya', Finn:'finn', Devon:'devon', Elias:'elias', Clara:'clara', Marcus:'marcus', Soren:'soren', Zoe:'zoe', Ivy:'ivy', Leo:'leo', Aria:'aria', Nova:'nova', Priya:'priya', Owen:'owen', Tessa:'tessa' };
+        function avatarFor(mate) { var n = mate ? mate.name : 'Teammate'; if (PIXAR_AVATARS[n]) return '<img src="assets/avatar-' + PIXAR_AVATARS[n] + '-pixar-v3.jpg" alt="' + n + '" class="w-full h-full object-cover" loading="lazy" />'; return (mate && mate.avatarSvg) || generateAvatarSVG(n); }
         var talkingTeammate = null;
         function avatarMoodClass(name) {
             // Talking wins over working: a reply is a momentary event and
@@ -4022,7 +4024,7 @@
         function renderTeammateBrains() {
             var list = document.getElementById('teammate-brains-list');
             if (!list) return;
-            var rows = appState.teammates.map(function (m, i) {
+            var rows = appState.teammates.filter(function (m) { return m.name !== 'Assistant'; }).map(function (m) { var i = appState.teammates.indexOf(m);
                 var own = getTeammateBrain(m.name);
                 var status = teammateKeyStatus(m.name);
                 var statusText = status === 'own' ? 'Own key saved' : (status === 'shared' ? 'Using the shared key' : 'No key — blocked until a key is saved');
@@ -4039,7 +4041,7 @@
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                     + '<button onclick="testTeammateBrainFromRow(' + i + ')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
             });
-            list.innerHTML = (rows[0] || '') + assistantBrainRow() + rows.slice(1).join('');
+            list.innerHTML = assistantBrainRow() + rows.join('');
         }
         function saveAssistantBrainFromRow() {
             var keyEl = document.getElementById('tm-key-assistant');

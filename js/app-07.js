@@ -312,8 +312,7 @@
         var c = { queued: 0, working: 0, blocked: 0, done: 0 };
         tasks.forEach(function (t) { if (c[t.status] !== undefined) c[t.status]++; });
         var head = document.getElementById('office-active-count');
-        var builders = (appState.teammates || []).length;
-        if (head) head.textContent = '4 desks shown · ' + builders + ' builders on the team';
+        if (head) head.textContent = '4 hero desks shown · Assistant + Operator manage · 15 builders on the team';
         var line = document.getElementById('office-board-line');
         if (line) line.textContent = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
         ['Finn', 'Maya', 'Zoe', 'Devon'].forEach(function (name) {

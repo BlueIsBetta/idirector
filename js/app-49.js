@@ -121,7 +121,7 @@
       if (isWorking || brainLive) online++;
       set('sx-crew-state-' + name.toLowerCase(), label);
     });
-    set('sx-crew-online', st.brain === 'checking' && !st.working.length ? 'CHECKING\u2026' : online + ' ONLINE');
+    set('sx-crew-online', st.brain === 'checking' && !st.working.length ? 'CHECKING\u2026' : online + ' HERO CREW ONLINE');
     /* Health: no token/latency/success usage is recorded anywhere in
        this browser, so the numbers stay \u2014 until real usage exists.
        The only observed signal named is the last brain answer/failure. */
