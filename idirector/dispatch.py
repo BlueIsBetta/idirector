@@ -393,13 +393,28 @@ class Dispatcher:
                     "verifications performed), summary. artifact must not name "
                     "a file that is not in files. summary must claim only what "
                     "the file contents support. No prose outside JSON.")
-        path = contract.get("path", "<contract path>")
+        # State only the terms the parsed contract actually stated.
+        # Inventing a path or file count the objective never ordered
+        # prompts seats/verifiers against a spec that does not exist
+        # (parse_deliverable_contract's no-invented-contract rule).
+        path = contract.get("path")
+        count = contract.get("file_count")
         cap = contract.get("content_max_words")
         scap = contract.get("summary_max_words")
-        lines = [
-            f"Contract (exact, machine-checked): files contains exactly "
-            f"{contract.get('file_count', 1)} file at path {path}.",
-        ]
+        lines = ["Contract (exact, machine-checked): return a JSON object "
+                 "with keys artifact, files (list of {path, content}), "
+                 "checks (non-empty list naming verifications performed), "
+                 "summary."]
+        if count is not None and path:
+            lines.append(f"files contains exactly {count} file"
+                         f"{'s' if count != 1 else ''} at path {path}.")
+        elif count is not None:
+            lines.append(f"files contains exactly {count} file"
+                         f"{'s' if count != 1 else ''}; choose the path"
+                         f"{'s' if count != 1 else ''} yourself and name "
+                         "the delivered file in artifact.")
+        elif path:
+            lines.append(f"files must include a file at path {path}.")
         if cap:
             lines.append(f"File content is at most {cap} words (aim for "
                          f"{max(1, cap // 2)}-{cap} words: a complete bounded "
@@ -408,13 +423,18 @@ class Dispatcher:
             lines.append(f"summary is at most {scap} words and claims only what "
                          "the file content itself says; do not claim a UI, "
                          "storage, or implementation that is not in the file.")
-        lines.append(
-            'Exact shape: {"artifact": "' + path + '", "files": [{"path": "'
-            + path + '", "content": "<contribution>"}], "checks": '
-            '["path exact", "word count within cap", "summary matches content"], '
-            '"summary": "<short summary>"}')
-        lines.append("checks must be a non-empty list. artifact must be exactly "
-                     + path + ". No prose outside JSON.")
+        if path:
+            lines.append(
+                'Exact shape: {"artifact": "' + path + '", "files": [{"path": "'
+                + path + '", "content": "<contribution>"}], "checks": '
+                '["path exact", "word count within cap", "summary matches content"], '
+                '"summary": "<short summary>"}')
+            lines.append("artifact must be exactly " + path + ".")
+        else:
+            lines.append("artifact must not name a file that is not in "
+                         "files. summary must claim only what the file "
+                         "contents support.")
+        lines.append("checks must be a non-empty list. No prose outside JSON.")
         return " ".join(lines)
 
     def dispatch_team(self, project_id: str, objective: str, router: Any, *,

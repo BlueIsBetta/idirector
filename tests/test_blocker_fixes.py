@@ -234,3 +234,33 @@ class TestLongMemory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestContractBlockNoInventionMayaDevon(unittest.TestCase):
+    """Defect 4: contract block states only stated terms."""
+
+    block = staticmethod(Dispatcher._contract_block)
+
+    def test_cap_only_no_invented_path_or_count(self):
+        text = self.block("Maya", {"summary_max_words": 15})
+        self.assertNotIn("<contract path>", text)
+        self.assertNotIn("exactly 1 file", text)
+        self.assertIn("15 words", text)
+
+    def test_path_only_no_invented_count(self):
+        text = self.block("Maya", {"path": "seats/maya.txt"})
+        self.assertIn("seats/maya.txt", text)
+        self.assertNotIn("exactly 1 file", text)
+
+    def test_count_only_no_invented_path(self):
+        text = self.block("Maya", {"file_count": 1})
+        self.assertIn("exactly 1 file", text)
+        self.assertNotIn("<contract path>", text)
+
+    def test_full_contract_still_exact(self):
+        text = self.block("Maya", {"file_count": 1,
+                                   "path": "seats/maya.txt",
+                                   "content_max_words": 30,
+                                   "summary_max_words": 15})
+        self.assertIn("exactly 1 file at path seats/maya.txt", text)
+        self.assertIn("machine-checked", text)

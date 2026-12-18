@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12185546,
+  "total_bytes_listed": 12187985,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -457,8 +457,8 @@
     },
     {
       "path": "idirector/dispatch.py",
-      "bytes": 43112,
-      "sha256": "b1beae41fc65bfbb01429f713763e9077cb470bf00e988367a372782c266df24"
+      "bytes": 44313,
+      "sha256": "bff2397002c5e3c86b1096742c30834578242c721b1fb1d29685746fb993b2c7"
     },
     {
       "path": "idirector/errors.py",
@@ -892,8 +892,8 @@
     },
     {
       "path": "tests/test_blocker_fixes.py",
-      "bytes": 11511,
-      "sha256": "c861eafc77303c1d665b3a154667f995a09fdfc643314e42a268d0d335e33468"
+      "bytes": 12749,
+      "sha256": "84b64eb6dcf5067c2e82450b774e7909907b2b9cdaad3379395bb4691089779e"
     },
     {
       "path": "tests/test_bundles_checks_gates.py",
