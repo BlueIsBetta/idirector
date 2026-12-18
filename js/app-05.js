@@ -294,12 +294,10 @@
             }
             var grid = document.getElementById('phone-app-grid');
             if (grid) {
-                grid.innerHTML =
-                    '<div class="flex flex-col items-center space-y-1 cursor-pointer" onclick="renderPhoneApp(\'chat\')"><div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg"><i class="fa-solid fa-comments text-lg"></i></div><span class="text-[10px] text-slate-300">Chat</span></div>' +
-                    '<div class="flex flex-col items-center space-y-1 cursor-pointer" onclick="renderPhoneApp(\'tasks\')"><div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-lg"><i class="fa-solid fa-list-check text-lg"></i></div><span class="text-[10px] text-slate-300">Tasks</span></div>' +
-                    '<div class="flex flex-col items-center space-y-1 cursor-pointer" onclick="renderPhoneApp(\'deliveries\')"><div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-700 to-slate-900 flex items-center justify-center text-white shadow-lg"><i class="fa-brands fa-github text-lg"></i></div><span class="text-[10px] text-slate-300">Deliveries</span></div>' +
-                    '<div class="flex flex-col items-center space-y-1 cursor-pointer" onclick="renderPhoneApp(\'blocked\')"><div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center text-white shadow-lg"><i class="fa-solid fa-triangle-exclamation text-lg"></i></div><span class="text-[10px] text-slate-300">Blocked</span></div>' +
-                    '<div class="flex flex-col items-center space-y-1 cursor-pointer" onclick="renderPhoneApp(\'terminal\')"><div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-700 flex items-center justify-center text-white shadow-lg"><i class="fa-solid fa-terminal text-lg"></i></div><span class="text-[10px] text-slate-300">Terminal</span></div>';
+                var rows = [['chat','Chat','Messages with this teammate'],['tasks','Dispatches','Work assigned to this teammate'],['deliveries','Deliveries','Finished work from this teammate'],['blocked','Blocked','Work that needs a decision'],['terminal','Work list','Plain list of dispatches']];
+                grid.innerHTML = '<p class="text-[11px] text-slate-400">Preview list — not phone apps. These rows open real records saved in this browser.</p>' + rows.map(function (r) {
+                    return '<button class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 hover:border-indigo-500" onclick="renderPhoneApp(\'' + r[0] + '\')"><span class="block text-xs font-semibold text-white">' + r[1] + '</span><span class="block text-[10px] text-slate-400">' + r[2] + '</span></button>';
+                }).join('');
             }
         }
         var _openDevice = openDevice;

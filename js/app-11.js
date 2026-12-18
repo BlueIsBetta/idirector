@@ -619,7 +619,7 @@
         return typeof window !== 'undefined' && typeof window.licenseIsActive === 'function' && window.licenseIsActive();
     }
     async function downloadExport(seat) {
-        var st = document.getElementById('agentfs-export-status');
+        var st = document.getElementById('settings-export-status') || document.getElementById('agentfs-export-status');
         var scope = seat || 'team';
         try {
             await ready;
@@ -782,7 +782,8 @@
                 ? 'Not saved: a secret name is capital letters, numbers, and underscores, like BRAIN_API_KEY.'
                 : 'Not saved: this browser would not store that secret (storage is full or blocked). Nothing was shown or sent anywhere.'); }
         },
-        downloadSeat: function () { return downloadExport(selectedSeat); },
+        downloadSeat: function (name) { return downloadExport(name || selectedSeat); },
+        downloadSeatFromSettings: function () { var el = document.getElementById('export-seat-select'); return downloadExport(el && el.value ? el.value : selectedSeat); },
         downloadAll: function () { return downloadExport(null); },
         importFile: function (input) {
             var f = input.files && input.files[0];

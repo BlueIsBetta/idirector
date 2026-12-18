@@ -602,9 +602,9 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 <div class="mb-6">
                     <h2 class="text-lg font-bold text-white flex items-center space-x-2">
                         <i class="fa-solid fa-timeline text-indigo-400"></i>
-                        <span>Activity Audit Log</span>
+                        <span>Activity</span>
                     </h2>
-                    <p class="text-xs text-slate-400">Real-time ledger of system events, dispatches, and agent updates.</p>
+                    <p class="text-xs text-slate-400">Orders, results, and changes in this browser.</p>
                 </div>
 
                 <div id="activity-log-list" class="space-y-3 font-mono text-xs">
@@ -722,8 +722,9 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <button data-dev-only="1" onclick="switchTab('memory')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Shared Memory</span><br><span class="text-[11px] text-slate-400">The team's shared directives and doctrine.</span></button>
                     <button data-dev-only="1" onclick="switchTab('agentfs')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Seat contracts — Assistant, Operator + 15 builders</span><br><span class="text-[11px] text-slate-400">Every chain seat's role, primary/secondary models, skills, verifier, and stop rule. Assistant manages with Operator; builders are the 15 dispatched seats.</span></button>
                     <button data-dev-only="1" onclick="switchTab('agentfs')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Agent Files — every seat's ~/.mote</span><br><span class="text-[11px] text-slate-400">SOUL, BODY, users, skills, calendar, mcp.json, connectors, config, sessions per seat. Secrets encrypted, never shown to the model or exported.</span></button>
+                    <div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3"><span class="text-sm font-semibold text-white">Export your work</span><br><span class="text-[11px] text-slate-400">Download the whole team or one teammate. Licensed export is a real .zip with work and deliveries; demo export is a watermarked .txt summary. No secret values.</span><div class="flex flex-wrap gap-2 mt-3"><select id="export-seat-select" aria-label="Teammate to export" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-xs text-slate-200"><option value="Elias">Elias</option><option value="Clara">Clara</option><option value="Marcus">Marcus</option><option value="Finn">Finn</option><option value="Soren">Soren</option><option value="Priya">Priya</option><option value="Owen">Owen</option><option value="Tessa">Tessa</option><option value="Maya">Maya</option><option value="Zoe">Zoe</option><option value="Devon">Devon</option><option value="Ivy">Ivy</option><option value="Leo">Leo</option><option value="Aria">Aria</option><option value="Nova">Nova</option></select><button id="export-seat-btn" onclick="AgentFS.downloadSeatFromSettings()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold">Export selected teammate</button><button id="export-whole-btn" onclick="AgentFS.downloadAll()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-xs font-semibold">Export whole team</button></div><p id="settings-export-status" class="text-[11px] text-slate-400 mt-2">Exports use work saved in this browser.</p></div>
                     <button onclick="switchTab('channels')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Channels</span><br><span class="text-[11px] text-slate-400">Group conversations.</span></button>
-                    <button data-dev-only="1" onclick="switchTab('activity')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Activity</span><br><span class="text-[11px] text-slate-400">The raw activity log.</span></button>
+                    <button onclick="switchTab('activity')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Activity</span><br><span class="text-[11px] text-slate-400">Orders, results, and changes in this browser.</span></button>
                     <button data-dev-only="1" onclick="switchTab('model')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Model</span><br><span class="text-[11px] text-slate-400">The app's self-tuning routing model.</span></button>
                     <button onclick="switchTab('recurring')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Recurring</span><br><span class="text-[11px] text-slate-400">Recurring work records.</span></button>
                     <button onclick="switchTab('office')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Office Map</span><br><span class="text-[11px] text-slate-400">The office view.</span></button>
@@ -1002,7 +1003,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                                 <div class="text-center mb-6 pt-2">
                                     <span class="text-xs font-mono text-slate-400">Phone preview — not a connected phone</span>
                                 </div>
-                                <div id="phone-app-grid" class="grid grid-cols-3 gap-4">
+                                <div id="phone-app-grid" class="flex flex-col gap-2">
                                     <p class="text-[11px] text-slate-500 col-span-3">Preview — open a teammate to see their real work.</p>
                                 </div>
                             </div>
@@ -1144,7 +1145,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=20261218-export2"></script>
+<script src="js/app-05.js?v=20261218-export3"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
@@ -1154,11 +1155,11 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 
 <script src="js/app-07.js?v=20261218-export1"></script>
 
-<script src="js/app-08.js?v=182940123e"></script>
+<script src="js/app-08.js?v=20261218-export3"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
-<script src="js/app-11.js?v=20261218-export1"></script>
+<script src="js/app-11.js?v=20261218-export3"></script>
 <script src="js/app-12.js?v=bab932e4ea"></script>
 <script src="js/app-13.js?v=20261218-model3"></script>
 <script src="js/app-14.js?v=0d91628775"></script>
