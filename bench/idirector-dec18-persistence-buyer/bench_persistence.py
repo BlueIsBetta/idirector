@@ -1,0 +1,23 @@
+import pathlib, re, sys
+root=pathlib.Path.home()/"workspace/idirector-dec18-persistence-buyer/patched"
+idx=(root/"index.html").read_text(); js=(root/"js/app-03.js").read_text()
+checks=[]
+def ck(name,cond): checks.append((name,bool(cond)))
+ck("team notes card buyer-visible", 'id="team-notes-textarea"' in idx and 'data-dev-only="1" onclick="switchTab(\'memory\')"' in idx)
+ck("new cards not dev-only", not re.search(r'data-dev-only[^>]{0,80}Team notes|Team notes[^>]{0,80}data-dev-only',idx))
+ck("save button wired", 'onclick="saveTeamNotes()"' in idx and 'window.saveTeamNotes = saveTeamNotes' in js)
+ck("same memory key", js.count("localStorage.setItem(MEMORY_LS_KEY, content)")>=2)
+ck("read-back verified", "localStorage.getItem(MEMORY_LS_KEY) !== content" in js)
+ck("refresh load sync", "syncTeamNotesBox();" in js and "loadSharedMemory();" in js)
+ck("unsaved state", "You have unsaved changes." in js)
+ck("conflict preserves edit", "notes changed in another window" in js and "Your edit is still shown here" in js)
+ck("device truth probe", "AgentFS.health" in js and 'id="device-save-status"' in idx)
+ck("helper truth probe", "AgentDaemon.probe" in js and 'id="helper-save-status"' in idx)
+ck("helper offline plain", "No helper is connected on this device" in js)
+ck("no false cloud claim", "will not appear on another phone" in idx)
+ck("secret warning", "Do not put passwords" in idx)
+ck("cache bust", "app-03.js?v=20261218-notes1" in idx and "agentfs1" not in idx.split("app-03.js")[1][:80])
+ck("buyer cards no internal names", "AgentFS" not in idx[idx.index("Team notes"):idx.index("Export your work")] and "Shared Memory" not in idx[idx.index("Team notes"):idx.index("Export your work")])
+for n,ok in checks: print(("PASS " if ok else "FAIL ")+n)
+print(f"{sum(ok for _,ok in checks)}/{len(checks)}")
+sys.exit(0 if all(ok for _,ok in checks) else 1)

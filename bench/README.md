@@ -1,0 +1,47 @@
+# Bench tests — staging only
+
+Production base f37c9bb60c5ac19ae981cdd767710cf2d7148891. Bench score 0, diagnostics only, no buyer claim. Production tests/ 23 modules already in base. Files below promoted from Dec 18 bench legs.
+
+- bench/idirector-dec18-agentfs-memory/bench-static.py 2368B sha256 754a520fa9bc93dfc7b53d7c4a4d7170f4536a0540e2c7f2665290bff23ed3ef
+- bench/idirector-dec18-agentfs-trust-zoe/bench.py 3401B sha256 3ddd59296f3b0df10b394da66299b696727f4fbe06a697076127868fbe3bcf3f
+- bench/idirector-dec18-boot-interaction/bench-boot-app03-blocked.mjs 4159B sha256 092fd750d8b5a48539ebae8550534b3435013244f23e278f1fc8cbe5692b12c3
+- bench/idirector-dec18-boot-interaction/bench-boot-app03-transient.mjs 4220B sha256 7de14b7f6a92689c349f0f6bc48a939bac41b3f9000288bb7a8802f9d8e9fd26
+- bench/idirector-dec18-boot-interaction/bench-boot.mjs 4108B sha256 8c293198b2294a3fdbd23c1e7ca3175a449fc4a179ac4ee3c858a3313ddb3b67
+- bench/idirector-dec18-boot-regression/bench-boot.mjs 12644B sha256 641f34b99022f9f9d6842a2c5aa8272f938e331436d56c8629806b0d362811da
+- bench/idirector-dec18-buyer-clean/bench-buyer-clean.mjs 2124B sha256 6187acb20a0ca44fa80050ae9d8ae1b7b580f5290784f82de5d4e38918f58782
+- bench/idirector-dec18-checkout-boot-audit/bench-license-format.test.mjs 609B sha256 60fd6c40bb3b16abcdd6e03f7bccedb6be235386ce398b4235dd95ae4e3a0c4a
+- bench/idirector-dec18-checkout-disclosure/bench-checkout-disclosure.mjs 1376B sha256 e9c369887e20647e720391be28d8f8b7321143aa39aa6b42ad088492778d0b3d
+- bench/idirector-dec18-checkout-disclosure/bench-devon-checkout-disclosure.mjs 7092B sha256 72d4455214a77a46701b07381a73ee238d7a9b8f95d661760ea1a0da5e884c83
+- bench/idirector-dec18-checkout-disclosure/bench.mjs 620B sha256 4444a4d8c1c13a07ae3ac734b2d80187334af052e318676313c8080a608e102e
+- bench/idirector-dec18-clara-agentfs-memory/bench_static.py 3784B sha256 de211d16882bbf9d12539031255824698a3d7b38482e42fb02a5c14505c1fd82
+- bench/idirector-dec18-connectors-hardening/leg-clara/bench_clara.py 10537B sha256 2f7ca50e81d3a2721a45a39ef000932b38613a4d0ddbbfa605b8d0bf4a20b35f
+- bench/idirector-dec18-connectors-hardening/leg-devon-maya/bench_hardening.py 4392B sha256 af3495b7df5ecf320233991d23665c27113255c710b9560aec7aa26e377b5b1d
+- bench/idirector-dec18-connectors-hardening/leg-finn/bench_finn.py 11119B sha256 557d3e50043570312e31b3fd6290c6170cd2e95dce16c9f5c50123282b0de449
+- bench/idirector-dec18-connectors-hardening/leg-finn/bench_patched.py 11259B sha256 9d0d1a7a61de9a051851e9131c6da4e2eb7b1349b3d18ec61d2fc2edc46485dc
+- bench/idirector-dec18-connectors-hardening/leg-zoe/bench-zoe-license.mjs 10957B sha256 b612b233c184f6fdcb0a3421ea325ce5d9f2df479879bcc25e688e2354c24e7b
+- bench/idirector-dec18-connectors-hardening/leg-zoe/bench_zoe_license_py.py 3306B sha256 5dbec6b7e407ffddd8c22e3ddbcc75e23ba12d15911dc6f52f9d2ef41e0c95aa
+- bench/idirector-dec18-export-correction/bench-export-correction.mjs 2466B sha256 3bab73804041f4d3f26288a8293d5c1ffbfdd4efe7d8a4136523444096460f49
+- bench/idirector-dec18-layout-correction/bench-layout.mjs 9659B sha256 93ad3d1f54eb2e9fd3bfa74bf04b084c3611caa64b453f7985b29dd70e79fba0
+- bench/idirector-dec18-license-bypass-fix/devon/bench-license-bypass.mjs 22101B sha256 4e832c6b1b930af09a86f500accbdf37ee69949377a99a692fdf8385596fa16b
+- bench/idirector-dec18-license-bypass-fix/patched/tests/bench-license-bypass.mjs 10401B sha256 d4e140885241b79ec547952f528568230451616d2a8efbb81bee6d67fb40f51d
+- bench/idirector-dec18-license-entry/bench_license_entry.py 1483B sha256 8b4761773c232b673b6dc0ade10196d2ff7be0cc7b3367d29bcddf2c3fb07fdd
+- bench/idirector-dec18-license-migration/patched/tests/bench-license-migration.mjs 3561B sha256 4a9910e20a3dbbf5a94997a4149aaa71c08ecb34af37e77acf2215ddd340d76d
+- bench/idirector-dec18-license-migration/patched/tests/bench_license_py.py 1874B sha256 6d08584d8a3add8617bd135c775d3c42e5f514e4a3be528023b35ca37f5633e7
+- bench/idirector-dec18-mobile-layout/bench-mobile.mjs 8348B sha256 216aec52caf8f5cda53de20483ed02d09be104e4629081d41ff6ea2d1f42c0f9
+- bench/idirector-dec18-model-correction/bench-model-correction.mjs 6513B sha256 87778c6cd0b298a70a4863eced271ff757752ab02169d0feee08c9d491ace2c5
+- bench/idirector-dec18-model-truth/bench-model-truth.mjs 3955B sha256 6f1d225884f50bc3dbbafa4d183365877655d7b906437c6b3d4af00e74c49531
+- bench/idirector-dec18-persistence-buyer/bench_persistence.py 1858B sha256 69ab827ce453623a2001748528d135f52e59716d7ab535f2691444b4d4a2dffe
+- bench/idirector-dec18-pixar-banner-fix/bench.mjs 2418B sha256 621897dd25f890107e508b19253a4d94aa8802175aed099efe20105ba3cd3a23
+- bench/idirector-dec18-pixar-correction/bench-pixar-correction.mjs 2248B sha256 8ecae95491cfc3de55be0ca45a650299e5d93d677abf06819d03397988c09195
+- bench/idirector-dec18-remaining-defects/leg-clara-finn/bench_agentfs_js.js 11072B sha256 866d053bc1c775aef637fe34c7abae96327a78bee7eeaf24bbcd2700ff5dc881
+- bench/idirector-dec18-remaining-defects/leg-clara-finn/bench_clara_finn.py 20631B sha256 d552c088524d2df93a79f6ae986752b5c5c6803b29dd574c67ae8871e4dade15
+- bench/idirector-dec18-remaining-defects/leg-maya-devon/bench_maya_devon.py 13397B sha256 2b57e81699352ea68f27c4be73419c3a80cec58540a8474c0c3e094d650ee638
+- bench/idirector-dec18-remaining-defects/leg-zoe-owen/bench_zoe_owen.py 8859B sha256 d38eba2008fbaf4f3404d82b7caffdb1ca39fe4d31e567f5c1b23f8337e38522
+- bench/idirector-dec18-remaining-gates/leg-devon-clara/bench_static.py 6990B sha256 dabba27932f358ee8a2f8f81b54151fbda570a6d6a6c03403742977238747e07
+- bench/idirector-dec18-selfbuild-organs/bench_organs.py 1717B sha256 b7c545365bb89d910a40e930b9d09033e7d6e32763df74ab213339379bbe90dd
+- bench/idirector-dec18-selfbuild-readiness/bench_selfbuild_patches.py 1380B sha256 5fbbfc8776c524c68345a4d1529b9f04066a83f718f6cf389a604014c5ee0976
+- bench/idirector-dec18-simulated-export/bench-simulated-export.mjs 6116B sha256 5ccde2190b7dccb935931285be942ed68471e5fdc3fe01f488f4ed6b5ed6a4d5
+- bench/idirector-dec18-status-cue-writable/bench-status-cue-writable.mjs 12161B sha256 ab2315a61c5eaad033b8d70c36b8c6046cda3f5748a35eca8f3a362b4bf0050d
+- bench/idirector-dec18-status-truth/leg-finn-clara/bench-status-truth.mjs 9638B sha256 d467e2c2310f7bb8cb79053a84f07ee8c0dd5ed2d0127f3bb672e8866caa399b
+- bench/idirector-dec18-unrun-gates/leg-devon-clara/bench_buy_gate3.py 3678B sha256 b3c25ccc8085e3bff75825963656a834b91ce64bf3c2ad929b129203f5217961
+- bench/idirector-dec18-unrun-gates/leg-finn-zoe/bench.py 9197B sha256 7d8964b64541d810ad6baf5db6fcf4eef41b039cde0817d8175dda4772cee4c6
