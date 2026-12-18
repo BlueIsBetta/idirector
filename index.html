@@ -65,7 +65,7 @@
                 <button onclick="switchTab('settings')" id="nav-settings"><span>Settings</span></button>
             </nav>
             <div class="sx-head-right">
-                <div class="sx-model"><span class="sx-dot"></span><span id="header-model-display">gemini-3.5-flash-lite</span></div>
+                <div class="sx-model"><span class="sx-dot"></span><span id="header-model-display">Team brain</span></div>
                 <button onclick="openNewTaskModal()" class="sx-newtask"><span style="font-weight:700">+</span><span>New Task</span></button>
             </div>
         </div>
@@ -124,7 +124,7 @@
                     <!-- 4 Workstations arranged around center -->
                     <div class="office-desks absolute inset-12 grid grid-cols-2 gap-16 pointer-events-none">
                         
-                        <!-- Desk 1: FINN - qwen/qwen4-35b-a3b -->
+                        <!-- Desk 1: FINN -->
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-indigo-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-indigo-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Finn workstation" onclick="openDevice('Finn')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Finn');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
@@ -134,7 +134,7 @@
                                         <p class="text-[10px] text-indigo-300">Software Engineer</p>
                                     </div>
                                 </div>
-                                <span class="office-pill px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">qwen/qwen4-35b-a3b</span>
+                                <span class="office-pill shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">NVIDIA brain</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-indigo-400 font-mono shadow-inner group-hover:bg-indigo-950/40 transition-colors">
@@ -148,7 +148,7 @@
                             </div>
                         </div>
 
-                        <!-- Desk 2: MAYA - nvidia/nemotron-3.5-lightning-30b-a3b -->
+                        <!-- Desk 2: MAYA -->
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-purple-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-purple-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Maya workstation" onclick="openDevice('Maya')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Maya');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
@@ -158,7 +158,7 @@
                                         <p class="text-[10px] text-purple-300">Product Manager</p>
                                     </div>
                                 </div>
-                                <span class="office-pill px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono">nvidia/nemotron-3.5-lightning-30b-a3b</span>
+                                <span class="office-pill shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">NVIDIA brain</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-purple-400 font-mono shadow-inner group-hover:bg-purple-950/40 transition-colors">
@@ -172,7 +172,7 @@
                             </div>
                         </div>
 
-                        <!-- Desk 3: ZOE - nvidia/nemotron-3-ultra-550b-a55b -->
+                        <!-- Desk 3: ZOE -->
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-emerald-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Zoe workstation" onclick="openDevice('Zoe')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Zoe');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
@@ -182,7 +182,7 @@
                                         <p class="text-[10px] text-emerald-300">Security Lead</p>
                                     </div>
                                 </div>
-                                <span class="office-pill px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">nvidia/nemotron-3-ultra-550b-a55b</span>
+                                <span class="office-pill shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">NVIDIA brain</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-emerald-400 font-mono shadow-inner group-hover:bg-emerald-950/40 transition-colors">
@@ -196,7 +196,7 @@
                             </div>
                         </div>
 
-                        <!-- Desk 4: DEVON - poolside/laguna-xs-2.1 -->
+                        <!-- Desk 4: DEVON -->
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-amber-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-amber-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Devon workstation" onclick="openDevice('Devon')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Devon');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
@@ -206,7 +206,7 @@
                                         <p class="text-[10px] text-amber-300">QA Engineer</p>
                                     </div>
                                 </div>
-                                <span class="office-pill px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">poolside/laguna-xs-2.1</span>
+                                <span class="office-pill shrink-0 whitespace-nowrap px-2 py-0.5 rounded text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">NVIDIA brain</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-amber-400 font-mono shadow-inner group-hover:bg-amber-950/40 transition-colors">
@@ -393,11 +393,11 @@
                     <div>
                         <h2 class="text-lg font-bold text-white flex items-center space-x-2">
                             <i class="fa-solid fa-microchip text-indigo-400"></i>
-                            <span>Central Brain & LLM Configuration</span>
+                            <span>Team Brain</span>
                         </h2>
                         <p class="text-xs text-slate-400">Configure API credentials and default execution models.</p>
                     </div>
-                    <span id="brain-provider-badge" class="px-2.5 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-mono">Gemini Gateway</span>
+                    <span id="brain-provider-badge" class="px-2.5 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-lg text-xs font-mono">Gemini backup</span>
                 </div>
 
                 <div class="space-y-5">
@@ -405,10 +405,10 @@
                         <label class="block text-xs font-medium text-slate-300 mb-1.5">Preferred brain — which key the app tries first</label>
                         <select id="brain-provider-select" onchange="setBrainProvider(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                             <option value="gemini">Gemini (shared key below)</option>
-                            <option value="metamuse">Meta Muse — muse-spark-1.3</option>
+                            <option value="metamuse">Meta own-key brain (last resort, paid per use)</option>
                             <option value="nvidia">NVIDIA — free via build.nvidia.com</option>
                         </select>
-                        <p class="text-[11px] text-slate-500 mt-1">When an NVIDIA key is saved, NVIDIA is tried first (each seat on its assigned NVIDIA model), then Gemini, then Meta Muse. With no NVIDIA key, this preferred brain is tried first, then your other saved keys. The app says which one answered. Switching back uses the saved key for that provider again.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Each seat runs its assigned NVIDIA brain first, then its backup NVIDIA brain, then the Gemini backup, then an own key last. Meta is an own-key last resort only, never part of the shared chain. The app says which brain answered.</p>
                     </div>
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
@@ -431,8 +431,8 @@
 
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
-                        <h4 class="text-xs font-bold text-slate-200 mb-1">Meta Muse — muse-spark-1.3</h4>
-                        <p class="text-[11px] text-slate-400">Meta Muse is a third brain through the Meta Model API. The key is free to create, but Meta bills API calls per token and advertises no free call allowance — calls are not free, so the free NVIDIA and Gemini brains stay the no-cost story. Get the key: <span class="text-slate-200">1) Open dev.meta.ai, go to the Model API dashboard, then API keys. 2) Create an API key and copy it. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
+                        <h4 class="text-xs font-bold text-slate-200 mb-1">Meta own-key brain (optional, last resort)</h4>
+                        <p class="text-[11px] text-slate-400">Meta is an optional own-key brain, used only as a last resort. The key is free to create, but Meta bills API calls per token and advertises no free call allowance — calls are not free, so the free NVIDIA and Gemini brains stay the no-cost story. Get the key: <span class="text-slate-200">1) Open dev.meta.ai, go to the Model API dashboard, then API keys. 2) Create an API key and copy it. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
                         <div class="flex space-x-2 mt-3">
                             <input type="password" id="metamuse-api-key" placeholder="Meta Muse key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveMetaMuseKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
@@ -440,12 +440,12 @@
                             <button onclick="clearMetaMuseKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
                         </div>
                         <p id="metamuse-status-line" class="text-[11px] text-slate-400 mt-1">No Meta Muse key saved in this browser yet.</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Model: muse-spark-1.3 · base URL https://api.meta.ai/v1 · calls billed per token by Meta.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Calls are billed per use by Meta — the free NVIDIA and Gemini brains stay the no-cost story.</p>
                     </div>
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
                         <h4 class="text-xs font-bold text-slate-200 mb-1">NVIDIA — free via build.nvidia.com</h4>
-                        <p class="text-[11px] text-slate-400">NVIDIA is a fourth brain through the NVIDIA Build API. The key is free to create for API testing, and the NVIDIA models run on the free tier. Get the key: <span class="text-slate-200">1) Open build.nvidia.com and sign in. 2) Go to API keys and generate a key. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
+                        <p class="text-[11px] text-slate-400">NVIDIA is the team brain: every seat runs its assigned NVIDIA brain first. The key is free to create for API testing, and the NVIDIA models run on the free tier. Get the key: <span class="text-slate-200">1) Open build.nvidia.com and sign in. 2) Go to API keys and generate a key. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
                         <div class="flex space-x-2 mt-3">
                             <input type="password" id="nvidia-api-key" placeholder="NVIDIA key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveNvidiaKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
@@ -453,7 +453,7 @@
                             <button onclick="clearNvidiaKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
                         </div>
                         <p id="nvidia-status-line" class="text-[11px] text-slate-400 mt-1">No NVIDIA key saved in this browser yet.</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Model: nvidia/nemotron-3.5-lightning-30b-a3b (default) · base URL Cloudflare relay to NVIDIA.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Each seat runs its assigned NVIDIA brain first, then a backup NVIDIA brain.</p>
                     </div>
 
                     <div id="hunt-section" class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
@@ -472,14 +472,14 @@
                     <div>
                         <label class="block text-xs font-medium text-slate-300 mb-1.5">Gemini fallback model</label>
                         <select id="brain-model-select" onchange="updateDefaultModel(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Default)</option>
+                            <option value="gemini-3.5-flash-lite">Gemini backup (free)</option>
                         </select>
-                        <p class="text-[11px] text-slate-500 mt-1">Gemini fallback model only. Each seat runs its assigned primary model below, then its secondary, then this Gemini fallback, then an own key last.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">Gemini backup only. Each seat runs its assigned NVIDIA brain first, then a backup NVIDIA brain, then this Gemini backup, then an own key last.</p>
                     </div>
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
                         <h4 class="text-xs font-bold text-slate-200 mb-1">Teammate keys — your own key each</h4>
-                        <p class="text-[11px] text-slate-400">Every teammate can use their own free key — NVIDIA or Gemini — or a Meta Muse key, made the same way the shared key was: <span class="text-slate-200">1) NVIDIA: build.nvidia.com → API keys → generate a key. Gemini: AI Studio (aistudio.google.com) → Create API key. Meta Muse: dev.meta.ai → Model API dashboard → API keys → Create API key. 2) Paste it below, pick a model, tap Save, then Test</span> — one tiny call that says whether it works. A teammate with no key at all is blocked by name, and the fix is named. One honest part stays human: the 2-minute signup needs a person with a Google account — the app cannot click through Google for them.</p>
+                        <p class="text-[11px] text-slate-400">Every teammate can use their own free key — NVIDIA or Gemini — or a Meta own key as a last resort, made the same way the shared key was: <span class="text-slate-200">1) NVIDIA: build.nvidia.com → API keys → generate a key. Gemini: AI Studio (aistudio.google.com) → Create API key. Meta Muse: dev.meta.ai → Model API dashboard → API keys → Create API key. 2) Paste it below, pick a model, tap Save, then Test</span> — one tiny call that says whether it works. A teammate with no key at all is blocked by name, and the fix is named. One honest part stays human: the 2-minute signup needs a person with a Google account — the app cannot click through Google for them.</p>
                         <div id="teammate-brains-list" class="mt-3"></div>
                     </div>
 
@@ -536,7 +536,7 @@ The Operator is the only one who inputs and issues keys to team members. The Dir
 
 ## Key Discretion — limits, allocation, and the ledger
 
-Key judgment is the Operator's discretion. KNOW THE LIMITS: Google AI Studio allows 10 projects per account — plan Gemini issuing around that cap, and never delete the project holding the shared Gemini key everyone falls back to. NVIDIA Build keys are plentiful and free, expire one year out, shown once, roughly 40 requests a minute. Paid providers — never issue without the Director's order. STARTING ASSIGNMENTS (each member's first model; the Operator re-judges as roles and providers change): Finn — Mistral Large 4 (NVIDIA) · Elias — Kimi K3.1 Pro (NVIDIA) · Clara — GLM 5.3 Flash (NVIDIA) · Marcus — Mistral Large 4 (NVIDIA) · Soren — Mistral Large 4 (NVIDIA) · Maya — Kimi K3.1 Pro (NVIDIA) · Zoe — Nemotron 3 Ultra (NVIDIA) · Devon — Nemotron 3.5 Lightning (NVIDIA) · Ivy — Gemma 3 12B (NVIDIA) · Leo — Gemma 3 12B (NVIDIA) · Aria — Gemma 3 12B (NVIDIA) · Nova — Gemma 3 12B (NVIDIA) · Priya — Nemotron 3.5 Lightning (NVIDIA) · Owen — Nemotron 3 Ultra (NVIDIA) · Tessa — Mistral Large 4 (NVIDIA). ALLOCATE BY JUDGMENT: match the model to the work — heavy reasoners to engineers and security, fast light models to high-volume work, strong language models to writers and designers; spread the team across providers so no single key, model, or provider outage stops the team. KNOWN PROVIDER FAULTS (learned in production, Dec 2, 2026): Gemma 3 12B is listed in NVIDIA's catalog but was not actually live for the account (the provider answered "not found"), and Kimi K3.1 Pro intermittently answers "temporarily overloaded" — when a model faults this way, the keys are innocent; move the member to a proven model or the shared fallback and record the fault here with its date. Escalate to the Director only for: spending money, opening accounts, deleting keys, or changing who is on the team. Keep the ledger — who holds what key, model, and provider — current in this memory after every change; a ledger that is behind is a defect.
+Key judgment is the Operator's discretion. KNOW THE LIMITS: Google AI Studio allows 10 projects per account — plan Gemini issuing around that cap, and never delete the project holding the shared Gemini key everyone falls back to. NVIDIA Build keys are plentiful and free, expire one year out, shown once, roughly 40 requests a minute. Paid providers — never issue without the Director's order. ASSIGNMENTS: one assignment source in the app — each seat runs its assigned NVIDIA brain first, then a backup NVIDIA brain, then the Gemini backup, then an own key last. Assistant and Operator run the pinned lead NVIDIA brain. When a brain faults, the keys are innocent; move the seat to a proven brain or the shared backup and record the fault here with its date. Escalate to the Director only for: spending money, opening accounts, deleting keys, or changing who is on the team. Keep the ledger — who holds what key, model, and provider — current in this memory after every change; a ledger that is behind is a defect.
 
 ## The Natural Gap — and the Operator's Own Browser
 
@@ -1126,20 +1126,20 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div id="new-team-skills" class="flex flex-wrap gap-1 mt-2"></div>
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-slate-300 mb-1">Model Engine</label>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Brain</label>
                     <select id="new-team-model" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Gemini free)</option>
-                        <option value="poolside/laguna-xs-2.1">poolside/laguna-xs-2.1 (NVIDIA free)</option>
-                        <option value="qwen/qwen4-35b-a3b">qwen/qwen4-35b-a3b (NVIDIA free)</option>
-                        <option value="nvidia/nemotron-3.5-super-vl-120b-a12b">nvidia nemotron-3.5-super-vl (NVIDIA free)</option>
-                        <option value="nvidia/nemotron-3.5-lightning-30b-a3b">nvidia nemotron-3.5-lightning (NVIDIA free)</option>
-                        <option value="nvidia/nemotron-3-ultra-550b-a55b">nvidia nemotron-3-ultra (NVIDIA free)</option>
-                        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">nvidia nemotron-3-nano-omni (NVIDIA free)</option>
-                        <option value="minimaxai/minimax-m3.1-flash">minimaxai/minimax-m3.1-flash (NVIDIA free)</option>
-                        <option value="moonshotai/kimi-k3.1-pro">moonshotai/kimi-k3.1-pro (NVIDIA free)</option>
-                        <option value="z-ai/glm-5.3-flash">z-ai/glm-5.3-flash (NVIDIA free)</option>
-                        <option value="nvidia/nemotron-3.5-bolt-e4b">nvidia/nemotron-3.5-bolt-e4b (NVIDIA free)</option>
-                        <option value="muse-spark-1.3">muse-spark-1.3 (Meta Muse)</option>
+                        <option value="gemini-3.5-flash-lite">Gemini backup (free)</option>
+                        <option value="poolside/laguna-xs-2.1">NVIDIA brain — option 10 (free)</option>
+                        <option value="qwen/qwen4-35b-a3b">NVIDIA brain — option 9 (free)</option>
+                        <option value="nvidia/nemotron-3.5-super-vl-120b-a12b">NVIDIA brain — option 1 (free)</option>
+                        <option value="nvidia/nemotron-3.5-lightning-30b-a3b">NVIDIA brain — option 2 (free)</option>
+                        <option value="nvidia/nemotron-3-ultra-550b-a55b">NVIDIA brain — option 3 (free)</option>
+                        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">NVIDIA brain — option 4 (free)</option>
+                        <option value="minimaxai/minimax-m3.1-flash">NVIDIA brain — option 8 (free)</option>
+                        <option value="moonshotai/kimi-k3.1-pro">NVIDIA brain — option 6 (free)</option>
+                        <option value="z-ai/glm-5.3-flash">NVIDIA brain — option 7 (free)</option>
+                        <option value="nvidia/nemotron-3.5-bolt-e4b">NVIDIA brain — option 5 (free)</option>
+                        <option value="muse-spark-1.3">Meta own-key brain (optional, paid per use)</option>
                     </select>
                 </div>
             </div>
@@ -1174,7 +1174,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-pixar4"></script>
+<script src="js/app-03.js?v=20261218-model1"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1202,9 +1202,9 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
-<script src="js/app-11.js?v=a5b5fe7359"></script>
+<script src="js/app-11.js?v=20261218-model1"></script>
 <script src="js/app-12.js?v=bab932e4ea"></script>
-<script src="js/app-13.js?v=20261218-pixar4"></script>
+<script src="js/app-13.js?v=20261218-model1"></script>
 <script src="js/app-14.js?v=0d91628775"></script>
 
 <script src="js/app-15.js?v=395add1731"></script>

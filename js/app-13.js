@@ -40,17 +40,9 @@
     // resolveBrainFor will actually call + last receipt for the seat.
     var FAKE_ENGINES = /^(codex|claude|gpt-|r1-)/i;
     // Dec 16 brain table primaries (must match the app-03 roster seed).
-    var ASSIGNED = {
-        Operator: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Assistant: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-        Finn: 'qwen/qwen4-35b-a3b', Elias: 'poolside/laguna-xs-2.1',
-        Clara: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Marcus: 'nvidia/nemotron-3-ultra-550b-a55b',
-        Soren: 'qwen/qwen4-35b-a3b', Maya: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-        Zoe: 'nvidia/nemotron-3-ultra-550b-a55b', Devon: 'poolside/laguna-xs-2.1',
-        Ivy: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Leo: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-        Aria: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Nova: 'minimaxai/minimax-m3.1-flash',
-        Priya: 'nvidia/nemotron-3.5-lightning-30b-a3b', Owen: 'nvidia/nemotron-3-ultra-550b-a55b',
-        Tessa: 'minimaxai/minimax-m3.1-flash'
-    };
+    var ASSIGNED = {};
+    try { var __assign = (window.iDirectorModelAssignment || {}).assignment || {};
+        Object.keys(__assign).forEach(function (n) { ASSIGNED[n] = __assign[n].primary; }); } catch (e) {}
     var DEAD_ENGINES = ['mistralai/mistral-large-4-1t-a52b', 'google/gemma-3-12b-it'];
     function migrateFakeEngineLabels() {
         var changed = 0;
@@ -84,24 +76,12 @@
     window.providerModelLabel = providerModelLabel;
     function engineLabelFor(member) {
         if (!member) return '';
+        var plain = (window.iDirectorModelAssignment || {}).plainBrainLabel;
         var resolved = null;
         try { resolved = (typeof resolveBrainFor === 'function') ? resolveBrainFor(member.name) : null; } catch (e) {}
-        var model = (resolved && resolved.model) || member.model || '';
-        if (FAKE_ENGINES.test(model)) model = ASSIGNED[member.name] || model;
-        var provider = (resolved && resolved.provider) || '';
-        var label = providerModelLabel(provider, model);
-        var rec = lastReceiptFor(member.name);
-        var recAt = rec && rec.at ? Date.parse(rec.at) : NaN;
-        if (rec && rec.model && ['nvidia', 'gemini', 'metamuse'].indexOf(rec.provider) !== -1
-                && !(recAt > Date.now() + 5 * 60 * 1000)) {
-            var __am = String(rec.model);
-            while (__am.toLowerCase().indexOf(rec.provider + '/') === 0) __am = __am.slice(rec.provider.length + 1);
-            var answered = providerModelLabel(rec.provider, __am);
-            var legWords = { own: 'own-key last leg', nvidia_secondary: 'secondary', gemini: 'Gemini fallback', exact: 'key test' }[rec.leg] || '';
-            label += ' · last answered ' + answered + (legWords ? ' (' + legWords + (rec.fallback ? ', fallback' : '') + ')' : (rec.fallback ? ' (fallback)' : ''))
-                + (isFinite(recAt) ? ' at ' + new Date(recAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
-        }
-        return label;
+        if (resolved && resolved.key) return plain ? plain(resolved.model) : 'Team brain';
+        if (ASSIGNED[member.name]) return 'NVIDIA brain';
+        return plain ? plain(member.model) : 'Team brain';
     }
     window.engineLabelFor = engineLabelFor;
     window.migrateFakeEngineLabels = migrateFakeEngineLabels;
@@ -302,7 +282,7 @@
             try {
                 var c = routing.contractFor(n) || routing.contracts[n];
                 return '<div data-seat-contract="' + esc(n) + '" class="text-[11px] text-slate-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · ' + esc(c.role) +
-                    ' · primary ' + esc(c.primaryModel || 'not recorded') + ' → secondary ' + esc(c.secondaryModel || 'none') +
+                    ' · NVIDIA brain first → backup NVIDIA brain → Gemini backup → own key last' +
                     ' · verifier ' + esc(c.verifier) + '<br><span class="text-slate-400">Skills: ' + esc((c.skills || []).join(', ')) +
                     '<br>Focus: ' + esc((c.focus || []).join(', ')) + ' · Stop: ' + esc(c.stop) + '</span></div>';
             } catch (e) {
@@ -331,15 +311,14 @@
         panel.id = 'apitools-panel';
         panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
         panel.innerHTML =
-            '<p class="text-xs font-semibold text-white mb-1">API tools — DeepSeek · Grok · Gemini (Operator-gated)</p>' +
-            '<p class="text-[11px] text-slate-400 mb-2">Official APIs only, run server-side in the local daemon. Keys live in the Operator vault ' +
-            '(<span class="font-mono">connectors/tools.env</span>: DEEPSEEK_API_KEY / XAI_API_KEY / GEMINI_API_KEY) and never enter this page. ' +
-            'Every call needs Operator approval, is redactor-screened, single-use, and hash-audited.</p>' +
+            '<p class="text-xs font-semibold text-white mb-1">API tools — Gemini backup (Operator-gated)</p>' +
+            '<p class="text-[11px] text-slate-400 mb-2">Runs through the helper on this computer. ' +
+            'Keys never enter this page. ' +
+            'Every call needs Operator approval and is screened before it runs.</p>' +
             '<div class="flex flex-wrap gap-2 mb-2">' +
             '<select id="apitool-provider" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200">' +
-            '<option value="deepseek">DeepSeek (coding)</option><option value="grok">Grok (coding)</option>' +
-            '<option value="gemini">Gemini (UI/UX)</option></select>' +
-            '<input id="apitool-model" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200" placeholder="model (blank = default)">' +
+            '<option value="gemini">Gemini backup</option></select>' +
+            '<input id="apitool-model" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200" placeholder="Leave blank for the team brain">' +
             '<button onclick="ApiTools.request()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Request Operator approval</button>' +
             '<button onclick="ApiTools.status()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Tool status</button></div>' +
             '<textarea id="apitool-prompt" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="Structured-JSON prompt for the tool. No secrets — the redactor blocks secret-shaped text."></textarea>' +
@@ -382,7 +361,7 @@
                 pendingApproval = res.approval;
                 var gate = document.getElementById('apitool-gate');
                 gate.innerHTML = '<p class="text-[11px] text-amber-300 mb-1">Operator gate: approve ' +
-                    esc(providerModelLabel(pendingApproval.provider, pendingApproval.model || 'model not recorded')) +
+                    esc((window.iDirectorModelAssignment||{}).plainBrainLabel ? window.iDirectorModelAssignment.plainBrainLabel(pendingApproval.model) : 'Team brain') +
                     ' · ' + (pendingApproval.promptChars || 0) + ' chars · sha256 ' +
                     esc(String(pendingApproval.promptSha256 || 'not recorded').slice(0, 16)) + '…</p>' +
                     '<div class="flex gap-2"><button onclick="ApiTools.decide(true)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Operator approve + call</button>' +

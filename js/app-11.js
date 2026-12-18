@@ -250,7 +250,7 @@
     function configSeed(mate) {
         // Exactly 21 settings.
         return JSON.stringify({
-            seat: mate.name, role: mate.role || '', model: mate.model || '',
+            seat: mate.name, role: mate.role || '', brain: 'NVIDIA brain first, then a backup NVIDIA brain, then the Gemini backup, then an own key last',
             bodyTopChars: 4000, soulInEveryRequest: true, bodyInEveryRequest: true,
             userFileOnWrite: true, skillCatalogFirst: true, skillFullTextOnIssue: true,
             secretsToModel: false, secretsInExport: false, secretsInGit: false,
@@ -301,8 +301,7 @@
             '- Seat: ' + mate.name,
             '- Role: ' + (c.role || mate.role || ''),
             '- Chain: ' + (c.chain || ''),
-            '- Primary model: ' + (c.primaryModel || 'not recorded'),
-            '- Secondary model: ' + (c.secondaryModel || 'none'),
+            '- Brain: NVIDIA brain first, then a backup NVIDIA brain, then the Gemini backup, then an own key last',
             '- Verifier: ' + (c.verifier || ''),
             '- Focus: ' + ((c.focus || []).join(', ') || 'none recorded'),
             '- Skills: ' + ((c.skills || []).join(', ') || 'none recorded'),

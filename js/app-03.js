@@ -1,26 +1,64 @@
+        // Single source of model truth (Dec 18 model-truth leg):
+        // every surface (roster, contracts, Brain rows, Office, API)
+        // reads this assignment. Buyer labels stay plain; raw model
+        // IDs live only here and in routing values. Brain law:
+        // NVIDIA primary -> NVIDIA secondary -> Gemini backup ->
+        // own key last. Operator/Assistant primary pinned Super VL.
+        const SEAT_MODEL_ASSIGNMENT = {
+            Assistant: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
+            Operator: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
+            Finn: { primary: 'qwen/qwen4-35b-a3b', secondary: 'poolside/laguna-xs-2.1' },
+            Elias: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
+            Clara: { primary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+            Marcus: { primary: 'nvidia/nemotron-3-ultra-550b-a55b', secondary: 'qwen/qwen4-35b-a3b' },
+            Soren: { primary: 'qwen/qwen4-35b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+            Maya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+            Zoe: { primary: 'nvidia/nemotron-3-ultra-550b-a55b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+            Devon: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
+            Ivy: { primary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+            Leo: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-bolt-e4b' },
+            Aria: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' },
+            Nova: { primary: 'minimaxai/minimax-m3.1-flash', secondary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' },
+            Priya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
+            Owen: { primary: 'nvidia/nemotron-3-ultra-550b-a55b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
+            Tessa: { primary: 'minimaxai/minimax-m3.1-flash', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' }
+        };
+        function plainBrainLabel(model) {
+            var m = String(model || '');
+            if (!m) return 'Brain not set up';
+            if (m.indexOf('gemini') === 0) return 'Gemini backup';
+            if (m === 'muse-spark-1.3') return 'Meta own-key brain';
+            return 'NVIDIA brain';
+        }
+        function seatBrainChainText(name) {
+            return SEAT_MODEL_ASSIGNMENT[name]
+                ? 'Primary NVIDIA brain → backup NVIDIA brain → Gemini backup → own key last'
+                : 'Team brain → Gemini backup → own key last';
+        }
+        window.iDirectorModelAssignment = { assignment: SEAT_MODEL_ASSIGNMENT, plainBrainLabel: plainBrainLabel, seatBrainChainText: seatBrainChainText };
         // State Management
         let appState = {
             defaultModel: 'gemini-3.5-flash-lite',
             apiKey: '',
             tasks: [],
             teammates: [
-                { name: 'Assistant', role: "Director's Assistant", model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
-                { name: 'Operator', role: 'Chief of Staff', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
-                { name: 'Finn', role: 'Software Engineer', model: 'qwen/qwen4-35b-a3b', avatarSvg: '' },
-                { name: 'Elias', role: 'Software Engineer', model: 'poolside/laguna-xs-2.1', avatarSvg: '' },
-                { name: 'Clara', role: 'Software Engineer', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', avatarSvg: '' },
-                { name: 'Marcus', role: 'Software Engineer', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
-                { name: 'Soren', role: 'Software Engineer', model: 'qwen/qwen4-35b-a3b', avatarSvg: '' },
-                { name: 'Maya', role: 'Product Manager', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', avatarSvg: '' },
-                { name: 'Zoe', role: 'Security Lead', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
-                { name: 'Devon', role: 'QA Engineer', model: 'poolside/laguna-xs-2.1', avatarSvg: '' },
-                { name: 'Ivy', role: 'Designer', model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', avatarSvg: '' },
-                { name: 'Leo', role: 'Designer', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
-                { name: 'Aria', role: 'Designer', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', avatarSvg: '' },
-                { name: 'Nova', role: 'Designer', model: 'minimaxai/minimax-m3.1-flash', avatarSvg: '' },
-                { name: 'Priya', role: 'Data Analyst', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', avatarSvg: '' },
-                { name: 'Owen', role: 'Researcher', model: 'nvidia/nemotron-3-ultra-550b-a55b', avatarSvg: '' },
-                { name: 'Tessa', role: 'Content Writer', model: 'minimaxai/minimax-m3.1-flash', avatarSvg: '' }
+                { name: 'Assistant', role: "Director's Assistant", model: SEAT_MODEL_ASSIGNMENT.Assistant.primary, avatarSvg: '' },
+                { name: 'Operator', role: 'Chief of Staff', model: SEAT_MODEL_ASSIGNMENT.Operator.primary, avatarSvg: '' },
+                { name: 'Finn', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Finn.primary, avatarSvg: '' },
+                { name: 'Elias', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Elias.primary, avatarSvg: '' },
+                { name: 'Clara', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Clara.primary, avatarSvg: '' },
+                { name: 'Marcus', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Marcus.primary, avatarSvg: '' },
+                { name: 'Soren', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Soren.primary, avatarSvg: '' },
+                { name: 'Maya', role: 'Product Manager', model: SEAT_MODEL_ASSIGNMENT.Maya.primary, avatarSvg: '' },
+                { name: 'Zoe', role: 'Security Lead', model: SEAT_MODEL_ASSIGNMENT.Zoe.primary, avatarSvg: '' },
+                { name: 'Devon', role: 'QA Engineer', model: SEAT_MODEL_ASSIGNMENT.Devon.primary, avatarSvg: '' },
+                { name: 'Ivy', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Ivy.primary, avatarSvg: '' },
+                { name: 'Leo', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Leo.primary, avatarSvg: '' },
+                { name: 'Aria', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Aria.primary, avatarSvg: '' },
+                { name: 'Nova', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Nova.primary, avatarSvg: '' },
+                { name: 'Priya', role: 'Data Analyst', model: SEAT_MODEL_ASSIGNMENT.Priya.primary, avatarSvg: '' },
+                { name: 'Owen', role: 'Researcher', model: SEAT_MODEL_ASSIGNMENT.Owen.primary, avatarSvg: '' },
+                { name: 'Tessa', role: 'Content Writer', model: SEAT_MODEL_ASSIGNMENT.Tessa.primary, avatarSvg: '' }
             ],
             reviews: [],
             recurring: [],
@@ -169,9 +207,8 @@
             var __mate = (typeof appState !== 'undefined' && appState.teammates || []).find(function (m) { return m.name === name; });
             return { name: name, chain: c.chain, role: c.role, focus: c.focus.slice(),
                 verifier: c.verifier, stop: c.stop,
-                primaryModel: (__mate && __mate.model) ||
-                    ((name === 'Operator' || name === 'Assistant') ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : null),
-                secondaryModel: (typeof SEAT_SECONDARY_MODEL !== 'undefined' && SEAT_SECONDARY_MODEL[name]) || null,
+                primaryModel: (SEAT_MODEL_ASSIGNMENT[name] && SEAT_MODEL_ASSIGNMENT[name].primary) || (__mate && __mate.model) || null,
+                secondaryModel: (SEAT_MODEL_ASSIGNMENT[name] && SEAT_MODEL_ASSIGNMENT[name].secondary) || null,
                 skills: (__mate ? skillsForTeammate(__mate) : skillsForRole(c.role)).map(function (s) { return s.name; }) };
         }
         function masterTokens(text) {
@@ -3807,7 +3844,7 @@
         const DEAD_NVIDIA_MODELS = ['mistralai/mistral-large-4-1t-a52b', 'google/gemma-3-12b-it'];
         // Per-seat NVIDIA secondary (Dec 16 brain table): seat Test
         // and dispatch fall primary -> secondary -> Gemini overall.
-        const SEAT_SECONDARY_MODEL = { Operator: 'nvidia/nemotron-3-ultra-550b-a55b', Assistant: 'nvidia/nemotron-3.5-lightning-30b-a3b', Finn: 'poolside/laguna-xs-2.1', Elias: 'qwen/qwen4-35b-a3b', Clara: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Marcus: 'qwen/qwen4-35b-a3b', Soren: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Maya: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Zoe: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Devon: 'qwen/qwen4-35b-a3b', Ivy: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Leo: 'nvidia/nemotron-3.5-bolt-e4b', Aria: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Nova: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Priya: 'nvidia/nemotron-3-ultra-550b-a55b', Owen: 'nvidia/nemotron-3.5-lightning-30b-a3b', Tessa: 'nvidia/nemotron-3.5-lightning-30b-a3b' };
+        const SEAT_SECONDARY_MODEL = {}; Object.keys(SEAT_MODEL_ASSIGNMENT).forEach(function (n) { SEAT_SECONDARY_MODEL[n] = SEAT_MODEL_ASSIGNMENT[n].secondary; });
         function getNvidiaConfig() {
             var cfg = null;
             try {
@@ -3855,7 +3892,7 @@
             return type === 'build' ? FREE_BRAINS.find(function (b) { return b.provider === 'nvidia'; }) : FREE_BRAINS[0];
         }
         function freeBrainsText() {
-            return FREE_BRAINS.map(function (b) { return '- ' + b.label + ' — model ' + b.model + ', ' + b.cost + ', best for ' + b.bestFor + '. Get a key: ' + b.how; }).join('\n');
+            return FREE_BRAINS.map(function (b) { return '- ' + b.label + ', ' + b.cost + ', best for ' + b.bestFor + '. Get a key: ' + b.how; }).join('\n');
         }
         function brainForPrompt(name) {
             var b = resolveBrainFor(name);
@@ -3999,15 +4036,15 @@
             return false;
         }
         function teammateModelOptions(selected) {
-            var opts = [['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite (Gemini free)'], ['muse-spark-1.3', 'muse-spark-1.3 (Meta Muse)']]
-                .concat(NVIDIA_MODELS.map(function (m) { return [m, m + ' (NVIDIA free)']; }));
+            var opts = [['gemini-3.5-flash-lite', 'Gemini backup (free)'], ['muse-spark-1.3', 'Meta own-key brain (optional, paid per use)']]
+                .concat(NVIDIA_MODELS.map(function (m, i) { return [m, 'NVIDIA brain — option ' + (i + 1) + ' (free)']; }));
             return opts.map(function (o) {
                 return '<option value="' + esc(o[0]) + '"' + (selected === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
             }).join('');
         }
         function ownLegStateText(own, primary) {
-            if (own && own.key) return 'Own leg active: ' + (own.model || primary || 'not recorded') + ' runs only after primary → secondary → Gemini fail.';
-            if (own && own.model) return 'Saved own model ' + own.model + ' is inactive — no own key saved; seat runs the primary above.';
+            if (own && own.key) return 'Own key active: it runs only after the primary brain, backup brain, and Gemini backup.';
+            if (own && own.model) return 'A saved own-key choice is inactive — no own key saved; this seat runs its primary brain above.';
             return 'No own key/model saved — picker shows the primary as a starting point only and changes nothing until you Save a key.';
         }
         function assistantBrainRow() {
@@ -4021,8 +4058,8 @@
             return '<div class="bg-slate-900 border border-indigo-800 rounded-lg p-3 mb-2">'
                 + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">Assistant <span class="text-slate-400 font-normal">(Director\'s Assistant)</span> <span class="text-[10px] text-indigo-300">Management — not a dispatch seat; routes through Operator</span></span>'
                 + '<span id="tm-status-assistant" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
-                + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : m.model) + ' · primary ' + esc(m.model) + ' → secondary ' + esc(SEAT_SECONDARY_MODEL.Assistant || 'none') + ' → Gemini fallback → own key last</div>'
-                + '<div class="text-[11px] text-slate-400 mt-1">Assistant primary: <span class="text-slate-200">' + esc(m.model) + '</span> · picker selected: <span class="text-slate-200">' + esc(own.model || m.model) + '</span> (own-key model, last leg only — not the primary)</div>'
+                + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(seatBrainChainText('Assistant')) + '</div>'
+                + '<div class="text-[11px] text-slate-400 mt-1">Assistant runs its assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
                 + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                 + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-assistant" value="' + esc(own.key || '') + '" placeholder="Paste Assistant\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                 + '<select id="tm-model-assistant" aria-label="Assistant own-key model (last leg only)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
@@ -4041,8 +4078,8 @@
                 return '<div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mb-2">'
                     + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">' + esc(m.name) + ' <span class="text-slate-400 font-normal">(' + esc(m.role || '') + ')</span></span>'
                     + '<span id="tm-status-' + i + '" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
-                    + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : (m.model || '')) + ' · primary ' + esc(m.model || 'not recorded') + ' → secondary ' + esc(SEAT_SECONDARY_MODEL[m.name] || 'none') + ' → Gemini fallback → own key last</div>'
-                    + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' primary: <span class="text-slate-200">' + esc(m.model || 'not recorded') + '</span> · picker selected: <span class="text-slate-200">' + esc(own.model || m.model || 'not recorded') + '</span> (own-key model, last leg only — not the primary)</div>'
+                    + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(seatBrainChainText(m.name)) + '</div>'
+                    + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' runs the assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
                     + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                     + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key model (last leg only)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
@@ -4064,7 +4101,7 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
             var answered = await testTeammateBrain('Assistant');
             if (statusEl) {
-                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + ' answered' + (answered.fallback ? ' (fallback — primary did not answer)' : '')) : 'Rejected — check the key');
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : 'Rejected — check the key');
                 statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
             }
             logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
@@ -4085,7 +4122,7 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
             var answered = await testTeammateBrain(m.name);
             if (statusEl) {
-                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + ' answered' + (answered.fallback ? ' (fallback — primary did not answer)' : '')) : 'Rejected — check the key');
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : 'Rejected — check the key');
                 statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
             }
             logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
@@ -4106,8 +4143,8 @@
             // Header names the model routing will actually try first:
             // a saved NVIDIA key routes NVIDIA-first (Operator primary),
             // not the Gemini default-model slot.
-            if (headerEl) headerEl.innerText = getNvidiaConfig().key ? resolveBrainFor('Operator').model : appState.defaultModel;
-            if (statusEl) statusEl.innerText = brain.key ? ('Key saved in this browser · model: ' + appState.defaultModel) : 'No key saved in this browser yet.';
+            if (headerEl) headerEl.innerText = getNvidiaConfig().key ? 'NVIDIA brain' : (brain.key ? 'Gemini backup' : 'Team brain');
+            if (statusEl) statusEl.innerText = brain.key ? 'Gemini backup key saved in this browser.' : 'No key saved in this browser yet.';
             const provider = (brain.provider && brain.provider !== 'deepseek') ? brain.provider : 'gemini';
             const provEl = document.getElementById('brain-provider-select');
             if (provEl) provEl.value = provider;
@@ -4115,15 +4152,15 @@
             const mmKeyEl = document.getElementById('metamuse-api-key');
             if (mmKeyEl) mmKeyEl.value = mm.key || '';
             const mmStatusEl = document.getElementById('metamuse-status-line');
-            if (mmStatusEl) mmStatusEl.innerText = mm.key ? ('Meta Muse key saved in this browser · model: ' + (mm.model || METAMUSE_DEFAULT_MODEL)) : 'No Meta Muse key saved in this browser yet.';
+            if (mmStatusEl) mmStatusEl.innerText = mm.key ? 'Meta own-key saved in this browser (last resort only).' : 'No Meta Muse key saved in this browser yet.';
             const nv = getNvidiaConfig();
             const nvKeyEl = document.getElementById('nvidia-api-key');
             if (nvKeyEl) nvKeyEl.value = nv.key || '';
             const nvStatusEl = document.getElementById('nvidia-status-line');
-            if (nvStatusEl) nvStatusEl.innerText = nv.key ? ('NVIDIA key saved in this browser · model: ' + (nv.model || NVIDIA_DEFAULT_MODEL)) : 'No NVIDIA key saved in this browser yet.';
+            if (nvStatusEl) nvStatusEl.innerText = nv.key ? 'NVIDIA key saved in this browser.' : 'No NVIDIA key saved in this browser yet.';
             const badgeEl = document.getElementById('brain-provider-badge');
             var firstRoute = nv.key ? 'nvidia' : provider;
-            if (badgeEl) badgeEl.innerText = firstRoute === 'metamuse' ? 'Meta Muse' : (firstRoute === 'nvidia' ? 'NVIDIA · Free via build.nvidia.com' : 'Gemini Gateway');
+            if (badgeEl) badgeEl.innerText = firstRoute === 'metamuse' ? 'Meta own-key brain' : (firstRoute === 'nvidia' ? 'NVIDIA brain' : 'Gemini backup');
             renderBrainFallbackStatus();
             renderTeammateBrains();
         }
@@ -4148,7 +4185,7 @@
             appState.apiKey = key;
             appState.defaultModel = model;
             const statusEl = document.getElementById('brain-status-line');
-            if (statusEl) statusEl.innerText = key ? ('Key saved in this browser · model: ' + model) : 'No key saved in this browser yet.';
+            if (statusEl) statusEl.innerText = key ? 'Gemini backup key saved in this browser.' : 'No key saved in this browser yet.';
             logActivity('Gemini brain configuration saved successfully.', 'success');
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             alert('API Key saved successfully!');
@@ -4162,7 +4199,7 @@
             appState.apiKey = '';
             appState.defaultModel = model;
             const statusEl = document.getElementById('brain-status-line');
-            if (statusEl) statusEl.innerText = 'Key removed. Model preserved: ' + model;
+            if (statusEl) statusEl.innerText = 'Key removed. Your brain choice is preserved.';
             logActivity('API key cleared. Current model preserved.', 'info');
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             alert('API key cleared. Selected model was preserved.');
@@ -4174,9 +4211,9 @@
             const g = getBrainConfig();
             const model = g.model || DEFAULT_MODEL;
             const typed = (document.getElementById('brain-api-key').value || '').trim();
-            if (!g.key) { if (statusEl) statusEl.innerText = 'No Gemini key saved yet — paste and Save first · model: ' + model; return; }
-            if (typed && typed !== g.key) { if (statusEl) statusEl.innerText = 'Save first — Test checks the saved Gemini key · model: ' + model; return; }
-            if (statusEl) statusEl.innerText = 'Testing Gemini · ' + model + '…';
+            if (!g.key) { if (statusEl) statusEl.innerText = 'No Gemini key saved yet — paste and Save first.'; return; }
+            if (typed && typed !== g.key) { if (statusEl) statusEl.innerText = 'Save first — Test checks the saved Gemini key.'; return; }
+            if (statusEl) statusEl.innerText = 'Testing the Gemini backup…';
             try {
                 // Exact Gemini slot only through brainGenerate, so an
                 // empty reply rejects and no NVIDIA/Meta leg can mask
@@ -4185,11 +4222,11 @@
                 await brainGenerate('Reply with the single word ok.',
                     { key: g.key, model: model, provider: 'gemini', exactProvider: true,
                       maxProviders: 1, timeoutMs: 45000, brainStatusHint: 'none' });
-                if (statusEl) statusEl.innerText = 'Works — Gemini · ' + model + ' answered (fallback slot tested on its own)';
+                if (statusEl) statusEl.innerText = 'Works — the Gemini backup answered on its own.';
                 logActivity('Gemini fallback key test: works (' + model + ').', 'success');
                 renderBrainFallbackStatus();
             } catch (e) {
-                if (statusEl) statusEl.innerText = 'Rejected — Gemini · ' + model + ' did not answer; check the saved key';
+                if (statusEl) statusEl.innerText = 'Rejected — the Gemini backup did not answer; check the saved key.';
                 logActivity('Gemini fallback key test: rejected (' + model + ').', 'error');
             }
         }
@@ -4199,9 +4236,9 @@
             appState.defaultModel = modelVal;
             const brain = getBrainConfig();
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || 'gemini' })); } catch (e) {}
-            document.getElementById('header-model-display').innerText = modelVal;
+            document.getElementById('header-model-display').innerText = 'Gemini backup';
             const statusEl = document.getElementById('brain-status-line');
-            if (statusEl && brain.key) statusEl.innerText = 'Key saved in this browser · model: ' + modelVal;
+            if (statusEl && brain.key) statusEl.innerText = 'Gemini backup key saved in this browser.';
             logActivity(`Default model updated to ${modelVal}`, 'success');
         }
 
@@ -4373,7 +4410,7 @@
             const mm = getMetaMuseConfig();
             try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: key, model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
             const statusEl = document.getElementById('metamuse-status-line');
-            if (statusEl) statusEl.innerText = key ? ('Meta Muse key saved in this browser · model: ' + (mm.model || METAMUSE_DEFAULT_MODEL)) : 'No Meta Muse key saved in this browser yet.';
+            if (statusEl) statusEl.innerText = key ? 'Meta own-key saved in this browser (last resort only).' : 'No Meta Muse key saved in this browser yet.';
             logActivity('Meta Muse brain configuration saved successfully.', 'success');
             alert('Meta Muse key saved successfully!');
             renderBrainFallbackStatus();
@@ -4395,7 +4432,7 @@
             try {
                 await metamuseGenerate('Reply with the single word ok.');
                 if (window.__recordBrainStatus) __recordBrainStatus('active', 'metamuse');
-                if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getMetaMuseConfig().model || METAMUSE_DEFAULT_MODEL);
+                if (statusEl) statusEl.innerText = 'Works — Meta own key accepted.';
                 logActivity('Meta Muse key test: works.', 'success');
             } catch (e) {
                 if (statusEl) statusEl.innerText = 'Rejected — check the key';
@@ -4438,7 +4475,7 @@
             const nv = getNvidiaConfig();
             try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: key, model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
             const statusEl = document.getElementById('nvidia-status-line');
-            if (statusEl) statusEl.innerText = key ? ('NVIDIA key saved in this browser · model: ' + (nv.model || NVIDIA_DEFAULT_MODEL)) : 'No NVIDIA key saved in this browser yet.';
+            if (statusEl) statusEl.innerText = key ? 'NVIDIA key saved in this browser.' : 'No NVIDIA key saved in this browser yet.';
             logActivity('NVIDIA brain configuration saved successfully.', 'success');
             alert('NVIDIA key saved successfully!');
             renderBrainFallbackStatus();
@@ -4460,7 +4497,7 @@
             try {
                 await nvidiaGenerate('Reply with the single word ok.');
                 if (window.__recordBrainStatus) __recordBrainStatus('active', 'nvidia');
-                if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getNvidiaConfig().model || NVIDIA_DEFAULT_MODEL);
+                if (statusEl) statusEl.innerText = 'Works — NVIDIA key accepted.';
                 logActivity('NVIDIA key test: works.', 'success');
             } catch (e) {
                 if (statusEl) statusEl.innerText = 'Rejected — check the key';
@@ -4749,7 +4786,7 @@
                         ${task.brief ? `<p class="text-[11px] text-slate-400 mb-2">${esc(task.brief)}</p>` : ''}
                     ${task.error ? `<p class="text-[10px] text-red-400 bg-red-950/40 p-1.5 rounded border border-red-900/50 mb-2">${esc(task.error)}</p>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-900">
-                            <span>${esc(task.model || '')}</span>
+                            <span>${esc(typeof plainBrainLabel === 'function' ? plainBrainLabel(task.model) : 'Team brain')}</span>
                             <button onclick="deleteTask(${task.id})" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     `;
@@ -4799,10 +4836,10 @@
                     <div class="w-14 h-14 rounded-full bg-slate-950 border border-slate-700 overflow-hidden flex items-center justify-center shrink-0 ${avatarMoodClass(member.name)}">
                         ${avatarFor(member)}
                     </div>
-                    <div class="flex-1">
-                        <div class="flex items-center justify-between">
-                            <h4 class="text-sm font-bold text-white">${member.name}</h4>
-                            <span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded font-mono border border-indigo-500/30">${(typeof engineLabelFor === 'function' ? engineLabelFor(member) : member.model)}</span>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <h4 class="text-sm font-bold text-white truncate">${member.name}</h4>
+                            <span class="model-pill shrink-0 whitespace-nowrap text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded border border-indigo-500/30">${(typeof engineLabelFor === 'function' ? engineLabelFor(member) : member.model)}</span>
                         </div>
                         <p class="text-xs text-slate-400 mb-1">${member.role}</p>
                         ${skillsChips(member)}
@@ -4891,7 +4928,7 @@
                         ${__files.length ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__files.length} file${__files.length === 1 ? '' : 's'} · ${__fileBytes} bytes${__isBundle && !__demoDl ? ' · ' + esc(__zipName) : ''}</span>` : ''}
                         ${rev.content ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
                     </div>
-                    ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Provider receipt: ${esc((typeof providerModelLabel === 'function') ? providerModelLabel(rev.providerReceipt.provider, rev.providerReceipt.model) : ((rev.providerReceipt.provider || 'not recorded') + (rev.providerReceipt.model ? ' · ' + rev.providerReceipt.model : '')))}${rev.providerReceipt.fallback ? ' · fallback from ' + esc(rev.providerReceipt.preferred || 'not recorded') : ' · fallback: no'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
+                    ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Brain receipt: ${esc(typeof plainBrainLabel === 'function' ? plainBrainLabel(rev.providerReceipt.model) : 'Team brain')}${rev.providerReceipt.fallback ? ' · backup answered' : ' · first brain answered'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
                     <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${esc(rev.summary || 'No summary recorded.')}</p>
                     ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project || 'not recorded')} · ${esc(rev.bundle.language || 'not recorded')} · entry: ${esc(rev.bundle.entry || 'not recorded')}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${(rev.bundle.files || []).map(function (bf) { return '<div>' + esc(bf.path || 'not recorded') + ' — ' + (Number(bf.bytes) || 0) + ' bytes — sha256 ' + esc(bf.sha256 || 'not recorded') + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest || 'not recorded')}</div></div>` : ''}
                     ${rev.runEvidence ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold text-slate-100">Run evidence</span> — loaded: ${rev.runEvidence.loadFired ? 'yes' : 'no'} · runtime errors: ${(rev.runEvidence.runtimeErrors || []).length}${(rev.runEvidence.canvases || []).map(function (cv) { var __dim = (cv.w == null || cv.h == null) ? 'size not recorded' : cv.w + '×' + cv.h; return cv.tainted ? ' · canvas: ' + __dim + ', could not be sampled' : ' · canvas: ' + __dim + ', ' + __numOr(cv.drawnPct, '% drawn') + ', ' + __numOr(cv.colors, ' colors') + ', σ ' + __numOr(cv.lumStd, '') + ', ' + __numOr(cv.regions, '/9 regions'); }).join('')} · DOM: ${__numOr(rev.runEvidence.domChildren, ' elements')}, ${__numOr(rev.runEvidence.visibleTextChars, ' visible chars')}</div>` : ''}
