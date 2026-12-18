@@ -7,15 +7,17 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any, Iterator
 
+from .blobs import validate_registry_entry
 from .errors import InvalidError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 TABLES = [
     "projects", "tasks", "contracts", "deliveries", "delivery_files", "events",
     "decisions", "reviews", "memory_documents", "agent_files", "secret_references",
     "provider_ledger", "check_results", "gate_reports", "rollback_records", "license_state",
     "blobs", "blob_registry", "artifact_parts",
+    "build_plans", "plan_files", "plan_waves",
 ]
 
 MIGRATION_SQL = """
@@ -241,6 +243,57 @@ CREATE TABLE IF NOT EXISTS blob_registry (
   license TEXT,
   url TEXT,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS build_plans (
+  plan_id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL,
+  plan_sha256 TEXT NOT NULL,
+  plan_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'validated',
+  waves_used INTEGER NOT NULL DEFAULT 0,
+  calls_used INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id)
+);
+
+CREATE TABLE IF NOT EXISTS plan_files (
+  plan_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  organ TEXT,
+  depends_on_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'planned',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  wave_last INTEGER,
+  artifact_sha256 TEXT,
+  bytes INTEGER,
+  task_id TEXT,
+  state_key TEXT,
+  last_reasons_json TEXT NOT NULL DEFAULT '[]',
+  artifact_json TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (plan_id, path),
+  FOREIGN KEY (plan_id) REFERENCES build_plans(plan_id)
+);
+
+CREATE TABLE IF NOT EXISTS plan_waves (
+  plan_id TEXT NOT NULL,
+  wave INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  shared_state_path TEXT,
+  selected_json TEXT NOT NULL DEFAULT '[]',
+  accepted_json TEXT NOT NULL DEFAULT '[]',
+  failed_json TEXT NOT NULL DEFAULT '[]',
+  calls_reserved INTEGER NOT NULL DEFAULT 0,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  PRIMARY KEY (plan_id, wave),
+  FOREIGN KEY (plan_id) REFERENCES build_plans(plan_id)
 );
 
 CREATE TABLE IF NOT EXISTS artifact_parts (
@@ -770,6 +823,23 @@ class Database:
     def put_blob_ref(self, sha256: str, size: int,
                      media_type: str | None = None,
                      source: str | None = None) -> dict[str, Any]:
+        errors = validate_registry_entry(
+            "cas:blob", "blob.png" if media_type in (None, "image/png")
+            else "blob.bin", sha256, size,
+            media_type if media_type in (None, "image/png") else None,
+            source or "pinned",
+            "provenance" if source in ("vendored", "generated") else None)
+        # CAS rows carry no path/ref; only sha/size/source/media law applies.
+        if media_type is not None and media_type not in (
+                "image/png", "image/jpeg", "image/x-icon",
+                "image/vnd.microsoft.icon", "image/svg+xml",
+                "application/wasm", "text/javascript",
+                "application/javascript"):
+            errors.append("blob_registry_media_invalid:cas:blob")
+        errors = [e for e in errors if "path" not in e]
+        if errors:
+            raise InvalidError("blob refused: " + "; ".join(errors),
+                               {"errors": errors})
         with self._lock:
             self._conn.execute(
                 "INSERT OR IGNORE INTO blobs(sha256, bytes, media_type,"
@@ -785,11 +855,20 @@ class Database:
                       media_type: str | None = None, source: str = "pinned",
                       license: str | None = None,
                       url: str | None = None) -> dict[str, Any]:
+        errors = validate_registry_entry(ref, path, sha256, size,
+                                         media_type, source, license, url)
+        if errors:
+            raise InvalidError("blob registry refused: " + "; ".join(errors),
+                               {"errors": errors})
         with self._lock:
             prior = self.query_one(
                 "SELECT * FROM blob_registry WHERE ref = ?", (ref,))
             if prior and (prior["sha256"] != sha256 or prior["bytes"] != size
-                          or prior["path"] != path):
+                          or prior["path"] != path
+                          or prior["media_type"] != media_type
+                          or prior["source"] != source
+                          or prior["license"] != license
+                          or prior["url"] != url):
                 raise InvalidError(f"blob_registry_ref_conflict:{ref}")
             self._conn.execute(
                 "INSERT OR IGNORE INTO blob_registry(ref, path, sha256,"
@@ -840,6 +919,184 @@ class Database:
                           "final": bool(r["final"])},
                  "content": r["content"], "sha256": r["sha256"]}
                 for r in rows]
+
+    # ---- build plans: Wave-0 plan ledger (schema v3) ----
+    def save_plan(self, validated_plan: dict[str, Any]) -> dict[str, Any]:
+        """Persist a validated plan + one ledger row per planned
+        file/asset. Idempotent for the same plan_id + plan_sha256
+        (resume); a different sha under the same plan_id is a new
+        revision and is refused named, never silently swapped."""
+        plan_id = validated_plan["plan_id"]
+        sha = validated_plan["plan_sha256"]
+        ts = now_iso()
+        with self.transaction() as c:
+            prior = c.execute(
+                "SELECT * FROM build_plans WHERE plan_id = ?",
+                (plan_id,)).fetchone()
+            if prior is not None:
+                if prior["plan_sha256"] != sha:
+                    raise InvalidError(
+                        f"plan_revision_conflict:{plan_id} stored "
+                        f"{prior['plan_sha256'][:12]} != {sha[:12]}; "
+                        "a changed plan needs a new plan_id",
+                        {"field": "plan.plan_id", "plan_id": plan_id})
+                if prior["project_id"] != validated_plan["project_id"]:
+                    raise InvalidError(
+                        f"plan_project_conflict:{plan_id}",
+                        {"field": "plan.project_id", "plan_id": plan_id})
+            else:
+                c.execute(
+                    "INSERT INTO build_plans(plan_id, project_id,"
+                    " plan_sha256, plan_json, status, waves_used,"
+                    " calls_used, revision, created_at, updated_at)"
+                    " VALUES (?,?,?,?, 'validated', 0, 0, 0, ?, ?)",
+                    (plan_id, validated_plan["project_id"], sha,
+                     json.dumps(validated_plan, sort_keys=True), ts, ts))
+            for planned in list(validated_plan.get("files") or []) + \
+                    list(validated_plan.get("assets") or []):
+                kind = planned.get("kind") or planned.get("source") \
+                    or "text"
+                c.execute(
+                    "INSERT OR IGNORE INTO plan_files(plan_id, path,"
+                    " owner, verifier, kind, organ, depends_on_json,"
+                    " status, attempts, updated_at)"
+                    " VALUES (?,?,?,?,?,?,?, 'planned', 0, ?)",
+                    (plan_id, planned["path"], planned["owner"],
+                     planned["verifier"], kind, planned.get("organ"),
+                     json.dumps(planned.get("depends_on") or []), ts))
+        return self.get_plan(plan_id)
+
+    def get_plan(self, plan_id: str) -> dict[str, Any] | None:
+        row = self.query_one(
+            "SELECT * FROM build_plans WHERE plan_id = ?", (plan_id,))
+        if row is None:
+            return None
+        out = dict(row)
+        out["plan"] = json.loads(out.pop("plan_json"))
+        return out
+
+    def update_plan_progress(self, plan_id: str, *, waves_used: int,
+                             calls_used: int,
+                             status: str) -> dict[str, Any]:
+        with self.transaction() as c:
+            cur = c.execute(
+                "UPDATE build_plans SET waves_used = ?, calls_used = ?,"
+                " status = ?, revision = revision + 1, updated_at = ?"
+                " WHERE plan_id = ?",
+                (waves_used, calls_used, status, now_iso(), plan_id))
+            if cur.rowcount != 1:
+                raise InvalidError(f"plan not found: {plan_id}")
+        return self.get_plan(plan_id)
+
+    def record_plan_file_result(self, plan_id: str, path: str, *,
+                                status: str, wave: int | None = None,
+                                attempts_delta: int = 0,
+                                sha256: str | None = None,
+                                size: int | None = None,
+                                task_id: str | None = None,
+                                state_key: str | None = None,
+                                reasons: list[Any] | None = None,
+                                artifact: dict[str, Any] | None = None
+                                ) -> dict[str, Any]:
+        """Ledger one planned path's outcome. An accepted path is
+        never downgraded by a later record (resume idempotency: the
+        accepted artifact of record stands)."""
+        with self.transaction() as c:
+            prior = c.execute(
+                "SELECT * FROM plan_files WHERE plan_id = ? AND path = ?",
+                (plan_id, path)).fetchone()
+            if prior is None:
+                raise InvalidError(
+                    f"plan_file_not_planned:{plan_id}:{path}")
+            if prior["status"] == "accepted" and status != "accepted":
+                return self._plan_file_row(prior)
+            c.execute(
+                "UPDATE plan_files SET status = ?,"
+                " attempts = attempts + ?, wave_last = ?,"
+                " artifact_sha256 = COALESCE(?, artifact_sha256),"
+                " bytes = COALESCE(?, bytes),"
+                " task_id = COALESCE(?, task_id),"
+                " state_key = COALESCE(?, state_key),"
+                " last_reasons_json = ?,"
+                " artifact_json = COALESCE(?, artifact_json),"
+                " updated_at = ? WHERE plan_id = ? AND path = ?",
+                (status, attempts_delta, wave, sha256, size, task_id,
+                 state_key, json.dumps(reasons or []),
+                 json.dumps(artifact, sort_keys=True)
+                 if artifact is not None else None,
+                 now_iso(), plan_id, path))
+        row = self.query_one(
+            "SELECT * FROM plan_files WHERE plan_id = ? AND path = ?",
+            (plan_id, path))
+        return self._plan_file_row(row)
+
+    @staticmethod
+    def _plan_file_row(row: Any) -> dict[str, Any]:
+        out = dict(row)
+        out["depends_on"] = json.loads(out.pop("depends_on_json") or "[]")
+        out["last_reasons"] = json.loads(
+            out.pop("last_reasons_json") or "[]")
+        artifact_json = out.pop("artifact_json")
+        out["artifact"] = json.loads(artifact_json) \
+            if artifact_json else None
+        return out
+
+    def list_plan_files(self, plan_id: str) -> list[dict[str, Any]]:
+        return [self._plan_file_row(r) for r in self.query(
+            "SELECT * FROM plan_files WHERE plan_id = ? ORDER BY path",
+            (plan_id,))]
+
+    def accepted_plan_paths(self, plan_id: str) -> list[str]:
+        return [r["path"] for r in self.query(
+            "SELECT path FROM plan_files WHERE plan_id = ?"
+            " AND status = 'accepted' ORDER BY path", (plan_id,))]
+
+    def record_plan_wave(self, plan_id: str, wave: int, *,
+                         status: str,
+                         shared_state_path: str | None = None,
+                         selected: list[str] | None = None,
+                         accepted: list[str] | None = None,
+                         failed: list[str] | None = None,
+                         calls_reserved: int = 0) -> dict[str, Any]:
+        ts = now_iso()
+        finished = ts if status in ("finished", "blocked") else None
+        with self.transaction() as c:
+            c.execute(
+                "INSERT INTO plan_waves(plan_id, wave, status,"
+                " shared_state_path, selected_json, accepted_json,"
+                " failed_json, calls_reserved, started_at, finished_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(plan_id, wave) DO UPDATE SET"
+                " status = excluded.status,"
+                " shared_state_path = COALESCE(excluded.shared_state_path,"
+                " plan_waves.shared_state_path),"
+                " selected_json = excluded.selected_json,"
+                " accepted_json = excluded.accepted_json,"
+                " failed_json = excluded.failed_json,"
+                " calls_reserved = excluded.calls_reserved,"
+                " finished_at = excluded.finished_at",
+                (plan_id, wave, status, shared_state_path,
+                 json.dumps(selected or []), json.dumps(accepted or []),
+                 json.dumps(failed or []), calls_reserved, ts, finished))
+        return self.get_plan_wave(plan_id, wave)
+
+    def get_plan_wave(self, plan_id: str,
+                      wave: int) -> dict[str, Any] | None:
+        row = self.query_one(
+            "SELECT * FROM plan_waves WHERE plan_id = ? AND wave = ?",
+            (plan_id, wave))
+        if row is None:
+            return None
+        out = dict(row)
+        for key in ("selected", "accepted", "failed"):
+            out[key] = json.loads(out.pop(f"{key}_json") or "[]")
+        return out
+
+    def list_plan_waves(self, plan_id: str) -> list[dict[str, Any]]:
+        rows = self.query(
+            "SELECT wave FROM plan_waves WHERE plan_id = ? ORDER BY wave",
+            (plan_id,))
+        return [self.get_plan_wave(plan_id, r["wave"]) for r in rows]
 
     def get_license_state(self) -> dict[str, Any]:
         row = self.query_one("SELECT * FROM license_state WHERE id = 1")

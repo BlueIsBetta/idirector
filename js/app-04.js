@@ -434,6 +434,11 @@
                 // Exact-reply contract (Clara live): minimal prompt
                 // naming the contract; the general thorough/tools
                 // prompt is what produced verbose non-exact replies.
+                if (task.generatedAssets && task.generatedAssets.length) {
+                    basePrompt += '\nGENERATED ASSETS (already produced by the generation socket, verified bytes in the registry -- reference them, never redraw, re-encode, or substitute your own image/SVG): ' +
+                        JSON.stringify(task.generatedAssets) +
+                        '\nUse each asset at its exact path; the app inserts the verified bytes mechanically.';
+                }
                 var __exactPrompt = (!__isSkeleton && !__isChecklistOrder && window.__exactReplyPrompt)
                     ? __exactReplyPrompt(task, mate.name) : null;
                 if (__exactPrompt) { basePrompt = __exactPrompt; type = 'general'; }
@@ -748,6 +753,26 @@
                         task.escalation = 'ESCALATION — auto-retry exhausted after 3 attempts for "' + task.title + '" (' + mate.name + '). Exact intake/verification reasons: ' + verified.errors.join('; ') + '. Operator DENIED the delivery (HAS ERRORS); no approved bundle exists. Director decision needed: change the order, the route, or the seat — the team will not silently keep retrying.';
                         logActivity(task.escalation, 'error');
                         if (window.logFeed) logFeed('escalation', 'Operator', task.escalation, task.id, null);
+                    }
+                }
+                /* FileBytes gate (app-50): the assembled bundle must
+                   re-resolve as verified FileBytes and re-digest to
+                   the exact record digest, or the delivery is denied
+                   by name -- assembly text alone is not proof. */
+                if (type === 'build' && asm && asm.ok && asm.files) {
+                    try {
+                        if (!window.iDirectorPipeline) throw new Error('pipeline_filebytes_unavailable:app-50 not loaded');
+                        var __fb = await window.iDirectorPipeline.resolveFileRecords(asm.files);
+                        var __fbAsm = await window.iDirectorPipeline.assembleFileBytes(__fb,
+                            { project: asm.project, language: asm.language, entry: asm.entry, libraries: asm.libraries });
+                        if (!asm.record || __fbAsm.digest !== asm.record.digest)
+                            throw new Error('pipeline_filebytes_digest_mismatch:' + __fbAsm.digest + '!=' + (asm.record && asm.record.digest));
+                        asm.record.fileBytes = { digest: __fbAsm.digest, files: __fbAsm.manifest.files,
+                            casBackend: window.iDirectorPipeline.registry.cas.backend() };
+                        task.fileBytes = asm.record.fileBytes;
+                    } catch (__fbErr) {
+                        verified = { ok: false, errors: (verified.errors || []).concat([String(__fbErr && __fbErr.message || __fbErr)]) };
+                        logActivity('FileBytes gate denied delivery for "' + task.title + '": ' + verified.errors[verified.errors.length - 1], 'error');
                     }
                 }
                 if (typeof toolResult === 'string' && toolResult.startsWith('save failed')) { verified = { ok: false, errors: [toolResult] }; }

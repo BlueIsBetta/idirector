@@ -36,7 +36,73 @@ from .checkout import (CheckoutService, checkout_missing_labels, make_adapter,
                        validate_checkout_request)
 from .license_email import LicenseEmailError, ResendLicenseMailer
 from .promotion import PromotionMachine
-from .blobs import BlobRegistry, BlobStore, assemble_text_parts
+from .blobs import (BlobRegistry, BlobStore, assemble_text_parts,
+                    seed_registry_from_manifest)
+from .plan import validate_plan
+
+
+
+def _confined_package_reader(package_root: str):
+    """read_bytes(path) confined to package_root: traversal, absolute
+    paths and symlink escapes are refused; size is capped at the blob
+    cap before the bytes are trusted against the manifest."""
+    from .blobs import BLOB_MAX_BYTES
+    root = os.path.realpath(package_root)
+
+    def read_bytes(rel: str) -> bytes:
+        if not isinstance(rel, str) or rel.startswith("/") or "\\" in rel or \
+                any(seg in ("", ".", "..") for seg in rel.split("/")):
+            raise InvalidError(f"registry_seed_path_unsafe:{rel}")
+        full = os.path.realpath(os.path.join(root, *rel.split("/")))
+        if os.path.commonpath([root, full]) != root or \
+                not os.path.isfile(full):
+            raise InvalidError(f"registry_seed_unreadable:{rel}")
+        if os.path.getsize(full) > BLOB_MAX_BYTES:
+            raise InvalidError(f"blob_too_large:{rel}")
+        with open(full, "rb") as fh:
+            return fh.read(BLOB_MAX_BYTES + 1)
+
+    return read_bytes
+
+
+def _seed_blob_registry(registry, package_root: str | None) -> dict[str, Any]:
+    """Seed pinned/generated/vendored entries from the package assembly
+    manifest, verifying + CAS-ingesting the shipped bytes. A missing or
+    unreadable manifest is a named report, never a startup crash and
+    never an invented entry."""
+    if not package_root:
+        return {"seeded": 0, "skipped": 0, "unresolved": 0,
+                "bytes_seeded": 0, "cas_deduped": 0, "by_source": {},
+                "refs": [], "errors": ["registry_seed_manifest_missing"]}
+    manifest_path = os.path.join(package_root, "ASSEMBLY-MANIFEST.json")
+    try:
+        if os.path.getsize(manifest_path) > 2 * 1024 * 1024:
+            raise InvalidError("registry_seed_manifest_too_large")
+        with open(manifest_path, "r", encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except Exception:
+        return {"seeded": 0, "skipped": 0, "unresolved": 0,
+                "bytes_seeded": 0, "cas_deduped": 0, "by_source": {},
+                "refs": [], "errors": ["registry_seed_manifest_unreadable"]}
+    return seed_registry_from_manifest(
+        registry, manifest, _confined_package_reader(package_root))
+
+
+def _rehydrate_blob_registry(registry, rows) -> list[str]:
+    """Load persisted registry rows after the trusted manifest seed.
+    Invalid or conflicting rows are rejected by name (returned), never
+    crash startup and never override a seeded entry."""
+    rejected: list[str] = []
+    for entry in rows:
+        try:
+            registry.register(
+                entry["ref"], path=entry["path"], sha256=entry["sha256"],
+                size=entry["bytes"], media_type=entry["media_type"],
+                source=entry["source"], license=entry["license"],
+                url=entry["url"])
+        except Exception as exc:
+            rejected.append(str(exc))
+    return rejected
 
 
 class AppContext:
@@ -46,7 +112,8 @@ class AppContext:
                  director_bootstrap_code=None,
                  brain_router=None, provider_transports=None,
                  checkout_transport=None, license_mailer=None,
-                 sources_root: str | None = None) -> None:
+                 sources_root: str | None = None,
+                 package_root: str | None = None) -> None:
         self.config_path = config_path
         self.web_root = web_root
         self.config = load_config(config_path) if os.path.exists(config_path) else None
@@ -96,12 +163,24 @@ class AppContext:
         self.blob_store = BlobStore(os.path.join(
             os.path.dirname(os.path.abspath(db_path)), "blobs"))
         self.blob_registry = BlobRegistry(self.blob_store)
-        for _entry in self.db.list_blob_registry():
-            self.blob_registry.register(
-                _entry["ref"], path=_entry["path"],
-                sha256=_entry["sha256"], size=_entry["bytes"],
-                media_type=_entry["media_type"], source=_entry["source"],
-                license=_entry["license"], url=_entry["url"])
+        # Registry seeding (Zoe/Devon): trusted manifest seed first
+        # (pinned/generated/vendored, bytes verified + CAS-ingested),
+        # then persisted rows; a poisoned/conflicting db row is
+        # rejected by name, never overrides the seed or crashes boot.
+        # Seed rows are not persisted -- the manifest is the source of
+        # truth and re-seeds every boot.
+        self.package_root = package_root
+        if self.package_root is None:
+            for _cand in (os.path.dirname(os.path.abspath(web_root)),
+                          os.path.abspath(web_root), os.getcwd()):
+                if os.path.isfile(os.path.join(
+                        _cand, "ASSEMBLY-MANIFEST.json")):
+                    self.package_root = _cand
+                    break
+        self.blob_registry_seed = _seed_blob_registry(
+            self.blob_registry, self.package_root)
+        self.blob_registry_rejected = _rehydrate_blob_registry(
+            self.blob_registry, self.db.list_blob_registry())
         # Director bootstrap: operator/Billy-entered env only; absent => session minting blocked.
         self.director_bootstrap_code = director_bootstrap_code or os.environ.get("IDIRECTOR_DIRECTOR_BOOTSTRAP")
         # Checkout socket: adapter injected (tests), or built from the
@@ -279,10 +358,13 @@ def _safe_rel_path(path: Any) -> str | None:
 
 def _write_artifacts_source(ctx: AppContext, project_id: str,
                             dispatch: dict[str, Any],
-                            augmentation_info: dict[str, Any]) -> tuple[str, list[dict[str, Any]], dict[str, str], list[dict[str, Any]]]:
+                            augmentation_info: dict[str, Any],
+                            plan_mode: bool = False) -> tuple[str, list[dict[str, Any]], dict[str, str], list[dict[str, Any]]]:
     """Write accepted artifacts' parsed files to a fresh source dir for
     BundleService. Rejected artifacts are not merged. Path collisions
-    with different bytes are namespaced by seat, never overwritten."""
+    with different bytes are namespaced by seat, never overwritten --
+    except in plan mode, where a collision is a named conflict and
+    nothing is renamed: the bundle must match the plan exactly."""
     source_dir = os.path.join(ctx.sources_root, f"{project_id}-{uuid.uuid4().hex[:8]}")
     os.makedirs(source_dir, exist_ok=False)
     written: list[dict[str, Any]] = []
@@ -325,6 +407,10 @@ def _write_artifacts_source(ctx: AppContext, project_id: str,
                 conflicts.append({"seat": seat, "path": f.get("path"), "reason": "unsafe_path"})
                 continue
             if rel == "manifest.json":
+                if plan_mode:
+                    conflicts.append({"seat": seat, "path": rel,
+                                      "reason": "plan_manifest_collision"})
+                    continue
                 rel = f"{seat.lower()}/manifest.json"
             if f.get("kind") == "text_part":
                 whole = _assembled.pop(rel, None)
@@ -374,6 +460,8 @@ def _write_artifacts_source(ctx: AppContext, project_id: str,
                 continue
             if rel in seen and seen[rel] != sha:
                 conflicts.append({"seat": seat, "path": rel, "reason": "path_collision"})
+                if plan_mode:
+                    continue  # reject, never rename a planned path
                 rel = f"{seat.lower()}/{rel}"
                 if rel in seen and seen[rel] != sha:
                     rel = f"{seat.lower()}/{art.get('task_id')}/{os.path.basename(rel)}"
@@ -429,9 +517,27 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
                                or not (1 <= len(rounds) <= 12)):
         raise InvalidError("rounds must be a list of 1..12 round objects",
                            {"field": "rounds"})
+    plan = body.get("plan")
+    if plan is not None and rounds:
+        raise InvalidError("send either rounds or a plan, not both",
+                           {"field": "plan"})
+    if plan is not None and (not isinstance(plan, dict)
+                             or plan.get("project_id") != pid):
+        raise InvalidError("plan.project_id must match this project",
+                           {"field": "plan.project_id"})
     demo_cap = None
-    for _ in range(len(rounds) if rounds else 1):
-        demo_cap = ctx.license.reserve_demo_dispatch(pid)
+    if plan is None:
+        for _ in range(len(rounds) if rounds else 1):
+            demo_cap = ctx.license.reserve_demo_dispatch(pid)
+    # Plan mode reserves demo dispatches per author wave inside
+    # dispatch_plan (wave_gate below), so waves cannot bypass the
+    # 5/day demo cap and unused waves are never charged. Validate
+    # first so an invalid plan spends no augmentation/demo slot;
+    # dispatch_plan revalidates deterministically before dispatch.
+    if plan is not None:
+        _refs = {e["ref"] for e in ctx.db.list_blob_registry()}
+        _refs.update(e["ref"] for e in ctx.blob_registry.entries())
+        validate_plan(plan, registry_refs=_refs)
     augmentation = _assistant_augmentation(ctx, project)
     ctx.dispatcher.augment(
         pid,
@@ -446,7 +552,31 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
         + json.dumps(augmentation["augmented_spec"], sort_keys=True)[:4000])
     shared_path = ((ctx.config.get("l43") or {}).get("shared_state_path")
                    if isinstance(ctx.config.get("l43"), dict) else None)
-    if rounds:
+    if plan is not None:
+        registry_refs = {e["ref"] for e in ctx.db.list_blob_registry()}
+        registry_refs.update(e["ref"]
+                             for e in ctx.blob_registry.entries())
+
+        def _resolve_asset(ref, asset):
+            data = ctx.blob_registry.resolve(ref, path=asset["path"])
+            entry = ctx.blob_registry.get(ref) or {}
+            return {"sha256": hashlib.sha256(data).hexdigest(),
+                    "bytes": len(data),
+                    "media_type": entry.get("media_type"),
+                    "source": entry.get("source")
+                    or asset.get("source"),
+                    "ref": ref}
+
+        def _wave_gate(wave):
+            nonlocal demo_cap
+            demo_cap = ctx.license.reserve_demo_dispatch(pid)
+
+        dispatch = ctx.dispatcher.dispatch_plan(
+            pid, plan, ctx.router, actor="Operator",
+            registry_refs=registry_refs,
+            asset_resolver=_resolve_asset,
+            shared_state_path=shared_path, wave_gate=_wave_gate)
+    elif rounds:
         dispatch = ctx.dispatcher.dispatch_rounds(
             pid, rounds, ctx.router, actor="Operator",
             shared_state_path=shared_path)
@@ -455,17 +585,20 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
             pid, str(objective), ctx.router, actor="Operator",
             seats=builder_seats(), shared_state_path=shared_path)
     source_dir, written, owner_map, conflicts = _write_artifacts_source(
-        ctx, pid, dispatch, augmentation["info"])
+        ctx, pid, dispatch, augmentation["info"],
+        plan_mode=plan is not None)
+    if plan is not None:
+        conflicts = list(dispatch.get("conflicts") or []) + conflicts
     created = ctx.bundles.create_bundle(
         pid, None, "Operator", "Assistant", source_dir, owner_map=owner_map)
     # bundle_ready means the whole team landed: a partial aggregation
     # (e.g. 2/15 accepted) keeps its bundle for inspection/repair but
     # the project stays in repair, never bundle_ready.
     aggregation = dispatch.get("aggregation") or {}
-    if rounds:
+    if rounds or plan is not None:
         complete = bool(dispatch.get("complete")) and \
             bool(dispatch.get("is_full_team_dispatch")) and \
-            not dispatch.get("conflicts")
+            not conflicts
     else:
         complete = bool(aggregation.get("complete")) and \
             aggregation.get("accepted_count") == len(builder_seats()) and \

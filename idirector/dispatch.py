@@ -23,6 +23,11 @@ from .contracts import (finish_reason_error, parse_deliverable_contract,
 from .blobs import (BLOB_B64_MAX_BYTES, assemble_text_parts,
                     validate_blob_ref, validate_text_part)
 from .reviews import parse_structured_review
+from .plan import plan_complete, ready_tasks, validate_plan
+from .plan_scheduler import (affordable_wave, plan_aggregation,
+                             plan_state_key, select_wave,
+                             summarize_plan_files,
+                             wave_shared_state_path)
 
 
 def _uid(prefix: str) -> str:
@@ -61,8 +66,12 @@ class SharedTeamState:
     each other's records. overlapping_seats is filled in at finalize()
     from the recorded monotonic intervals."""
 
-    def __init__(self, path: str, project_id: str) -> None:
+    def __init__(self, path: str, project_id: str, *,
+                 wave: int | None = None,
+                 plan_id: str | None = None) -> None:
         self.path = os.path.abspath(path)
+        self.wave = wave
+        self.plan_id = plan_id
         self._lock = threading.Lock()
         self._records: dict[str, dict[str, Any]] = {}
         self._data: dict[str, Any] = {
@@ -72,6 +81,15 @@ class SharedTeamState:
             "proseApproved": 0,
             "seats": {},
         }
+        if wave is not None:
+            # Per-wave state: records are keyed
+            # "<plan_id>:wave-<n>:<member>" (plan_scheduler) so one
+            # wave's record can never overwrite another wave's, even
+            # for the same seat. Legacy single-wave runs keep the
+            # plain member keys and exact legacy record shape.
+            self._data["wave"] = wave
+            self._data["plan_id"] = plan_id
+            self._data["mode"] = "plan_wave"
         parent = os.path.dirname(self.path)
         if parent:
             os.makedirs(parent, exist_ok=True)
@@ -89,6 +107,11 @@ class SharedTeamState:
     def _public(rec: dict[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in rec.items() if not k.startswith("_")}
 
+    def _key(self, member: str) -> str:
+        if self.wave is None:
+            return member
+        return plan_state_key(self.plan_id or "", self.wave, member)
+
     def record_start(self, member: str, task_id: str) -> None:
         rec = {
             "member": member,
@@ -103,32 +126,39 @@ class SharedTeamState:
             "_started_mono": time.monotonic(),
             "_finished_mono": None,
         }
+        key = self._key(member)
+        if self.wave is not None:
+            rec.update({"wave": self.wave, "plan_id": self.plan_id,
+                        "state_key": key})
         with self._lock:
-            self._records[member] = rec
-            self._data["seats"][member] = self._public(rec)
+            self._records[key] = rec
+            self._data["seats"][key] = self._public(rec)
             self._write_locked()
 
     def record_finish(self, member: str, status: str, verdict: str | None) -> None:
+        key = self._key(member)
         with self._lock:
-            rec = self._records[member]
+            rec = self._records[key]
             rec["finished_at"] = _iso_ms()
             rec["_finished_mono"] = time.monotonic()
             rec["status"] = status
             rec["verdict"] = verdict
             rec["duration_ms"] = round(
                 (rec["_finished_mono"] - rec["_started_mono"]) * 1000, 3)
-            self._data["seats"][member] = self._public(rec)
+            self._data["seats"][key] = self._public(rec)
             self._write_locked()
 
     def finalize(self, seat_order: list[str], peak_concurrent: int) -> list[dict[str, Any]]:
         """Compute overlapping_seats from actual intervals, persist, and
         return public records in seat order."""
         with self._lock:
-            records = [self._records[m] for m in seat_order if m in self._records]
+            records = [self._records[self._key(m)] for m in seat_order
+                       if self._key(m) in self._records]
             overlaps = compute_overlapping_seats(records)
             for rec in records:
                 rec["overlapping_seats"] = overlaps[rec["member"]]
-                self._data["seats"][rec["member"]] = self._public(rec)
+                self._data["seats"][self._key(rec["member"])] = \
+                    self._public(rec)
             self._data["peak_concurrent"] = peak_concurrent
             self._data["finalized_at"] = _iso_ms()
             self._write_locked()
@@ -389,7 +419,8 @@ class Dispatcher:
         return files
 
     def _aggregate(self, project_id: str, artifacts: list[dict[str, Any]],
-                   actor: str = "Operator") -> dict[str, Any]:
+                   actor: str = "Operator",
+                   min_accepted: int = 2) -> dict[str, Any]:
         """Operator aggregation: merged manifest entries for accepted
         artifacts only. Refuses (named error) below 2 accepted. A partial
         aggregation (e.g. 2/15) is labelled complete=False with its exact
@@ -425,14 +456,15 @@ class Dispatcher:
             "incomplete_seats": incomplete,
             "proseApproved": 0,
         }
-        if accepted < 2:
+        if accepted < min_accepted:
             self.events.record("operator.aggregation_refused", actor, "project",
                                project_id, aggregation)
             raise AggregationRefusedError(
-                f"Operator aggregation refused: fewer than 2 accepted artifacts "
-                f"(accepted={accepted}, required=2)",
+                f"Operator aggregation refused: fewer than {min_accepted} "
+                f"accepted artifacts (accepted={accepted}, "
+                f"required={min_accepted})",
                 field="aggregation.accepted_count",
-                accepted_count=accepted, required=2,
+                accepted_count=accepted, required=min_accepted,
                 rejected_count=aggregation["rejected_count"],
                 entries=entries, proseApproved=0,
             )
@@ -665,7 +697,12 @@ class Dispatcher:
                       deliverable: str = "structured artifact",
                       shared_state_path: str | None = None,
                       max_workers: int | None = None,
-                      max_output_tokens: int | None = None) -> dict[str, Any]:
+                      max_output_tokens: int | None = None,
+                      assignments: dict[str, dict[str, Any]] | None = None,
+                      wave: int | None = None,
+                      plan_id: str | None = None,
+                      max_attempts: int = 2,
+                      min_accepted: int = 2) -> dict[str, Any]:
         """Dispatch all named builder seats CONCURRENTLY (thread pool, one
         worker per seat by default) through the configured provider router.
         Tasks/contracts/claims are created first, then every seat runs in
@@ -693,9 +730,21 @@ class Dispatcher:
         team = list(seats) if seats else builder_seats()
         if not team:
             raise BlockedError("no builder seats configured", field="assignments.seats")
-        if len(team) < 2:
+        if len(team) < 2 and not assignments:
             raise InvalidError("team dispatch requires at least two distinct seats for owner/verifier",
                                {"field": "seats"})
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) \
+                or not 1 <= max_attempts <= 3:
+            raise InvalidError("max_attempts must be an int in 1..3",
+                               {"field": "max_attempts"})
+        if isinstance(min_accepted, bool) or not isinstance(min_accepted, int) \
+                or min_accepted < 0:
+            raise InvalidError("min_accepted must be an int >= 0",
+                               {"field": "min_accepted"})
+        if wave is not None and not plan_id:
+            raise InvalidError("plan_id required with wave (per-wave "
+                               "state keys are plan-scoped)",
+                               {"field": "plan_id"})
         if len(set(team)) != len(team):
             raise InvalidError("team dispatch seats must be distinct (shared-state records are per member)",
                                {"field": "seats", "seats": team})
@@ -719,7 +768,8 @@ class Dispatcher:
         route_kwargs: dict[str, Any] = (
             {"max_output_tokens": max_output_tokens}
             if max_output_tokens is not None else {})
-        shared = SharedTeamState(shared_state_path, project_id)
+        shared = SharedTeamState(shared_state_path, project_id,
+                                 wave=wave, plan_id=plan_id)
         # Setup phase (sequential): every task/contract/claim exists
         # before any seat starts, so the parallel phase is pure seat work
         # and project-status revision updates cannot race.
@@ -737,31 +787,54 @@ class Dispatcher:
         dispatch_scope = "full_team" if is_full_team else "subset"
         missing_builder_seats = [s for s in all_builders if s not in team]
         for i, seat in enumerate(team):
-            verifier = team[(i + 1) % len(team)]
-            if verifier == seat:
-                raise InvalidError("owner and verifier must be distinct seats",
-                                   {"field": "verifier", "owner": seat})
+            # Plan waves pass per-seat assignments: the plan-named
+            # verifier and that seat's own objective/deliverable.
+            # Without assignments the legacy rotation + shared
+            # objective are byte-for-byte the old behavior.
+            assignment = (assignments or {}).get(seat) or {}
+            verifier = assignment.get("verifier") or team[(i + 1) % len(team)]
+            seat_objective = str(assignment.get("objective") or objective)
+            seat_deliverable = str(assignment.get("deliverable")
+                                   or deliverable)
+            if verifier == seat or verifier not in builder_seats():
+                raise InvalidError("owner and verifier must be distinct "
+                                   "builder seats",
+                                   {"field": "verifier", "owner": seat,
+                                    "verifier": verifier})
             t = self.create_task(
-                project_id, f"{seat}: {objective[:60]}", "team-work", seat, verifier, actor=actor,
+                project_id,
+                str(assignment.get("title")
+                    or f"{seat}: {seat_objective[:60]}"),
+                "team-work", seat, verifier, actor=actor,
             )
-            seat_contract = parse_deliverable_contract(
-                objective + "\n" + str(deliverable), seat)
+            seat_contract = assignment["seat_contract"] \
+                if "seat_contract" in assignment else \
+                parse_deliverable_contract(
+                    seat_objective + "\n" + seat_deliverable, seat)
             contract = {
                 "task_id": t["id"],
                 "seat": seat,
                 "verifier": verifier,
-                "objective": objective,
-                "deliverable": deliverable,
+                "objective": seat_objective,
+                "deliverable": seat_deliverable,
                 "seat_contract": seat_contract,
                 "require_structured": True,
                 "proseApproved": 0,
             }
+            if wave is not None:
+                contract.update({
+                    "wave": wave, "plan_id": plan_id,
+                    "state_key": plan_state_key(plan_id or "", wave, seat),
+                    "planned_path": assignment.get("planned_path"),
+                })
             self.events.record("team.contract", actor, "task", t["id"], contract)
             claimed = self.claim(t["id"], seat)
             contract_block = self._contract_block(seat, seat_contract)
             system = (f"You are seat {seat}. " + contract_block)
             specs.append({
                 "seat": seat, "verifier": verifier, "task": t,
+                "objective": seat_objective,
+                "deliverable": seat_deliverable,
                 "claimed": claimed, "seat_contract": seat_contract,
                 "contract_block": contract_block, "system": system,
                 "ledger_rows": [], "attempts": [],
@@ -777,9 +850,14 @@ class Dispatcher:
             system = spec["system"]
             ledger_rows = spec["ledger_rows"]
             attempts = spec["attempts"]
-            prompt = objective
+            seat_objective = spec["objective"]
+            seat_deliverable = spec["deliverable"]
+            prompt = seat_objective
             artifact = review = routed = rev_routed = None
-            for attempt_no in (1, 2):  # initial + one bounded repair retry
+            # Default 2 = initial + one bounded repair retry (legacy).
+            # Plan waves pass 1: the scheduler owns repairs across
+            # waves so budget/attempt accounting stays exact.
+            for attempt_no in range(1, max_attempts + 1):
                 try:
                     routed = router.route(seat, prompt, system=system,
                                           **route_kwargs)
@@ -836,7 +914,8 @@ class Dispatcher:
                         "below, and only against them. Return a JSON object with keys: "
                         "verdict (accepted|rejected), checks (list of "
                         "{name, passed, detail}), reasons (list). "
-                        f"Objective: {objective}\nDeliverable: {deliverable}\n"
+                        f"Objective: {seat_objective}\n"
+                        f"Deliverable: {seat_deliverable}\n"
                         + contract_block + "\n"
                         "Judge only the stated contract: when the contract bounds the "
                         "seat to one contribution file, that file IS the complete "
@@ -908,7 +987,8 @@ class Dispatcher:
                         "fallback_reason": rev_routed.get("fallback_reason"), "latency_ms": rev_routed.get("latency_ms"),
                         "result": "review", "label": rev_routed.get("evidence_label"),
                     })
-                if review.get("verdict") == "accepted" or attempt_no == 2:
+                if review.get("verdict") == "accepted" \
+                        or attempt_no == max_attempts:
                     break
                 # Owning-seat repair: same seat, reviewer feedback verbatim.
                 feedback = json.dumps({"checks": review.get("checks", []),
@@ -922,7 +1002,7 @@ class Dispatcher:
                               if any(e.startswith("truncated:")
                                      for e in deterministic_errors) else "")
                 prompt = (f"REPAIR: your previous artifact for this objective was REJECTED "
-                          f"by verifier {verifier}. Objective: {objective}\n"
+                          f"by verifier {verifier}. Objective: {seat_objective}\n"
                           f"Reviewer feedback (checks/reasons): {feedback}\n"
                           f"Previous artifact: {content}\n"
                           + contract_block + " "
@@ -1064,7 +1144,11 @@ class Dispatcher:
         for outcome in outcomes:
             rec = by_member[outcome["seat"]]
             outcome["result"].update({
-                "mode": "parallel_team",
+                "mode": "plan_wave" if wave is not None else "parallel_team",
+                "wave": wave, "plan_id": plan_id,
+                "state_key": (plan_state_key(plan_id or "", wave,
+                                             outcome["seat"])
+                              if wave is not None else outcome["seat"]),
                 "dispatch_scope": dispatch_scope,
                 "is_full_team_dispatch": is_full_team,
                 "started_at": rec["started_at"],
@@ -1095,7 +1179,9 @@ class Dispatcher:
         # Operator aggregation over the team results; refuses below 2
         # accepted (named AggregationRefusedError), proseApproved 0.
         try:
-            aggregation = self._aggregate(project_id, artifacts, actor=actor)
+            aggregation = self._aggregate(project_id, artifacts,
+                                          actor=actor,
+                                          min_accepted=min_accepted)
             aggregation = {**aggregation,
                            "dispatch_scope": dispatch_scope,
                            "is_full_team_dispatch": is_full_team,
@@ -1113,7 +1199,8 @@ class Dispatcher:
         return {
             "project_id": project_id,
             "objective": objective,
-            "mode": "parallel_team",
+            "mode": "plan_wave" if wave is not None else "parallel_team",
+            "wave": wave, "plan_id": plan_id,
             "dispatch_scope": dispatch_scope,
             "is_full_team_dispatch": is_full_team,
             "builder_seats_total": len(all_builders),
@@ -1130,4 +1217,476 @@ class Dispatcher:
             "shared_state_path": shared.path,
             "peak_concurrent": concurrency["peak"],
             "evidence_label": "live" if labels == {"live"} else ("fixture" if "fixture" in labels else "blocked"),
+        }
+
+    # ---- plan dispatch: Wave-0 plan -> author waves (scheduler) ----
+    def dispatch_plan(self, project_id: str, plan: dict[str, Any],
+                      router: Any, *, actor: str = "Operator",
+                      registry_refs: Any = None,
+                      asset_resolver: Any = None,
+                      approved_max_est_bytes: int | None = None,
+                      shared_state_path: str | None = None,
+                      max_workers: int | None = None,
+                      max_output_tokens: int | None = None,
+                      max_waves: int | None = None,
+                      max_calls: int | None = None,
+                      wave_gate: Any = None) -> dict[str, Any]:
+        """Run a validated Wave-0 plan in author waves until complete,
+        exhausted, or budget-blocked. The DB plan ledger is the source
+        of truth: accepted paths are never re-authored on resume, and
+        attempts/calls/waves persist across runs of the same plan_id
+        + plan_sha256 (a changed plan is a new revision and is
+        refused under the same plan_id by db.save_plan).
+
+        Each wave: ready files (deps accepted) with distinct owners,
+        trimmed to the remaining call budget (author+verifier reserved
+        per task), dispatched in parallel via dispatch_team with the
+        plan-named verifier and a per-seat objective naming exactly
+        the planned file. Repairs are scheduler-owned across waves
+        (dispatch_team max_attempts=1): a rejected task re-enters a
+        later wave with the verifier/deterministic reasons verbatim,
+        at most budgets.max_repairs_per_task times, then is exhausted
+        named and its dependents stay waiting. Assets are resolved
+        mechanically through asset_resolver(ref, asset) -> record
+        {sha256, bytes, media_type, source, ref}; no resolver or a
+        failed resolve is a named conflict, never a seat substitute.
+        wave_gate(wave), when given, runs before each author wave
+        (api.py reserves one demo dispatch per wave there); a
+        BlockedError from it stops the run incomplete and resumable.
+        Complete only via plan_aggregation + plan_complete: partial
+        is labelled exact fraction, never bundle-ready."""
+        if actor != "Operator":
+            raise InvalidError("only Operator dispatches the plan",
+                               {"field": "actor", "actor": actor})
+        if router is None:
+            raise BlockedError("router required for plan dispatch",
+                               field="providers")
+        project = self.db.get_project(project_id)
+        if project["status"] in (ProjectStatus.CANCELLED.value,
+                                 ProjectStatus.DELIVERED.value):
+            raise InvalidError(
+                f"cannot dispatch plan in project status "
+                f"{project['status']}")
+        if not isinstance(plan, dict) \
+                or plan.get("project_id") != project_id:
+            raise InvalidError(
+                "plan.project_id must match the dispatched project",
+                {"field": "plan.project_id",
+                 "plan_project_id": (plan or {}).get("project_id")
+                 if isinstance(plan, dict) else None,
+                 "project_id": project_id})
+        validated = validate_plan(
+            plan, registry_refs=registry_refs,
+            approved_max_est_bytes=approved_max_est_bytes)
+        budgets = validated["budgets"]
+        eff_max_waves = budgets["max_waves"]
+        eff_max_calls = budgets["max_calls"]
+        for name, override in (("max_waves", max_waves),
+                               ("max_calls", max_calls)):
+            if override is not None:
+                if isinstance(override, bool) \
+                        or not isinstance(override, int) or override < 1:
+                    raise InvalidError(f"{name} must be a positive int",
+                                       {"field": name})
+                if name == "max_waves":
+                    eff_max_waves = min(eff_max_waves, override)
+                else:
+                    eff_max_calls = min(eff_max_calls, override)
+        max_attempts = 1 + budgets["max_repairs_per_task"]
+        plan_id = validated["plan_id"]
+        stored = self.db.save_plan(validated)
+        waves_used = int(stored.get("waves_used") or 0)
+        calls_used = int(stored.get("calls_used") or 0)
+        self.events.record("operator.plan_validated", actor, "project",
+                           project_id, {
+                               "plan_id": plan_id,
+                               "plan_sha256": validated["plan_sha256"],
+                               "est_total_bytes":
+                                   validated["est_total_bytes"],
+                               "files": len(validated["files"]),
+                               "assets": len(validated.get("assets") or []),
+                               "max_waves": eff_max_waves,
+                               "max_calls": eff_max_calls,
+                               "proseApproved": 0})
+        base_state = shared_state_path
+        if base_state is None:
+            db_path = getattr(self.db, "path", None)
+            if db_path and db_path != ":memory:":
+                base_state = os.path.join(
+                    os.path.dirname(os.path.abspath(db_path)),
+                    f"shared-state-{project_id}.json")
+            else:
+                base_state = os.path.join(
+                    tempfile.gettempdir(),
+                    f"idirector-shared-state-{project_id}.json")
+        conflicts: list[dict[str, Any]] = []
+        wave_results: list[dict[str, Any]] = []
+        run_artifacts: list[dict[str, Any]] = []
+        ledger_rows: list[dict[str, Any]] = []
+        seat_failures: list[dict[str, Any]] = []
+        stop_reason: str | None = None
+
+        def ledger() -> dict[str, dict[str, Any]]:
+            return {r["path"]: r
+                    for r in self.db.list_plan_files(plan_id)}
+
+        def accepted_records() -> dict[str, dict[str, Any]]:
+            return {p: r for p, r in ledger().items()
+                    if r["status"] == "accepted"}
+
+        # Assets: mechanical resolution, credited to the plan
+        # owner/verifier only when the resolver verifies the bytes.
+        for asset in validated.get("assets") or []:
+            if asset["path"] in accepted_records():
+                continue
+            record = None
+            if asset_resolver is not None:
+                try:
+                    record = asset_resolver(asset.get("ref"), asset)
+                except Exception as exc:  # named, never substituted
+                    conflicts.append({"path": asset["path"],
+                                      "seat": asset["owner"],
+                                      "reason": "asset_unresolved",
+                                      "detail": str(exc)})
+            else:
+                conflicts.append({"path": asset["path"],
+                                  "seat": asset["owner"],
+                                  "reason": "asset_unresolved",
+                                  "detail": "no asset resolver wired"})
+            if not record:
+                continue
+            blob_file = {"path": asset["path"], "kind": "blob_ref",
+                         "blob": {"sha256": record.get("sha256"),
+                                  "bytes": record.get("bytes"),
+                                  "media_type": record.get("media_type"),
+                                  "source": record.get("source")
+                                  or asset.get("source"),
+                                  "ref": record.get("ref")
+                                  or asset.get("ref")},
+                         "sha256": record.get("sha256"),
+                         "bytes": record.get("bytes")}
+            summary = summarize_plan_files(asset, [blob_file])
+            if summary["errors"]:
+                conflicts.append({"path": asset["path"],
+                                  "seat": asset["owner"],
+                                  "reason": "asset_record_invalid",
+                                  "detail": "; ".join(summary["errors"])})
+                continue
+            self.db.record_plan_file_result(
+                plan_id, asset["path"], status="accepted",
+                wave=waves_used + 1, sha256=summary["sha256"],
+                size=summary["bytes"],
+                state_key=plan_state_key(plan_id, waves_used + 1,
+                                         asset["owner"]),
+                artifact={"seat": asset["owner"],
+                          "verifier": asset["verifier"],
+                          "task_id": None, "verdict": "accepted",
+                          "files": [blob_file],
+                          "content_sha256": summary["sha256"],
+                          "proseApproved": 0})
+
+        while stop_reason is None:
+            rows = ledger()
+            accepted = {p for p, r in rows.items()
+                        if r["status"] == "accepted"}
+            if plan_complete(validated, accepted):
+                break
+            wave = waves_used + 1
+            if wave > eff_max_waves:
+                stop_reason = "max_waves_exceeded"
+                break
+            attempts = {p: int(r.get("attempts") or 0)
+                        for p, r in rows.items()}
+            selection = select_wave(validated["files"], accepted,
+                                    attempts=attempts,
+                                    max_attempts=max_attempts)
+            if not selection["selected"]:
+                stop_reason = ("tasks_exhausted" if selection["exhausted"]
+                               else "dependencies_waiting")
+                wave_results.append({"wave": wave, "selected": [],
+                                     "deferred": selection["deferred"],
+                                     "exhausted": selection["exhausted"],
+                                     "waiting": selection["waiting"],
+                                     "stop_reason": stop_reason})
+                break
+            afford = affordable_wave(selection["selected"], calls_used,
+                                     eff_max_calls)
+            if not afford["kept"]:
+                stop_reason = "budget_exceeded"
+                break
+            selected = afford["kept"]
+            if wave_gate is not None:
+                try:
+                    wave_gate(wave)
+                except BlockedError as exc:
+                    stop_reason = "wave_gate_blocked"
+                    conflicts.append({"wave": wave,
+                                      "reason": "wave_gate_blocked",
+                                      "detail": str(exc),
+                                      "missing": self._missing(exc)})
+                    break
+            accepted_sha = {p: rows[p].get("artifact_sha256")
+                            for p in accepted}
+            assignments: dict[str, dict[str, Any]] = {}
+            for planned in selected:
+                prior = rows.get(planned["path"]) or {}
+                feedback = prior.get("last_reasons") or []
+                deps = {d: accepted_sha.get(d)
+                        for d in planned.get("depends_on") or []}
+                objective = (
+                    f"Plan {plan_id} wave {wave}. Build exactly the "
+                    f"planned file: `{planned['path']}` "
+                    f"(organ {planned.get('organ')}, kind "
+                    f"{planned.get('kind')}, estimated "
+                    f"{planned.get('est_bytes')} bytes). Acceptance: "
+                    + "; ".join(planned.get("acceptance") or [])
+                    + f". Interface refs: "
+                    f"{planned.get('interface_refs') or []}. "
+                    f"Accepted dependencies (path: sha256): "
+                    f"{json.dumps(deps, sort_keys=True)}. Deliver only "
+                    f"that planned file and no other file; a text file "
+                    f"over 24,576 bytes uses contiguous text_part "
+                    f"records for that same planned file; a blob/pinned "
+                    f"file uses one blob_ref record naming ref "
+                    f"{planned.get('ref')!r}, never inline bytes.")
+                if feedback:
+                    objective += (
+                        " REPAIR: the previous attempt was rejected; "
+                        "fix every named reason and change nothing "
+                        "else. Reasons: "
+                        + json.dumps(feedback))
+                assignments[planned["owner"]] = {
+                    "verifier": planned["verifier"],
+                    "objective": objective,
+                    "deliverable": f"planned file {planned['path']}",
+                    "title": f"{planned['owner']}: wave {wave} "
+                             f"{planned['path']}",
+                    "planned_path": planned["path"],
+                    "seat_contract": None,
+                }
+            state_path = wave_shared_state_path(base_state, wave)
+            self.db.record_plan_wave(
+                plan_id, wave, status="running",
+                shared_state_path=state_path,
+                selected=[p["path"] for p in selected],
+                calls_reserved=afford["reserved_calls"])
+            try:
+                result = self.dispatch_team(
+                    project_id,
+                    f"Plan {plan_id} wave {wave}",
+                    router, actor=actor,
+                    seats=[p["owner"] for p in selected],
+                    deliverable="planned file per assignment",
+                    shared_state_path=state_path,
+                    max_workers=max_workers,
+                    max_output_tokens=max_output_tokens,
+                    assignments=assignments, wave=wave, plan_id=plan_id,
+                    max_attempts=1, min_accepted=0)
+            except BlockedError as exc:
+                # Total provider outage this wave: attempts are not
+                # burned (no artifact was judged), reserved calls are
+                # counted conservatively, run stops resumable.
+                calls_used += afford["reserved_calls"]
+                waves_used = wave
+                self.db.record_plan_wave(
+                    plan_id, wave, status="blocked",
+                    shared_state_path=state_path,
+                    selected=[p["path"] for p in selected],
+                    failed=[p["path"] for p in selected],
+                    calls_reserved=afford["reserved_calls"])
+                self.db.update_plan_progress(
+                    plan_id, waves_used=waves_used,
+                    calls_used=calls_used, status="blocked")
+                conflicts.append({"wave": wave,
+                                  "reason": "provider_blocked",
+                                  "detail": str(exc),
+                                  "missing": self._missing(exc)})
+                stop_reason = "provider_blocked"
+                break
+            ledger_rows.extend(result.get("ledger") or [])
+            calls_used += len(result.get("ledger") or [])
+            seat_failures.extend(result.get("seat_failures") or [])
+            by_owner = {p["owner"]: p for p in selected}
+            wave_accepted: list[str] = []
+            wave_failed: list[str] = []
+            for artifact in result.get("artifacts", []):
+                planned = by_owner[artifact["seat"]]
+                files = list(artifact.get("files") or [])
+                # Merge stored text_parts so a continuation attempt
+                # can complete a chunked file across waves; new
+                # parts are recorded first (duplicate = conflict).
+                part_records = [f for f in files
+                                if f.get("kind") == "text_part"]
+                if part_records:
+                    for rec in part_records:
+                        try:
+                            self.db.record_part(project_id, rec,
+                                                seat=artifact["seat"])
+                        except Exception as exc:
+                            conflicts.append({
+                                "wave": wave, "path": planned["path"],
+                                "seat": artifact["seat"],
+                                "reason": "text_part_duplicate_conflict",
+                                "detail": str(exc)})
+                    stored_parts = self.db.list_parts(
+                        project_id, planned["path"])
+                    seen_parts = {(f["part"]["index"], f["content"])
+                                  for f in part_records}
+                    files = [f for f in files
+                             if f.get("kind") != "text_part"] + [
+                                 f for f in stored_parts
+                                 if (f["part"]["index"], f["content"])
+                                 not in seen_parts] + part_records
+                summary = summarize_plan_files(planned, files)
+                if not summary["errors"] and planned.get("kind") in (
+                        "blob", "pinned"):
+                    # A blob_ref is only a claim until the registry
+                    # resolver verifies the actual bytes match it.
+                    verified = None
+                    if asset_resolver is not None:
+                        try:
+                            verified = asset_resolver(
+                                planned.get("ref"), planned)
+                        except Exception as exc:
+                            summary = {"errors": [
+                                f"blob_unresolved:{planned['path']}:{exc}"]}
+                    if asset_resolver is None:
+                        summary = {"errors": [
+                            f"blob_unverified:{planned['path']} no "
+                            "asset resolver wired"]}
+                    elif verified and (verified.get("sha256")
+                                       != summary.get("sha256")
+                                       or verified.get("bytes")
+                                       != summary.get("bytes")):
+                        summary = {"errors": [
+                            f"blob_registry_mismatch:{planned['path']}"]}
+                reasons = list(artifact.get("review_reasons") or [])
+                verdict = artifact.get("verdict")
+                if verdict == "accepted" and summary["errors"]:
+                    # Deterministic plan-ownership fail overrides a
+                    # verifier accept; recorded, never merged.
+                    verdict = "rejected"
+                    reasons = summary["errors"] + reasons
+                    conflicts.append({
+                        "wave": wave, "path": planned["path"],
+                        "seat": artifact["seat"],
+                        "reason": "plan_artifact_invalid",
+                        "detail": "; ".join(summary["errors"])})
+                elif verdict != "accepted" and summary["errors"]:
+                    reasons = summary["errors"] + reasons
+                status = "accepted" if verdict == "accepted" else (
+                    "blocked" if verdict in ("blocked", "failed")
+                    else "rejected")
+                stored_artifact = None
+                if status == "accepted":
+                    stored_artifact = {
+                        "seat": artifact["seat"],
+                        "verifier": planned["verifier"],
+                        "task_id": artifact.get("task_id"),
+                        "verdict": "accepted", "files": files,
+                        "content": artifact.get("content"),
+                        "content_sha256":
+                            artifact.get("content_sha256"),
+                        "proseApproved": 0}
+                    wave_accepted.append(planned["path"])
+                else:
+                    wave_failed.append(planned["path"])
+                self.db.record_plan_file_result(
+                    plan_id, planned["path"], status=status, wave=wave,
+                    attempts_delta=1,
+                    sha256=summary.get("sha256"),
+                    size=summary.get("bytes"),
+                    task_id=artifact.get("task_id"),
+                    state_key=plan_state_key(plan_id, wave,
+                                             artifact["seat"]),
+                    reasons=reasons, artifact=stored_artifact)
+                run_artifacts.append({**artifact, "wave": wave,
+                                      "planned_path": planned["path"],
+                                      "plan_verdict": verdict,
+                                      "plan_errors": summary["errors"]})
+            waves_used = wave
+            self.db.record_plan_wave(
+                plan_id, wave, status="finished",
+                shared_state_path=state_path,
+                selected=[p["path"] for p in selected],
+                accepted=wave_accepted, failed=wave_failed,
+                calls_reserved=afford["reserved_calls"])
+            self.db.update_plan_progress(
+                plan_id, waves_used=waves_used, calls_used=calls_used,
+                status="working")
+            wave_results.append({
+                "wave": wave,
+                "selected": [p["path"] for p in selected],
+                "deferred": selection["deferred"],
+                "exhausted": selection["exhausted"],
+                "waiting": selection["waiting"],
+                "budget_dropped": afford["dropped"],
+                "accepted": wave_accepted, "failed": wave_failed,
+                "shared_state_path": state_path,
+                "state_keys": [plan_state_key(plan_id, wave, p["owner"])
+                               for p in selected],
+                "aggregation": result.get("aggregation"),
+                "seat_failures": result.get("seat_failures"),
+            })
+            self.events.record("operator.plan_wave", actor, "project",
+                               project_id, {
+                                   "plan_id": plan_id, "wave": wave,
+                                   "selected": [p["path"]
+                                                for p in selected],
+                                   "accepted": wave_accepted,
+                                   "failed": wave_failed,
+                                   "calls_used": calls_used,
+                                   "proseApproved": 0})
+
+        records = accepted_records()
+        aggregation = plan_aggregation(validated, records, conflicts)
+        complete = bool(aggregation["complete"]) and plan_complete(
+            validated, records.keys())
+        if stop_reason is None and not complete:
+            stop_reason = "incomplete"
+        status = "complete" if complete else (
+            "blocked" if stop_reason in ("provider_blocked",
+                                         "wave_gate_blocked",
+                                         "budget_exceeded",
+                                         "max_waves_exceeded")
+            else "repair")
+        self.db.update_plan_progress(plan_id, waves_used=waves_used,
+                                     calls_used=calls_used,
+                                     status=status)
+        # Artifacts for bundle writing: every accepted planned file
+        # (this run + resumed ledger), then this run's non-accepted.
+        artifacts: list[dict[str, Any]] = []
+        for path in sorted(records):
+            stored_artifact = records[path].get("artifact")
+            if stored_artifact:
+                artifacts.append(stored_artifact)
+        artifacts.extend(a for a in run_artifacts
+                         if a.get("plan_verdict") != "accepted")
+        owners_done = aggregation["owners_contributed"]
+        all_builders = builder_seats()
+        self.events.record("operator.plan_aggregation", actor, "project",
+                           project_id, {**aggregation,
+                                        "complete": complete,
+                                        "stop_reason": stop_reason,
+                                        "waves_used": waves_used,
+                                        "calls_used": calls_used})
+        return {
+            "project_id": project_id, "mode": "plan_team",
+            "plan_id": plan_id,
+            "plan_sha256": validated["plan_sha256"],
+            "dispatch_scope": "plan_full_team" if complete
+            else "plan_incomplete",
+            "is_full_team_dispatch": owners_done == sorted(all_builders),
+            "builder_seats_total": len(all_builders),
+            "seats_dispatched": len(owners_done),
+            "seats": owners_done,
+            "missing_builder_seats": [s for s in all_builders
+                                      if s not in owners_done],
+            "waves": wave_results, "waves_used": waves_used,
+            "max_waves": eff_max_waves,
+            "calls_used": calls_used, "max_calls": eff_max_calls,
+            "artifacts": artifacts, "aggregation": aggregation,
+            "complete": complete, "stop_reason": stop_reason,
+            "conflicts": conflicts, "ledger": ledger_rows,
+            "seat_failures": seat_failures, "proseApproved": 0,
         }

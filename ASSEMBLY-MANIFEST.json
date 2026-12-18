@@ -2,12 +2,12 @@
   "authorship": "iDIRECTOR by Billy Fouts",
   "generated": "2026-12-18",
   "tree": "getidirector.com",
-  "total_files_in_tree": 224,
-  "listed_files": 223,
+  "total_files_in_tree": 228,
+  "listed_files": 227,
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12389632,
+  "total_bytes_listed": 12508100,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -397,8 +397,8 @@
     },
     {
       "path": "idirector/api.py",
-      "bytes": 44890,
-      "sha256": "bd72044af0492c3fb0e885017da04bb4939adb806211d1455f21eb5357ea2705"
+      "bytes": 51258,
+      "sha256": "3ebdb49ddbdfc6286f2ec2b8c48579eae1b5be4f1385828a6e83335aa19c61a8"
     },
     {
       "path": "idirector/augmentation.py",
@@ -412,8 +412,8 @@
     },
     {
       "path": "idirector/blobs.py",
-      "bytes": 16810,
-      "sha256": "82a6e1293dad773c49edc47e95eecbe8a24c5728ece85dc5af7a00ee21c991c3"
+      "bytes": 33070,
+      "sha256": "d23c02939e5911eabc20a96939458c3ca144372cfc0cef1cc8155f9b00d78719"
     },
     {
       "path": "idirector/bundles.py",
@@ -452,8 +452,8 @@
     },
     {
       "path": "idirector/db.py",
-      "bytes": 38090,
-      "sha256": "851eb25068cbdb60a87acd5c6b4074b22faa543b9a43cbb79c20ea382e6a7e8b"
+      "bytes": 49990,
+      "sha256": "b39238005e045d3ad66f0a506d63f6d955abfdf5c688d1ac928e57da7c675ffb"
     },
     {
       "path": "idirector/decisions.py",
@@ -462,8 +462,8 @@
     },
     {
       "path": "idirector/dispatch.py",
-      "bytes": 59392,
-      "sha256": "134ad8f8f94d38e08e837656f797ba2de83991d8b18f55ad0f39265918a9afab"
+      "bytes": 89275,
+      "sha256": "b670efae31a8b75e9da0d991d0c6a7ed8a495cc562d78e2dfae0392f332e77ac"
     },
     {
       "path": "idirector/errors.py",
@@ -531,6 +531,11 @@
       "sha256": "89a50b2d44a3036d1b30755182d3bcc8ddb8ccec59e02d12036b2cb37ccad196"
     },
     {
+      "path": "idirector/plan_scheduler.py",
+      "bytes": 12974,
+      "sha256": "b4129c8951d7db149e0f10f68a195e7dbbc01c5c7e6492f7277a3f69b40e9931"
+    },
+    {
       "path": "idirector/promotion.py",
       "bytes": 2177,
       "sha256": "b89b6f623bf84364cdb05dfa88f3958bf68529376f29db658e87b152945521ac"
@@ -577,8 +582,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 102195,
-      "sha256": "d8f3ca9e8482cf422aff4fd7b7540a3b87e41d7b108431af9c24c53302935250"
+      "bytes": 102194,
+      "sha256": "323dda0a7a22ebfdb3a9eb4159f64e0f5c1f3383e5b3b9368d167b3e0f05900c"
     },
     {
       "path": "js/app-01.js",
@@ -597,13 +602,13 @@
     },
     {
       "path": "js/app-04.js",
-      "bytes": 107490,
-      "sha256": "694ba9fd35f17a8c4c8311871632abf6cd7b1853229883ee715a5cd4af14f637"
+      "bytes": 109634,
+      "sha256": "a67f95c7026f3541ae05d7c908023baa8454056fd1eba84a23cc68ef00e7f5c3"
     },
     {
       "path": "js/app-05.js",
-      "bytes": 111425,
-      "sha256": "b7073b145cf338401303016358d5576519c2bff923d37b0d431b605bc9893ba9"
+      "bytes": 113762,
+      "sha256": "aa6638847e77c365fb753ab947b82093bf8168d7a765f09ac4849d71cff9f215"
     },
     {
       "path": "js/app-06.js",
@@ -827,8 +832,8 @@
     },
     {
       "path": "js/app-50.js",
-      "bytes": 21260,
-      "sha256": "7a9bf37dda2502f9ac0e4a69aaeccaf9ce5f2bb431b591d6c9a99c19b0efb46c"
+      "bytes": 34871,
+      "sha256": "17ca48b322891095c061a5f046c8d506c04e50f36d66c3715a6805a538805e2a"
     },
     {
       "path": "l40-gate.js",
@@ -956,6 +961,11 @@
       "sha256": "047d2f42640c6a367cd6db93639a93c1a13faf83f76ffd16456485025ff245f1"
     },
     {
+      "path": "tests/test_generated_asset_socket.py",
+      "bytes": 3904,
+      "sha256": "7abe9386d582c1e61e530919557191e942aea53d565139b2ca618796ee0929d0"
+    },
+    {
       "path": "tests/test_golden_parity.py",
       "bytes": 3940,
       "sha256": "4f0d04a1bac29be18e5d17d4b60fa21e67193d027bf05d94b994929c2d17f781"
@@ -986,6 +996,11 @@
       "sha256": "5cf53b8460220e8718811839c462ed095383cfbe23e26d33dd5a9219eb29575e"
     },
     {
+      "path": "tests/test_plan_dispatch.py",
+      "bytes": 9669,
+      "sha256": "91bd6616209f70f55509ecbf3831f38db4390db10f1240c22d3659561d5d59be"
+    },
+    {
       "path": "tests/test_plan_validator.py",
       "bytes": 5868,
       "sha256": "3ac8410582d28c6e0962cec01453b43585c2536a7c7aa1539a7e5b4032ff8b39"
@@ -999,6 +1014,11 @@
       "path": "tests/test_providers_connectors.py",
       "bytes": 2335,
       "sha256": "feaf7c39b102b8a178f809e7a1e5eb460f4e95a7fe8e9236dc55f26bd5eaf7f3"
+    },
+    {
+      "path": "tests/test_registry_seeding.py",
+      "bytes": 9419,
+      "sha256": "874203680f153118d40a7bbca579a34aa473a5a4679d62488781862b9d03ddb3"
     },
     {
       "path": "tests/test_seat_demo_repair.py",

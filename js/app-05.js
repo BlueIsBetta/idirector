@@ -718,6 +718,8 @@
             if (rev.bundle) {
                 if (rev.bundle.project) bits.push('project ' + rev.bundle.project);
                 if (rev.bundle.digest) bits.push('digest ' + String(rev.bundle.digest).slice(0, 16) + '…');
+                if (rev.bundle.fileBytes && rev.bundle.fileBytes.digest)
+                    bits.push('fileBytes ' + String(rev.bundle.fileBytes.digest).slice(0, 16) + '… (' + (rev.bundle.fileBytes.files || []).length + ' files, CAS ' + rev.bundle.fileBytes.casBackend + ')');
                 var files = rev.bundle.files || rev.bundle.entries || [];
                 if (files.length) bits.push('files ' + files.map(function (f) { return f.path || f.name || String(f); }).join(', '));
             }
@@ -726,6 +728,28 @@
             return bits.join(' · ');
         }
         window.reviewEvidenceLine = reviewEvidenceLine;
+        /* Generated-asset socket (app-50): an order/spec may declare
+           GENERATED_ASSETS: [{ref,path,prompt,license,width,height}]
+           on one line. Each spec goes through the real generation
+           socket; no generator connected = named refusal, never a
+           seat-drawn substitute. Returns blob_ref records only. */
+        async function opGeneratedAssets(text) {
+            var m = String(text || '').match(/GENERATED_ASSETS:\s*(\[[^\n]*\])/);
+            if (!m) return [];
+            if (!window.iDirectorPipeline) throw new Error('generated_asset_socket_unavailable:app-50 not loaded');
+            var specs;
+            try { specs = JSON.parse(m[1]); } catch (e) { throw new Error('generated_asset_spec_invalid:GENERATED_ASSETS is not valid JSON'); }
+            if (!Array.isArray(specs)) throw new Error('generated_asset_spec_invalid:GENERATED_ASSETS must be an array');
+            var records = [];
+            for (var i = 0; i < specs.length; i++) {
+                var made = await window.iDirectorPipeline.generateAsset(specs[i]);
+                records.push(made.record);
+                logActivity('Generated asset ' + specs[i].ref + ' verified (' + made.dimensions.width + 'x' + made.dimensions.height +
+                    ', visual QA ' + made.visual_qa + ', stored ' + made.stored + ') — blob_ref handed to the build seat, bytes stay in the registry.', 'info');
+            }
+            return records;
+        }
+        window.opGeneratedAssets = opGeneratedAssets;
         async function opRunBuildPlan(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
             var named = window.__pendingNamedAssignee || '';
@@ -814,6 +838,14 @@
                         + '\n\nReturn the COMPLETE corrected bundle — never a single file, never a diff, never narration. Every local file your code references (for example ./scene.js) must be delivered inside the envelope by that exact path. Apply the critique PATCH_PLAN exactly: fix every finding in target_files and make every assertion true (assertions are machine-checked: contains:/not-contains:/file:). Declare required_files in the bundle header matching exactly the source files you deliver. Copy the exact WebXR skeleton character-for-character from the route instructions if this is an AR bundle; never write renderer.xr.getHitTestResults. Self-check syntax balance before output.' : ''),
                     lead.name, '');
                 buildTask.planRole = 'build';
+                try {
+                    buildTask.generatedAssets = await opGeneratedAssets(order + '\n' + specText);
+                } catch (__gaErr) {
+                    var __gaWhy = 'Generated-asset socket refused: ' + String(__gaErr && __gaErr.message || __gaErr) + ' — build held, no substitute asset accepted.';
+                    opRefuseLoudly(order, __gaWhy); opLog(__gaWhy);
+                    if (window.logFeed) logFeed('escalation', 'Operator', __gaWhy, null, null);
+                    return;
+                }
                 if (__directSkeleton) { buildTask.skeleton = __directSkeleton; buildTask.deliveryKind = 'bundle'; }
                 if (isPatch && typeof parsePatchPlan === 'function') { var __plan = parsePatchPlan(critiqueText); buildTask.patchAssertions = __plan ? __plan.assertions : []; }
                 buildTask.planRound = round;

@@ -312,16 +312,11 @@ class BlobRegistry:
                  media_type: str | None = None, source: str = "pinned",
                  license: str | None = None,
                  url: str | None = None) -> dict[str, Any]:
-        if not isinstance(ref, str) or not ref.strip():
-            raise InvalidError("blob registry ref required")
-        if source not in BLOB_SOURCES:
-            raise InvalidError(f"blob registry source invalid: {source!r}")
-        if source in ("vendored", "generated") and not (license or "").strip():
-            raise InvalidError(f"blob registry license/provenance required:{ref}")
-        if not _SHA_RE.match(sha256 or ""):
-            raise InvalidError(f"blob registry sha256 invalid:{ref}")
-        if not isinstance(size, int) or size <= 0 or size > BLOB_MAX_BYTES:
-            raise InvalidError(f"blob registry bytes invalid:{ref}")
+        errors = validate_registry_entry(ref, path, sha256, size,
+                                         media_type, source, license, url)
+        if errors:
+            raise InvalidError("blob registry refused: " + "; ".join(errors),
+                               {"errors": errors})
         entry = {"ref": ref, "path": path, "sha256": sha256, "bytes": size,
                  "media_type": media_type or media_for_path(path),
                  "source": source, "license": license, "url": url}
@@ -385,3 +380,341 @@ class BlobRegistry:
         return self.resolve(blob["ref"], fetcher,
                             expect_sha256=blob["sha256"],
                             expect_bytes=blob["bytes"], path=record["path"])
+
+# ---- generated-asset socket (mirror of js/app-50.js generateAsset) ----
+def image_dimensions(data: bytes, media_type: str | None = None) -> dict[str, int] | None:
+    """PNG IHDR / JPEG SOF dimensions, else None (never guessed)."""
+    media = media_type or sniff_media(data)
+    if media == "image/png" and len(data) >= 24 and data[12:16] == b"IHDR":
+        return {"width": int.from_bytes(data[16:20], "big"),
+                "height": int.from_bytes(data[20:24], "big")}
+    if media == "image/jpeg":
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                return None
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC2):
+                return {"height": int.from_bytes(data[i + 5:i + 7], "big"),
+                        "width": int.from_bytes(data[i + 7:i + 9], "big")}
+            seg = int.from_bytes(data[i + 2:i + 4], "big")
+            if seg < 2:
+                return None
+            i += 2 + seg
+    return None
+
+
+def validate_generated_asset_spec(spec: Any) -> list[str]:
+    if not isinstance(spec, dict):
+        return ["generated_asset_spec_invalid:not an object"]
+    errors: list[str] = []
+    if not str(spec.get("ref") or "").strip():
+        errors.append("generated_asset_spec_invalid:ref")
+    if not str(spec.get("path") or "").strip():
+        errors.append("generated_asset_spec_invalid:path")
+    if not str(spec.get("prompt") or spec.get("spec") or "").strip():
+        errors.append("generated_asset_spec_invalid:prompt")
+    if not str(spec.get("license") or "").strip():
+        errors.append("generated_asset_spec_invalid:license")
+    media = spec.get("media_type") or media_for_path(str(spec.get("path") or ""))
+    if media not in ("image/png", "image/jpeg"):
+        errors.append(f"generated_asset_media_refused:{spec.get('path') or '?'}:{media or 'unknown'}")
+    for key in ("width", "height"):
+        v = spec.get(key)
+        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v <= 0):
+            errors.append(f"generated_asset_spec_invalid:{key}")
+    return errors
+
+
+class GeneratedAssetSocket:
+    """Seat writes the spec, a real generation tool produces bytes.
+
+    No generator = named unavailable, never an SVG/seat substitute.
+    Bytes are magic/dimension checked, CAS-stored, registered
+    source="generated" with license/provenance. Visual QA is a caller
+    callback: supplied+failed refuses registration; absent reports
+    visual_qa="unrun", never claimed passed."""
+
+    def __init__(self, registry: BlobRegistry,
+                 generator: Callable[[dict[str, Any]], Any] | None = None,
+                 visual_qa: Callable[[dict[str, Any], dict[str, Any]], Any] | None = None) -> None:
+        self.registry = registry
+        self.generator = generator
+        self.visual_qa = visual_qa
+
+    def generate(self, spec: dict[str, Any]) -> dict[str, Any]:
+        errors = validate_generated_asset_spec(spec)
+        if errors:
+            raise InvalidError("generated_asset refused: " + "; ".join(errors),
+                               {"errors": errors})
+        if self.generator is None:
+            raise InvalidError(
+                f"generated_asset_socket_unavailable:{spec['ref']}:"
+                "no generation tool connected; no substitute accepted")
+        media = spec.get("media_type") or media_for_path(spec["path"])
+        out = self.generator({**spec, "media_type": media})
+        raw = out.get("bytes") if isinstance(out, dict) else out
+        if not isinstance(raw, (bytes, bytearray)):
+            raise InvalidError(f"generated_asset_bytes_invalid:{spec['ref']}")
+        data = bytes(raw)
+        errs = validate_blob_bytes(spec["path"], data, media)
+        if errs:
+            raise InvalidError("generated_asset refused: " + "; ".join(errs),
+                               {"errors": errs})
+        dims = image_dimensions(data, media)
+        if dims is None:
+            raise InvalidError(f"generated_asset_dimensions_unreadable:{spec['ref']}")
+        if (spec.get("width") and dims["width"] != spec["width"]) or \
+           (spec.get("height") and dims["height"] != spec["height"]):
+            raise InvalidError(
+                f"generated_asset_dimensions_mismatch:{spec['ref']}:"
+                f"{dims['width']}x{dims['height']}")
+        file_rec = {"path": spec["path"], "bytes": data, "mechanical": True}
+        if self.visual_qa is not None:
+            verdict = self.visual_qa(file_rec, spec)
+            if not isinstance(verdict, dict) or verdict.get("ok") is not True:
+                qa_errors = (verdict or {}).get("errors") or []
+                raise InvalidError(
+                    f"generated_asset_visual_qa_failed:{spec['ref']}:"
+                    + "; ".join(str(e) for e in qa_errors))
+            qa_status, qa_evidence = "passed", verdict.get("evidence")
+        else:
+            qa_status, qa_evidence = "unrun", None
+        store = self.registry.store
+        if store is None:
+            raise InvalidError(f"generated_asset_cas_unavailable:{spec['ref']}")
+        stored = store.put(data, path=spec["path"], media_type=media)
+        license_ = (out.get("license") if isinstance(out, dict) else None) or spec["license"]
+        self.registry.register(spec["ref"], path=spec["path"],
+                               sha256=stored["sha256"], size=len(data),
+                               media_type=media, source="generated",
+                               license=license_)
+        return {
+            "record": {"path": spec["path"], "kind": "blob_ref",
+                       "blob": {"sha256": stored["sha256"], "bytes": len(data),
+                                "media_type": media, "source": "generated",
+                                "ref": spec["ref"]}},
+            "file": file_rec, "dimensions": dims,
+            "visual_qa": qa_status, "visual_qa_evidence": qa_evidence,
+            "provider": (out.get("provider") if isinstance(out, dict) else None)
+                        or spec.get("provider"),
+        }
+
+# ---- registry entry validation + manifest seeding (Zoe/Devon) ----------
+# Seeding law: the assembly manifest is the source of truth for bytes that
+# already ship in the package. Only blob-suitable paths seed -- own assets
+# (pinned), Pixar teammate art (generated, provenance recorded), and the
+# vendored library tree (vendored, license/provenance recorded). Source
+# code, tests, gates, worker and config never seed, so a blob_ref can
+# never resolve to application code or secrets through the seed. An entry
+# whose bytes do not verify against the manifest (size, sha256, magic)
+# is refused by name and not registered; the rest of the seed proceeds.
+
+_REGISTRY_MEDIA = {
+    "image/png", "image/jpeg", "image/x-icon", "image/vnd.microsoft.icon",
+    "image/svg+xml", "application/wasm", "text/javascript",
+    "application/javascript",
+}
+_SEED_ASSET_EXTS = (".png", ".jpg", ".jpeg", ".ico", ".svg", ".wasm")
+_SEED_MAX_ENTRIES = 10_000
+_GENERATED_LICENSE = ("iDIRECTOR generated asset (Billy Fouts); "
+                      "provenance: ASSEMBLY-MANIFEST.json")
+_VENDORED_OSS_LICENSE = ("Vendored; see THIRD-PARTY-NOTICES.md for "
+                         "per-package MIT/Apache-2.0/ISC terms")
+_VENDORED_THREE_LICENSE = ("Vendored three@0.187.0; provenance: "
+                           "PINNED_LIBRARIES in js/app-03.js")
+
+
+def _registry_path_error(path: Any) -> str | None:
+    if not isinstance(path, str) or not path.strip() or len(path) > 512:
+        return "path"
+    if "\\" in path or ":" in path or path.startswith("/"):
+        return "path"
+    if any(ord(c) < 0x20 or ord(c) == 0x7f for c in path):
+        return "path"
+    if any(seg in ("", ".", "..") for seg in path.split("/")):
+        return "path"
+    ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    if ext in _NATIVE_EXTS:
+        return "native"
+    return None
+
+
+def validate_registry_entry(ref: Any, path: Any, sha256: Any, size: Any,
+                            media_type: Any = None, source: Any = "pinned",
+                            license: Any = None, url: Any = None) -> list[str]:
+    """Named errors for one registry entry. Empty = registerable.
+    Shared by BlobRegistry.register and db.register_blob so the in-memory
+    and persisted registries enforce identical law (a poisoned db row can
+    no longer rehydrate into a live entry, or crash startup)."""
+    label = ref if isinstance(ref, str) and ref.strip() else "?"
+    errors: list[str] = []
+    if not isinstance(ref, str) or not ref.strip() or len(ref) > 256 or \
+            any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7f for c in ref) or \
+            "\\" in ref or ref.startswith(("/", ".")) or "//" in ref:
+        errors.append(f"blob_registry_ref_invalid:{label}")
+    path_err = _registry_path_error(path)
+    if path_err == "native":
+        errors.append(f"blob_native_refused:{path}")
+    elif path_err:
+        errors.append(f"blob_registry_path_invalid:{label}")
+    if source not in BLOB_SOURCES:
+        errors.append(f"blob_registry_source_invalid:{label}")
+    if source in ("vendored", "generated") and \
+            not (isinstance(license, str) and license.strip()):
+        errors.append(f"blob_registry_license_required:{label}")
+    if isinstance(license, str) and len(license) > 512:
+        errors.append(f"blob_registry_license_invalid:{label}")
+    if not isinstance(sha256, str) or not _SHA_RE.match(sha256):
+        errors.append(f"blob_registry_sha256_invalid:{label}")
+    if not isinstance(size, int) or isinstance(size, bool) or \
+            size <= 0 or size > BLOB_MAX_BYTES:
+        errors.append(f"blob_registry_bytes_invalid:{label}")
+    if media_type is not None:
+        expected = media_for_path(path) if isinstance(path, str) else None
+        js_ok = isinstance(path, str) and path.lower().endswith(".js") and \
+            media_type in ("text/javascript", "application/javascript")
+        if media_type not in _REGISTRY_MEDIA or \
+                (expected and media_type != expected) or \
+                (not expected and not js_ok):
+            errors.append(f"blob_registry_media_invalid:{label}")
+    if url is not None:
+        url_ok = isinstance(url, str) and 0 < len(url) <= 1024 and \
+            not any(c.isspace() or ord(c) < 0x20 or ord(c) == 0x7f
+                    for c in url) and "\\" not in url
+        if url_ok and url.startswith("https://"):
+            netloc = url[len("https://"):].split("/", 1)[0]
+            url_ok = bool(netloc) and "@" not in netloc
+        elif url_ok:
+            # Same-origin relative only: no scheme, no protocol-relative.
+            url_ok = _registry_path_error(url.split("?", 1)[0]) is None and \
+                "://" not in url
+        if not url_ok:
+            errors.append(f"blob_registry_url_invalid:{label}")
+    return errors
+
+
+def classify_seed_path(path: str) -> tuple[str, str | None] | None:
+    """(source, license) for a manifest path, or None = never seeds."""
+    ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    if path in ("lib/three.module.js", "lib/three.core.js", "stats.js"):
+        return ("vendored", _VENDORED_THREE_LICENSE)
+    if path.startswith("lib/") and ext in (".js", ".wasm"):
+        return ("vendored", _VENDORED_OSS_LICENSE)
+    if (path.startswith("assets/") or path.startswith("web/assets/")
+            or path == "favicon.ico") and ext in _SEED_ASSET_EXTS:
+        if "-pixar-" in path:
+            return ("generated", _GENERATED_LICENSE)
+        return ("pinned", None)
+    return None
+
+
+def seed_ref_for(source: str, path: str) -> str:
+    # Three.js refs match the JS PINNED_LIBRARIES registry exactly, so a
+    # plan/blob_ref naming one resolves identically on both sides.
+    if path in ("lib/three.module.js", "lib/three.core.js", "stats.js"):
+        return f"three@0.187.0:{path}"
+    return f"{source}:{path}"
+
+
+def seed_registry_from_manifest(registry: "BlobRegistry", manifest: Any,
+                                read_bytes: Callable[[str], bytes] | None = None
+                                ) -> dict[str, Any]:
+    """Seed `registry` from an ASSEMBLY-MANIFEST dict. With `read_bytes`
+    (path -> bytes, caller-confined to the package root) every seeded
+    entry is verified size+sha256+magic and ingested into the registry
+    CAS, so resolve() works with no fetcher. Without it, metadata only
+    seeds and resolve still needs a CAS copy/fetcher -- reported as
+    `unresolved`, never claimed resolved. Bad entries are named in
+    `errors` and skipped; a manifest whose own counts disagree with its
+    file list is refused whole (tamper/drift fails closed)."""
+    report: dict[str, Any] = {"seeded": 0, "skipped": 0, "unresolved": 0,
+                              "bytes_seeded": 0, "cas_deduped": 0,
+                              "by_source": {}, "refs": [], "errors": []}
+    if not isinstance(manifest, dict) or \
+            not isinstance(manifest.get("files"), list):
+        report["errors"].append("registry_seed_manifest_invalid")
+        return report
+    files = manifest["files"]
+    if len(files) > _SEED_MAX_ENTRIES:
+        report["errors"].append("registry_seed_manifest_too_large")
+        return report
+    listed = manifest.get("listed_files")
+    if isinstance(listed, int) and not isinstance(listed, bool) and \
+            listed != len(files):
+        report["errors"].append("registry_seed_manifest_count_mismatch")
+        return report
+    total = manifest.get("total_bytes_listed")
+    sizes = [f.get("bytes") for f in files if isinstance(f, dict)]
+    if isinstance(total, int) and not isinstance(total, bool) and \
+            len(sizes) == len(files) and \
+            all(isinstance(s, int) and not isinstance(s, bool) for s in sizes) and \
+            total != sum(sizes):
+        report["errors"].append("registry_seed_manifest_bytes_mismatch")
+        return report
+    seen_paths: set[str] = set()
+    for entry in files:
+        if not isinstance(entry, dict) or \
+                not isinstance(entry.get("path"), str):
+            report["errors"].append("registry_seed_entry_invalid")
+            continue
+        path = entry["path"]
+        classified = classify_seed_path(path)
+        if classified is None:
+            report["skipped"] += 1
+            continue
+        if path in seen_paths:
+            report["errors"].append(f"registry_seed_duplicate_path:{path}")
+            continue
+        seen_paths.add(path)
+        source, license_ = classified
+        ref = seed_ref_for(source, path)
+        media = media_for_path(path) or (
+            "text/javascript" if path.endswith(".js") else None)
+        errors = validate_registry_entry(
+            ref, path, entry.get("sha256"), entry.get("bytes"),
+            media, source, license_, path)
+        if errors:
+            report["errors"].extend(errors)
+            continue
+        if read_bytes is not None:
+            try:
+                data = read_bytes(path)
+            except Exception:
+                report["errors"].append(f"registry_seed_unreadable:{path}")
+                continue
+            if not isinstance(data, (bytes, bytearray)) or \
+                    len(data) != entry["bytes"] or \
+                    sha256_hex(bytes(data)) != entry["sha256"]:
+                report["errors"].append(f"registry_seed_bytes_mismatch:{path}")
+                continue
+            byte_errors = validate_blob_bytes(path, bytes(data), media)
+            if byte_errors:
+                report["errors"].extend(byte_errors)
+                continue
+            if registry.store is not None:
+                try:
+                    put = registry.store.put(bytes(data), path=path,
+                                             media_type=media)
+                except InvalidError as exc:
+                    report["errors"].append(str(exc))
+                    continue
+                if put.get("deduped"):
+                    report["cas_deduped"] += 1
+        else:
+            report["unresolved"] += 1
+        try:
+            registry.register(ref, path=path, sha256=entry["sha256"],
+                              size=entry["bytes"], media_type=media,
+                              source=source, license=license_, url=path)
+        except InvalidError as exc:
+            report["errors"].append(str(exc))
+            continue
+        report["seeded"] += 1
+        report["bytes_seeded"] += entry["bytes"]
+        report["by_source"][source] = report["by_source"].get(source, 0) + 1
+        report["refs"].append(ref)
+    report["refs"].sort()
+    return report
+
+

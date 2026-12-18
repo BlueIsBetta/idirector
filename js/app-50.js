@@ -226,13 +226,10 @@
 
     function BlobRegistry(cas) { this.cas = cas || new BlobCAS(); this._entries = {}; }
     BlobRegistry.prototype.register = function (ref, entry) {
-        if (typeof ref !== 'string' || !ref.trim()) throw new Error('blob registry ref required');
         entry = entry || {};
         var source = entry.source || 'pinned';
-        if (BLOB_SOURCES.indexOf(source) === -1) throw new Error('blob registry source invalid: ' + source);
-        if ((source === 'vendored' || source === 'generated') && !String(entry.license || '').trim()) throw new Error('blob registry license/provenance required:' + ref);
-        if (!/^[0-9a-f]{64}$/.test(String(entry.sha256 || ''))) throw new Error('blob registry sha256 invalid:' + ref);
-        if (!Number.isInteger(entry.bytes) || entry.bytes <= 0 || entry.bytes > BLOB_MAX_BYTES) throw new Error('blob registry bytes invalid:' + ref);
+        var errors = validateRegistryEntry(ref, entry);
+        if (errors.length) throw new Error('blob registry refused: ' + errors.join('; '));
         var full = { ref: ref, path: entry.path, sha256: entry.sha256, bytes: entry.bytes, media_type: entry.media_type || mediaForPath(entry.path || ''), source: source, license: entry.license || null, url: entry.url || null };
         var prior = this._entries[ref];
         if (prior && JSON.stringify(prior) !== JSON.stringify(full)) throw new Error('blob_registry_ref_conflict:' + ref);
@@ -318,6 +315,233 @@
         });
     }
 
+    /* ---- generated-asset socket ----
+       A seat writes the spec; a real generation tool produces bytes.
+       No generator = named unavailable, never an SVG/seat substitute.
+       Bytes are magic/dimension checked, CAS-stored, registered
+       source:"generated" with license/provenance, and returned as a
+       blob_ref record + FileBytes. Visual QA is a caller callback
+       (Clara/Devon): supplied+failed refuses registration; absent is
+       reported visual_qa:"unrun", never claimed passed. */
+    function imageDimensions(bytes, mediaType) {
+        if (!bytes) return null;
+        var media = mediaType || sniffMedia(bytes);
+        if (media === 'image/png' && bytes.length >= 24 &&
+            bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52) {
+            var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            return { width: dv.getUint32(16), height: dv.getUint32(20) };
+        }
+        if (media === 'image/jpeg') {
+            var i = 2;
+            while (i + 9 < bytes.length) {
+                if (bytes[i] !== 0xff) return null;
+                var marker = bytes[i + 1];
+                if (marker === 0xc0 || marker === 0xc2) {
+                    return { height: (bytes[i + 5] << 8) | bytes[i + 6],
+                             width: (bytes[i + 7] << 8) | bytes[i + 8] };
+                }
+                var len = (bytes[i + 2] << 8) | bytes[i + 3];
+                if (len < 2) return null;
+                i += 2 + len;
+            }
+        }
+        return null;
+    }
+    function validateGeneratedAssetSpec(spec) {
+        if (!spec || typeof spec !== 'object') return ['generated_asset_spec_invalid:not an object'];
+        var errors = [];
+        if (typeof spec.ref !== 'string' || !spec.ref.trim()) errors.push('generated_asset_spec_invalid:ref');
+        if (typeof spec.path !== 'string' || !spec.path.trim()) errors.push('generated_asset_spec_invalid:path');
+        if (!String(spec.prompt || spec.spec || '').trim()) errors.push('generated_asset_spec_invalid:prompt');
+        if (!String(spec.license || '').trim()) errors.push('generated_asset_spec_invalid:license');
+        var media = spec.media_type || mediaForPath(spec.path || '');
+        if (media !== 'image/png' && media !== 'image/jpeg')
+            errors.push('generated_asset_media_refused:' + (spec.path || '?') + ':' + (media || 'unknown'));
+        ['width', 'height'].forEach(function (k) {
+            if (spec[k] != null && (!Number.isInteger(spec[k]) || spec[k] <= 0))
+                errors.push('generated_asset_spec_invalid:' + k);
+        });
+        return errors;
+    }
+    function generateAsset(spec, generator, visualQa) {
+        var errors = validateGeneratedAssetSpec(spec);
+        if (errors.length) return Promise.reject(new Error('generated_asset refused: ' + errors.join('; ')));
+        var gen = generator || (typeof window !== 'undefined' && window.__generatedAssetGenerator);
+        if (typeof gen !== 'function')
+            return Promise.reject(new Error('generated_asset_socket_unavailable:' + spec.ref + ':no generation tool connected; no substitute accepted'));
+        var media = spec.media_type || mediaForPath(spec.path);
+        return Promise.resolve(gen(Object.assign({}, spec, { media_type: media }))).then(function (out) {
+            var raw = out && out.bytes != null ? out.bytes : out;
+            var bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw || []);
+            var errs = validateBlobBytes(spec.path, bytes, media);
+            if (errs.length) throw new Error('generated_asset refused: ' + errs.join('; '));
+            var dims = imageDimensions(bytes, media);
+            if (!dims) throw new Error('generated_asset_dimensions_unreadable:' + spec.ref);
+            if ((spec.width && dims.width !== spec.width) || (spec.height && dims.height !== spec.height))
+                throw new Error('generated_asset_dimensions_mismatch:' + spec.ref + ':' + dims.width + 'x' + dims.height);
+            var file = { path: spec.path, bytes: bytes, mechanical: true };
+            var qa = visualQa || (typeof window !== 'undefined' && window.__generatedAssetVisualQA);
+            var qaStep = (typeof qa === 'function')
+                ? Promise.resolve(qa(file, spec)).then(function (v) {
+                    if (!v || v.ok !== true)
+                        throw new Error('generated_asset_visual_qa_failed:' + spec.ref + ':' + ((v && v.errors) || []).join('; '));
+                    return { status: 'passed', evidence: v.evidence || null };
+                })
+                : Promise.resolve({ status: 'unrun', evidence: null });
+            return qaStep.then(function (qaResult) {
+                return registry.cas.put(bytes, spec.path, media).then(function (stored) {
+                    var license = (out && out.license) || spec.license;
+                    registry.register(spec.ref, { path: spec.path, sha256: stored.sha256,
+                        bytes: bytes.length, media_type: media, source: 'generated', license: license });
+                    return {
+                        record: { path: spec.path, kind: 'blob_ref', blob: { sha256: stored.sha256,
+                            bytes: bytes.length, media_type: media, source: 'generated', ref: spec.ref } },
+                        file: file, dimensions: dims, visual_qa: qaResult.status,
+                        visual_qa_evidence: qaResult.evidence,
+                        provider: (out && out.provider) || spec.provider || null,
+                        stored: stored.stored
+                    };
+                });
+            });
+        });
+    }
+    /* Records (text / text_part / blob_ref / blob_b64 / FileBytes) ->
+       verified FileBytes[]. Parts assemble, refs resolve through the
+       registry; anything unresolved throws its named error. */
+    function resolveFileRecords(records, fetcher) {
+        var parts = {}, order = [], jobs = [];
+        (records || []).forEach(function (rec) {
+            if (rec && rec.kind === 'text_part') {
+                if (!parts[rec.path]) { parts[rec.path] = []; order.push(rec.path); }
+                parts[rec.path].push(rec);
+            } else order.push(rec);
+        });
+        order.forEach(function (item) {
+            if (typeof item === 'string') {
+                jobs.push(Promise.resolve(toFileBytes(assembleTextParts(parts[item]))));
+            } else if (item && item.kind === 'blob_ref') {
+                jobs.push(registry.resolveRecord(item, fetcher));
+            } else {
+                jobs.push(Promise.resolve().then(function () { return toFileBytes(item); }));
+            }
+        });
+        return Promise.all(jobs);
+    }
+
+    /* ---- registry seeding (Zoe/Devon mirror of blobs.py) ---- */
+    function registryPathError(path) {
+        if (typeof path !== 'string' || !path.trim() || path.length > 512) return 'path';
+        if (path.indexOf('\\') !== -1 || path.indexOf(':') !== -1 || path.charAt(0) === '/') return 'path';
+        for (var i = 0; i < path.length; i++) { var c = path.charCodeAt(i); if (c < 0x20 || c === 0x7f) return 'path'; }
+        var segs = path.split('/');
+        for (var s = 0; s < segs.length; s++) if (segs[s] === '' || segs[s] === '.' || segs[s] === '..') return 'path';
+        if (['.exe', '.dll', '.so', '.dylib'].indexOf(extOf(path)) !== -1) return 'native';
+        return null;
+    }
+    function validateRegistryEntry(ref, entry) {
+        entry = entry || {};
+        var label = (typeof ref === 'string' && ref.trim()) ? ref : '?', errors = [];
+        if (typeof ref !== 'string' || !ref.trim() || ref.length > 256 || /\s/.test(ref) ||
+            ref.indexOf('\\') !== -1 || ref.charAt(0) === '/' || ref.charAt(0) === '.' ||
+            ref.indexOf('//') !== -1) errors.push('blob_registry_ref_invalid:' + label);
+        var pathErr = registryPathError(entry.path);
+        if (pathErr === 'native') errors.push('blob_native_refused:' + entry.path);
+        else if (pathErr) errors.push('blob_registry_path_invalid:' + label);
+        var source = entry.source || 'pinned';
+        if (BLOB_SOURCES.indexOf(source) === -1) errors.push('blob_registry_source_invalid:' + label);
+        if ((source === 'vendored' || source === 'generated') &&
+            !String(entry.license || '').trim()) errors.push('blob_registry_license_required:' + label);
+        if (!/^[0-9a-f]{64}$/.test(String(entry.sha256 || ''))) errors.push('blob_registry_sha256_invalid:' + label);
+        if (!Number.isInteger(entry.bytes) || entry.bytes <= 0 || entry.bytes > BLOB_MAX_BYTES)
+            errors.push('blob_registry_bytes_invalid:' + label);
+        if (entry.media_type) {
+            var expected = mediaForPath(entry.path || '');
+            var jsOk = /\.js$/.test(String(entry.path || '')) &&
+                (entry.media_type === 'text/javascript' || entry.media_type === 'application/javascript');
+            var allowed = ['image/png', 'image/jpeg', 'image/x-icon', 'image/vnd.microsoft.icon',
+                'image/svg+xml', 'application/wasm', 'text/javascript', 'application/javascript'];
+            if (allowed.indexOf(entry.media_type) === -1 || (expected && entry.media_type !== expected) ||
+                (!expected && !jsOk)) errors.push('blob_registry_media_invalid:' + label);
+        }
+        if (entry.url) {
+            var url = String(entry.url), urlOk = url.length <= 1024 && !/\s/.test(url) && url.indexOf('\\') === -1;
+            if (urlOk && url.indexOf('https://') === 0) {
+                var netloc = url.slice(8).split('/')[0];
+                urlOk = !!netloc && netloc.indexOf('@') === -1;
+            } else if (urlOk) {
+                urlOk = !registryPathError(url.split('?')[0]) && url.indexOf('://') === -1;
+            }
+            if (!urlOk) errors.push('blob_registry_url_invalid:' + label);
+        }
+        return errors;
+    }
+    function classifySeedPath(path) {
+        var ext = extOf(path);
+        if (path === 'lib/three.module.js' || path === 'lib/three.core.js' || path === 'stats.js')
+            return { source: 'vendored', license: 'Vendored three@0.187.0; provenance: PINNED_LIBRARIES in js/app-03.js' };
+        if (path.indexOf('lib/') === 0 && (ext === '.js' || ext === '.wasm'))
+            return { source: 'vendored', license: 'Vendored; see THIRD-PARTY-NOTICES.md for per-package MIT/Apache-2.0/ISC terms' };
+        if ((path.indexOf('assets/') === 0 || path.indexOf('web/assets/') === 0 || path === 'favicon.ico') &&
+            ['.png', '.jpg', '.jpeg', '.ico', '.svg', '.wasm'].indexOf(ext) !== -1) {
+            if (path.indexOf('-pixar-') !== -1)
+                return { source: 'generated', license: 'iDIRECTOR generated asset (Billy Fouts); provenance: ASSEMBLY-MANIFEST.json' };
+            return { source: 'pinned', license: null };
+        }
+        return null;
+    }
+    function seedRefFor(source, path) {
+        if (path === 'lib/three.module.js' || path === 'lib/three.core.js' || path === 'stats.js')
+            return 'three@0.187.0:' + path;
+        return source + ':' + path;
+    }
+    /* Metadata seed from an ASSEMBLY-MANIFEST object. Bytes are NOT
+       claimed resolved: resolve() still fetches same-origin and
+       verifies size+sha256+magic before any FileBytes is handed out.
+       Bad entries are named in errors and skipped; a manifest whose
+       counts disagree with its file list is refused whole. */
+    function seedRegistryFromManifest(registry, manifest) {
+        var report = { seeded: 0, skipped: 0, unresolved: 0, bytes_seeded: 0,
+            by_source: {}, refs: [], errors: [] };
+        if (!manifest || !Array.isArray(manifest.files)) {
+            report.errors.push('registry_seed_manifest_invalid'); return report;
+        }
+        if (manifest.files.length > 10000) {
+            report.errors.push('registry_seed_manifest_too_large'); return report;
+        }
+        if (Number.isInteger(manifest.listed_files) &&
+            manifest.listed_files !== manifest.files.length) {
+            report.errors.push('registry_seed_manifest_count_mismatch'); return report;
+        }
+        var seen = {};
+        manifest.files.forEach(function (entry) {
+            if (!entry || typeof entry.path !== 'string') {
+                report.errors.push('registry_seed_entry_invalid'); return;
+            }
+            var classified = classifySeedPath(entry.path);
+            if (!classified) { report.skipped++; return; }
+            if (seen[entry.path]) {
+                report.errors.push('registry_seed_duplicate_path:' + entry.path); return;
+            }
+            seen[entry.path] = true;
+            var ref = seedRefFor(classified.source, entry.path);
+            var media = mediaForPath(entry.path) ||
+                (/\.js$/.test(entry.path) ? 'text/javascript' : null);
+            var full = { path: entry.path, sha256: entry.sha256, bytes: entry.bytes,
+                media_type: media, source: classified.source,
+                license: classified.license, url: entry.path };
+            var errors = validateRegistryEntry(ref, full);
+            if (errors.length) { report.errors = report.errors.concat(errors); return; }
+            try { registry.register(ref, full); }
+            catch (e) { report.errors.push(e.message); return; }
+            report.seeded++; report.unresolved++;
+            report.bytes_seeded += entry.bytes;
+            report.by_source[classified.source] = (report.by_source[classified.source] || 0) + 1;
+            report.refs.push(ref);
+        });
+        report.refs.sort();
+        return report;
+    }
+
     var registry = new BlobRegistry();
     /* Generalize PINNED_LIBRARIES (app-03) into the registry without
        changing its law: same-origin fetch, exact bytes+sha, mechanical. */
@@ -325,7 +549,7 @@
         Object.keys(window.PINNED_LIBRARIES).forEach(function (name) {
             window.PINNED_LIBRARIES[name].assets.forEach(function (asset) {
                 try {
-                    registry.register(name + ':' + asset.path, { path: asset.path, sha256: asset.sha256, bytes: asset.bytes, source: 'pinned', url: asset.url });
+                    registry.register(name + ':' + asset.path, { path: asset.path, sha256: asset.sha256, bytes: asset.bytes, media_type: 'text/javascript', source: 'vendored', license: 'Vendored three@0.187.0; provenance: PINNED_LIBRARIES in js/app-03.js', url: asset.url });
                 } catch (e) { /* oversize pinned library stays on the app-03 path */ }
             });
         });
@@ -346,9 +570,16 @@
         bytesOfBase64: bytesOfBase64,
         BlobCAS: BlobCAS,
         BlobRegistry: BlobRegistry,
+        validateRegistryEntry: validateRegistryEntry,
+        classifySeedPath: classifySeedPath,
+        seedRegistryFromManifest: seedRegistryFromManifest,
         registry: registry,
         toFileBytes: toFileBytes,
         fileBytesText: fileBytesText,
-        assembleFileBytes: assembleFileBytes
+        assembleFileBytes: assembleFileBytes,
+        imageDimensions: imageDimensions,
+        validateGeneratedAssetSpec: validateGeneratedAssetSpec,
+        generateAsset: generateAsset,
+        resolveFileRecords: resolveFileRecords
     };
 })();
