@@ -750,6 +750,116 @@
             return records;
         }
         window.opGeneratedAssets = opGeneratedAssets;
+
+        /* Leg 1 premium landing-page chain (Dec 18 2026): a plain
+           website/landing-page order routes Director -> Assistant
+           (augment, unknowns named) -> Operator -> all 15 builder
+           seats individually -> Finn aggregation bundle -> Devon QA.
+           Seat prose is input, never artifact proof; only the graded
+           bundle counts. Unknown business facts stay labeled unknown. */
+        function opIsLandingPageOrder(order) {
+            return /\b(landing page|website|web page|homepage|home page)\b/i.test(String(order || ''))
+                && /\b(make|build|create|design|need|want)\b/i.test(String(order || ''));
+        }
+        window.opIsLandingPageOrder = opIsLandingPageOrder;
+        var LANDING_SEAT_BRIEFS = {
+            Maya: ['Write a product brief', 'Acceptance spec: sections, CTA, mobile 390/320 criteria, unknowns list. No invented business facts.'],
+            Ivy: ['Design a UI layout', 'UX flow and accessibility: landmarks, heading order, focus, contrast, tap targets.'],
+            Leo: ['Design a UI layout', 'Responsive layout at 390px and 320px: exact breakpoints, no horizontal scroll rules.'],
+            Aria: ['Write a design spec', 'Premium visual polish: palette, type scale, spacing, hero treatment. No stock-photo claims.'],
+            Nova: ['Review a UI for consistency', 'Design system tokens and visual QA checklist for the page.'],
+            Finn: ['Write a technical plan', 'Build plan: file list index.html/styles.css/app.js/README.md, bundle envelope, self-checks. You aggregate later.'],
+            Clara: ['Write a technical plan', 'Frontend contract: semantic HTML, CSS structure, JS interactions, form/CTA honest states.'],
+            Elias: ['Write a technical plan', 'Integration: how sections/assets/scripts fit, no backend, no external dependencies.'],
+            Marcus: ['Write a technical plan', 'Deployment preparation only: static hosting requirements, publish checklist. No account or release action.'],
+            Soren: ['Write a technical plan', 'Performance budget: page weight, image strategy, no blocking scripts, sane load.'],
+            Zoe: ['Write a security checklist', 'CTA/form honesty, secret hygiene, no fake claims, safe external links.'],
+            Priya: ['Analyze numbers and report findings', 'Metrics honesty: what numbers may NOT be shown without evidence; no invented metrics.'],
+            Owen: ['Research a topic with sources', 'Unknowns register: every business fact not in the order, named unknown. Invent nothing.'],
+            Tessa: ['Draft a post or announcement', 'Page copy draft using only facts in the order; unknowns as labeled to-be-confirmed lines.'],
+            Devon: ['Write a test checklist', 'Test checklist: mobile widths, CTA, accessibility, bundle/Open/Download evidence. Claim no device test you did not run.']
+        };
+        async function opRunLandingChain(order, surface) {
+            if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — upgrade to Studio & Command for the full team chain.'); return; }
+            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The full 15-seat landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
+            if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
+            var augmented = '';
+            try {
+                augmented = await brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown business fact by name (never invent name/address/phone/hours/prices/testimonials), and state the acceptance bar: premium landing page, mobile 390 and 320, honest CTA, grading/Open/Download evidence. Under 1200 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant' });
+            } catch (e) {
+                opRefuseLoudly(order, 'Assistant augmentation failed: ' + (e && e.message || e) + ' — chain held, nothing dispatched.');
+                opLog('Landing chain held: Assistant failed.'); return;
+            }
+            if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 1500), null, null);
+            opLog('Assistant augmented the order; Operator dispatching all 15 seats.');
+            window.__lastLandingChain = { order: order, augmented: String(augmented), seats: [], at: Date.now() };
+            var created = [];
+            OP_ALL_SEATS.forEach(function (seat) {
+                var spec = LANDING_SEAT_BRIEFS[seat];
+                var task = window.iDirector.createDispatch(seat + ' landing: ' + String(order).slice(0, 55),
+                    'Your seat part of a premium landing page build. ' + spec[1] + '\nReply under 1200 characters, concrete and usable by the aggregation builder. No invented business facts; unknowns stay labeled unknown. No code bundle from you in this step.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 1500),
+                    seat, spec[0]);
+                task.planRole = 'landing-seat'; task.originalOrder = String(order || '');
+                task.handoffFrom = 'Operator'; task.handoffTo = 'Finn';
+                created.push(task);
+            });
+            var deadline = Date.now() + 1800000;
+            while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
+                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {}
+                await new Promise(function (r) { setTimeout(r, 500); });
+            }
+            function reviewFor(task) { return appState.reviews.find(function (r) { return r.title === task.title && r.author === task.assignee; }) || null; }
+            var seatOutputs = created.map(function (t) {
+                var r = reviewFor(t);
+                window.__lastLandingChain.seats.push({ seat: t.assignee, status: t.status, reviewStatus: r ? r.status : null });
+                return '### ' + t.assignee + ' (' + t.status + (r ? '/' + r.status : '/no review') + ')\n' + String(r ? r.content || '' : '(no delivery)').slice(0, 1400);
+            }).join('\n\n');
+            var doneCount = created.filter(function (t) { return t.status === 'done'; }).length;
+            opLog('Landing seats finished: ' + doneCount + '/15 done. Finn aggregating bundle.');
+            var buildReview = null, critiqueText = '';
+            for (var round = 1; round <= 3; round++) {
+                var buildTask = window.iDirector.createDispatch(
+                    (round > 1 ? 'Landing patch round ' + round + ': ' : 'Landing page bundle: ') + String(order).slice(0, 55),
+                    'Aggregate the 15 seat outputs below into ONE premium landing page bundle. Director order (verbatim): ' + order
+                    + '\nAssistant augmentation:\n' + String(augmented).slice(0, 1200)
+                    + '\n\nSeat outputs:\n' + seatOutputs.slice(0, 16000)
+                    + (round > 1 ? '\n\nPrevious bundle DENIED. Critique:\n' + critiqueText.slice(0, 4000) + '\nPrevious delivery verbatim:\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 16000) : '')
+                    + '\n\nARTIFACT LAW: return ONLY the exact <<<BUNDLE {...}>>> envelope, first line the BUNDLE line, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["README.md","index.html","styles.css","app.js"]}, then <<<FILE README.md>>>, <<<FILE index.html>>>, <<<FILE styles.css>>>, <<<FILE app.js>>> blocks and <<<END BUNDLE>>>. No prose outside the envelope, no markdown fences, no CDN, no external images/fonts, no manifest/hashes (app computes them).'
+                    + '\nPage requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). README states unknowns and contains the lines: pass - landing page bundle delivered. all tests ran clean - self-check listed. Self-check syntax before output.',
+                    'Finn', 'Build project bundle');
+                buildTask.planRole = 'build'; buildTask.originalOrder = String(order || '');
+                buildTask.requireBundle = true; buildTask.deliveryKind = 'bundle'; buildTask.approvalChair = true;
+                buildTask.handoffFrom = 'Operator'; buildTask.handoffTo = 'Devon';
+                await window.iDirector.runDispatch(buildTask.id);
+                buildReview = reviewFor(buildTask);
+                if (buildReview && (buildReview.status === 'approved' || buildReview.approvalChair)) break;
+                if (round >= 3) break;
+                var critiqueTask = window.iDirector.createDispatch('Landing critique round ' + round + ': ' + String(order).slice(0, 45),
+                    'Critique the DENIED landing bundle on exact evidence. Gate errors: ' + ((buildReview && buildReview.checkErrors) || []).join(' | ')
+                    + '\nName exact fixes. End with PATCH_PLAN JSON one line. No code. Claim no device test.\n\nDenied delivery (truncated):\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 10000),
+                    'Devon', 'Test a build and list failures');
+                critiqueTask.planRole = 'qa'; critiqueTask.originalOrder = String(order || '');
+                await window.iDirector.runDispatch(critiqueTask.id);
+                var cr = reviewFor(critiqueTask);
+                critiqueText = String(cr ? cr.content || '' : '').slice(0, 5000);
+            }
+            var qaNote = '';
+            if (buildReview && (buildReview.status === 'approved' || buildReview.approvalChair)) {
+                var qaTask = window.iDirector.createDispatch('Landing QA: ' + String(order).slice(0, 55),
+                    'Check the approved landing bundle evidence against the order. Bundle files: ' + (((buildReview.bundle || {}).files || []).map(function (f) { return f.path; }).join(', ') || 'see delivery')
+                    + '. Report what evidence proves, what is unproven (mobile render, publish), exact next test. Claim NO device/browser test you did not run. No invented facts.\n\nDirector order: ' + order,
+                    'Devon', 'Test a build and list failures');
+                qaTask.planRole = 'qa'; qaTask.originalOrder = String(order || '');
+                await window.iDirector.runDispatch(qaTask.id);
+                var qr = reviewFor(qaTask);
+                qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + '.';
+            }
+            window.__lastLandingChain.build = buildReview ? { status: buildReview.status, approvalChair: !!buildReview.approvalChair, checkErrors: buildReview.checkErrors || [], bundle: buildReview.bundle || null } : null;
+            var report = 'Landing chain: Assistant augmented, Operator dispatched 15 seats (' + doneCount + '/15 done), Finn bundle ' + (buildReview ? buildReview.status + (buildReview.approvalChair ? ' (Approval Chair)' : '') : 'no review') + '.' + qaNote + ' Publish/mobile render still require live evidence.';
+            opLog(report); opSetReport(report);
+            if (window.logFeed) logFeed('decision', 'Operator', report, null, buildReview ? buildReview.id : null);
+        }
+        window.opRunLandingChain = opRunLandingChain;
         async function opRunBuildPlan(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
             var named = window.__pendingNamedAssignee || '';
@@ -803,7 +913,7 @@
             if (spec) {
                 var specTask = window.iDirector.createDispatch('Plan spec: ' + String(order).slice(0, 60),
                     'Write the acceptance spec for this Director order, in plain words: what must work, exact failure behavior, and how the Director tests it. End the spec with one line exactly: REQUIRED_FILES: ["index.html","scene.js"] listing every source file the build must deliver (adjust the list to the job). No code, no bundle — a report the build seat will follow.\n\nDirector order (verbatim): ' + order,
-                    spec.name, '');
+                    spec.name, 'Write a product brief');
                 specTask.planRole = 'spec';
                 specTask.originalOrder = String(order || '');
                 specTask.handoffFrom = 'Operator';
@@ -836,8 +946,8 @@
                         + '\n\n' + (qa ? qa.name : 'QA') + ' critique (a seat step, not a verification pass — intake machinery judges your patch):\n' + critiqueText
                         + '\n\nPATCH-ONLY CORRECTION ' + round + ' — your previous denied delivery (verbatim, untruncated — edit THIS complete artifact, return it complete and corrected; do not start over):\n' + String(buildReview ? buildReview.content || '' : '')
                         + '\n\nReturn the COMPLETE corrected bundle — never a single file, never a diff, never narration. Every local file your code references (for example ./scene.js) must be delivered inside the envelope by that exact path. Apply the critique PATCH_PLAN exactly: fix every finding in target_files and make every assertion true (assertions are machine-checked: contains:/not-contains:/file:). Declare required_files in the bundle header matching exactly the source files you deliver. Copy the exact WebXR skeleton character-for-character from the route instructions if this is an AR bundle; never write renderer.xr.getHitTestResults. Self-check syntax balance before output.' : ''),
-                    lead.name, '');
-                buildTask.planRole = 'build';
+                    lead.name, 'Build project bundle');
+                buildTask.planRole = 'build'; buildTask.requireBundle = true; buildTask.deliveryKind = 'bundle'; buildTask.approvalChair = true;
                 try {
                     buildTask.generatedAssets = await opGeneratedAssets(order + '\n' + specText);
                 } catch (__gaErr) {
@@ -1038,6 +1148,11 @@
             if (opIsAllSeatOrder(order)) {
                 try { await opRunAllSeatFanOut(order, surface); }
                 catch (err) { opSetReport('Something went wrong while I ran that: ' + (err.message || String(err))); opLog('All-seat dispatch failed: ' + (err.message || String(err))); }
+                renderOperatorTab(); renderReviews(); return;
+            }
+            if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && opIsLandingPageOrder(order)) {
+                try { await opRunLandingChain(order, surface); }
+                catch (err) { opSetReport('Landing chain failed: ' + (err.message || String(err))); opLog('Landing chain failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
             }
             if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && opIsBuildOrder(order)) {

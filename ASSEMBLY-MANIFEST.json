@@ -11,7 +11,7 @@
     "bench/",
     "__pycache__/"
   ],
-  "total_bytes_listed": 12611350,
+  "total_bytes_listed": 12623844,
   "note": "Manifest lists in-scope files only: it excludes itself, bench/, and __pycache__/. total_files_in_tree counts listed files plus this manifest, not every file in the git tree. Tree fingerprint (idirector/checks.py) is SHA-256 over sorted relpath + NUL + sha256hex + LF for every file except __pycache__/ and *.pyc, including bench/ and this manifest.",
   "files": [
     {
@@ -616,8 +616,8 @@
     },
     {
       "path": "js/app-05.js",
-      "bytes": 113762,
-      "sha256": "aa6638847e77c365fb753ab947b82093bf8168d7a765f09ac4849d71cff9f215"
+      "bytes": 126256,
+      "sha256": "bf05db8b8cfc111ec95477ab33a50c7a6327e51260b23df7bee86fb246d051ba"
     },
     {
       "path": "js/app-06.js",
