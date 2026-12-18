@@ -3991,10 +3991,35 @@
                 return '<option value="' + esc(o[0]) + '"' + (selected === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
             }).join('');
         }
+        function ownLegStateText(own, primary) {
+            if (own && own.key) return 'Own leg active: ' + (own.model || primary || 'not recorded') + ' runs only after primary → secondary → Gemini fail.';
+            if (own && own.model) return 'Saved own model ' + own.model + ' is inactive — no own key saved; seat runs the primary above.';
+            return 'No own key/model saved — picker shows the primary as a starting point only and changes nothing until you Save a key.';
+        }
+        function assistantBrainRow() {
+            // Display-only management row: Assistant is never added to
+            // appState.teammates (dispatch roster stays Operator + 15).
+            var m = { name: 'Assistant', role: "Director's Assistant", model: 'nvidia/nemotron-3.5-super-vl-120b-a12b' };
+            var own = getTeammateBrain('Assistant');
+            var status = teammateKeyStatus('Assistant');
+            var statusText = status === 'own' ? 'Own key saved' : (status === 'shared' ? 'Using the shared key' : 'No key — blocked until a key is saved');
+            var statusCls = status === 'none' ? 'text-red-400' : 'text-emerald-400';
+            return '<div class="bg-slate-900 border border-indigo-800 rounded-lg p-3 mb-2">'
+                + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">Assistant <span class="text-slate-400 font-normal">(Director\'s Assistant)</span> <span class="text-[10px] text-indigo-300">Management — not a dispatch seat; routes through Operator</span></span>'
+                + '<span id="tm-status-assistant" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
+                + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : m.model) + ' · primary ' + esc(m.model) + ' → secondary ' + esc(SEAT_SECONDARY_MODEL.Assistant || 'none') + ' → Gemini fallback → own key last</div>'
+                + '<div class="text-[11px] text-slate-400 mt-1">Assistant primary: <span class="text-slate-200">' + esc(m.model) + '</span> · picker selected: <span class="text-slate-200">' + esc(own.model || m.model) + '</span> (own-key model, last leg only — not the primary)</div>'
+                + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
+                + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-assistant" value="' + esc(own.key || '') + '" placeholder="Paste Assistant\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
+                + '<select id="tm-model-assistant" aria-label="Assistant own-key model (last leg only)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
+                + teammateModelOptions(own.model || m.model) + '</select>'
+                + '<button onclick="saveAssistantBrainFromRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
+                + '<button onclick="testAssistantBrainFromRow()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
+        }
         function renderTeammateBrains() {
             var list = document.getElementById('teammate-brains-list');
             if (!list) return;
-            list.innerHTML = appState.teammates.map(function (m, i) {
+            var rows = appState.teammates.map(function (m, i) {
                 var own = getTeammateBrain(m.name);
                 var status = teammateKeyStatus(m.name);
                 var statusText = status === 'own' ? 'Own key saved' : (status === 'shared' ? 'Using the shared key' : 'No key — blocked until a key is saved');
@@ -4004,12 +4029,31 @@
                     + '<span id="tm-status-' + i + '" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
                     + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : (m.model || '')) + ' · primary ' + esc(m.model || 'not recorded') + ' → secondary ' + esc(SEAT_SECONDARY_MODEL[m.name] || 'none') + ' → Gemini fallback → own key last</div>'
                     + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' primary: <span class="text-slate-200">' + esc(m.model || 'not recorded') + '</span> · picker selected: <span class="text-slate-200">' + esc(own.model || m.model || 'not recorded') + '</span> (own-key model, last leg only — not the primary)</div>'
+                    + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
-                    + '<select id="tm-model-' + i + '" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
+                    + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key model (last leg only)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                     + '<button onclick="testTeammateBrainFromRow(' + i + ')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
-            }).join('');
+            });
+            list.innerHTML = (rows[0] || '') + assistantBrainRow() + rows.slice(1).join('');
+        }
+        function saveAssistantBrainFromRow() {
+            var keyEl = document.getElementById('tm-key-assistant');
+            var modelEl = document.getElementById('tm-model-assistant');
+            saveTeammateBrain('Assistant', keyEl ? keyEl.value : '', modelEl ? modelEl.value : '');
+            logActivity('Assistant\'s own key saved.', 'success');
+            renderTeammateBrains();
+        }
+        async function testAssistantBrainFromRow() {
+            var statusEl = document.getElementById('tm-status-assistant');
+            if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
+            var answered = await testTeammateBrain('Assistant');
+            if (statusEl) {
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + ' answered' + (answered.fallback ? ' (fallback — primary did not answer)' : '')) : 'Rejected — check the key');
+                statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
+            }
+            logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
         }
         function saveTeammateBrainFromRow(i) {
             var m = appState.teammates[i];

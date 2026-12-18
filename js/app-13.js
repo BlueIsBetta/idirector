@@ -97,7 +97,8 @@
             var __am = String(rec.model);
             while (__am.toLowerCase().indexOf(rec.provider + '/') === 0) __am = __am.slice(rec.provider.length + 1);
             var answered = providerModelLabel(rec.provider, __am);
-            label += ' · last answered ' + answered + (rec.fallback ? ' (fallback)' : '')
+            var legWords = { own: 'own-key last leg', nvidia_secondary: 'secondary', gemini: 'Gemini fallback', exact: 'key test' }[rec.leg] || '';
+            label += ' · last answered ' + answered + (legWords ? ' (' + legWords + (rec.fallback ? ', fallback' : '') + ')' : (rec.fallback ? ' (fallback)' : ''))
                 + (isFinite(recAt) ? ' at ' + new Date(recAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
         }
         return label;
