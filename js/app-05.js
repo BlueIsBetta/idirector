@@ -753,7 +753,7 @@
 
         /* Leg 1 premium landing-page chain (Dec 18 2026): a plain
            website/landing-page order routes Director -> Assistant
-           (augment, unknowns named) -> Operator -> all 15 builder
+           (augment, unknowns named) -> Operator -> smaller proven team (Maya/Aria/Nova/Leo/Tessa prose, Finn bundle, Devon QA); parked seats queued
            seats individually -> Finn aggregation bundle -> Devon QA.
            Seat prose is input, never artifact proof; only the graded
            bundle counts. Unknown business facts stay labeled unknown. */
@@ -762,26 +762,21 @@
                 && /\b(make|build|create|design|need|want)\b/i.test(String(order || ''));
         }
         window.opIsLandingPageOrder = opIsLandingPageOrder;
+        /* Smaller proven team only (Billy Dec 18): Maya spec,
+           Aria/Nova premium visual, Leo responsive, Tessa copy,
+           Finn builds the bundle, Devon QA/visual rubric.
+           PARKED exact, queued behind building, not dispatched:
+           Ivy, Clara, Elias, Marcus, Soren, Zoe, Priya, Owen. */
         var LANDING_SEAT_BRIEFS = {
             Maya: ['Write a product brief', 'Acceptance spec: sections, CTA, mobile 390/320 criteria, unknowns list. No invented business facts.'],
-            Ivy: ['Design a UI layout', 'UX flow and accessibility: landmarks, heading order, focus, contrast, tap targets.'],
-            Leo: ['Design a UI layout', 'Responsive layout at 390px and 320px: exact breakpoints, no horizontal scroll rules.'],
-            Aria: ['Write a design spec', 'Premium visual polish: palette, type scale, spacing, hero treatment. No stock-photo claims.'],
-            Nova: ['Review a UI for consistency', 'Design system tokens and visual QA checklist for the page.'],
-            Finn: ['Write a technical plan', 'Build plan: file list index.html/styles.css/app.js/README.md, bundle envelope, self-checks. You aggregate later.'],
-            Clara: ['Write a technical plan', 'Frontend contract: semantic HTML, CSS structure, JS interactions, form/CTA honest states.'],
-            Elias: ['Write a technical plan', 'Integration: how sections/assets/scripts fit, no backend, no external dependencies.'],
-            Marcus: ['Write a technical plan', 'Deployment preparation only: static hosting requirements, publish checklist. No account or release action.'],
-            Soren: ['Write a technical plan', 'Performance budget: page weight, image strategy, no blocking scripts, sane load.'],
-            Zoe: ['Write a security checklist', 'CTA/form honesty, secret hygiene, no fake claims, safe external links.'],
-            Priya: ['Analyze numbers and report findings', 'Metrics honesty: what numbers may NOT be shown without evidence; no invented metrics.'],
-            Owen: ['Research a topic with sources', 'Unknowns register: every business fact not in the order, named unknown. Invent nothing.'],
-            Tessa: ['Draft a post or announcement', 'Page copy draft using only facts in the order; unknowns as labeled to-be-confirmed lines.'],
-            Devon: ['Write a test checklist', 'Test checklist: mobile widths, CTA, accessibility, bundle/Open/Download evidence. Claim no device test you did not run.']
+            Aria: ['Write a design spec', 'PREMIUM VISUAL OWNER: palette, type scale, spacing, hero composition, layered gradients/shapes. Better than typical template/agency; plain fails. No stock-photo claims.'],
+            Nova: ['Review a UI for consistency', 'Design system tokens + visual QA rubric: hierarchy, cohesion, card/button polish, template-plain vs premium verdict rules.'],
+            Leo: ['Design a UI layout', 'Responsive layout at 390px and 320px: exact breakpoints, no horizontal scroll, hero/CTA inside viewport.'],
+            Tessa: ['Draft a post or announcement', 'Page copy draft using only facts in the order; unknowns as labeled to-be-confirmed lines.']
         };
         async function opRunLandingChain(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — upgrade to Studio & Command for the full team chain.'); return; }
-            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The full 15-seat landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
+            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The premium landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
             if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
             var augmented = '';
             try {
