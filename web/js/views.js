@@ -107,7 +107,8 @@
     if (st === "done" || st === "approved" || st === "completed") return "done";
     if (st === "blocked" || st === "failed" || st === "rejected") return "blocked";
     if (["working", "claimed", "submitted", "verifying", "in_progress"].includes(st)) return "working";
-    return "queued";
+    if (["queued", "pending", "waiting", ""].includes(st)) return "queued";
+    return "blocked"; // unknown status is never silently queued
   }
   function renderBoardCounts(tasks) {
     const counts = { queued: 0, working: 0, blocked: 0, done: 0 };
@@ -213,6 +214,7 @@
     const st = S.get();
     const cols = { queued: "col-queued", working: "col-working", blocked: "col-blocked", done: "col-done" };
     const c = renderBoardCounts(st.tasks);
+    const signedOut = !st.signedIn || !!st.lastError;
     const summary = root.querySelector("#board-summary");
     if (summary) {
       clear(summary);
@@ -224,9 +226,9 @@
     for (const bucket of Object.keys(cols)) {
       const head = root.querySelector("#" + cols[bucket] + " h2");
       if (head) {
-        const label = bucket.charAt(0).toUpperCase() + bucket.slice(1);
-        clear(head);
-        head.appendChild(el("span", { text: label }));
+        // Keep the Pixar column hero + label; only refresh the count.
+        const old = head.querySelector(".col-count");
+        if (old) old.remove();
         head.appendChild(el("span", { class: "col-count", text: String(c[bucket]) }));
       }
     }
@@ -236,12 +238,14 @@
         el("strong", { text: t.title || "Team task" }),
         el("div", { class: "owner-line" }, [
           avatarPortrait(t.owner || "Operator", "avatar-sm"),
-          el("span", { text: (t.owner || "Operator") + " \u2192 checked by " + (t.verifier || "Devon") }),
+          el("span", { text: (t.owner || "Unassigned") + " \u2192 checked by " + (t.verifier || "no checker yet") }),
           statusBadge(t.status),
         ]),
       ]));
     }
-    const emptyText = { queued: "Nothing waiting. Give the order in Studio.", working: "Nobody mid-task right now.", blocked: "Nothing blocked. Good.", done: "Finished work lands here with its proof." };
+    const emptyText = signedOut
+      ? { queued: "Sign in to see the live board.", working: "Sign in to see who is working.", blocked: "Blocked work shows here after sign-in.", done: "Finished work shows here after sign-in." }
+      : { queued: "Nothing waiting. Give the order in Studio.", working: "Nobody mid-task right now.", blocked: "Nothing blocked. Good.", done: "Finished work lands here with its proof." };
     for (const bucket of Object.keys(cols)) {
       const ul = root.querySelector("#" + cols[bucket] + " ul");
       if (!ul.children.length) ul.appendChild(el("li", { class: "board-empty", text: emptyText[bucket] }));
@@ -669,7 +673,7 @@
     const all = st.decisions || [];
     const pending = all.filter(d => d.status === "pending");
     const decided = all.filter(d => d.status !== "pending");
-    root.querySelector("#decisions-badge").textContent = pending.length + " pending";
+    root.querySelector("#decisions-badge").textContent = st.signedIn ? pending.length + " pending" : "sign in";
     const list = root.querySelector("#decisions-list");
     if (!st.signedIn) {
       list.appendChild(emptyState("Director",
@@ -684,8 +688,9 @@
     }
     for (const d of pending) list.appendChild(decisionItem(d));
     if (decided.length) {
-      list.appendChild(el("li", {}, [el("strong", { text: "Decided" })]));
-      for (const d of decided.slice(-20).reverse()) list.appendChild(decisionItem(d));
+      list.appendChild(el("li", {}, [el("strong", {
+        text: "Decided — showing " + Math.min(20, decided.length) + " of " + decided.length + ", newest first" })]));
+      for (const d of decided.slice(0, 20)) list.appendChild(decisionItem(d));
     }
   }
 

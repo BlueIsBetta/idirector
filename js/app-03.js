@@ -2474,7 +2474,7 @@
                 var __t = Math.floor(rev.score.total);
                 if (__t < 1) return null;
                 var __p = Math.max(0, Math.min(Math.floor(rev.score.passed), __t));
-                return { passed: __p, total: __t, pct: Math.round(100 * __p / __t) };
+                return { passed: __p, total: __t, pct: Math.round(100 * __p / __t), storedOnly: true };
             }
             return null;
         }
@@ -3506,6 +3506,7 @@
             if(tabId === 'agentfs' && window.AgentFS) AgentFS.render();
             if(tabId === 'project' && typeof renderProjectFeed === 'function') renderProjectFeed();
             if(tabId === 'decisions' && typeof renderDecisions === 'function') renderDecisions();
+            if(tabId === 'office' && typeof renderOfficeMap === 'function') renderOfficeMap();
             if(tabId === 'surface' && typeof updateHomeStrip === 'function') updateHomeStrip();
         }
 
@@ -4015,7 +4016,7 @@
                 var legObj = legs[i];
                 var prov = legObj.provider;
                 var keyObj = { key: legObj.key, model: legObj.model, provider: prov };
-                tried.push(prov + ':' + legObj.model);
+                tried.push((typeof providerModelLabel === 'function') ? providerModelLabel(prov, legObj.model) : legObj.model);
                 window.__brainLastActivityAt = Date.now();
                 var __t0 = Date.now();
                 try {
@@ -4510,7 +4511,7 @@
             var surfaceList = document.getElementById('surface-reviews-list');
             if (surfaceList) renderReviewsInto(surfaceList, 'surface-');
             var surfaceBadge = document.getElementById('surface-review-badge');
-            if (surfaceBadge) surfaceBadge.innerText = appState.reviews.filter(r => r.status === 'pending').length;
+            if (surfaceBadge) surfaceBadge.innerText = appState.reviews.filter(r => (r.status || 'pending') === 'pending').length;
         }
         // Display-only honesty for verdicts ruled under older grading
         // law: never rewrite a historical ruling, but say plainly when
@@ -4574,11 +4575,11 @@
                     ${__verdictLine ? `<p class="text-[11px] ${__hasErr ? 'text-red-300' : 'text-slate-300'} mb-2">${esc(__verdictLine)}</p>` : ''}
                     ${__histNote ? `<p class="text-[11px] text-amber-300 mb-2 bg-amber-500/10 p-2 rounded-lg border border-amber-500/30">${esc(__histNote)}</p>` : ''}
                     <div class="flex items-center flex-wrap gap-2 mb-3" data-delivery-evidence="${rev.id}">
-                        <span class="text-xs font-bold ${__score ? (__score.pct === 100 && !__hasErr && rev.status !== 'rejected' ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'} bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__score ? 'Checks score: ' + __score.passed + '/' + __score.total + ' · ' + __score.pct + '%' + (rev.status === 'rejected' ? ' · denied — see verdict' : '') : 'Checks score: not graded yet'}</span>
+                        <span class="text-xs font-bold ${__score ? (__score.passed === __score.total && !__hasErr && rev.status !== 'rejected' ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'} bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__score ? 'Checks score: ' + __score.passed + '/' + __score.total + ' · ' + __score.pct + '%' + (__score.storedOnly ? ' · stored score, checks not recorded' : '') + (rev.status === 'rejected' ? ' · denied — see verdict' : '') : 'Checks score: not graded yet'}</span>
                         ${__files.length ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__files.length} file${__files.length === 1 ? '' : 's'} · ${__fileBytes} bytes${__isBundle && !__demoDl ? ' · ' + esc(__zipName) : ''}</span>` : ''}
                         ${rev.content ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
                     </div>
-                    ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Provider receipt: ${esc(rev.providerReceipt.provider || 'not recorded')}${rev.providerReceipt.model ? ' · ' + esc(rev.providerReceipt.model) : ''}${rev.providerReceipt.fallback ? ' · fallback from ' + esc(rev.providerReceipt.preferred || 'not recorded') : ' · fallback: no'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
+                    ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Provider receipt: ${esc((typeof providerModelLabel === 'function') ? providerModelLabel(rev.providerReceipt.provider, rev.providerReceipt.model) : ((rev.providerReceipt.provider || 'not recorded') + (rev.providerReceipt.model ? ' · ' + rev.providerReceipt.model : '')))}${rev.providerReceipt.fallback ? ' · fallback from ' + esc(rev.providerReceipt.preferred || 'not recorded') : ' · fallback: no'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
                     <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${esc(rev.summary || 'No summary recorded.')}</p>
                     ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project || 'not recorded')} · ${esc(rev.bundle.language || 'not recorded')} · entry: ${esc(rev.bundle.entry || 'not recorded')}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${(rev.bundle.files || []).map(function (bf) { return '<div>' + esc(bf.path || 'not recorded') + ' — ' + (Number(bf.bytes) || 0) + ' bytes — sha256 ' + esc(bf.sha256 || 'not recorded') + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest || 'not recorded')}</div></div>` : ''}
                     ${rev.runEvidence ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold text-slate-100">Run evidence</span> — loaded: ${rev.runEvidence.loadFired ? 'yes' : 'no'} · runtime errors: ${(rev.runEvidence.runtimeErrors || []).length}${(rev.runEvidence.canvases || []).map(function (cv) { var __dim = (cv.w == null || cv.h == null) ? 'size not recorded' : cv.w + '×' + cv.h; return cv.tainted ? ' · canvas: ' + __dim + ', could not be sampled' : ' · canvas: ' + __dim + ', ' + __numOr(cv.drawnPct, '% drawn') + ', ' + __numOr(cv.colors, ' colors') + ', σ ' + __numOr(cv.lumStd, '') + ', ' + __numOr(cv.regions, '/9 regions'); }).join('')} · DOM: ${__numOr(rev.runEvidence.domChildren, ' elements')}, ${__numOr(rev.runEvidence.visibleTextChars, ' visible chars')}</div>` : ''}

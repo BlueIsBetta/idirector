@@ -70,6 +70,18 @@
         } catch (e) {}
         return null;
     }
+    // One label law: never stack provider on a model that already
+    // carries a vendor prefix (nvidia/nvidia/..., gemini/gemini-...).
+    function providerModelLabel(provider, model) {
+        provider = String(provider || '').trim().toLowerCase();
+        model = String(model || '').trim();
+        if (!model) return provider;
+        var m = model;
+        while (provider && m.toLowerCase().indexOf(provider + '/') === 0) m = m.slice(provider.length + 1);
+        if (provider && m.toLowerCase().indexOf(provider + '-') === 0) return model;
+        return provider ? provider + ' · ' + m : m;
+    }
+    window.providerModelLabel = providerModelLabel;
     function engineLabelFor(member) {
         if (!member) return '';
         var resolved = null;
@@ -77,12 +89,14 @@
         var model = (resolved && resolved.model) || member.model || '';
         if (FAKE_ENGINES.test(model)) model = ASSIGNED[member.name] || model;
         var provider = (resolved && resolved.provider) || '';
-        var label = (provider ? provider + ' · ' : '') + model;
+        var label = providerModelLabel(provider, model);
         var rec = lastReceiptFor(member.name);
         var recAt = rec && rec.at ? Date.parse(rec.at) : NaN;
         if (rec && rec.model && ['nvidia', 'gemini', 'metamuse'].indexOf(rec.provider) !== -1
                 && !(recAt > Date.now() + 5 * 60 * 1000)) {
-            var answered = rec.model.indexOf(rec.provider + '/') === 0 ? rec.model : rec.provider + '/' + rec.model;
+            var __am = String(rec.model);
+            while (__am.toLowerCase().indexOf(rec.provider + '/') === 0) __am = __am.slice(rec.provider.length + 1);
+            var answered = providerModelLabel(rec.provider, __am);
             label += ' · last answered ' + answered + (rec.fallback ? ' (fallback)' : '')
                 + (isFinite(recAt) ? ' at ' + new Date(recAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
         }
@@ -300,9 +314,10 @@
                 var res = await daemonApi('POST', '/v1/tools/approvals', { provider: provider, model: model, prompt: prompt, seat: 'Operator' });
                 pendingApproval = res.approval;
                 var gate = document.getElementById('apitool-gate');
-                gate.innerHTML = '<p class="text-[11px] text-amber-300 mb-1">Operator gate: approve ' + esc(pendingApproval.provider) +
-                    '/' + esc(pendingApproval.model) + ' · ' + pendingApproval.promptChars + ' chars · sha256 ' +
-                    esc(pendingApproval.promptSha256.slice(0, 16)) + '…</p>' +
+                gate.innerHTML = '<p class="text-[11px] text-amber-300 mb-1">Operator gate: approve ' +
+                    esc(providerModelLabel(pendingApproval.provider, pendingApproval.model || 'model not recorded')) +
+                    ' · ' + (pendingApproval.promptChars || 0) + ' chars · sha256 ' +
+                    esc(String(pendingApproval.promptSha256 || 'not recorded').slice(0, 16)) + '…</p>' +
                     '<div class="flex gap-2"><button onclick="ApiTools.decide(true)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Operator approve + call</button>' +
                     '<button onclick="ApiTools.decide(false)" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Deny</button></div>';
                 toolOut({ pendingApproval: pendingApproval });

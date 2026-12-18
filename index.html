@@ -72,12 +72,12 @@
                             <i class="fa-solid fa-building text-indigo-400"></i>
                             <span>Operations Floor Plan</span>
                         </h2>
-                        <p class="text-xs text-slate-400">Interactive workstation floor plan with live telemetry and equipment.</p>
+                        <p class="text-xs text-slate-400">Workstation floor plan — desk status comes from the live dispatch board.</p>
                     </div>
                     <div class="flex items-center space-x-3 text-xs text-slate-400 bg-slate-950/60 px-3 py-1.5 rounded-lg border border-slate-800">
-                        <span class="flex items-center space-x-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>4 Teammates Active</span></span>
+                        <span class="flex items-center space-x-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span id="office-active-count">4 desks shown</span></span>
                         <span class="text-slate-600">|</span>
-                        <span>Floor Temp: 21.5°C</span>
+                        <span id="office-board-line">Board counts load with the office</span>
                     </div>
                 </div>
 
@@ -113,75 +113,55 @@
                     <div class="absolute inset-12 grid grid-cols-2 gap-16 pointer-events-none">
                         
                         <!-- Desk 1: FINN - qwen/qwen4-35b-a3b -->
-                        <div class="pointer-events-auto bg-slate-900/90 border border-indigo-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-indigo-400 transition-all cursor-pointer group" onclick="openDevice('Finn')">
+                        <div class="pointer-events-auto bg-slate-900/90 border border-indigo-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-indigo-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Finn workstation" onclick="openDevice('Finn')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Finn');}">
                             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
-                                    <!-- Drawn SVG Avatar Face: Finn -->
-                                    <div class="w-8 h-8 rounded-full bg-indigo-900 border border-indigo-500 overflow-hidden flex items-center justify-center">
-                                        <svg viewBox="0 0 36 36" class="w-full h-full">
-                                            <circle cx="18" cy="18" r="18" fill="#312e81"/>
-                                            <circle cx="18" cy="14" r="7" fill="#818cf8"/>
-                                            <path d="M6 32c0-6 6-8 12-8s12 2 12 8" fill="#4338ca"/>
-                                            <circle cx="15" cy="13" r="1" fill="#fff"/>
-                                            <circle cx="21" cy="13" r="1" fill="#fff"/>
-                                            <path d="M16 17q2 2 4 0" stroke="#fff" stroke-width="1.5" stroke-linecap="round" fill="none"/>
-                                        </svg>
-                                    </div>
+                                    <img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn" class="w-10 h-10 rounded-full object-cover border border-indigo-500" />
                                     <div>
                                         <span class="text-xs font-bold text-white">Finn</span>
                                         <p class="text-[10px] text-indigo-300">Software Engineer</p>
                                     </div>
                                 </div>
-                                <span class="px-2 py-0.5 rounded text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">qwen/qwen4-35b-a3b</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-mono">qwen/qwen4-35b-a3b</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-indigo-400 font-mono shadow-inner group-hover:bg-indigo-950/40 transition-colors">
-                                    🖥️ Monitor
+                                    Monitor
                                 </div>
-                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">🪑</div>
+                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">Desk</div>
                             </div>
                             <div class="text-[10px] text-slate-400 flex items-center justify-between pt-2 border-t border-slate-800">
-                                <span>Status: Coding</span>
-                                <span class="text-emerald-400 font-mono">Online</span>
+                                <span data-office-status="Finn">Status: idle — no dispatch</span>
+                                <span class="text-emerald-400 font-mono" data-office-online="Finn">idle</span>
                             </div>
                         </div>
 
                         <!-- Desk 2: MAYA - nvidia/nemotron-3.5-lightning-30b-a3b -->
-                        <div class="pointer-events-auto bg-slate-900/90 border border-purple-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-purple-400 transition-all cursor-pointer group" onclick="openDevice('Maya')">
+                        <div class="pointer-events-auto bg-slate-900/90 border border-purple-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-purple-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Maya workstation" onclick="openDevice('Maya')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Maya');}">
                             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
-                                    <!-- Drawn SVG Avatar Face: Maya -->
-                                    <div class="w-8 h-8 rounded-full bg-purple-900 border border-purple-500 overflow-hidden flex items-center justify-center">
-                                        <svg viewBox="0 0 36 36" class="w-full h-full">
-                                            <circle cx="18" cy="18" r="18" fill="#581c87"/>
-                                            <path d="M10 12c0-5 4-8 8-8s8 3 8 8v4H10v-4z" fill="#c084fc"/>
-                                            <circle cx="18" cy="15" r="6" fill="#e9d5ff"/>
-                                            <circle cx="15" cy="14" r="1" fill="#1e1b4b"/>
-                                            <circle cx="21" cy="14" r="1" fill="#1e1b4b"/>
-                                            <path d="M16 18q2 1 4 0" stroke="#1e1b4b" stroke-width="1.5" stroke-linecap="round" fill="none"/>
-                                        </svg>
-                                    </div>
+                                    <img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya" class="w-10 h-10 rounded-full object-cover border border-indigo-500" />
                                     <div>
                                         <span class="text-xs font-bold text-white">Maya</span>
                                         <p class="text-[10px] text-purple-300">Product Manager</p>
                                     </div>
                                 </div>
-                                <span class="px-2 py-0.5 rounded text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono">nvidia/nemotron-3.5-lightning-30b-a3b</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono">nvidia/nemotron-3.5-lightning-30b-a3b</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-purple-400 font-mono shadow-inner group-hover:bg-purple-950/40 transition-colors">
-                                    🖥️ Monitor
+                                    Monitor
                                 </div>
-                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">🪑</div>
+                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">Desk</div>
                             </div>
                             <div class="text-[10px] text-slate-400 flex items-center justify-between pt-2 border-t border-slate-800">
-                                <span>Status: Planning</span>
-                                <span class="text-emerald-400 font-mono">Online</span>
+                                <span data-office-status="Maya">Status: idle — no dispatch</span>
+                                <span class="text-emerald-400 font-mono" data-office-online="Maya">idle</span>
                             </div>
                         </div>
 
                         <!-- Desk 3: ZOE - nvidia/nemotron-3-ultra-550b-a55b -->
-                        <div class="pointer-events-auto bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-emerald-400 transition-all cursor-pointer group" onclick="openDevice('Zoe')">
+                        <div class="pointer-events-auto bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-emerald-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Zoe workstation" onclick="openDevice('Zoe')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Zoe');}">
                             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
                                     <!-- Drawn SVG Avatar Face: Zoe -->
@@ -200,51 +180,41 @@
                                         <p class="text-[10px] text-emerald-300">Security Lead</p>
                                     </div>
                                 </div>
-                                <span class="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">nvidia/nemotron-3-ultra-550b-a55b</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono">nvidia/nemotron-3-ultra-550b-a55b</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-emerald-400 font-mono shadow-inner group-hover:bg-emerald-950/40 transition-colors">
-                                    🖥️ Monitor
+                                    Monitor
                                 </div>
-                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">🪑</div>
+                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">Desk</div>
                             </div>
                             <div class="text-[10px] text-slate-400 flex items-center justify-between pt-2 border-t border-slate-800">
-                                <span>Status: Auditing</span>
-                                <span class="text-emerald-400 font-mono">Online</span>
+                                <span data-office-status="Zoe">Status: idle — no dispatch</span>
+                                <span class="text-emerald-400 font-mono" data-office-online="Zoe">idle</span>
                             </div>
                         </div>
 
                         <!-- Desk 4: DEVON - poolside/laguna-xs-2.1 -->
-                        <div class="pointer-events-auto bg-slate-900/90 border border-amber-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-amber-400 transition-all cursor-pointer group" onclick="openDevice('Devon')">
+                        <div class="pointer-events-auto bg-slate-900/90 border border-amber-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-amber-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Devon workstation" onclick="openDevice('Devon')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Devon');}">
                             <div class="flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
-                                    <!-- Drawn SVG Avatar Face: Devon -->
-                                    <div class="w-8 h-8 rounded-full bg-amber-900 border border-amber-500 overflow-hidden flex items-center justify-center">
-                                        <svg viewBox="0 0 36 36" class="w-full h-full">
-                                            <circle cx="18" cy="18" r="18" fill="#78350f"/>
-                                            <path d="M6 14c0-4 6-6 12-6s12 2 12 6v4H6v-4z" fill="#f59e0b"/>
-                                            <circle cx="18" cy="15" r="6" fill="#fde68a"/>
-                                            <circle cx="15" cy="14" r="1" fill="#451a03"/>
-                                            <circle cx="21" cy="14" r="1" fill="#451a03"/>
-                                            <path d="M16 18q2-1 4 0" stroke="#451a03" stroke-width="1.5" stroke-linecap="round" fill="none"/>
-                                        </svg>
-                                    </div>
+                                    <img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon" class="w-10 h-10 rounded-full object-cover border border-indigo-500" />
                                     <div>
                                         <span class="text-xs font-bold text-white">Devon</span>
                                         <p class="text-[10px] text-amber-300">QA Engineer</p>
                                     </div>
                                 </div>
-                                <span class="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">poolside/laguna-xs-2.1</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] max-w-[160px] truncate bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">poolside/laguna-xs-2.1</span>
                             </div>
                             <div class="py-3 flex items-center justify-center space-x-2">
                                 <div class="w-16 h-10 bg-slate-950 rounded border border-slate-700 flex items-center justify-center text-[10px] text-amber-400 font-mono shadow-inner group-hover:bg-amber-950/40 transition-colors">
-                                    🖥️ Monitor
+                                    Monitor
                                 </div>
-                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">🪑</div>
+                                <div class="w-6 h-6 bg-slate-800 rounded-full flex items-center justify-center text-[9px] text-slate-300">Desk</div>
                             </div>
                             <div class="text-[10px] text-slate-400 flex items-center justify-between pt-2 border-t border-slate-800">
-                                <span>Status: Testing</span>
-                                <span class="text-emerald-400 font-mono">Online</span>
+                                <span data-office-status="Devon">Status: idle — no dispatch</span>
+                                <span class="text-emerald-400 font-mono" data-office-online="Devon">idle</span>
                             </div>
                         </div>
 
@@ -1201,7 +1171,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=8128fd5a54"></script>
+<script src="js/app-03.js?v=9e4b7ed7bd"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1215,7 +1185,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=4695510919"></script>
+<script src="js/app-05.js?v=0c9637aeea"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
@@ -1223,7 +1193,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=1282b78602"></script>
 
-<script src="js/app-07.js?v=d8031977ae"></script>
+<script src="js/app-07.js?v=ecff24fcaf"></script>
 
 <script src="js/app-08.js?v=5f1e9b6f12"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
@@ -1231,7 +1201,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-10.js?v=212d530f12"></script>
 <script src="js/app-11.js?v=b2e8fb1600"></script>
 <script src="js/app-12.js?v=ba613ecf42"></script>
-<script src="js/app-13.js?v=53dbad3d2d"></script>
+<script src="js/app-13.js?v=b5ab0f5bc2"></script>
 <script src="js/app-14.js?v=0d91628775"></script>
 
 <script src="js/app-15.js?v=395add1731"></script>

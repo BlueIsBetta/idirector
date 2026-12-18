@@ -202,7 +202,7 @@
       el("div", { class: "muted", text: d.description || "" }),
     ]);
     // Evidence on screen before the Director approves — never blind.
-    const ev = d.evidence;
+    const ev = Array.isArray(d.evidence) ? (d.evidence[0] || "") : d.evidence;
     const evText = typeof ev === "string" ? ev
       : ev && typeof ev === "object"
         ? [ev.verdict, ev.score != null ? "score " + ev.score + "/100" : "",
@@ -212,12 +212,24 @@
     if (evText) li.appendChild(el("div", { class: "decision-evidence" }, [
       el("strong", { text: "Evidence: " }), el("span", { text: evText }),
     ]));
-    const when = d.created_at ? new Date(d.created_at) : null;
-    if (when && !isNaN(when)) li.appendChild(el("div", { class: "muted",
-      text: "Waiting since " + when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) }));
+    else if (d.status === "pending") li.appendChild(el("div", { class: "decision-evidence" }, [
+      el("strong", { text: "Evidence: " }),
+      el("span", { text: "none recorded — approving would be blind, so Approve is disabled." }),
+    ]));
+    const fmtWhen = (v) => { const w = v ? new Date(v) : null;
+      return (w && !isNaN(w)) ? w.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""; };
+    if (d.status === "pending") {
+      const w = fmtWhen(d.created_at);
+      if (w) li.appendChild(el("div", { class: "muted", text: "Waiting since " + w }));
+    } else {
+      const w = fmtWhen(d.decided_at);
+      li.appendChild(el("div", { class: "muted",
+        text: "Decided" + (w ? " " + w : "") + (d.decided_by ? " by " + d.decided_by : "") }));
+    }
     if (d.status === "pending") {
       const note = el("p", { class: "field-error", role: "alert" });
       const approveBtn = el("button", { class: "primary", text: "Approve" });
+      if (!evText) { approveBtn.disabled = true; approveBtn.title = "No evidence recorded"; }
       const denyBtn = el("button", { text: "Deny" });
       const act = async (label) => {
         approveBtn.disabled = true; denyBtn.disabled = true;

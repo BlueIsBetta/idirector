@@ -712,7 +712,9 @@ class BrainRouter:
                 # Ledger schema has no provider column: name the actual
                 # answering provider/model in the reason so a Gemini
                 # fallback never reads as the seat primary answering.
-                ledger_reason = f"{reason}; answered={key}/{model_used}" if reason else None
+                _m = str(model_used or "")
+                _answered = _m if "/" in _m or "-" in _m else f"{key}/{_m}"
+                ledger_reason = f"{reason}; answered={_answered}" if reason else None
                 self._ledger(seat, ledger_primary, secondary_model, ledger_reason,
                              res.get("latency_ms"), "ok", label)
                 return {

@@ -305,6 +305,30 @@
         if (btn) btn.textContent = window.__openFeedDeliveries[id] ? 'Hide the full delivery' : 'Read the full delivery';
     };
 
+    // ---------- Office Map (live from board state, never frozen) ----------
+    function renderOfficeMap() {
+        if (typeof appState === 'undefined') return;
+        var tasks = (appState.tasks || []).filter(function (t) { return t && !t.archived; });
+        var c = { queued: 0, working: 0, blocked: 0, done: 0 };
+        tasks.forEach(function (t) { if (c[t.status] !== undefined) c[t.status]++; });
+        var head = document.getElementById('office-active-count');
+        var builders = (appState.teammates || []).length;
+        if (head) head.textContent = '4 desks shown · ' + builders + ' builders on the team';
+        var line = document.getElementById('office-board-line');
+        if (line) line.textContent = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
+        ['Finn', 'Maya', 'Zoe', 'Devon'].forEach(function (name) {
+            var mine = tasks.filter(function (t) { return t.assignee === name; });
+            var cur = mine.filter(function (t) { return t.status === 'working'; })[0]
+                || mine.filter(function (t) { return t.status === 'blocked'; })[0]
+                || mine.filter(function (t) { return t.status === 'queued'; })[0];
+            var st = document.querySelector('[data-office-status="' + name + '"]');
+            var on = document.querySelector('[data-office-online="' + name + '"]');
+            if (st) st.textContent = 'Status: ' + (cur ? cur.status : 'idle — no dispatch');
+            if (on) on.textContent = cur ? cur.status : 'idle';
+        });
+    }
+    window.renderOfficeMap = renderOfficeMap;
+
     // ---------- Decisions ----------
     function renderDecisions() {
         var list = document.getElementById('decisions-list');
@@ -324,7 +348,8 @@
                 + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(t.title || 'Untitled dispatch') + '</h3>'
                 + '<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">' + __esc237(t.error || 'Blocked with no error recorded.') + '</p>'
                 + (t.escalation ? '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(t.escalation) + '</p>' : '')
-                + '<p class="text-[11px] text-slate-500">This is a blocked dispatch, not a delivery — there is nothing to approve. Change the order, the route, or the seat, then redispatch from the board.</p>';
+                + '<p class="text-[11px] text-slate-500 mb-3">This is a blocked dispatch, not a delivery — there is nothing to approve. Change the order, the route, or the seat, then redispatch from the board.</p>'
+                + '<button onclick="switchTab(\'dispatch\')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Open Dispatch Board</button>';
             list.appendChild(bItem);
         });
         pending.forEach(function (rev) {
@@ -341,7 +366,7 @@
             var __chair = !!(rev.approvalChair || (rev.operatorRuling && rev.operatorRuling.verdict === 'approved-pending-director'));
             var scoreLine = '<div class="flex items-center flex-wrap gap-2 mb-3" data-decision-evidence="' + rev.id + '">'
                 + (__chair ? '<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded uppercase font-mono">Approval Chair</span>' : '')
-                + '<span class="text-xs font-bold ' + (__sc && __sc.pct === 100 && rev.verified !== false && !(rev.checkErrors && rev.checkErrors.length) && !rev.shapeError ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' + (rev.verified === false ? ' · has errors — see verdict' : '') : 'Checks score: not graded yet') + '</span>'
+                + '<span class="text-xs font-bold ' + (__sc && __sc.passed === __sc.total && rev.verified !== false && !(rev.checkErrors && rev.checkErrors.length) && !rev.shapeError ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' + (rev.verified === false ? ' · has errors — see verdict' : '') : 'Checks score: not graded yet') + '</span>'
                 + (rev.bundle ? '<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (rev.bundle.files || []).length + ' files · ' + __esc237(__zipName) + '</span>' : '')
                 + (rev.content ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + (rev.bundle ? 'Download ZIP' : 'Download') + '</button>' : '')
                 + '</div>';
@@ -431,7 +456,9 @@
         if (typeof appState === 'undefined') return;
         var pc = document.getElementById('home-pending-count');
         var __blockedCt = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }).length;
-        if (pc) pc.innerText = appState.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; }).length + __blockedCt;
+        var __pendCt = appState.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; }).length;
+        if (pc) pc.innerText = __pendCt + __blockedCt;
+        var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendCt + __blockedCt;
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
