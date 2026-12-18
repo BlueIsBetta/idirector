@@ -22,31 +22,57 @@
     e.textContent = message || "";
     e.classList.toggle("show", !!message);
   }
+  function plainKey(k) {
+    return String(k).replace(/_/g, " ").replace(/\bid\b/gi, "").trim();
+  }
+  function plainValue(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    if (Array.isArray(v)) {
+      if (!v.length) return "none yet";
+      if (v.every(x => typeof x !== "object")) return v.join(", ");
+      return v.length + " item(s)";
+    }
+    if (typeof v === "object") return Object.keys(v).length + " detail(s) recorded";
+    if (typeof v === "boolean") return v ? "yes" : "no";
+    return String(v);
+  }
+  const HIDDEN_KEYS = /^(id|.*_id|sha256|hash|token|secret|key|created_at|updated_at)$/i;
   function prettyJson(node, data) {
-    // Plain-English summary first; raw record collapsed as terminal details.
+    // Plain English only: summary + readable rows. Raw JSON / IDs / hashes
+    // never render on a buyer page.
     clear(node);
-    const d = data || {};
+    const d = (data && typeof data === "object") ? data : {};
     const summary = d.summary || d.intent || d.translated_intent || d.title ||
       (Array.isArray(d.items) ? d.items.length + " remembered item(s) packed for the team." : null) ||
-      (d.packed_context ? "Packed memory is ready for the team, with sources kept." : "Recorded. Open details for the full record.");
+      (d.packed_context ? "Packed memory is ready for the team, with sources kept." : "Recorded for the team.");
     node.appendChild(el("p", { text: String(summary) }));
-    const det = el("details", {}, [el("summary", { text: "Full record (details)" })]);
-    det.appendChild(el("pre", { class: "terminal", text: JSON.stringify(data, null, 2) }));
-    node.appendChild(det);
+    const rows = el("div", { class: "record-rows" });
+    let shown = 0;
+    for (const [k, v] of Object.entries(d)) {
+      if (HIDDEN_KEYS.test(k) || k === "summary" || k === "intent") continue;
+      if (typeof v === "string" && v.length > 220) continue;
+      rows.appendChild(el("div", { class: "rrow" }, [
+        el("span", { class: "rkey", text: plainKey(k) }),
+        el("span", { text: plainValue(v) }),
+      ]));
+      shown += 1;
+      if (shown >= 10) break;
+    }
+    if (shown) node.appendChild(rows);
   }
   // Seat brain labels: human names, never secret values.
   const SEAT_BRAINS = {
     Director: "You decide", Assistant: "Nemotron 3.5 Super VL, then Lightning, then Gemini",
     Operator: "Nemotron 3.5 Super VL, then Ultra, then Gemini",
     Finn: "Qwen, then Laguna, then Gemini", Elias: "Laguna, then Qwen, then Gemini",
-    Clara: "Nemotron Nano Omni, then Super VL, then Gemini",
-    Marcus: "Nemotron Ultra, then Qwen, then Gemini", Soren: "Qwen, then Super VL, then Gemini",
-    Maya: "Nemotron Lightning, then Super VL, then Gemini",
-    Zoe: "Nemotron Ultra, then Super VL, then Gemini", Devon: "Laguna, then Qwen, then Gemini",
-    Ivy: "Nemotron Nano Omni, then Super VL, then Gemini",
-    Leo: "Super VL, then Bolt, then Gemini", Aria: "Super VL, then Nano Omni, then Gemini",
-    Nova: "Minimax, then Nano Omni, then Gemini", Priya: "Lightning, then Ultra, then Gemini",
-    Owen: "Ultra, then Lightning, then Gemini", Tessa: "Minimax, then Lightning, then Gemini",
+    Clara: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini",
+    Marcus: "Nemotron Ultra, then Qwen, then Gemini", Soren: "Qwen, then Nemotron 3.5 Super VL, then Gemini",
+    Maya: "Nemotron Lightning, then Nemotron 3.5 Super VL, then Gemini",
+    Zoe: "Nemotron Ultra, then Nemotron 3.5 Super VL, then Gemini", Devon: "Laguna, then Qwen, then Gemini",
+    Ivy: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini",
+    Leo: "Nemotron 3.5 Super VL, then Nemotron Bolt, then Gemini", Aria: "Nemotron 3.5 Super VL, then Nemotron Nano Omni, then Gemini",
+    Nova: "Minimax, then Nano Omni, then Gemini", Priya: "Nemotron Lightning, then Nemotron Ultra, then Gemini",
+    Owen: "Nemotron Ultra, then Nemotron Lightning, then Gemini", Tessa: "Minimax, then Nemotron Lightning, then Gemini",
   };
   function seatBrainRows() {
     const everyone = (window.iDirectorLeadership || []).concat(window.iDirectorRoster || []);
@@ -60,15 +86,24 @@
     ]));
   }
 
+  function bucketOf(status) {
+    const st = String(status || "").toLowerCase();
+    if (st === "done" || st === "approved" || st === "completed") return "done";
+    if (st === "blocked" || st === "failed" || st === "rejected") return "blocked";
+    if (["working", "claimed", "submitted", "verifying", "in_progress"].includes(st)) return "working";
+    return "queued";
+  }
   function renderBoardCounts(tasks) {
     const counts = { queued: 0, working: 0, blocked: 0, done: 0 };
-    for (const t of tasks || []) {
-      if (t.status === "queued" || t.status === "claimed") counts.queued += 1;
-      else if (t.status === "working" || t.status === "submitted" || t.status === "verifying") counts.working += 1;
-      else if (t.status === "blocked" || t.status === "failed") counts.blocked += 1;
-      else if (t.status === "done") counts.done += 1;
-    }
+    for (const t of tasks || []) counts[bucketOf(t.status)] += 1;
+    counts.total = (tasks || []).length;
     return counts;
+  }
+  function statChip(label, value) {
+    return el("div", { class: "stat" }, [
+      el("b", { text: String(value) }),
+      el("span", { text: label }),
+    ]);
   }
 
   function renderSurface(root) {
@@ -91,7 +126,7 @@
       unknowns.appendChild(el("strong", { text: "Open questions for the Director: " }));
       const ul = el("ul");
       for (const u of st.currentUnknowns) {
-        ul.appendChild(el("li", { text: `${u.kind}: ${u.message} (${u.field || ""})` }));
+        ul.appendChild(el("li", { text: String(u.message || u.kind || "Open question") }));
       }
       unknowns.appendChild(ul);
     }
@@ -110,9 +145,16 @@
       if (isDemo && capRemaining <= 0) send.disabled = true;
     }
     const pending = (st.decisions || []).filter(d => d.status === "pending").length;
-    pendingEl.textContent = String(pending);
+    if (pendingEl) pendingEl.textContent = String(pending);
     const c = renderBoardCounts(st.tasks);
-    countsEl.textContent = `queued ${c.queued} / working ${c.working} / blocked ${c.blocked} / done ${c.done}`;
+    if (countsEl) {
+      clear(countsEl);
+      countsEl.appendChild(statChip("Queued", c.queued));
+      countsEl.appendChild(statChip("Working", c.working));
+      countsEl.appendChild(statChip("Blocked", c.blocked));
+      countsEl.appendChild(statChip("Done", c.done));
+      countsEl.appendChild(statChip("Decisions waiting", pending));
+    }
 
     const decisionsBtn = root.querySelector("#surface-open-decisions");
     if (decisionsBtn) decisionsBtn.onclick = () => {
@@ -154,26 +196,39 @@
     mount(root, "tpl-office");
     const st = S.get();
     const cols = { queued: "col-queued", working: "col-working", blocked: "col-blocked", done: "col-done" };
+    const c = renderBoardCounts(st.tasks);
+    const summary = root.querySelector("#board-summary");
+    if (summary) {
+      clear(summary);
+      summary.appendChild(statChip("Queued", c.queued));
+      summary.appendChild(statChip("Working", c.working));
+      summary.appendChild(statChip("Blocked", c.blocked));
+      summary.appendChild(statChip("Done", c.done));
+    }
+    for (const bucket of Object.keys(cols)) {
+      const head = root.querySelector("#" + cols[bucket] + " h2");
+      if (head) {
+        const label = bucket.charAt(0).toUpperCase() + bucket.slice(1);
+        clear(head);
+        head.appendChild(el("span", { text: label }));
+        head.appendChild(el("span", { class: "col-count", text: String(c[bucket]) }));
+      }
+    }
     for (const t of st.tasks || []) {
-      let bucket = "queued";
-      if (t.status === "working" || t.status === "submitted" || t.status === "verifying" || t.status === "claimed") bucket = "working";
-      else if (t.status === "blocked" || t.status === "failed") bucket = "blocked";
-      else if (t.status === "done") bucket = "done";
-      const col = root.querySelector("#" + cols[bucket] + " ul");
+      const col = root.querySelector("#" + cols[bucketOf(t.status)] + " ul");
       col.appendChild(el("li", {}, [
-        el("strong", { text: t.title }),
+        el("strong", { text: t.title || "Team task" }),
         el("div", { class: "owner-line" }, [
           avatarPortrait(t.owner || "Operator", "avatar-sm"),
-          el("span", { text: (t.owner || "Operator") + " \u2192 verifier " + (t.verifier || "Devon") }),
+          el("span", { text: (t.owner || "Operator") + " \u2192 checked by " + (t.verifier || "Devon") }),
           statusBadge(t.status),
         ]),
       ]));
     }
+    const emptyText = { queued: "Nothing waiting. Give the order in Studio.", working: "Nobody mid-task right now.", blocked: "Nothing blocked. Good.", done: "Finished work lands here with its proof." };
     for (const bucket of Object.keys(cols)) {
       const ul = root.querySelector("#" + cols[bucket] + " ul");
-      if (!ul.children.length) {
-        ul.appendChild(el("li", { class: "muted", text: "Nothing here yet." }));
-      }
+      if (!ul.children.length) ul.appendChild(el("li", { class: "board-empty", text: emptyText[bucket] }));
     }
   }
 
@@ -265,7 +320,7 @@
       ["own_key", "Your own key — optional, last in the chain"],
     ];
     const MODELS = {
-      nvidia: ["Nemotron 3.5 Super VL (Assistant + Operator)", "Nemotron Ultra", "Nemotron Lightning", "Qwen", "Laguna", "Nemotron Nano Omni", "Minimax"],
+      nvidia: ["Nemotron 3.5 Super VL (Assistant + Operator)", "Nemotron Ultra", "Nemotron Lightning", "Qwen", "Laguna", "Nemotron Nano Omni", "Minimax", "Nemotron Bolt (Leo secondary)"],
       gemini: ["Gemini Flash Lite — catches every seat when NVIDIA fails"],
       own_key: ["Your chosen model"],
     };
@@ -279,6 +334,7 @@
       }
     };
     fillModels();
+    providerSel.disabled = true; modelSel.disabled = true;
     status.textContent = "Chain: NVIDIA primary, then NVIDIA secondary, then Gemini catches every seat, then your own key. Keys live inside iDIRECTOR; values are never displayed.";
     providerSel.onchange = fillModels;
     const seatList = root.querySelector("#brain-seat-list");
@@ -315,10 +371,31 @@
 
   function renderChannels(root) {
     mount(root, "tpl-channels");
+    const st = S.get();
     const list = root.querySelector("#channel-list");
-    list.appendChild(emptyState("Maya", "No channels connected yet. The team only talks outside when you connect a channel."));
+    const channels = st.channels || [];
+    if (!channels.length) {
+      for (const name of ["Email", "Messenger", "WhatsApp", "Slack"]) {
+        list.appendChild(el("li", {}, [el("div", { class: "channel-row" }, [
+          el("span", { class: "channel-dot" }),
+          el("strong", { text: name }),
+          el("span", { class: "muted", text: "not connected" }),
+        ])]));
+      }
+    } else {
+      for (const ch of channels) {
+        list.appendChild(el("li", {}, [el("div", { class: "channel-row" }, [
+          el("span", { class: "channel-dot" + (ch.connected ? " on" : "") }),
+          el("strong", { text: ch.name || "Channel" }),
+          el("span", { class: "muted", text: ch.connected ? "connected" : "not connected" }),
+        ])]));
+      }
+    }
     const msgs = root.querySelector("#channel-messages");
-    msgs.appendChild(el("div", { class: "msg", text: "Connect a channel and its messages land here." }));
+    clear(msgs);
+    msgs.appendChild(emptyState("Maya", channels.length
+      ? "Pick a connected channel and its messages land here."
+      : "No channels connected yet. The team only talks outside when you connect one — nothing is sent anywhere until then."));
     const input = root.querySelector("#channel-input");
     const send = root.querySelector("#channel-send");
     if (send) send.onclick = () => {
@@ -331,19 +408,40 @@
     mount(root, "tpl-activity");
     const st = S.get();
     const ol = root.querySelector("#activity-log-list");
-    if (!st.events || !st.events.length) {
-      ol.appendChild(emptyState("Operator", "No activity yet. Every dispatch, verdict, and decision will be recorded here."));
+    const events = Array.isArray(st.events) ? st.events.filter(e => e && typeof e === "object") : [];
+    const summary = root.querySelector("#activity-summary");
+    if (summary) {
+      clear(summary);
+      summary.appendChild(statChip("Events recorded", events.length));
+      summary.appendChild(statChip("Tasks on board", (st.tasks || []).length));
+      summary.appendChild(statChip("Reviews graded", (st.reviews || []).length));
+      summary.appendChild(statChip("Decisions waiting", (st.decisions || []).filter(d => d.status === "pending").length));
+    }
+    if (!events.length) {
+      ol.appendChild(emptyState("Operator", "No activity yet. Every dispatch, verdict, and decision will be recorded here in plain words."));
       return;
     }
-    for (const e of st.events.slice(-100).reverse()) {
-      const when = e.created_at ? new Date(e.created_at).toLocaleString() : "";
-      const what = String(e.type || "activity").replace(/_/g, " ");
-      ol.appendChild(el("li", {}, [
-        el("div", { class: "verdict-line" }, [avatarPortrait(e.actor || "Operator", "avatar-sm"),
-          el("strong", { text: e.actor || "Operator" }),
-          el("span", { text: what })]),
-        el("div", { class: "muted", text: when }),
-      ]));
+    const VERBS = {
+      task_created: "queued a task", task_claimed: "picked up a task",
+      task_submitted: "submitted work for checking", task_verified: "checked the work",
+      task_done: "finished a task", task_blocked: "hit a blocker",
+      decision_pending: "asked the Director for a decision",
+      decision_approved: "approved a decision", decision_denied: "denied a decision",
+      dispatch_started: "dispatched the team", dispatch_done: "brought back the team result",
+      license_activated: "activated the license", checkout_started: "started checkout",
+    };
+    for (const e of events.slice(-100).reverse()) {
+      const dt = e.created_at ? new Date(e.created_at) : null;
+      const when = dt && !isNaN(dt) ? dt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+      const what = VERBS[e.type] || String(e.type || "activity").replace(/[_\.]/g, " ");
+      ol.appendChild(el("li", {}, [el("div", { class: "activity-row" }, [
+        avatarPortrait(e.actor || "Operator", "avatar-sm"),
+        el("div", {}, [
+          el("strong", { text: (e.actor || "Operator") + " " }),
+          el("span", { text: what + "." }),
+        ]),
+        el("span", { class: "muted when", text: when }),
+      ])]));
     }
   }
 
@@ -395,9 +493,9 @@
     const now = root.querySelector("#project-now");
     const feed = root.querySelector("#project-feed");
     if (st.currentProjectId) {
-      now.textContent = "Current project: " + st.currentProjectId;
+      now.textContent = "Current build is open. The feed below shows every seat reporting in.";
     } else {
-      now.textContent = "No project selected. Describe intent on Surface.";
+      now.textContent = "No build open yet. Describe it above, or give the order in Studio.";
     }
     const tasks = st.tasks || [];
     if (!tasks.length) feed.appendChild(emptyState("Finn", "No build feed yet. Start the build and every seat reports here."));
@@ -442,7 +540,7 @@
           el("strong", { text: verb + " worked. " }),
           statusBadge("PASS"),
         ]));
-        out.appendChild(el("pre", { class: "terminal", text: JSON.stringify(r.data, null, 2) }));
+        prettyJson(out, r.data);
       } else {
         showFieldError(root, "bundle-error", plainError(r.error));
         out.appendChild(errorCard(r.error));
@@ -543,6 +641,7 @@
     const seats = (window.iDirectorLeadership || []).concat(window.iDirectorRoster || []).map(s => s.name);
     const sel = root.querySelector("#agentfs-seat-select") || el("select", {});
     for (const s of seats) sel.appendChild(el("option", { value: s, text: s }));
+    sel.value = "Devon";
     const load = async () => {
       clear(body);
       body.appendChild(el("div", { class: "verdict-line" }, [
@@ -558,8 +657,17 @@
         const files = (r.data && (r.data.files || r.data.entries)) || [];
         if (Array.isArray(files) && !files.length) {
           body.appendChild(el("p", { class: "muted", text: sel.value + " has no files yet. Delivered work lands here." }));
+        } else if (Array.isArray(files)) {
+          for (const f of files) {
+            const name = typeof f === "string" ? f : (f.name || f.path || "file");
+            const size = (f && typeof f === "object" && f.size) ? Math.max(1, Math.round(f.size / 1024)) + " KB" : "";
+            body.appendChild(el("div", { class: "file-row" }, [
+              el("strong", { text: String(name).split("/").pop() }),
+              el("span", { class: "fsize", text: size }),
+            ]));
+          }
         } else {
-          body.appendChild(el("pre", { class: "terminal", text: JSON.stringify(r.data, null, 2) }));
+          body.appendChild(el("p", { class: "muted", text: "Files are recorded for " + sel.value + "." }));
         }
       } else {
         body.appendChild(errorCard(r.error));

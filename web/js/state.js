@@ -19,6 +19,7 @@
     memoryDocs: [],
     license: { demo: true, director_label: "Director" },
     events: [],
+    channels: [],
     currentProjectId: null,
     currentTranslation: null,
     currentUnknowns: [],

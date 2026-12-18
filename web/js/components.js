@@ -52,9 +52,9 @@
     Nova:   { bg: "#283747", skin: "#a96a44", hair: "#1b4f72", shirt: "#d6eaf8", hairStyle: "crop", accessory: "headset" },
   };
   const LEADERSHIP = [
-    { name: "Director", role: "Directs the team in plain words", skills: ["intent", "decisions", "approval"] },
-    { name: "Assistant", role: "Translates intent and flags unknowns", skills: ["translation", "clarifying", "plain English"] },
-    { name: "Operator", role: "Distributes work and aggregates proof", skills: ["dispatch", "aggregation", "gates"] },
+    { name: "Director", role: "Directs the team in plain words", skills: ["intent", "decisions", "approval"], brain: "You decide" },
+    { name: "Assistant", role: "Translates intent and flags unknowns", skills: ["translation", "clarifying", "plain English"], brain: "Nemotron 3.5 Super VL, then Lightning, then Gemini" },
+    { name: "Operator", role: "Distributes work and aggregates proof", skills: ["dispatch", "aggregation", "gates"], brain: "Nemotron 3.5 Super VL, then Ultra, then Gemini" },
   ];
 
   function escapeXml(v) {
@@ -119,16 +119,23 @@
 
   function emptyState(name, message) {
     const src = PIXAR_PORTRAIT[name] || PIXAR_PORTRAIT.Assistant;
+    const img = el("img", { src, alt: (name || "Assistant") + ", your iDIRECTOR teammate", loading: "lazy" });
+    img.onerror = () => { img.replaceWith(avatarPortrait(name, "avatar-lg")); };
     return el("li", { class: "empty-state" }, [
       nameplate(name),
-      el("img", { src, alt: (name || "Assistant") + ", your iDIRECTOR teammate", loading: "lazy" }),
+      img,
       el("p", { text: message }),
     ]);
   }
 
+  const PLAIN_STATUS = { queued: "Queued", claimed: "Working", working: "Working",
+    submitted: "Checking", verifying: "Checking", blocked: "Blocked", failed: "Blocked",
+    rejected: "Rejected", done: "Done", approved: "Approved", completed: "Done",
+    pending: "Waiting for you", pass: "PASS", fail: "FAIL" };
   function statusBadge(status) {
-    const cls = "status-" + String(status || "UNRUN");
-    return el("span", { class: cls, text: String(status || "UNRUN") });
+    const raw = String(status || "UNRUN");
+    const cls = "status-" + raw;
+    return el("span", { class: cls, text: PLAIN_STATUS[raw.toLowerCase()] || raw });
   }
 
   function plainError(error) {
@@ -143,12 +150,12 @@
   }
 
   function errorCard(error) {
+    // Plain words only. Raw error details / codes / JSON never render.
     if (!error) return null;
-    const details = error.details ? JSON.stringify(error.details, null, 2) : "";
     return el("div", { class: "card", role: "alert" }, [
-      el("strong", { text: "Stopped: " }),
+      avatarPortrait("Operator", "avatar-sm"),
+      el("strong", { text: " Stopped: " }),
       el("span", { text: plainError(error) }),
-      details ? el("pre", { class: "terminal", text: details }) : null,
     ]);
   }
 
@@ -206,7 +213,6 @@
     return el("div", { class: "seat" }, [
       nameplate(s.name),
       avatarPortrait(s.name, "avatar-lg"),
-      el("div", { class: "name", text: s.name }),
       el("div", { class: "role", text: s.role }),
       el("div", { class: "skills", text: (s.skills || []).join(", ") }),
       s.brain ? el("div", { class: "brain-label", text: "Brain: " + s.brain }) : null,

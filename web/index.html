@@ -78,10 +78,8 @@
       </div>
       <div id="surface-translation" class="card" hidden></div>
       <div id="surface-unknowns" class="card" hidden></div>
-      <div class="counts">
-        <span>Pending decisions: <strong id="home-pending-count">0</strong></span>
-        <span>Board: <strong id="home-board-counts">queued 0 / working 0 / blocked 0 / done 0</strong></span>
-      </div>
+      <span id="home-pending-count" class="sr-only">0</span>
+      <div class="counts" id="home-board-counts" aria-label="Board counts"></div>
       <div id="surface-last-update" class="muted"></div>
       <div id="surface-next-decision" class="muted"></div>
       <div class="pixar-approval">
@@ -95,6 +93,7 @@
   <template id="tpl-office">
     <section id="tab-office-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Operator</span><img class="hero-face" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Office / Dispatch</h1><p>The Operator runs the floor — every task queued, working, blocked, or done where you can see it.</p></div></div>
+      <div class="counts board-summary" id="board-summary" aria-label="Board counts"></div>
       <div class="board">
         <div class="col" id="col-queued"><h2>Queued</h2><ul></ul></div>
         <div class="col" id="col-working"><h2>Working</h2><ul></ul></div>
@@ -128,7 +127,7 @@
       <h2>The fifteen builders</h2>
       <div id="team-roster-grid" class="grid"></div>
       <h2>Teammate brains</h2>
-      <ul id="teammate-brains-list" class="list"></ul>
+      <ul id="teammate-brains-list" class="list seat-brain-grid"></ul>
     </section>
   </template>
 
@@ -153,20 +152,20 @@
       <div class="card">
         <h2>Provider chain</h2>
         <p class="hint">NVIDIA primary, NVIDIA secondary, Gemini overall fallback, your own key last. Status by name only — secret values are never displayed.</p>
-        <label for="brain-provider-select">Provider</label>
+        <label for="brain-provider-select">Provider chain (set inside iDIRECTOR)</label>
         <select id="brain-provider-select"></select>
-        <label for="brain-model-select">Model</label>
+        <label for="brain-model-select">Models in the chain</label>
         <select id="brain-model-select"></select>
         <div id="brain-fallback-status" class="card"></div>
       </div>
       <h2>Seat brains</h2>
-      <ul id="brain-seat-list" class="list"></ul>
+      <ul id="brain-seat-list" class="list seat-brain-grid"></ul>
     </section>
   </template>
 
   <template id="tpl-memory">
     <section id="tab-memory-view" class="view">
-      <div class="view-hero"><div class="hero-person"><span class="nameplate">Assistant</span><img class="hero-face" src="/web/assets/avatar-assistant-pixar-v3.jpg" alt="Assistant, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Memory</h1><p>What the team remembers between builds, packed and provenanced.</p></div></div>
+      <div class="view-hero"><div class="hero-person"><span class="nameplate">Assistant</span><img class="hero-face" src="/web/assets/avatar-assistant-pixar-v3.jpg" alt="Assistant, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Memory</h1><p>What the team remembers between builds, packed with its sources kept.</p></div></div>
       <div class="card">
         <label for="shared-memory-textarea">Shared memory</label>
         <textarea id="shared-memory-textarea" rows="6" placeholder="What should the whole team remember? Your shop hours, your style, your rules..."></textarea>
@@ -199,6 +198,7 @@
   <template id="tpl-activity">
     <section id="tab-activity-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Operator</span><img class="hero-face" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Activity</h1><p>Every move the team makes, in order, on the record.</p></div></div>
+      <div class="counts board-summary" id="activity-summary" aria-label="Activity counts"></div>
       <ol id="activity-log-list" class="list"></ol>
     </section>
   </template>
@@ -208,7 +208,7 @@
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Finn</span><img class="hero-face" src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Model</h1><p>Which brain each teammate thinks with, seat by seat.</p></div></div>
       <div id="model-panel" class="card"></div>
       <h2>Every seat, its brain</h2>
-      <ul id="model-seat-list" class="list"></ul>
+      <ul id="model-seat-list" class="list seat-brain-grid"></ul>
     </section>
   </template>
 

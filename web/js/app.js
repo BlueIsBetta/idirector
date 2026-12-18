@@ -29,7 +29,7 @@
   window.iDirectorActions = {
     async refreshState() {
       if (!api.hasSession()) {
-        S.set({ signedIn: false, lastError: null });
+        S.set({ signedIn: false, lastError: null, tasks: [], decisions: [], reviews: [], events: [] });
         window.iDirectorViews.render(document.getElementById("view-root"), S.get().view);
         updateDirectorLabel();
         return;
@@ -46,7 +46,7 @@
         lastError: null,
       });
       const ev = await api.events();
-      if (ev.ok) S.set({ events: ev.data || [] });
+      if (ev.ok) S.set({ events: Array.isArray(ev.data) ? ev.data : (ev.data && Array.isArray(ev.data.events) ? ev.data.events : []) });
       window.iDirectorViews.render(document.getElementById("view-root"), S.get().view);
       updateDirectorLabel();
     },
