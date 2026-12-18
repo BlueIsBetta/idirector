@@ -31,7 +31,7 @@ class TestApiLicense(unittest.TestCase):
             open_root=os.path.join(self.tmp.name, "open"),
             web_root=os.path.join(self.tmp.name, "web"),
             auth_path=os.path.join(self.tmp.name, "auth.json"),
-            director_bootstrap_code="test-bootstrap",
+            director_bootstrap_code="test-bootstrap", license_secret="fixture-license-test",
         )
         sess = self.ctx.auth.create_session_with_csrf()
         self.auth_headers = {"Authorization": f"Bearer {sess['token']}",

@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12266651,
+  "total_bytes_listed": 12266768,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -877,8 +877,8 @@
     },
     {
       "path": "tests/test_api_license.py",
-      "bytes": 14323,
-      "sha256": "2806f34d4dd3b0f7afe88a05f0c7922bd6ecc79ca5d0492d619d5080b291e081"
+      "bytes": 14362,
+      "sha256": "6e93e9f1810a6abdcdb542a87bf581c16a46aacd3092823e5df119d94b698ce0"
     },
     {
       "path": "tests/test_augmentation_contracts.py",
@@ -887,8 +887,8 @@
     },
     {
       "path": "tests/test_auth_checkout_bundle_fix.py",
-      "bytes": 12810,
-      "sha256": "b1f547ad018c9a0e2720ba52d5c5c4a1d40f50230306423bc2566fc7feb15cc4"
+      "bytes": 12849,
+      "sha256": "87c2fc270372a59a724af00fcd93eb23d15f363ad4b0d3b9d4254c4bbf385565"
     },
     {
       "path": "tests/test_blocker_fixes.py",
@@ -952,8 +952,8 @@
     },
     {
       "path": "tests/test_open_checkout_legb.py",
-      "bytes": 8760,
-      "sha256": "78af88c978093283ea49259f8c53c887f4fc7021b625972b5bb8213e9af1ace8"
+      "bytes": 8799,
+      "sha256": "b0c3f93847ab2d86ba87965a0f5fd17a18534b9ac6dcaed3ff2df2e1e9c348ed"
     },
     {
       "path": "tests/test_provider_http.py",

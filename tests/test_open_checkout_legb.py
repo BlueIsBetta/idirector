@@ -21,7 +21,7 @@ class LegBBase(unittest.TestCase):
         self.ctx = AppContext(cfg, os.path.join(self.tmp.name, "t.db"),
             os.path.join(self.tmp.name, "bundles"), os.path.join(self.tmp.name, "open"),
             os.path.join(self.tmp.name, "web"), os.path.join(self.tmp.name, "auth.json"),
-            director_bootstrap_code="test-bootstrap")
+            director_bootstrap_code="test-bootstrap", license_secret="fixture-license-test")
         for d in (self.ctx.bundles_root, self.ctx.open_root, self.ctx.web_root):
             os.makedirs(d, exist_ok=True)
         self.httpd = make_server(self.ctx, "127.0.0.1", 0)

@@ -20,7 +20,7 @@ class FixBase(unittest.TestCase):
         self.ctx = AppContext(cfg, os.path.join(self.tmp.name,"t.db"),
             os.path.join(self.tmp.name,"bundles"), os.path.join(self.tmp.name,"open"),
             os.path.join(self.tmp.name,"web"), os.path.join(self.tmp.name,"auth.json"),
-            checkout_adapter=self.adapter, director_bootstrap_code="test-bootstrap")
+            checkout_adapter=self.adapter, director_bootstrap_code="test-bootstrap", license_secret="fixture-license-test")
         for d in (self.ctx.bundles_root, self.ctx.open_root, self.ctx.web_root): os.makedirs(d, exist_ok=True)
         self.httpd = make_server(self.ctx, "127.0.0.1", 0); self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
