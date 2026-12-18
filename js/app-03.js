@@ -94,8 +94,7 @@
         function skillsForRole(role) { return (ROLE_SKILLS[role] || []).slice(); }
         function skillsForTeammate(mate) {
             var master = skillsForRole(mate ? mate.role : '');
-            var saved = (mate && mate.skills) || [];
-            if (!master.length) return saved;
+            var saved = (mate && Array.isArray(mate.skills)) ? mate.skills : [];
             var seen = {}, out = [];
             master.forEach(function (sk) { seen[sk.name] = 1; out.push(sk); });
             saved.forEach(function (sk) { var n = (sk && sk.name) || sk; if (n && !seen[n]) { seen[n] = 1; out.push(typeof sk === 'string' ? { name: sk, desc: '', instructions: '' } : sk); } });
@@ -169,9 +168,10 @@
             var __mate = (typeof appState !== 'undefined' && appState.teammates || []).find(function (m) { return m.name === name; });
             return { name: name, chain: c.chain, role: c.role, focus: c.focus.slice(),
                 verifier: c.verifier, stop: c.stop,
-                primaryModel: (__mate && __mate.model) || null,
+                primaryModel: (__mate && __mate.model) ||
+                    ((name === 'Operator' || name === 'Assistant') ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : null),
                 secondaryModel: (typeof SEAT_SECONDARY_MODEL !== 'undefined' && SEAT_SECONDARY_MODEL[name]) || null,
-                skills: skillsForRole(c.role).map(function (s) { return s.name; }) };
+                skills: (__mate ? skillsForTeammate(__mate) : skillsForRole(c.role)).map(function (s) { return s.name; }) };
         }
         function masterTokens(text) {
             var stop = { the:1, and:1, for:1, with:1, this:1, that:1, from:1, into:1, your:1, you:1, are:1, was:1, were:1, will:1, can:1, all:1, any:1, one:1, two:1 };
@@ -199,15 +199,15 @@
             var explore = Math.min(0.35, 0.35 * Math.sqrt(Math.log(examples.length + 2) / (n + 1)));
             return { n: n, ok: ok, mean: mean, bonus: (mean - 0.5) * 2 + explore };
         }
-        function routeMasterSkill(mate, text, requestedSkill) {
+        function routeMasterSkillDetail(mate, text, requestedSkill) {
             var skills = skillsForTeammate(mate);
             var t = String(text || '').toLowerCase();
-            if (/reply with exactly|reply exactly|say only|exactly this and nothing else/.test(t)) return '';
-            if (requestedSkill && skills.some(function (s) { return s.name === requestedSkill; })) return requestedSkill;
+            if (/reply with exactly|reply exactly|say only|exactly this and nothing else/.test(t)) {
+                return { skill: '', relevance: 0, rewardBonus: 0, exactReply: true, reason: 'exact-reply', onContract: !!(requestedSkill && skills.some(function (s) { return s.name === requestedSkill; })) };
+            }
             var queryTokens = masterTokens(t);
             var contract = mate ? SEAT_CONTRACTS[mate.name] : null;
-            var best = '', bestScore = 0;
-            skills.forEach(function (s) {
+            function relevanceFor(s) {
                 var score = t.indexOf(s.name.toLowerCase()) !== -1 ? 10 : 0;
                 (MASTER_SKILL_ROUTES[s.name] || []).forEach(function (kw) {
                     if (t.indexOf(kw) !== -1) score += kw.indexOf(' ') !== -1 ? 3 : 1;
@@ -216,17 +216,33 @@
                 var doc = masterTokens(s.name + ' ' + (s.desc || '') + ' ' + (s.instructions || '') +
                     ' ' + (contract ? contract.focus.join(' ') : ''));
                 var hits = queryTokens.filter(function (tok) { return doc.indexOf(tok) !== -1; }).length;
-                score += Math.min(3, hits * 0.5);
-                // Reward only breaks relevance ties; it never invents a skill.
-                if (score > 0) score += seatSkillReward(mate, s.name).bonus;
-                if (score > bestScore) { bestScore = score; best = s.name; }
-            });
-            return bestScore > 0 ? best : '';
+                return score + Math.min(3, hits * 0.5);
+            }
+            if (requestedSkill) {
+                var named = skills.find(function (s) { return s.name === requestedSkill; });
+                if (named) return { skill: named.name, relevance: relevanceFor(named), rewardBonus: 0, exactReply: false, reason: 'requested', onContract: true };
+            }
+            var candidates = skills.map(function (s) {
+                var relevance = relevanceFor(s);
+                // Reward is a bounded tie-breaker only: it can never
+                // overturn a relevance gap or invent an irrelevant skill.
+                var bonus = relevance > 0 ? Math.max(-0.05, Math.min(0.05, seatSkillReward(mate, s.name).bonus * 0.05)) : 0;
+                return { skill: s.name, relevance: relevance, rewardBonus: bonus, exactReply: false, reason: 'routed', onContract: !requestedSkill };
+            }).filter(function (c) { return c.relevance > 0; });
+            if (!candidates.length) return { skill: '', relevance: 0, rewardBonus: 0, exactReply: false, reason: 'none', onContract: !requestedSkill };
+            var maxRelevance = Math.max.apply(null, candidates.map(function (c) { return c.relevance; }));
+            candidates = candidates.filter(function (c) { return c.relevance >= maxRelevance - 0.001; });
+            candidates.sort(function (a, b) { return b.rewardBonus - a.rewardBonus; });
+            return candidates[0];
+        }
+        function routeMasterSkill(mate, text, requestedSkill) {
+            return routeMasterSkillDetail(mate, text, requestedSkill).skill;
         }
         window.iDirectorMasterRouting = {
             contracts: SEAT_CONTRACTS,
             contractFor: masterSeatContract,
             routeSkill: routeMasterSkill,
+            routeSkillDetail: routeMasterSkillDetail,
             seatSkillReward: seatSkillReward,
             skillsForTeammate: skillsForTeammate
         };
@@ -3605,26 +3621,30 @@
             var type = dispatchTypeFor(order || '');
             return (appState.teammates || []).filter(function (m) { return m.name !== 'Operator' && m.name !== 'Assistant'; })
                 .map(function (m) {
-                    var skill = (typeof routeMasterSkill === 'function') ? routeMasterSkill(m, order || '', '') : '';
+                    var routed = (typeof routeMasterSkillDetail === 'function') ? routeMasterSkillDetail(m, order || '', '') : { skill: '', relevance: 0, rewardBonus: 0 };
+                    var skill = routed.skill;
                     var rew = (typeof seatSkillReward === 'function' && skill) ? seatSkillReward(m, skill) : { n: 0, bonus: 0 };
-                    var score = routerScore(m.role, type, m.name, skill || null) + (skill ? 0.25 : 0) + rew.bonus * 0.1;
-                    return { seat: m.name, role: m.role, skill: skill, n: rew.n, score: Math.round(score * 1000) / 1000 };
+                    // Relevance magnitude leads; clean-rate/reward only break near-ties.
+                    var score = routed.relevance + routerScore(m.role, type, m.name, skill || null) * 0.1 + routed.rewardBonus;
+                    return { seat: m.name, role: m.role, skill: skill, relevance: Math.round(routed.relevance * 1000) / 1000, n: rew.n, score: Math.round(score * 1000) / 1000 };
                 }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
         }
         function modelGuidance(order) {
             var d = modelData();
             if (!d.examples.length) return '';
             var type = dispatchTypeFor(order || '');
-            var best = null, bestScore = -1;
+            var best = null, bestScore = -1, bestRate = 0, bestRelevance = 0, bestSkill = '';
             appState.teammates.forEach(function (m) {
                 if (m.name === 'Operator' || m.name === 'Assistant') return;
-                var routedSkill = (typeof routeMasterSkill === 'function') ? routeMasterSkill(m, order || '', '') : '';
-                var s = routerScore(m.role, type, m.name, routedSkill || null);
-                if (s > bestScore) { bestScore = s; best = m; }
+                var routed = (typeof routeMasterSkillDetail === 'function') ? routeMasterSkillDetail(m, order || '', '') : { skill: '', relevance: 0, rewardBonus: 0 };
+                var rate = routerScore(m.role, type, m.name, routed.skill || null);
+                var s = routed.relevance + rate * 0.1 + routed.rewardBonus;
+                if (s > bestScore) { bestScore = s; bestRate = rate; bestRelevance = routed.relevance; bestSkill = routed.skill; best = m; }
             });
-            if (!best) return '';
-            var n = d.examples.filter(function (e) { return e.type === type; }).length;
-            return 'Model guidance: for ' + type + ' work, ' + best.name + ' (' + best.role + ') runs clean ' + Math.round(bestScore * 100) + '% of the time (' + n + ' ' + type + ' examples so far). A higher clean rate wins when skills are equal.';
+            if (!best || bestRelevance <= 0) return '';
+            var n = d.examples.filter(function (e) { return e.reward !== null && e.type === type && e.skill === bestSkill && (e.seat ? e.seat === best.name : e.role === best.role); }).length;
+            if (!n) return 'Model guidance: ' + best.name + ' (' + best.role + ') is the best skill match (' + bestSkill + '); no clean-rate evidence yet for that seat and skill.';
+            return 'Model guidance: for ' + type + ' work, ' + best.name + ' (' + best.role + ') runs clean ' + Math.round(bestRate * 100) + '% of the time (' + n + ' matching examples so far). Skill relevance wins first; clean rate only breaks near-ties.';
         }
         function modelLesson() {
             var d = modelData();

@@ -882,7 +882,7 @@
                 return {
                     team: appState.teammates.map(function (m) { return { name: m.name, role: m.role, model: (typeof engineLabelFor === 'function' ? engineLabelFor(m) : m.model), skills: skillsForTeammate(m).map(function (s) { return s.name; }), keyStatus: teammateKeyStatus(m.name), brain: brainForPrompt(m.name), workLog: (m.workLog || []).slice(-3).map(function (e) { return e.task + ': ' + e.outcome; }) }; }),
                     tasks: appState.tasks.map(function (t) { return { id: t.id, title: t.title, brief: t.brief || '', assignee: t.assignee, skill: t.skill || '', status: t.status, error: t.error || null, watchdogAttempts: t.watchdogAttempts || 0, startedAt: t.startedAt || null, heartbeatAt: t.heartbeatAt || null, deadlineAt: t.deadlineAt || null, notBefore: t.notBefore || null }; }),
-                    seatContracts: (typeof window !== 'undefined' && window.iDirectorMasterRouting) ? Object.keys(window.iDirectorMasterRouting.contracts).map(function (n) { var c = window.iDirectorMasterRouting.contracts[n]; return { name: n, role: c.role, chain: c.chain, focus: c.focus, verifier: c.verifier, stop: c.stop, primaryModel: c.primaryModel || null, secondaryModel: c.secondaryModel || null, skills: c.skills || [] }; }) : [],
+                    seatContracts: (typeof window !== 'undefined' && window.iDirectorMasterRouting) ? Object.keys(window.iDirectorMasterRouting.contracts).map(function (n) { var c = (window.iDirectorMasterRouting.contractFor && window.iDirectorMasterRouting.contractFor(n)) || window.iDirectorMasterRouting.contracts[n]; return { name: n, role: c.role, chain: c.chain, focus: c.focus, verifier: c.verifier, stop: c.stop, primaryModel: c.primaryModel || null, secondaryModel: c.secondaryModel || null, skills: c.skills || [] }; }) : [],
                     reviews: appState.reviews.map(function (r) { return { id: r.id, title: r.title, author: r.author, status: r.status, summary: r.summary, verified: r.verified === true, preview: (r.content || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) }; }),
                     recurring: appState.recurring.map(function (r) { return { id: r.id, title: r.title, schedule: r.schedule, status: r.status }; }),
                     channels: appState.channels.map(function (c) { return { id: c.id, name: c.name, messages: c.messages.length }; }),
@@ -924,9 +924,15 @@
                 assignee = __guarded;
                 var mate = appState.teammates.find(function (m) { return m.name === assignee; });
                 if (!mate) throw new Error('unknown teammate: ' + assignee);
-                var keptSkill = (typeof routeMasterSkill === 'function') ? routeMasterSkill(mate, title + '\n' + String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''), skill) : ((skill && skillsForTeammate(mate).some(function (s) { return s.name === skill; })) ? skill : '');
-                var __skillNote = (skill && skill !== keptSkill) ? 'Requested skill "' + skill + '" is not on ' + mate.name + '\'s contract; issued "' + (keptSkill || 'none') + '" instead.' : '';
-                if (__skillNote) { try { logActivity(__skillNote, 'error'); } catch (e) {} }
+                var __routedSkill = (typeof routeMasterSkillDetail === 'function')
+                    ? routeMasterSkillDetail(mate, title + '\n' + String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''), skill)
+                    : { skill: (skill && skillsForTeammate(mate).some(function (s) { return s.name === skill; })) ? skill : '', exactReply: false, onContract: !skill || skillsForTeammate(mate).some(function (s) { return s.name === skill; }) };
+                var keptSkill = __routedSkill.skill;
+                var __exactReply = !!__routedSkill.exactReply;
+                var __skillNote = (skill && skill !== keptSkill) ? ((__exactReply && __routedSkill.onContract)
+                    ? 'Exact-reply orders intentionally issue no skill; requested skill "' + skill + '" is on ' + mate.name + '\'s contract but was not issued.'
+                    : 'Requested skill "' + skill + '" is not on ' + mate.name + '\'s contract; issued "' + (keptSkill || 'none') + '" instead.') : '';
+                if (__skillNote) { try { logActivity(__skillNote, __exactReply ? 'info' : 'error'); } catch (e) {} }
                 var __tid = Date.now();
                 while (appState.tasks.some(function (t) { return t.id === __tid; })) __tid++; /* all-15 fan-out creates in one ms: ids must stay individual */
                 var __iDirectorBotStamp = !window.__allSeatFanOut && window.__isIDirectorBotBuildText(title, String(brief || '') + '\n' + (window.__pendingOriginalOrder || ''));

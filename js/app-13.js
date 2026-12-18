@@ -290,27 +290,37 @@
     }
     var pendingApproval = null;
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    var toolPanelNode = null;
+    var agentFsObserver = null;
+    var agentFsObservedHost = null;
     function renderContractPanel(host) {
-        if (!host || document.getElementById('seat-contracts-panel')) return;
+        if (!host) return;
+        var existing = document.getElementById('seat-contracts-panel');
+        if (existing) {
+            if (existing.parentNode !== host) host.insertBefore(existing, host.firstChild);
+            return;
+        }
         var routing = window.iDirectorMasterRouting;
-        if (!routing || !routing.contracts) return;
+        if (!routing || !routing.contracts || !routing.contractFor) return;
         var panel = document.createElement('div');
         panel.id = 'seat-contracts-panel';
         panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
         var rows = Object.keys(routing.contracts).map(function (n) {
-            var c = routing.contracts[n];
-            return '<div class="text-[11px] text-slate-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · ' + esc(c.role) +
+            var c = routing.contractFor(n) || routing.contracts[n];
+            return '<div data-seat-contract="' + esc(n) + '" class="text-[11px] text-slate-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · ' + esc(c.role) +
                 ' · primary ' + esc(c.primaryModel || 'not recorded') + ' → secondary ' + esc(c.secondaryModel || 'none') +
-                ' · verifier ' + esc(c.verifier) + '<br><span class="text-slate-400">Focus: ' + esc((c.focus || []).join(', ')) + ' · Stop: ' + esc(c.stop) + '</span></div>';
+                ' · verifier ' + esc(c.verifier) + '<br><span class="text-slate-400">Skills: ' + esc((c.skills || []).join(', ')) +
+                '<br>Focus: ' + esc((c.focus || []).join(', ')) + ' · Stop: ' + esc(c.stop) + '</span></div>';
         }).join('');
-        panel.innerHTML = '<p class="text-xs font-semibold text-white mb-1">Seat contracts — role, models, verifier, stop rule</p>' + rows;
-        host.appendChild(panel);
+        panel.innerHTML = '<p class="text-xs font-semibold text-white mb-1">Seat contracts — role, models, skills, verifier, stop rule</p>' + rows;
+        host.insertBefore(panel, host.firstChild);
     }
     function renderToolPanel() {
         var host = document.getElementById('agentfs-body');
         if (!host) return;
         renderContractPanel(host);
         if (document.getElementById('apitools-panel')) return;
+        if (toolPanelNode) { host.appendChild(toolPanelNode); return; }
         var panel = document.createElement('div');
         panel.id = 'apitools-panel';
         panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
@@ -329,7 +339,23 @@
             '<textarea id="apitool-prompt" rows="3" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="Structured-JSON prompt for the tool. No secrets — the redactor blocks secret-shaped text."></textarea>' +
             '<div id="apitool-gate" class="mt-2"></div>' +
             '<pre id="apitool-out" class="text-[11px] text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-64 whitespace-pre-wrap font-mono mt-2"></pre>';
+        toolPanelNode = panel;
         host.appendChild(panel);
+    }
+    function watchAgentFsHost() {
+        var host = document.getElementById('agentfs-body');
+        if (!host) return false;
+        renderToolPanel();
+        if (typeof MutationObserver !== 'undefined' && agentFsObservedHost !== host) {
+            if (agentFsObserver) agentFsObserver.disconnect();
+            agentFsObservedHost = host;
+            agentFsObserver = new MutationObserver(function () {
+                if (!document.getElementById('seat-contracts-panel') ||
+                        !document.getElementById('apitools-panel')) renderToolPanel();
+            });
+            agentFsObserver.observe(host, { childList: true });
+        }
+        return true;
     }
     function toolOut(obj) {
         var el = document.getElementById('apitool-out');
@@ -394,11 +420,10 @@
         calendarTick();
         setInterval(function () { try { calendarTick(); } catch (e) {} }, 30000);
         document.addEventListener('visibilitychange', function () { if (!document.hidden) calendarTick(); });
-        var tries = 0;
-        var iv = setInterval(function () {
-            renderToolPanel();
-            if (document.getElementById('apitools-panel') || ++tries > 40) clearInterval(iv);
-        }, 500);
+        // Agent Files rerenders its body; keep contracts/tools visible
+        // after every rerender instead of only during the first boot.
+        watchAgentFsHost();
+        setInterval(watchAgentFsHost, 1000);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
     else boot();
