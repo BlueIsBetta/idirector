@@ -1170,5 +1170,23 @@
       "path": "{candidate_path}/idirector/license_email.py",
       "needle": "LICENSE_EMAIL_FROM = \"iDIRECTOR <licenses@getidirector.com>\""
     }
+  },
+  {
+    "id": "REG-80",
+    "title": "Regression module tests.test_pinned_http passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_pinned_http"
+      ],
+      "cwd": "{candidate_path}"
+    }
   }
 ]

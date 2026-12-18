@@ -146,6 +146,11 @@ def default_config() -> dict[str, Any]:
         "golden_parity": {
             "comparison_rules": None,
             "tolerances": None,
+            # Frozen Studio golden binding: reference/fingerprint/file_count
+            # stay null (honest BLOCKED) until Billy/Director binds the
+            # exact golden artifact; never invented here.
+            "binding": {"reference": None, "fingerprint": None,
+                        "file_count": None},
         },
         "long_memory": {
             "budget_tokens": None,

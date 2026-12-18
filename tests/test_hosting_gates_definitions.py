@@ -1,6 +1,6 @@
 """Hosting + bundled gate definitions (Everest/tool). Bench only.
 
-Proves: definitions load with pinned denominators/row sets (regression 79,
+Proves: definitions load with pinned denominators/row sets (regression 80,
 BUY8 8, L43 30 full roster, Gate3 6, golden 6, Gemini 5, browser 3),
 manual evidence junk/stale/wrong-check never passes, fingerprint is
 verified against the tree, undefined Gate3 fields and GOLD-05 stay BLOCKED
@@ -17,7 +17,8 @@ import unittest
 from idirector.checks import (BUILDER_SEATS, BROWSER_AVATARS, BROWSER_VIEWS,
                               CheckRunner, GATE_DENOMINATORS,
                               definition_summary, load_gate_definitions,
-                              tree_fingerprint)
+                              tree_fingerprint, tree_fingerprint_and_count,
+                              validate_golden_binding)
 from idirector.errors import InvalidError
 from idirector.db import Database
 from idirector.events import EventLog
@@ -38,7 +39,7 @@ class TestGateDefinitions(unittest.TestCase):
 
     def test_definitions_load_with_denominators(self):
         self.assertEqual(GATE_DENOMINATORS,
-                         {"regression": 79, "buy8": 8, "l43": 30,
+                         {"regression": 80, "buy8": 8, "l43": 30,
                           "gate3": 6, "golden_parity": 6,
                           "gemini_fallback": 5, "browser": 3})
         for gate, denominator in GATE_DENOMINATORS.items():
@@ -48,6 +49,13 @@ class TestGateDefinitions(unittest.TestCase):
         self.assertEqual(golden["denominator"], 6)
         self.assertIn("comparison_rules", golden)
         self.assertIn("tolerances", golden)
+        self.assertEqual(
+            golden["golden_binding_contract"]["config_field"],
+            "golden_parity.binding")
+        self.assertEqual(
+            golden["golden_binding_contract"]["required_fields"],
+            {"reference": "string", "fingerprint": "sha256",
+             "file_count": "positive_integer"})
 
     def test_regression_covers_every_test_module(self):
         # D9: no test module may sit outside the regression gate.
@@ -241,9 +249,14 @@ class TestGateDefinitions(unittest.TestCase):
             os.makedirs(path)
             with open(os.path.join(path, "README.md"), "w") as f:
                 f.write(body)
+        golden_fp, golden_count = tree_fingerprint_and_count(golden)
         cfg = {"candidate": {"staging_path": staging, "golden_path": golden,
                              "production_path": golden},
-               "golden_parity": {"tolerances": {"differing_files": 999,
+               "golden_parity": {"binding": {
+                                     "reference": "bench-fixture-golden",
+                                     "fingerprint": golden_fp,
+                                     "file_count": golden_count},
+                                 "tolerances": {"differing_files": 999,
                                                 "only_in_staging": 999,
                                                 "only_in_golden": 999}},
                "evidence_root": evidence_root}
@@ -257,6 +270,82 @@ class TestGateDefinitions(unittest.TestCase):
         self.assertEqual(gold05["status"], "BLOCKED")
         self.assertIn("Director decision owed",
                       gold05["details"]["blocker"])
+
+    def test_golden_binding_unbound_blocked_bound_runnable(self):
+        # Unbound: path existence alone never passes GOLD-01 and GOLD-04
+        # does not run; every missing binding field is named. Bound with
+        # the tree's own fingerprint/file_count: GOLD-01 passes and the
+        # GOLD-04 inventory diff runs. GOLD-05 stays BLOCKED throughout
+        # (Director record owed, never invented).
+        golden = os.path.join(self.tmp.name, "golden")
+        staging = os.path.join(self.tmp.name, "staging")
+        for path in (golden, staging):
+            os.makedirs(path)
+            with open(os.path.join(path, "README.md"), "w") as fh:
+                fh.write("same")
+        evidence_root = os.path.join(self.tmp.name, "evidence")
+        os.makedirs(evidence_root)
+        base_cfg = {"candidate": {"staging_path": staging,
+                                  "golden_path": golden,
+                                  "production_path": golden},
+                    "evidence_root": evidence_root}
+        rep = self.gates.run_golden_parity(dict(base_cfg))
+        by_id = {c["id"]: c for c in rep["checks"]}
+        self.assertEqual(by_id["GOLD-01"]["status"], "BLOCKED")
+        self.assertEqual(by_id["GOLD-04"]["status"], "BLOCKED")
+        self.assertEqual(by_id["GOLD-04"]["details"]["binding_status"],
+                         "unbound")
+        fields = {b.get("field") for b in rep["blockers"]}
+        self.assertIn("golden_parity.binding", fields)
+        fp, count = tree_fingerprint_and_count(golden)
+        cfg = dict(base_cfg)
+        cfg["golden_parity"] = {"binding": {
+            "reference": "bench-fixture-golden", "fingerprint": fp,
+            "file_count": count}}
+        rep = self.gates.run_golden_parity(cfg)
+        by_id = {c["id"]: c for c in rep["checks"]}
+        self.assertEqual(by_id["GOLD-01"]["status"], "PASS")
+        self.assertEqual(by_id["GOLD-01"]["details"]["reference"],
+                         "bench-fixture-golden")
+        self.assertEqual(by_id["GOLD-04"]["status"], "PASS")
+        self.assertEqual(by_id["GOLD-04"]["details"]["identical"],
+                         ["README.md"])
+        self.assertEqual(by_id["GOLD-05"]["status"], "BLOCKED")
+        self.assertEqual(rep["status"], "blocked")  # GOLD-05/06 still owed
+
+    def test_golden_binding_validation_able_to_fail(self):
+        golden = os.path.join(self.tmp.name, "golden")
+        os.makedirs(golden)
+        with open(os.path.join(golden, "README.md"), "w") as fh:
+            fh.write("golden")
+        fp, count = tree_fingerprint_and_count(golden)
+        good = {"reference": "bench-fixture-golden", "fingerprint": fp,
+                "file_count": count}
+        self.assertEqual(validate_golden_binding(good, golden)["status"],
+                         "bound")
+        self.assertEqual(validate_golden_binding(None, golden)["status"],
+                         "unbound")
+        self.assertEqual(validate_golden_binding(
+            {"reference": None, "fingerprint": None, "file_count": None},
+            golden)["status"], "unbound")
+        for mutant, want in (
+                (dict(good, fingerprint="0" * 64), "mismatch"),
+                (dict(good, file_count=count + 1), "mismatch"),
+                (dict(good, fingerprint="not-a-sha"), "invalid"),
+                (dict(good, file_count=0), "invalid"),
+                (dict(good, file_count=True), "invalid"),
+                (dict(good, reference="  "), "invalid")):
+            self.assertEqual(
+                validate_golden_binding(mutant, golden)["status"], want,
+                mutant)
+        self.assertEqual(validate_golden_binding(
+            good, os.path.join(self.tmp.name, "missing"))["status"],
+            "invalid")
+        # Tampering the tree after binding flips bound -> mismatch.
+        with open(os.path.join(golden, "README.md"), "w") as fh:
+            fh.write("tampered")
+        self.assertEqual(validate_golden_binding(good, golden)["status"],
+                         "mismatch")
 
     def test_gate4_rejects_stale_prerequisite_reports(self):
         app_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -32,8 +32,9 @@ CHECK_KINDS = {
 # Bundled gate definition files (Everest/tool). Denominators AND the exact
 # (id, kind) row set are fixed here so a null or substituted config
 # definitions_path can never silently shrink a gate or swap in trivial
-# rows (defects D3/D4/D9): regression 79 (72 prior rows + command rows for
-# the 6 test modules outside the gate + 1 license_email anchor), BUY8 8,
+# rows (defects D3/D4/D9): regression 80 (72 prior rows + command rows for
+# the 6 test modules outside the gate + 1 license_email anchor + REG-80
+# command row for tests.test_pinned_http), BUY8 8,
 # L43 30 (all 15 builder seats x SEAT+PARALLEL; the old 4-of-15 subset could pass without
 # whole-team parallel proof), Gate3 6, golden 6, Gemini fallback 5,
 # browser 3 (17 views / 18 avatars / clean render; previously no gate row
@@ -63,6 +64,7 @@ def _expected_rows() -> dict[str, list[tuple[str, str]]]:
     regression += [(f"REG-{i:02d}", "file_contains") for i in range(15, 64)]
     regression += [(f"REG-{i:02d}", "command") for i in range(64, 79)]
     regression += [(f"REG-{i:02d}", "file_contains") for i in range(79, 80)]
+    regression += [("REG-80", "command")]
     l43: list[tuple[str, str]] = []
     for seat in BUILDER_SEATS:
         l43.append((f"L43-{seat.upper()}-PARALLEL", "manual_evidence"))
@@ -89,6 +91,16 @@ def _expected_rows() -> dict[str, list[tuple[str, str]]]:
 GATE_EXPECTED_ROWS = _expected_rows()
 GATE_DENOMINATORS = {gate: len(rows)
                      for gate, rows in GATE_EXPECTED_ROWS.items()}
+
+
+def tree_fingerprint_and_count(root: str) -> tuple[str, int]:
+    """(fingerprint, file_count) with tree_fingerprint's exact algorithm."""
+    fp = tree_fingerprint(root)
+    count = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in ("__pycache__", ".git")]
+        count += sum(1 for fn in filenames if not fn.endswith(".pyc"))
+    return fp, count
 
 
 def tree_fingerprint(root: str) -> str:
@@ -231,6 +243,9 @@ def load_gate_definitions(gate: str, path: str | None = None) -> Any:
             raise InvalidError("GOLD-05 Director decision contract is pinned")
         if by_id["GOLD-06"].get("allowed_evidence_labels") != ["director_decision", "staging"] or by_id["GOLD-06"].get("expected_values") != {"verdict": "pass"}:
             raise InvalidError("GOLD-06 verdict contract is pinned")
+        contract = data.get("golden_binding_contract") or {}
+        if contract.get("config_field") != "golden_parity.binding" or contract.get("required_fields") != {"reference": "string", "fingerprint": "sha256", "file_count": "positive_integer"}:
+            raise InvalidError("golden binding contract is pinned")
     return data
 
 
@@ -415,6 +430,88 @@ def validate_manual_evidence(definition: dict[str, Any],
         if _SECRET_KEY.search(str(key)) and value not in (None, "", False, 0):
             problems.append(f"secret-looking field present: {key}")
     return problems
+
+
+def validate_golden_binding(binding: Any, golden_path: Any) -> dict[str, Any]:
+    """Resolve the golden artifact binding; never invent a golden tree.
+
+    Binding lives in config ``golden_parity.binding`` =
+    {reference, fingerprint, file_count}: reference names the frozen
+    Studio golden artifact (immutable ref / Director-recorded name),
+    fingerprint/file_count are its expected tree fingerprint (checks
+    algorithm) and file count, candidate.golden_path is where that
+    artifact is materialized locally. Returns status one of:
+    "unbound" (absent/null fields -- honest BLOCKED, naming each field),
+    "invalid" (malformed fields or golden_path missing/not a directory),
+    "mismatch" (well-formed binding, but the materialized tree's
+    recomputed fingerprint/file_count differ -- able to FAIL), or
+    "bound" (all three verified against the tree itself). GOLD-05
+    allowed-differences is a separate Director record; this resolver
+    supplies none.
+    """
+    problems: list[dict[str, Any]] = []
+    if not isinstance(binding, dict):
+        return {"status": "unbound", "reference": None, "fingerprint": None,
+                "file_count": None, "actual_fingerprint": None,
+                "actual_file_count": None,
+                "problems": [{"field": "golden_parity.binding",
+                              "reason": "golden binding unbound: set "
+                                        "golden_parity.binding {reference, "
+                                        "fingerprint, file_count} for the "
+                                        "frozen Studio golden artifact"}]}
+    reference = binding.get("reference")
+    fingerprint = binding.get("fingerprint")
+    file_count = binding.get("file_count")
+    if reference is None:
+        problems.append({"field": "golden_parity.binding.reference",
+                         "reason": "golden artifact reference unbound"})
+    elif not (isinstance(reference, str) and reference.strip()):
+        problems.append({"field": "golden_parity.binding.reference",
+                         "reason": "reference must be a non-empty string "
+                                   "naming the frozen golden artifact"})
+    if fingerprint is None:
+        problems.append({"field": "golden_parity.binding.fingerprint",
+                         "reason": "golden fingerprint unbound"})
+    elif not (isinstance(fingerprint, str) and _SHA256.match(fingerprint)):
+        problems.append({"field": "golden_parity.binding.fingerprint",
+                         "reason": "fingerprint must be a sha256 hex digest"})
+    if file_count is None:
+        problems.append({"field": "golden_parity.binding.file_count",
+                         "reason": "golden file_count unbound"})
+    elif not (isinstance(file_count, int)
+              and not isinstance(file_count, bool) and file_count > 0):
+        problems.append({"field": "golden_parity.binding.file_count",
+                         "reason": "file_count must be a positive integer"})
+    if problems:
+        unbound = any("unbound" in p["reason"] for p in problems)
+        return {"status": "unbound" if unbound else "invalid",
+                "reference": reference, "fingerprint": fingerprint,
+                "file_count": file_count, "actual_fingerprint": None,
+                "actual_file_count": None, "problems": problems}
+    if not golden_path or not os.path.isdir(str(golden_path)):
+        return {"status": "invalid", "reference": reference,
+                "fingerprint": fingerprint, "file_count": file_count,
+                "actual_fingerprint": None, "actual_file_count": None,
+                "problems": [{"field": "candidate.golden_path",
+                              "reason": "bound golden artifact is not "
+                                        f"materialized at {golden_path!r}"}]}
+    actual_fp, actual_count = tree_fingerprint_and_count(str(golden_path))
+    if actual_fp != fingerprint or actual_count != file_count:
+        return {"status": "mismatch", "reference": reference,
+                "fingerprint": fingerprint, "file_count": file_count,
+                "actual_fingerprint": actual_fp,
+                "actual_file_count": actual_count,
+                "problems": [{"field": "golden_parity.binding",
+                              "reason": "materialized golden tree does not "
+                                        "match the bound fingerprint/file_count",
+                              "expected_fingerprint": fingerprint,
+                              "actual_fingerprint": actual_fp,
+                              "expected_file_count": file_count,
+                              "actual_file_count": actual_count}]}
+    return {"status": "bound", "reference": reference,
+            "fingerprint": fingerprint, "file_count": file_count,
+            "actual_fingerprint": actual_fp,
+            "actual_file_count": actual_count, "problems": []}
 
 
 class CheckRunner:

@@ -22,7 +22,8 @@ from .errors import BlockedError, InvalidError
 from .checks import (BUILDER_SEATS, CheckRunner, GATE_DENOMINATORS,
                      bundled_definitions_path, gates_dir,
                      load_gate_definitions, substitute_placeholders,
-                     tree_fingerprint, validate_manual_evidence)
+                     tree_fingerprint, validate_golden_binding,
+                     validate_manual_evidence)
 from .inventory import inventory_dir, diff_inventories
 
 
@@ -335,12 +336,46 @@ class GateService:
             if not candidate.get(field):
                 blockers.append({"field": f"candidate.{field}",
                                  "reason": f"candidate.{field} missing; golden parity unbound"})
+        # Golden binding mechanism: GOLD-01 passes only when the bound
+        # reference/fingerprint/file_count verify against the materialized
+        # golden tree; unbound/invalid is honest BLOCKED naming each field,
+        # a well-formed binding over the wrong tree is FAIL. GOLD-04's
+        # inventory diff is runnable only once bound. GOLD-05 stays a
+        # separate Billy/Director record; nothing is invented here.
+        binding = validate_golden_binding(section.get("binding"),
+                                          candidate.get("golden_path"))
+        if binding["status"] in ("unbound", "invalid"):
+            blockers.extend(binding["problems"])
         defs = bundle["checks"]
         results = self._run_definitions("golden_parity", defs, context)
         by_id = {r["id"]: r for r in results}
+        gold01 = by_id["GOLD-01"]
+        if binding["status"] == "bound":
+            gold01["status"] = "PASS"
+            gold01["evidence_label"] = "golden_binding"
+            gold01["details"] = {"reference": binding["reference"],
+                                 "fingerprint": binding["fingerprint"],
+                                 "file_count": binding["file_count"],
+                                 "golden_path": candidate.get("golden_path")}
+        elif binding["status"] == "mismatch":
+            gold01["status"] = "FAIL"
+            gold01["evidence_label"] = "golden_binding"
+            gold01["details"] = {"blocker": "bound golden fingerprint/"
+                                            "file_count do not match the "
+                                            "materialized golden tree",
+                                 "problems": binding["problems"]}
+        else:
+            gold01["status"] = "BLOCKED"
+            gold01["evidence_label"] = "blocked_evidence_owed"
+            gold01["details"] = {"blocker": "golden artifact unbound; "
+                                            "GOLD-01 cannot pass on path "
+                                            "existence alone",
+                                 "problems": binding["problems"]}
+        self.db.save_check_result("golden_parity", gold01)
         staging_path, golden_path = candidate.get("staging_path"), candidate.get("golden_path")
         diff = None
-        if staging_path and golden_path and os.path.isdir(staging_path) \
+        if binding["status"] == "bound" and staging_path and golden_path \
+                and os.path.isdir(staging_path) \
                 and os.path.isdir(golden_path):
             diff = diff_inventories(inventory_dir(staging_path),
                                     inventory_dir(golden_path))
@@ -394,9 +429,12 @@ class GateService:
             row["status"] = "BLOCKED"
             row["evidence_label"] = "blocked_evidence_owed"
             row["details"] = {
-                "blocker": "golden/staging trees missing; inventory diff "
-                           "cannot be computed and an evidence file never "
+                "blocker": "golden binding not bound or golden/staging "
+                           "trees missing; inventory diff cannot be "
+                           "computed and an evidence file never "
                            "passes GOLD-04",
+                "binding_status": binding["status"],
+                "binding_problems": binding["problems"],
                 "staging_path": staging_path, "golden_path": golden_path}
             self.db.save_check_result("golden_parity", row)
         # GOLD-06 verdict must agree with the computed diff and cannot

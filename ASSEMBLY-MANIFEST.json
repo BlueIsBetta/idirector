@@ -11,7 +11,7 @@
     "bench/",
     "__pycache__/"
   ],
-  "total_bytes_listed": 12594563,
+  "total_bytes_listed": 12609151,
   "note": "Manifest lists in-scope files only: it excludes itself, bench/, and __pycache__/. total_files_in_tree counts listed files plus this manifest, not every file in the git tree. Tree fingerprint (idirector/checks.py) is SHA-256 over sorted relpath + NUL + sha256hex + LF for every file except __pycache__/ and *.pyc, including bench/ and this manifest.",
   "files": [
     {
@@ -371,8 +371,8 @@
     },
     {
       "path": "gates/golden.json",
-      "bytes": 4663,
-      "sha256": "8e0ed3c555e4372720c8456575ec04ebbd923f532a5284d8c528d6b7397416ea"
+      "bytes": 5791,
+      "sha256": "65e80c2575843f2a7480c0a03cae92cdd3db3171d0897242b9b8630b4378da35"
     },
     {
       "path": "gates/l43.json",
@@ -381,8 +381,8 @@
     },
     {
       "path": "gates/regression.json",
-      "bytes": 28539,
-      "sha256": "f1d8e1e9e0254d760b4b43980ef669af8eaacdabeb7a7965a5f6d586d448c090"
+      "bytes": 28921,
+      "sha256": "ccccfc6d74f772ca355c00a20b9343f90fd71b7b9de704bd4f89958fc9fe4416"
     },
     {
       "path": "idirector/__init__.py",
@@ -431,8 +431,8 @@
     },
     {
       "path": "idirector/checks.py",
-      "bytes": 36680,
-      "sha256": "9281fa9fab76326404f5b8f09fc6d75420c9cc42974cc7a7625cd7573b621db3"
+      "bytes": 42418,
+      "sha256": "f989f2fdb13ce26121f75b835bf28f24915594e8a39b11dbbcab0b111893dce1"
     },
     {
       "path": "idirector/cli.py",
@@ -441,8 +441,8 @@
     },
     {
       "path": "idirector/config.py",
-      "bytes": 8893,
-      "sha256": "7c16b11d9331cd1d36f116bbdab87c30622c69421325e8ed6a59fe23b798decc"
+      "bytes": 9209,
+      "sha256": "c14b4a61f4ca524b87ec1c5d2baac7959a6b84e665812a947b861b4379685d47"
     },
     {
       "path": "idirector/connectors.py",
@@ -481,8 +481,8 @@
     },
     {
       "path": "idirector/gates.py",
-      "bytes": 28039,
-      "sha256": "31753f390b44f63ddf99593378a290ead3895bd9db2866b30d14f61fb79db0e3"
+      "bytes": 30313,
+      "sha256": "cc354399a8908763277675709b48b2498f3101c12c52f93cc560f241511a9950"
     },
     {
       "path": "idirector/golden_parity.py",
@@ -986,8 +986,8 @@
     },
     {
       "path": "tests/test_hosting_gates_definitions.py",
-      "bytes": 18846,
-      "sha256": "16e0bad6c47cf89c18cd38883a4fc2ecadede0d7605cef12d2d53435ba80ad6a"
+      "bytes": 23596,
+      "sha256": "415459835a4d45dc6820df3b9a359a63bbabd3c6a716164bcdd36cc251d1f884"
     },
     {
       "path": "tests/test_inventory_remint_rollback.py",

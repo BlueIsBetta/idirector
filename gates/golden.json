@@ -13,17 +13,33 @@
     "only_in_staging": 0,
     "only_in_golden": 0
   },
+  "golden_binding_contract": {
+    "config_field": "golden_parity.binding",
+    "required_fields": {
+      "reference": "string",
+      "fingerprint": "sha256",
+      "file_count": "positive_integer"
+    },
+    "materialized_at": "candidate.golden_path",
+    "note": "Unbound (null) until Billy/Director binds the exact frozen Studio golden artifact reference + expected fingerprint/file_count. Unbound/invalid = BLOCKED naming each field; bound fingerprint/file_count are recomputed against the materialized tree and a mismatch FAILs GOLD-01. GOLD-04 diff runs only once bound. This contract invents no golden artifact and no GOLD-05 allowed differences."
+  },
   "checks": [
     {
       "id": "GOLD-01",
-      "title": "Golden tree exists",
+      "title": "Golden tree exists and matches bound reference/fingerprint/file_count",
       "kind": "file_exists",
       "required": true,
       "owner": "Devon",
       "verifier": "Clara",
       "timeout_seconds": 30,
       "parameters": {
-        "path": "{golden_path}"
+        "path": "{golden_path}",
+        "binding_config_field": "golden_parity.binding",
+        "required_binding_fields": {
+          "reference": "string",
+          "fingerprint": "sha256",
+          "file_count": "positive_integer"
+        }
       }
     },
     {
@@ -140,5 +156,5 @@
       }
     }
   ],
-  "note": "Denominator pinned at 6. Config comparison_rules/tolerances overrides are rejected; only a structured GOLD-05 Director decision record bound to the verified candidate fingerprint may supply allowed_differences/tolerances. GOLD-04 is runner-computed; absent trees = BLOCKED, never manual pass."
+  "note": "Denominator pinned at 6. Config comparison_rules/tolerances overrides are rejected; only a structured GOLD-05 Director decision record bound to the verified candidate fingerprint may supply allowed_differences/tolerances. GOLD-04 is runner-computed; absent trees = BLOCKED, never manual pass. Golden binding: config golden_parity.binding {reference, fingerprint, file_count} resolved against candidate.golden_path; unbound = honest BLOCKED, mismatch = FAIL, GOLD-04 runnable only once bound."
 }
