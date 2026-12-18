@@ -716,6 +716,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <button onclick="switchTab('reviews')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Reviews — full history</span><br><span class="text-[11px] text-slate-400">Every delivery and ruling, including the ones already answered. Pending items also live in Decisions.</span></button>
                     <button onclick="switchTab('brain')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Brain — models &amp; keys</span><br><span class="text-[11px] text-slate-400">Providers, models, and per-member keys.</span></button>
                     <button onclick="switchTab('memory')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Shared Memory</span><br><span class="text-[11px] text-slate-400">The team's shared directives and doctrine.</span></button>
+                    <button onclick="switchTab('agentfs')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Seat contracts — Assistant, Operator + 15 builders</span><br><span class="text-[11px] text-slate-400">Every chain seat's role, primary/secondary models, skills, verifier, and stop rule. Assistant manages with Operator; builders are the 15 dispatched seats.</span></button>
                     <button onclick="switchTab('agentfs')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Agent Files — every seat's ~/.mote</span><br><span class="text-[11px] text-slate-400">SOUL, BODY, users, skills, calendar, mcp.json, connectors, config, sessions per seat. Secrets encrypted, never shown to the model or exported.</span></button>
                     <button onclick="switchTab('channels')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Channels</span><br><span class="text-[11px] text-slate-400">Group conversations.</span></button>
                     <button onclick="switchTab('activity')" class="w-full text-left bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 hover:border-indigo-500 transition-all"><span class="text-sm font-semibold text-white">Activity</span><br><span class="text-[11px] text-slate-400">The raw activity log.</span></button>
@@ -729,6 +730,8 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         <section id="tab-agentfs" class="tab-content h-full w-full p-6 hidden overflow-auto">
             <div class="max-w-[1060px] mx-auto">
                 <h2 class="text-lg font-bold text-white mb-1">Agent Files</h2>
+                <p class="text-xs text-slate-400 mb-3">Seat contracts for Assistant, Operator, and all 15 builders are pinned here above the files.</p>
+                <div id="seat-contracts-host"></div>
                 <div id="agentfs-body"><p class="text-xs text-slate-400">Loading agent filesystems…</p></div>
             </div>
         </section>
@@ -1171,7 +1174,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=f6903f2ba4"></script>
+<script src="js/app-03.js?v=d5149bc04d"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1201,7 +1204,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
 <script src="js/app-10.js?v=212d530f12"></script>
 <script src="js/app-11.js?v=3b4b972e91"></script>
 <script src="js/app-12.js?v=bab932e4ea"></script>
-<script src="js/app-13.js?v=4b16815a7b"></script>
+<script src="js/app-13.js?v=749b268402"></script>
 <script src="js/app-14.js?v=0d91628775"></script>
 
 <script src="js/app-15.js?v=395add1731"></script>

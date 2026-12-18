@@ -295,30 +295,35 @@
     var agentFsObservedHost = null;
     function renderContractPanel(host) {
         if (!host) return;
-        var existing = document.getElementById('seat-contracts-panel');
-        if (existing) {
-            if (existing.parentNode !== host) host.insertBefore(existing, host.firstChild);
-            return;
-        }
         var routing = window.iDirectorMasterRouting;
         if (!routing || !routing.contracts || !routing.contractFor) return;
-        var panel = document.createElement('div');
-        panel.id = 'seat-contracts-panel';
-        panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
         var rows = Object.keys(routing.contracts).map(function (n) {
-            var c = routing.contractFor(n) || routing.contracts[n];
-            return '<div data-seat-contract="' + esc(n) + '" class="text-[11px] text-slate-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · ' + esc(c.role) +
-                ' · primary ' + esc(c.primaryModel || 'not recorded') + ' → secondary ' + esc(c.secondaryModel || 'none') +
-                ' · verifier ' + esc(c.verifier) + '<br><span class="text-slate-400">Skills: ' + esc((c.skills || []).join(', ')) +
-                '<br>Focus: ' + esc((c.focus || []).join(', ')) + ' · Stop: ' + esc(c.stop) + '</span></div>';
+            try {
+                var c = routing.contractFor(n) || routing.contracts[n];
+                return '<div data-seat-contract="' + esc(n) + '" class="text-[11px] text-slate-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · ' + esc(c.role) +
+                    ' · primary ' + esc(c.primaryModel || 'not recorded') + ' → secondary ' + esc(c.secondaryModel || 'none') +
+                    ' · verifier ' + esc(c.verifier) + '<br><span class="text-slate-400">Skills: ' + esc((c.skills || []).join(', ')) +
+                    '<br>Focus: ' + esc((c.focus || []).join(', ')) + ' · Stop: ' + esc(c.stop) + '</span></div>';
+            } catch (e) {
+                return '<div data-seat-contract="' + esc(n) + '" class="text-[11px] text-red-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · could not render this contract — other seats below are unaffected.</div>';
+            }
         }).join('');
-        panel.innerHTML = '<p class="text-xs font-semibold text-white mb-1">Seat contracts — role, models, skills, verifier, stop rule</p>' + rows;
-        host.insertBefore(panel, host.firstChild);
+        var html = '<p class="text-xs font-semibold text-white mb-1">Seat contracts (17) — Assistant, Operator + 15 builders · role, models, skills, verifier, stop rule</p>' + rows;
+        var panel = document.getElementById('seat-contracts-panel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'seat-contracts-panel';
+            panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
+        }
+        if (panel._contractsSig !== html) { panel.innerHTML = html; panel._contractsSig = html; }
+        if (panel.parentNode !== host) host.insertBefore(panel, host.firstChild);
     }
     function renderToolPanel() {
         var host = document.getElementById('agentfs-body');
         if (!host) return;
-        renderContractPanel(host);
+        // Contracts live in their own host outside the AgentFS rerender
+        // body, so file rerenders can never wipe them.
+        renderContractPanel(document.getElementById('seat-contracts-host') || host);
         if (document.getElementById('apitools-panel')) return;
         if (toolPanelNode) { host.appendChild(toolPanelNode); return; }
         var panel = document.createElement('div');
@@ -345,7 +350,7 @@
     function watchAgentFsHost() {
         var host = document.getElementById('agentfs-body');
         if (!host) return false;
-        renderToolPanel();
+        try { renderToolPanel(); } catch (e) { /* one bad render must not kill the watch */ }
         if (typeof MutationObserver !== 'undefined' && agentFsObservedHost !== host) {
             if (agentFsObserver) agentFsObserver.disconnect();
             agentFsObservedHost = host;
