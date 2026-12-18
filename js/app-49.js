@@ -64,6 +64,13 @@
     var lease = null;
     try { lease = lock.lease(); } catch (e) {}
     var fresh = !!(lease && lease.ts && (Date.now() - lease.ts) <= 3500);
+    /* Stale OWN lease (heartbeat throttled in a hidden tab): this tab
+       is still primary, so re-assert its own lease once and re-read.
+       Never touches another tab's fresh lease. */
+    if (!fresh && lock.isPrimary() && (!lease || lease.owner === lock.owner) && typeof lock.beat === 'function') {
+      try { lease = lock.beat(); } catch (e) {}
+      fresh = !!(lease && lease.ts && (Date.now() - lease.ts) <= 3500);
+    }
     if (fresh && lease.owner && lock.owner && lease.owner !== lock.owner) {
       return 'READ-ONLY tab \u2014 iDIRECTOR is already open in another tab. This tab cannot dispatch or save state.';
     }
@@ -72,11 +79,25 @@
     }
     var health = null;
     try { health = (window.AgentFS && AgentFS.localHealth) ? AgentFS.localHealth() : null; } catch (e) {}
+    if (health) tabStateText._healthSince = 0;
     if (health && health.ok) {
       return 'Writable \u2014 this is the active tab. Your work saves in this browser on this device.';
     }
     if (health && !health.ok) {
       return 'Files are not saving in this browser \u2014 storage is full or blocked. The latest change is only on screen and will not survive a reload.';
+    }
+    /* Health probe has not answered: ask AgentFS to probe (once per
+       6s) and bound the Checking state. After the deadline the
+       banner states the truth without claiming writable. */
+    var now = Date.now();
+    if (!tabStateText._healthSince) tabStateText._healthSince = now;
+    if (window.AgentFS && typeof AgentFS.health === 'function' &&
+        (!tabStateText._probeAt || now - tabStateText._probeAt > 6000)) {
+      tabStateText._probeAt = now;
+      try { AgentFS.health(); } catch (e) {}
+    }
+    if (now - tabStateText._healthSince > 6000) {
+      return 'This is the active tab \u2014 file saving could not be confirmed in this browser yet, so no save claim is made. Your latest change is only on screen until saving confirms.';
     }
     return 'This is the active tab \u2014 checking whether files save in this browser\u2026';
   }

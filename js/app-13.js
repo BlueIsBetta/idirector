@@ -414,6 +414,18 @@
 
     function boot() {
         migrateFakeEngineLabels();
+        /* Bounded Checking: a hung vault load (IndexedDB blocked)
+           must not pin every status word on Checking forever. After
+           8s the banner settles from the signals that exist; if the
+           vault settles late, the .then below upgrades in place. */
+        setTimeout(function () {
+            if (!window.__vaultKeysLoaded) {
+                window.__vaultKeysLoaded = true;
+                window.__vaultKeysTimedOut = true;
+                try { if (window.__updateBrainBadge) window.__updateBrainBadge(); } catch (e) {}
+                try { if (window.__refreshHomeTruth) window.__refreshHomeTruth(); } catch (e) {}
+            }
+        }, 8000);
         loadVaultKeys().then(migrateLegacyBrainKeys).then(function (rep) {
             window.__vaultKeysLoaded = true;
             try { if (window.__updateBrainBadge) window.__updateBrainBadge(); } catch (e) {}

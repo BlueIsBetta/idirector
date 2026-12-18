@@ -97,13 +97,25 @@
     Maya: "/web/assets/avatar-maya-pixar-v3.jpg",
     Finn: "/web/assets/avatar-finn-pixar-v3.jpg",
     Devon: "/web/assets/avatar-devon-pixar-v3.jpg",
+    Elias: "/assets/avatar-elias-pixar-v4.jpg?v=20261218-pixar4",
+    Clara: "/assets/avatar-clara-pixar-v4.jpg?v=20261218-pixar4",
+    Marcus: "/assets/avatar-marcus-pixar-v4.jpg?v=20261218-pixar4",
+    Soren: "/assets/avatar-soren-pixar-v4.jpg?v=20261218-pixar4",
+    Priya: "/assets/avatar-priya-pixar-v4.jpg?v=20261218-pixar4",
+    Owen: "/assets/avatar-owen-pixar-v4.jpg?v=20261218-pixar4",
+    Tessa: "/assets/avatar-tessa-pixar-v4.jpg?v=20261218-pixar4",
+    Zoe: "/assets/avatar-zoe-pixar-v4.jpg?v=20261218-pixar4",
+    Ivy: "/assets/avatar-ivy-pixar-v4.jpg?v=20261218-pixar4",
+    Leo: "/assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4",
+    Aria: "/assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4",
+    Nova: "/assets/avatar-nova-pixar-v4.jpg?v=20261218-pixar4",
   };
 
   function avatarPortrait(name, sizeClass) {
     const wrap = el("span", { class: "avatar-portrait " + (sizeClass || "avatar-md") });
     const src = PIXAR_PORTRAIT[name];
     if (src) {
-      const img = el("img", { src, alt: (name || "Director") + ", your iDIRECTOR teammate", loading: "lazy" });
+      const img = el("img", { src, alt: (name || "Director") + ", your iDIRECTOR teammate", loading: "eager", width: 640, height: 640, decoding: "async" });
       img.onerror = () => { wrap.innerHTML = avatarSvg(name); };
       wrap.appendChild(img);
     } else {
@@ -119,7 +131,7 @@
 
   function emptyState(name, message) {
     const src = PIXAR_PORTRAIT[name] || PIXAR_PORTRAIT.Assistant;
-    const img = el("img", { src, alt: (name || "Assistant") + ", your iDIRECTOR teammate", loading: "lazy" });
+    const img = el("img", { src, alt: (name || "Assistant") + ", your iDIRECTOR teammate", loading: "eager", width: 640, height: 640, decoding: "async" });
     img.onerror = () => { img.replaceWith(avatarPortrait(name, "avatar-lg")); };
     return el("li", { class: "empty-state" }, [
       nameplate(name),

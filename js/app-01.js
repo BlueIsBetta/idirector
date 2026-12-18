@@ -153,6 +153,7 @@
         lastBlocked: function () { return lastBlocked; },
         assertPrimary: assertPrimary,
         lease: readLease,
+        beat: function () { if (primary && !originBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); } return readLease(); },
         release: release
     };
 })();

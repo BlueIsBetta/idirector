@@ -4,6 +4,16 @@
         var SEED_TEAMMATES = JSON.parse(JSON.stringify(appState.teammates));
         // Canonical chain order: Assistant, Operator, then the 15 builders in seed order.
         function normalizeTeammateOrder() {
+            /* Saved roster avatar overrides never outrank the shipped
+               canonical portraits: clear avatarSvg/photo/avatar on
+               seed seats so an old save cannot repaint photo-real
+               faces; hired seats keep their own face. */
+            (appState.teammates || []).forEach(function (m) {
+                if (m && (SEED_TEAMMATES || []).some(function (sm) { return sm && sm.name === m.name; })) {
+                    if (m.avatarSvg) m.avatarSvg = '';
+                    delete m.photo; delete m.avatar;
+                }
+            });
             var rank = {};
             (SEED_TEAMMATES || []).forEach(function (m, i) { if (m && m.name && rank[m.name] === undefined) rank[m.name] = i; });
             appState.teammates = (appState.teammates || []).map(function (m, i) { return { m: m, i: i }; })

@@ -288,7 +288,13 @@
             return '<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="18" fill="' + bg + '"/><g class="av-face">' + hairSvg + '<circle cx="18" cy="15" r="6" fill="' + skin + '"/><g class="av-eyes">' + eyesSvg + '</g>' + mouthSvg + '<path d="M6 32c0-6 6-8 12-8s12 2 12 8" fill="' + shirt + '"/></g></svg>';
         }
         var PIXAR_AVATARS = { Director:'director-pixar-v3', Assistant:'assistant-pixar-v3', Operator:'operator-pixar-v3', Maya:'maya-pixar-v3', Finn:'finn-pixar-v3', Devon:'devon-pixar-v3', Elias:'elias-pixar-v4', Clara:'clara-pixar-v4', Marcus:'marcus-pixar-v4', Soren:'soren-pixar-v4', Zoe:'zoe-pixar-v4', Ivy:'ivy-pixar-v4', Leo:'leo-pixar-v4', Aria:'aria-pixar-v4', Nova:'nova-pixar-v4', Priya:'priya-pixar-v4', Owen:'owen-pixar-v4', Tessa:'tessa-pixar-v4' };
-        function avatarFor(mate) { var n = mate ? mate.name : 'Teammate'; if (PIXAR_AVATARS[n]) return '<img src="assets/avatar-' + PIXAR_AVATARS[n] + '.jpg" alt="' + n + '" class="w-full h-full object-cover" loading="lazy" />'; return (mate && mate.avatarSvg) || generateAvatarSVG(n); }
+        /* Canonical portraits win over ANY saved roster override
+           (avatarSvg/photo/avatar from an older save or New face):
+           the 12 v4 + hero v3 cast always render the shipped asset,
+           cache-busted so a returning tab cannot paint the old
+           photo-real v3 from cache. Sized + eager so no seat (Leo)
+           sits pending behind lazy-load. */
+        function avatarFor(mate) { var raw = mate ? String(mate.name || '') : 'Teammate'; var n = Object.keys(PIXAR_AVATARS).filter(function (k) { return k.toLowerCase() === raw.trim().toLowerCase(); })[0] || raw; if (PIXAR_AVATARS[n]) return '<img src="assets/avatar-' + PIXAR_AVATARS[n] + '.jpg?v=20261218-pixar4" alt="' + n + '" width="640" height="640" class="w-full h-full object-cover" loading="eager" decoding="async" />'; return (mate && mate.avatarSvg) || generateAvatarSVG(n); }
         // Chain order everywhere a roster renders: Assistant, then Operator, then builders (Director heads Home trio).
         function chainOrderedTeammates() { var rank = { Assistant: 0, Operator: 1 }; return (appState.teammates || []).map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { var ra = (a.m.name in rank) ? rank[a.m.name] : 2, rb = (b.m.name in rank) ? rank[b.m.name] : 2; return (ra - rb) || (a.i - b.i); }).map(function (x) { return x.m; }); }
         var talkingTeammate = null;
@@ -304,6 +310,7 @@
         async function regenerateAvatar(name) {
             var mate = appState.teammates.find(function (m) { return m.name === name; });
             if (!mate) return;
+            if (PIXAR_AVATARS[name]) { logActivity(name + ' keeps the canonical Pixar portrait.', 'success'); renderTeamRoster(); return; }
             var brain = resolveBrainFor(name);
             if (!brain.key && !hasAnyBrainKey()) { alert(name + ' has no API key — paste their free key in the Brain tab first, then I can draw a new face.'); return; }
             var prompt = 'Draw a friendly cartoon avatar face for a teammate named ' + name + ' (' + (mate.role || '') + '). Reply with ONE inline SVG only, viewBox 0 0 36 36, a circle background, a face, two eyes inside a group with class "av-eyes", a mouth with class "av-mouth", everything wrapped in a group with class "av-face". No markdown fences, no explanations, only the SVG.';
