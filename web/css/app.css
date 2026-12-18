@@ -372,3 +372,24 @@ pre,.terminal{background:#081A38;color:#D7E4FF}
 .score-chip{background:rgba(46,155,255,.22);color:#fff;border:1px solid rgba(141,180,255,.45)}
 .board .col h2{background:rgba(8,26,56,.85)}
 .footer-note{color:#8DB4FF}
+
+/* ===== Live dark fixes: dropdown / layout / Director ===== */
+/* Dropdown selected text was invisible: native option list + disabled
+   selects rendered white/grey on white. Force dark options, full opacity. */
+select{color:#fff;-webkit-text-fill-color:#fff}
+select option{background:#142E5C;color:#fff}
+select option:checked{background:var(--accent-deep);color:#fff}
+select:disabled{opacity:1;color:#fff;-webkit-text-fill-color:#fff;cursor:default}
+/* Layout column: content fills the shell, centered, never a left rail */
+.view-root{align-self:center;margin-inline:auto}
+.view{width:100%;min-width:0}
+.view .card,.view .counts,.view .board,.view .split,.view .grid{width:100%}
+/* Director pill clipped/hidden: always visible, never squeezed */
+.brand{flex:none}
+.director-label{flex:none;white-space:nowrap;display:inline-block}
+@media(max-width:860px){
+  .director-label{display:inline-block;font-size:11px;padding:4px 9px}
+  .brand-name{font-size:15px}
+  .brand-avatar{width:34px;height:34px}
+}
+.tabs{mask-image:none;-webkit-mask-image:none}
