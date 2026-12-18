@@ -2517,6 +2517,13 @@
                 if (/^\S+\.$/.test(expected)) expected = expected.slice(0, -1);
                 if (expected.length >= 200) expected = null;
             }
+            // Descriptive instruction, not a literal reply:
+            // "Reply exactly with a summary of the findings" must
+            // grade on substance, never deny every real summary.
+            if (expected && !/^PASS\b/i.test(expected) && /\s/.test(expected) && order.indexOf('"'+expected+'"') === -1 && order.indexOf("'"+expected+"'") === -1 &&
+                (/^(a|an|the)\s/i.test(expected) ||
+                 /^(questions?|summary|list|report|explanation|details?)\b/i.test(expected)))
+                expected = null;
             if (!expected && seat && (new RegExp('PASS\\s+(?:' + seat + '|your name|followed by)', 'i').test(order)
                 || /(?:reply|respond|answer)[^.\n]*(?:exactly|only)[^.\n]*\bPASS\b/i.test(order))) expected = 'PASS ' + seat;
             if (expected && seat) expected = expected.replace(/<name>|<seat>|your name/gi, seat);
@@ -3506,6 +3513,10 @@
                 try { localStorage.removeItem('idirector-deepseek-v1'); } catch (e) {}
                 try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify(cfg)); } catch (e) {}
             }
+            // A non-Gemini model name in the Gemini slot (old
+            // Default Model options) kills the fallback: the
+            // Gemini endpoint rejects it. Normalize, never call it.
+            if (!/^gemini-[\w.-]+$/i.test(cfg.model || '')) cfg.model = DEFAULT_MODEL;
             if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('GEMINI_API_KEY');
             return cfg;
         }
@@ -3654,6 +3665,7 @@
             return own;
         }
         function saveTeammateBrain(name, key, model) {
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             var all = getTeammateBrains();
             var m = (model && String(model).indexOf('deepseek/') !== 0 && DEAD_NVIDIA_MODELS.indexOf(model) === -1) ? model : DEFAULT_MODEL;
             if (model && String(model).indexOf('deepseek/') === 0) key = '';
@@ -3864,6 +3876,7 @@
         }
 
         function updateDefaultModel(modelVal) {
+            if (!/^gemini-[\w.-]+$/i.test(modelVal || '')) modelVal = DEFAULT_MODEL;
             appState.defaultModel = modelVal;
             const brain = getBrainConfig();
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || 'gemini' })); } catch (e) {}
@@ -3875,6 +3888,7 @@
 
         // Brain provider switch
         function setBrainProvider(provider) {
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             if (provider === 'deepseek') provider = 'gemini';
             var brain = getBrainConfig();
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: brain.model || DEFAULT_MODEL, provider: provider })); } catch (e) {}
@@ -3969,7 +3983,7 @@
                         __ledger.push(window.__lastBrainReceipt);
                         localStorage.setItem('idirector-brain-receipts-v1', JSON.stringify(__ledger.slice(-50)));
                     } catch (e) {}
-                    if (window.__recordBrainStatus) __recordBrainStatus(prov === preferred ? 'active' : 'fallback', prov);
+                    if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus(prov === preferred ? 'active' : 'fallback', prov);
                     if (prov !== preferred) {
                         lastBrainFallback = { preferred: preferred, answered: prov, tried: tried.slice() };
                         try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' — ' + brainDisplayName(preferred) + ' did not answer.', 'info'); } catch (e) {}
@@ -3996,6 +4010,7 @@
 
         // Meta Muse provider actions (round 23)
         function saveMetaMuseKey() {
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             const key = document.getElementById('metamuse-api-key').value.trim();
             const mm = getMetaMuseConfig();
             try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: key, model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
@@ -4026,6 +4041,7 @@
                 logActivity('Meta Muse key test: works.', 'success');
             } catch (e) {
                 if (statusEl) statusEl.innerText = 'Rejected — check the key';
+                try { var __rec2 = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); if (__rec2 && __rec2.engine === 'metamuse') localStorage.removeItem('idirector-brain-status-v1'); } catch (e2) {}
                 logActivity('Meta Muse key test: rejected.', 'error');
             }
         }
@@ -4059,6 +4075,7 @@
 
         // NVIDIA provider actions (round 25)
         function saveNvidiaKey() {
+            try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             const key = document.getElementById('nvidia-api-key').value.trim();
             const nv = getNvidiaConfig();
             try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: key, model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
@@ -4089,6 +4106,7 @@
                 logActivity('NVIDIA key test: works.', 'success');
             } catch (e) {
                 if (statusEl) statusEl.innerText = 'Rejected — check the key';
+                try { var __rec = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); if (__rec && __rec.engine === 'nvidia') localStorage.removeItem('idirector-brain-status-v1'); } catch (e2) {}
                 logActivity('NVIDIA key test: rejected.', 'error');
             }
         }
@@ -4194,7 +4212,7 @@
             if (!brain.key) {
                 throw new Error('Gemini 401: API key needed in Brain tab.');
             }
-            const model = brain.model || DEFAULT_MODEL;
+            const model = /^gemini-[\w.-]+$/i.test(brain.model || '') ? brain.model : DEFAULT_MODEL;
             const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(brain.key);
             try {
                 const response = await fetch(url, {

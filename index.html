@@ -501,9 +501,6 @@
                         <select id="brain-model-select" onchange="updateDefaultModel(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                             <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Default)</option>
                             <option value="gemini-1.5-pro">gemini-1.5-pro</option>
-                            <option value="codex-6.1-sol">Codex 6.1 Sol</option>
-                            <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
-                            <option value="gpt-4o">GPT-4o</option>
                         </select>
                         <p class="text-[11px] text-slate-500 mt-1">All newly dispatched tasks will utilize this engine by default.</p>
                     </div>
@@ -1159,10 +1156,14 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 <div>
                     <label class="block text-xs font-medium text-slate-300 mb-1">Model Engine</label>
                     <select id="new-team-model" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
-                        <option value="codex-6.1-sol">Codex 6.1 Sol</option>
-                        <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
-                        <option value="gpt-4o">GPT-4o</option>
+                        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Gemini free)</option>
+                        <option value="poolside/laguna-xs-2.1">poolside/laguna-xs-2.1 (NVIDIA free)</option>
+                        <option value="qwen/qwen4-35b-a3b">qwen/qwen4-35b-a3b (NVIDIA free)</option>
+                        <option value="nvidia/nemotron-3.5-super-vl-120b-a12b">nvidia nemotron-3.5-super-vl (NVIDIA free)</option>
+                        <option value="nvidia/nemotron-3.5-lightning-30b-a3b">nvidia nemotron-3.5-lightning (NVIDIA free)</option>
+                        <option value="nvidia/nemotron-3-ultra-550b-a55b">nvidia nemotron-3-ultra (NVIDIA free)</option>
+                        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">nvidia nemotron-3-nano-omni (NVIDIA free)</option>
+                        <option value="minimaxai/minimax-m3.1-flash">minimax m3.1 flash (NVIDIA free)</option>
                     </select>
                 </div>
             </div>
@@ -1197,7 +1198,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=d2c1b4d7cf"></script>
+<script src="js/app-03.js?v=36eb6d32a6"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1219,7 +1220,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=1282b78602"></script>
 
-<script src="js/app-07.js?v=03c6e29901"></script>
+<script src="js/app-07.js?v=e3f349a800"></script>
 
 <script src="js/app-08.js?v=5f1e9b6f12"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
