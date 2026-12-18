@@ -318,7 +318,7 @@
   },
   {
     "id": "REG-20",
-    "title": "Contract anchor 'id=\"bundle-download\"' present in web/index.html",
+    "title": "Contract anchor 'id=\"project-bundle-download\"' present in web/index.html",
     "kind": "file_contains",
     "required": true,
     "owner": "Devon",
@@ -326,12 +326,12 @@
     "timeout_seconds": 30,
     "parameters": {
       "path": "{candidate_path}/web/index.html",
-      "needle": "id=\"bundle-download\""
+      "needle": "id=\"project-bundle-download\""
     }
   },
   {
     "id": "REG-21",
-    "title": "Contract anchor 'id=\"bundle-open\"' present in web/index.html",
+    "title": "Contract anchor 'id=\"project-bundle-open\"' present in web/index.html",
     "kind": "file_contains",
     "required": true,
     "owner": "Devon",
@@ -339,7 +339,7 @@
     "timeout_seconds": 30,
     "parameters": {
       "path": "{candidate_path}/web/index.html",
-      "needle": "id=\"bundle-open\""
+      "needle": "id=\"project-bundle-open\""
     }
   },
   {
