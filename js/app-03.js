@@ -3773,6 +3773,7 @@
             if(tabId === 'brain') { renderTeammateBrains(); try { if (typeof loadBrainConfig === 'function') loadBrainConfig(); } catch (e) {} }
             if(tabId === 'surface') renderSurfaceView();
             if(tabId === 'agentfs' && window.AgentFS) AgentFS.render();
+            if(tabId === 'settings') { syncTeamNotesBox(); refreshDeviceSaveTruth(); }
             if(tabId === 'project' && typeof renderProjectFeed === 'function') renderProjectFeed();
             if(tabId === 'decisions' && typeof renderDecisions === 'function') renderDecisions();
             if(tabId === 'office' && typeof renderOfficeMap === 'function') renderOfficeMap();
@@ -4658,6 +4659,7 @@
                 else { memorySeedText = el ? el.value : ''; memoryBoxBase = ''; }
             } catch (e) { memorySeedText = el ? el.value : ''; memoryBoxBase = ''; }
             memoryBoxDirty = false;
+            syncTeamNotesBox();
             if (el && !memoryBoxWired) {
                 memoryBoxWired = true;
                 el.addEventListener('input', function () {
@@ -4667,6 +4669,101 @@
                 });
             }
         }
+
+        var teamNotesDirty = false;
+        var teamNotesWired = false;
+        function __teamNotesEl() { return document.getElementById('team-notes-textarea'); }
+        function __teamNotesStatus(msg) { var st = document.getElementById('team-notes-status'); if (st) st.textContent = msg; }
+        function syncTeamNotesBox() {
+            var box = __teamNotesEl(); if (!box) return;
+            if (!teamNotesWired) {
+                teamNotesWired = true;
+                box.addEventListener('input', function () {
+                    teamNotesDirty = (box.value !== memoryBoxBase);
+                    __teamNotesStatus(teamNotesDirty ? 'You have unsaved changes.' : 'Saved on this device.');
+                });
+            }
+            if (teamNotesDirty) return;
+            var stored = null;
+            try { stored = localStorage.getItem(MEMORY_LS_KEY); } catch (e) {}
+            if (stored !== null && stored !== undefined) {
+                box.value = stored; memoryBoxBase = stored;
+                var shared = __boxEl(); if (shared && !memoryBoxDirty) shared.value = stored;
+                __teamNotesStatus('Saved on this device.');
+            } else {
+                var seed = __boxEl();
+                box.value = seed ? seed.value : '';
+                __teamNotesStatus('Not saved yet — tap Save notes to keep these notes on this device.');
+            }
+            teamNotesDirty = false;
+        }
+        async function saveTeamNotes() {
+            var box = __teamNotesEl(); if (!box) return;
+            var btn = document.getElementById('team-notes-save');
+            var content = box.value;
+            if (window.__memoryGateClosed && window.__memoryGateClosed()) {
+                __teamNotesStatus('Your notes could not be saved in this browser. They are still shown here, but they may disappear if you refresh or close this page. Copy anything important before leaving.');
+                return;
+            }
+            if (btn) btn.disabled = true;
+            __teamNotesStatus('Saving…');
+            try {
+                await __withMemoryLock(async function () {
+                    var storedNow;
+                    try { storedNow = localStorage.getItem(MEMORY_LS_KEY); } catch (e) { storedNow = null; }
+                    if (storedNow === null || storedNow === undefined) storedNow = '';
+                    if (storedNow !== memoryBoxBase && content !== storedNow) {
+                        throw new Error('notes changed in another window');
+                    }
+                    localStorage.setItem(MEMORY_LS_KEY, content);
+                    if (localStorage.getItem(MEMORY_LS_KEY) !== content) throw new Error('read-back mismatch');
+                });
+            } catch (e) {
+                teamNotesDirty = true;
+                __teamNotesStatus(/another window/.test(e.message || '')
+                    ? 'These notes changed in another window, so this edit was not saved over them. Your edit is still shown here — copy it, refresh, then paste and save again.'
+                    : 'Your notes could not be saved in this browser. They are still shown here, but they may disappear if you refresh or close this page. Copy anything important before leaving.');
+                if (btn) btn.disabled = false;
+                return;
+            }
+            memoryBoxBase = content; memoryBoxDirty = false; teamNotesDirty = false;
+            var shared = __boxEl(); if (shared) shared.value = content;
+            var ind = document.getElementById('memory-unsaved-indicator'); if (ind) ind.style.display = 'none';
+            __teamNotesStatus('Saved on this device.');
+            try { logActivity('Team notes saved on this device (verified by read-back).', 'success'); } catch (e) {}
+            if (btn) btn.disabled = false;
+        }
+        async function refreshDeviceSaveTruth() {
+            var dev = document.getElementById('device-save-status');
+            var help = document.getElementById('helper-save-status');
+            if (!dev && !help) return;
+            if (dev) dev.textContent = 'Checking whether teammate files are saving in this browser…';
+            if (help) help.textContent = 'Checking the optional helper on this computer…';
+            var health = null;
+            try {
+                if (window.AgentFS && AgentFS.health) health = await AgentFS.health();
+                else if (window.AgentFS && AgentFS.localHealth) health = AgentFS.localHealth();
+            } catch (e) { health = null; }
+            if (dev) {
+                if (health && health.ok) dev.textContent = 'Teammate files are saving in this browser, on this device — checked just now. They will not appear in another browser unless you export them.';
+                else if (health && !health.ok) dev.textContent = 'This browser would not save teammate files (storage is full or blocked), so the latest change may not survive a refresh. Free up space or allow site storage, then check again.';
+                else dev.textContent = 'Teammate-file saving in this browser has not been checked yet, so iDIRECTOR is not claiming it is saving.';
+            }
+            var helperStatus = 'unknown';
+            try {
+                if (window.AgentDaemon && AgentDaemon.probe) await AgentDaemon.probe();
+                if (window.AgentDaemon && AgentDaemon.status) helperStatus = (AgentDaemon.status() || {}).status || 'unknown';
+            } catch (e) { helperStatus = 'offline'; }
+            if (help) {
+                if (helperStatus === 'synced') help.textContent = 'The optional helper on this computer is connected and teammate files have synced to disk here.';
+                else if (helperStatus === 'paired') help.textContent = 'The optional helper on this computer is connected. Sync has not been confirmed in this check.';
+                else if (helperStatus === 'found-unpaired') help.textContent = 'A helper is running on this computer but is not connected yet, so teammate files are only in this browser for now.';
+                else if (helperStatus === 'offline') help.textContent = 'No helper is connected on this device, so teammate files stay only in this browser. That is fine — everything here keeps working without it.';
+                else help.textContent = 'The optional helper on this computer has not been checked yet, so iDIRECTOR is not claiming it is connected.';
+            }
+        }
+        window.saveTeamNotes = saveTeamNotes;
+        window.refreshDeviceSaveTruth = refreshDeviceSaveTruth;
 
         async function saveSharedMemory() {
             var el = __boxEl();
