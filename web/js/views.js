@@ -23,8 +23,16 @@
     e.classList.toggle("show", !!message);
   }
   function prettyJson(node, data) {
+    // Plain-English summary first; raw record collapsed as terminal details.
     clear(node);
-    node.appendChild(el("pre", { class: "terminal", text: JSON.stringify(data, null, 2) }));
+    const d = data || {};
+    const summary = d.summary || d.intent || d.translated_intent || d.title ||
+      (Array.isArray(d.items) ? d.items.length + " remembered item(s) packed for the team." : null) ||
+      (d.packed_context ? "Packed memory is ready for the team, with sources kept." : "Recorded. Open details for the full record.");
+    node.appendChild(el("p", { text: String(summary) }));
+    const det = el("details", {}, [el("summary", { text: "Full record (details)" })]);
+    det.appendChild(el("pre", { class: "terminal", text: JSON.stringify(data, null, 2) }));
+    node.appendChild(det);
   }
   // Seat brain labels: human names, never secret values.
   const SEAT_BRAINS = {
@@ -80,7 +88,7 @@
     if (st.currentUnknowns && st.currentUnknowns.length) {
       unknowns.hidden = false;
       clear(unknowns);
-      unknowns.appendChild(el("strong", { text: "Unknowns to resolve in config: " }));
+      unknowns.appendChild(el("strong", { text: "Open questions for the Director: " }));
       const ul = el("ul");
       for (const u of st.currentUnknowns) {
         ul.appendChild(el("li", { text: `${u.kind}: ${u.message} (${u.field || ""})` }));
@@ -328,7 +336,14 @@
       return;
     }
     for (const e of st.events.slice(-100).reverse()) {
-      ol.appendChild(el("li", { text: `${e.created_at} ${e.type} by ${e.actor} (${e.entity_type}:${e.entity_id})` }));
+      const when = e.created_at ? new Date(e.created_at).toLocaleString() : "";
+      const what = String(e.type || "activity").replace(/_/g, " ");
+      ol.appendChild(el("li", {}, [
+        el("div", { class: "verdict-line" }, [avatarPortrait(e.actor || "Operator", "avatar-sm"),
+          el("strong", { text: e.actor || "Operator" }),
+          el("span", { text: what })]),
+        el("div", { class: "muted", text: when }),
+      ]));
     }
   }
 

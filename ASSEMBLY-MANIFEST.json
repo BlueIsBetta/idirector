@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 1307974,
+  "total_bytes_listed": 1308889,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -427,8 +427,8 @@
     },
     {
       "path": "web/js/views.js",
-      "bytes": 27584,
-      "sha256": "66866b1ea969f96bb424c6feae7f076b7c9ad52ee2bff52b84156fc608c454b3"
+      "bytes": 28499,
+      "sha256": "a322a9608c7d41eb8a57bc5e51e228d850bd4818d42ff2d530401360929dd537"
     }
   ]
 }
