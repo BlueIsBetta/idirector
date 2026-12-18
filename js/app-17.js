@@ -259,9 +259,9 @@
     /* Same fast-first caps as the L3 fix: one slow provider can
        never burn the whole dispatch lease again. */
     return {
-      first: { routeOrder: ['nvidia', 'gemini', 'deepseek', 'metamuse'], timeoutMs: 60000, maxProviders: 2 },
-      chunk: { routeOrder: ['nvidia', 'gemini', 'deepseek', 'metamuse'], timeoutMs: 45000, maxProviders: 2 },
-      patch: { routeOrder: ['nvidia', 'gemini', 'deepseek', 'metamuse'], timeoutMs: 60000, maxProviders: 2 }
+      first: { routeOrder: ['nvidia', 'gemini', 'metamuse'], timeoutMs: 60000, maxProviders: 2 },
+      chunk: { routeOrder: ['nvidia', 'gemini', 'metamuse'], timeoutMs: 45000, maxProviders: 2 },
+      patch: { routeOrder: ['nvidia', 'gemini', 'metamuse'], timeoutMs: 60000, maxProviders: 2 }
     };
   }
   function prompt(orderText) {

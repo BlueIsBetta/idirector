@@ -432,11 +432,10 @@
                         <label class="block text-xs font-medium text-slate-300 mb-1.5">Preferred brain — which key the app tries first</label>
                         <select id="brain-provider-select" onchange="setBrainProvider(this.value)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                             <option value="gemini">Gemini (shared key below)</option>
-                            <option value="deepseek">DeepSeek — free via TokenRouter</option>
                             <option value="metamuse">Meta Muse — muse-spark-1.3</option>
                             <option value="nvidia">NVIDIA — free via build.nvidia.com</option>
                         </select>
-                        <p class="text-[11px] text-slate-500 mt-1">This is the brain the app tries first. If it does not answer, the app tries your other saved keys automatically — Meta Muse, then Gemini, then DeepSeek, then NVIDIA — and says which one answered. Switching back uses the saved key for that provider again.</p>
+                        <p class="text-[11px] text-slate-500 mt-1">This is the brain the app tries first. If it does not answer, the app tries your other saved keys automatically — NVIDIA, then Gemini, then Meta Muse — and says which one answered. Switching back uses the saved key for that provider again.</p>
                     </div>
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
@@ -456,22 +455,10 @@
                         <p id="brain-status-line" class="text-[11px] text-slate-400 mt-1">No key saved in this browser yet.</p>
                     </div>
 
-                    <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
-                        <h4 class="text-xs font-bold text-slate-200 mb-1">DeepSeek — free via TokenRouter</h4>
-                        <p class="text-[11px] text-slate-400">The free DeepSeek model is free for input and output. Get the key the same way every time: <span class="text-slate-200">1) Open tokenrouter.com/console/token and sign in. 2) Create a key with ONLY the model deepseek/deepseek-v4.1-flash-1017-free enabled. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. The key lasts 30 days; make a new one the same way when it expires. Nothing here is ever saved in the app files — only in this browser.</p>
-                        <div class="flex space-x-2 mt-3">
-                            <input type="password" id="deepseek-api-key" placeholder="TokenRouter key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
-                            <button onclick="saveDeepSeekKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
-                            <button onclick="testDeepSeekKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Test</button>
-                            <button onclick="clearDeepSeekKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
-                        </div>
-                        <p id="deepseek-status-line" class="text-[11px] text-slate-400 mt-1">No DeepSeek key saved in this browser yet.</p>
-                        <p class="text-[11px] text-slate-500 mt-1">Model: deepseek/deepseek-v4.1-flash-1017-free (the free one — the key must have only this model enabled).</p>
-                    </div>
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
                         <h4 class="text-xs font-bold text-slate-200 mb-1">Meta Muse — muse-spark-1.3</h4>
-                        <p class="text-[11px] text-slate-400">Meta Muse is a third brain through the Meta Model API. The key is free to create, but Meta bills API calls per token and advertises no free call allowance — calls are not free, so the free Gemini and DeepSeek brains stay the no-cost story. Get the key: <span class="text-slate-200">1) Open dev.meta.ai, go to the Model API dashboard, then API keys. 2) Create an API key and copy it. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
+                        <p class="text-[11px] text-slate-400">Meta Muse is a third brain through the Meta Model API. The key is free to create, but Meta bills API calls per token and advertises no free call allowance — calls are not free, so the free NVIDIA and Gemini brains stay the no-cost story. Get the key: <span class="text-slate-200">1) Open dev.meta.ai, go to the Model API dashboard, then API keys. 2) Create an API key and copy it. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
                         <div class="flex space-x-2 mt-3">
                             <input type="password" id="metamuse-api-key" placeholder="Meta Muse key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveMetaMuseKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
@@ -499,13 +486,12 @@
                         <h4 class="text-xs font-bold text-slate-200 mb-1">Find a new free brain — the free-key hunt</h4>
                         <p class="text-[11px] text-slate-400">Riley wrote this procedure for the team (dispatch #1796147137734, approved by the Director). The Operator walks the Director through it — it cannot sign up, cannot create a key, and cannot paste. The Director does the signup and the paste.</p>
                         <ol class="text-[11px] text-slate-300 mt-2 space-y-1 list-decimal list-inside">
-                            <li>Find: check TokenRouter, OpenRouter free models, or the AI Studio free tier. A model counts as free only if input AND output are both free.</li>
-                            <li>Issue — TokenRouter (DeepSeek free): sign in with Google, open tokenrouter.com/console/token, New API Key, name it, Allowed Models: ONLY deepseek/deepseek-v4.1-flash-1017-free, remove any paid model, Create, Copy. Verify by reopening the key and confirming ONLY the free model is listed. A key that allows only the free model cannot spend anything.</li>
+                            <li>Find: check NVIDIA Build free models or the AI Studio free tier. A model counts as free only if input AND output are both free.</li>
                             <li>Issue — AI Studio (Gemini free): aistudio.google.com, Get API key, Create API key, Copy.</li>
                             <li>Install: paste the key in the matching provider field above, Save.</li>
                             <li>Verify: tap Test, then run one dispatch on it.</li>
                         </ol>
-                        <button onclick="window.open('https://www.tokenrouter.com/console/token', '_blank')" class="mt-3 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold">Open TokenRouter console</button>
+                        <button onclick="window.open('https://build.nvidia.com', '_blank')" class="mt-3 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold">Open NVIDIA Build</button>
                     </div>
 
 
@@ -523,7 +509,7 @@
 
                     <div class="p-4 bg-slate-950/60 border border-slate-800 rounded-xl">
                         <h4 class="text-xs font-bold text-slate-200 mb-1">Teammate keys — your own key each</h4>
-                        <p class="text-[11px] text-slate-400">Every teammate can use their own free key — Gemini, DeepSeek or NVIDIA — or a Meta Muse key, made the same way the shared key was: <span class="text-slate-200">1) Gemini: AI Studio (aistudio.google.com) → Create API key. DeepSeek: TokenRouter (tokenrouter.com/console/token) → create a key with only the free model enabled. NVIDIA: build.nvidia.com → API keys → generate a key. Meta Muse: dev.meta.ai → Model API dashboard → API keys → Create API key. 2) Paste it below, pick a model, tap Save, then Test</span> — one tiny call that says whether it works. A teammate with no key at all is blocked by name, and the fix is named. One honest part stays human: the 2-minute signup needs a person with a Google account — the app cannot click through Google for them.</p>
+                        <p class="text-[11px] text-slate-400">Every teammate can use their own free key — NVIDIA or Gemini — or a Meta Muse key, made the same way the shared key was: <span class="text-slate-200">1) NVIDIA: build.nvidia.com → API keys → generate a key. Gemini: AI Studio (aistudio.google.com) → Create API key. Meta Muse: dev.meta.ai → Model API dashboard → API keys → Create API key. 2) Paste it below, pick a model, tap Save, then Test</span> — one tiny call that says whether it works. A teammate with no key at all is blocked by name, and the fix is named. One honest part stays human: the 2-minute signup needs a person with a Google account — the app cannot click through Google for them.</p>
                         <div id="teammate-brains-list" class="mt-3"></div>
                     </div>
 
@@ -567,7 +553,7 @@
                 <div class="flex-1 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col shadow-xl">
                     <textarea id="shared-memory-textarea" class="w-full flex-1 bg-slate-950 border border-slate-800 rounded-lg p-4 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 resize-none">## Free-Key Procedure &amp; Key Wiring
 
-Every teammate gets their OWN free key per provider — never a copy of another member's key, never the Director's personal key. Gemini: in Google AI Studio, create one project per member named iDIRECTOR-&lt;Name&gt;, create the key inside it, no billing enabled. DeepSeek: free through TokenRouter; note its expiry when issued. NVIDIA: free through build.nvidia.com; the key is shown only once at creation — copy it immediately or delete it and regenerate. Meta Muse is billed — Director approval required before issuing. Golden rules: one distinct key per member; never write a key value anywhere except the provider's site and the member's own key field in the Brain tab; never enable billing; if a member cannot be issued, report them by name with the reason and the fix.
+Every teammate gets their OWN free key per provider — never a copy of another member's key, never the Director's personal key. Gemini: in Google AI Studio, create one project per member named iDIRECTOR-&lt;Name&gt;, create the key inside it, no billing enabled. NVIDIA: free through build.nvidia.com; the key is shown only once at creation — copy it immediately or delete it and regenerate. Meta Muse is billed — Director approval required before issuing. Golden rules: one distinct key per member; never write a key value anywhere except the provider's site and the member's own key field in the Brain tab; never enable billing; if a member cannot be issued, report them by name with the reason and the fix.
 
 ## Issuing NVIDIA Brains
 
@@ -579,7 +565,7 @@ The Operator is the only one who inputs and issues keys to team members. The Dir
 
 ## Key Discretion — limits, allocation, and the ledger
 
-Key judgment is the Operator's discretion. KNOW THE LIMITS: Google AI Studio allows 10 projects per account — plan Gemini issuing around that cap, and never delete the project holding the shared Gemini key everyone falls back to. NVIDIA Build keys are plentiful and free, expire one year out, shown once, roughly 40 requests a minute. DeepSeek via TokenRouter is free; its key carries an expiry — record it. Meta Muse is billed — never issue without the Director's order. STARTING ASSIGNMENTS (each member's first model; the Operator re-judges as roles and providers change): Finn — Mistral Large 4 (NVIDIA) · Elias — Kimi K3.1 Pro (NVIDIA) · Clara — GLM 5.3 Flash (NVIDIA) · Marcus — Mistral Large 4 (NVIDIA) · Soren — Mistral Large 4 (NVIDIA) · Maya — Kimi K3.1 Pro (NVIDIA) · Zoe — Nemotron 3 Ultra (NVIDIA) · Devon — Nemotron 3.5 Lightning (NVIDIA) · Ivy — Gemma 3 12B (NVIDIA) · Leo — Gemma 3 12B (NVIDIA) · Aria — Gemma 3 12B (NVIDIA) · Nova — Gemma 3 12B (NVIDIA) · Priya — Nemotron 3.5 Lightning (NVIDIA) · Owen — Nemotron 3 Ultra (NVIDIA) · Tessa — Mistral Large 4 (NVIDIA). ALLOCATE BY JUDGMENT: match the model to the work — heavy reasoners to engineers and security, fast light models to high-volume work, strong language models to writers and designers; spread the team across providers so no single key, model, or provider outage stops the team. KNOWN PROVIDER FAULTS (learned in production, Dec 2, 2026): Gemma 3 12B is listed in NVIDIA's catalog but was not actually live for the account (the provider answered "not found"), and Kimi K3.1 Pro intermittently answers "temporarily overloaded" — when a model faults this way, the keys are innocent; move the member to a proven model or the shared fallback and record the fault here with its date. Escalate to the Director only for: spending money, opening accounts, deleting keys, or changing who is on the team. Keep the ledger — who holds what key, model, and provider — current in this memory after every change; a ledger that is behind is a defect.
+Key judgment is the Operator's discretion. KNOW THE LIMITS: Google AI Studio allows 10 projects per account — plan Gemini issuing around that cap, and never delete the project holding the shared Gemini key everyone falls back to. NVIDIA Build keys are plentiful and free, expire one year out, shown once, roughly 40 requests a minute. Meta Muse is billed — never issue without the Director's order. STARTING ASSIGNMENTS (each member's first model; the Operator re-judges as roles and providers change): Finn — Mistral Large 4 (NVIDIA) · Elias — Kimi K3.1 Pro (NVIDIA) · Clara — GLM 5.3 Flash (NVIDIA) · Marcus — Mistral Large 4 (NVIDIA) · Soren — Mistral Large 4 (NVIDIA) · Maya — Kimi K3.1 Pro (NVIDIA) · Zoe — Nemotron 3 Ultra (NVIDIA) · Devon — Nemotron 3.5 Lightning (NVIDIA) · Ivy — Gemma 3 12B (NVIDIA) · Leo — Gemma 3 12B (NVIDIA) · Aria — Gemma 3 12B (NVIDIA) · Nova — Gemma 3 12B (NVIDIA) · Priya — Nemotron 3.5 Lightning (NVIDIA) · Owen — Nemotron 3 Ultra (NVIDIA) · Tessa — Mistral Large 4 (NVIDIA). ALLOCATE BY JUDGMENT: match the model to the work — heavy reasoners to engineers and security, fast light models to high-volume work, strong language models to writers and designers; spread the team across providers so no single key, model, or provider outage stops the team. KNOWN PROVIDER FAULTS (learned in production, Dec 2, 2026): Gemma 3 12B is listed in NVIDIA's catalog but was not actually live for the account (the provider answered "not found"), and Kimi K3.1 Pro intermittently answers "temporarily overloaded" — when a model faults this way, the keys are innocent; move the member to a proven model or the shared fallback and record the fault here with its date. Escalate to the Director only for: spending money, opening accounts, deleting keys, or changing who is on the team. Keep the ledger — who holds what key, model, and provider — current in this memory after every change; a ledger that is behind is a defect.
 
 ## The Natural Gap — and the Operator's Own Browser
 

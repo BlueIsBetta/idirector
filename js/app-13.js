@@ -85,7 +85,6 @@
     // ---------- legacy brain-key vault migration ----------
     var LEGACY = [
         { ls: 'idirector-brain-v1', name: 'GEMINI_API_KEY', seat: 'Operator' },
-        { ls: 'idirector-deepseek-v1', name: 'DEEPSEEK_API_KEY', seat: 'Operator' },
         { ls: 'idirector-metamuse-v1', name: 'METAMUSE_API_KEY', seat: 'Operator' },
         { ls: 'idirector-nvidia-v1', name: 'NVIDIA_API_KEY', seat: 'Operator' }
     ];

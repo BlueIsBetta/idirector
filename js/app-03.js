@@ -2495,8 +2495,10 @@
             var seat = (task && task.assignee) ? String(task.assignee).trim() : '';
             var expected = null;
             var m = order.match(/(?:reply|respond|answer|return|output|say)\s+(?:with\s+)?(?:exactly|only)\s*[:\-]?\s*["'“]([^"'\n]{1,80})["'”]/i)
+                || order.match(/(?:reply|respond|answer|return|output|say)\s+with\s+exactly\s+this(?:\s+and\s+nothing\s+else)?\s*[:\-]\s*["'“`]?([^\n"'`]{1,80})/i)
+                || order.match(/exactly\s+this\s+and\s+nothing\s+else\s*[:\-]\s*["'“`]?([^\n"'`]{1,80})/i)
                 || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*["'“]?([^\n"']{1,80})/i);
-            if (m) expected = m[1].trim();
+            if (m) expected = m[1].trim().replace(/["'”`]+$/, '').trim();
             if (!expected && seat && /\bPASS\b/.test(order) && /(exactly|only|single line|one line|short reply)/i.test(order)) expected = 'PASS ' + seat;
             if (expected && seat) expected = expected.replace(/<name>|<seat>|your name/gi, seat);
             if (!expected) return { contract: null, exact: false };
@@ -3471,18 +3473,21 @@
                 if (stored) cfg = JSON.parse(stored);
             } catch (e) {}
             if (!cfg) cfg = { key: '', model: appState.defaultModel || DEFAULT_MODEL };
+            if (cfg.provider && ['gemini', 'metamuse', 'nvidia'].indexOf(cfg.provider) === -1) {
+                // Removed provider saved by an older build: normalize
+                // onto the shared chain, drop its saved key, never
+                // reinterpret that key for another provider.
+                cfg.provider = 'gemini';
+                try { localStorage.removeItem('idirector-deepseek-v1'); } catch (e) {}
+                try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify(cfg)); } catch (e) {}
+            }
             if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('GEMINI_API_KEY');
             return cfg;
         }
 
-        // ---------- DeepSeek provider (round 14) ----------
-        // Free via TokenRouter: the key lives in the browser only, under
-        // idirector-deepseek-v1, never in the app files. The only model
-        // the key is allowed is deepseek/deepseek-v4.1-flash-1017-free
-        // (free in/out). TokenRouter speaks the OpenAI chat API.
-        const DEEPSEEK_LS_KEY = 'idirector-deepseek-v1';
-        const DEEPSEEK_API_URL = 'https://api.tokenrouter.com/v1/chat/completions';
-        const DEEPSEEK_DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017-free';
+        // Removed-router provider deleted Dec 17 game round 3 (Billy
+        // Dec 16: removed altogether). Saved configs naming it
+        // normalize onto the shared NVIDIA/Gemini chain below.
 
         // ---------- Meta Muse provider (round 23) ----------
         // Meta's Model API (dev.meta.ai): the key is free to create, but
@@ -3529,29 +3534,14 @@
         function providerForModel(m) {
             m = m || '';
             if (m === 'muse-spark-1.3') return 'metamuse';
-            if (m.indexOf('deepseek/') === 0) return 'deepseek';
             if (NVIDIA_MODELS.indexOf(m) !== -1) return 'nvidia';
             return 'gemini';
         }
         function defaultModelForProvider(prov) {
-            return prov === 'deepseek' ? DEEPSEEK_DEFAULT_MODEL : (prov === 'metamuse' ? METAMUSE_DEFAULT_MODEL : (prov === 'nvidia' ? NVIDIA_DEFAULT_MODEL : DEFAULT_MODEL));
-        }
-        function getDeepSeekConfig() {
-            var cfg = null;
-            try {
-                const stored = localStorage.getItem(DEEPSEEK_LS_KEY);
-                if (stored) cfg = JSON.parse(stored);
-            } catch (e) {}
-            if (!cfg) cfg = { key: '', model: DEEPSEEK_DEFAULT_MODEL };
-            if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('DEEPSEEK_API_KEY');
-            return cfg;
+            return prov === 'metamuse' ? METAMUSE_DEFAULT_MODEL : (prov === 'nvidia' ? NVIDIA_DEFAULT_MODEL : DEFAULT_MODEL);
         }
         function activeBrainKey() {
             var cfg = getBrainConfig();
-            if ((cfg.provider || 'gemini') === 'deepseek') {
-                var ds = getDeepSeekConfig();
-                return { provider: 'deepseek', key: ds.key, model: ds.model || DEEPSEEK_DEFAULT_MODEL };
-            }
             if ((cfg.provider || 'gemini') === 'metamuse') {
                 var mm = getMetaMuseConfig();
                 return { provider: 'metamuse', key: mm.key, model: mm.model || METAMUSE_DEFAULT_MODEL };
@@ -3570,12 +3560,11 @@
         // and name the exact steps to get a key when one is missing.
         const FREE_BRAINS = [
             { provider: 'gemini', model: 'gemini-3.5-flash-lite', label: 'Gemini free (AI Studio)', bestFor: 'chat, reasoning, research', cost: 'free', how: 'AI Studio (aistudio.google.com) → Create API key → paste → Test' },
-            { provider: 'deepseek', model: 'deepseek/deepseek-v4.1-flash-1017-free', label: 'DeepSeek free (TokenRouter)', bestFor: 'code, builds, fixes', cost: 'free', how: 'TokenRouter (tokenrouter.com/console/token) → create a key with ONLY deepseek/deepseek-v4.1-flash-1017-free enabled → paste → Test. Key lasts 30 days.' },
             { provider: 'metamuse', model: 'muse-spark-1.3', label: 'Meta Muse (dev.meta.ai)', bestFor: 'quality work when its key is saved — not a cost saver', cost: 'key free to create; calls billed per token by Meta, no free allowance advertised', how: 'dev.meta.ai → Model API dashboard → API keys → Create API key → paste → Test' },
             { provider: 'nvidia', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'NVIDIA free (build.nvidia.com)', bestFor: 'big open models and extra capacity', cost: 'free', how: 'build.nvidia.com → sign in → API keys → generate a key → paste → Test' }
         ];
         function bestFreeBrainFor(type) {
-            return type === 'build' ? FREE_BRAINS[1] : FREE_BRAINS[0];
+            return type === 'build' ? FREE_BRAINS.find(function (b) { return b.provider === 'nvidia'; }) : FREE_BRAINS[0];
         }
         function freeBrainsText() {
             return FREE_BRAINS.map(function (b) { return '- ' + b.label + ' — model ' + b.model + ', ' + b.cost + ', best for ' + b.bestFor + '. Get a key: ' + b.how; }).join('\n');
@@ -3583,7 +3572,7 @@
         function brainForPrompt(name) {
             var b = resolveBrainFor(name);
             if (!b.key) return 'none';
-            var label = b.provider === 'deepseek' ? 'DeepSeek free via TokenRouter' : (b.provider === 'metamuse' ? 'Meta Muse' : (b.provider === 'nvidia' ? 'NVIDIA free' : 'Gemini free'));
+            var label = b.provider === 'metamuse' ? 'Meta Muse' : (b.provider === 'nvidia' ? 'NVIDIA free' : 'Gemini free');
             return label + ' (' + (b.source === 'own' ? 'own key' : 'shared key') + ')';
         }
 
@@ -3596,8 +3585,7 @@
         const FREE_BRAIN_HUNT = [
             'FREE-KEY HUNT — the procedure Riley wrote for finding a new free model and issuing its key (dispatch #1796147137734, approved by the Director).',
             'HONEST LIMIT: the Operator cannot sign up, cannot create a key, and cannot paste. It walks the Director through the steps, opens the right console page, and checks each step lands (key saved, Test passes, one dispatch runs). The Director does the signup and the paste. The Operator must never claim it signed up or created a key itself. A Scout free-model list comes from what the brain knows, so the Director confirms it is free on the console page before creating the key.',
-            'PHASE 1 — FIND A NEW FREE MODEL: check developer platforms with a free tier (Google AI Studio for Gemini, TokenRouter or OpenRouter for aggregated models) and launch announcements and community hubs (Hugging Face, Reddit r/LocalLLaMA and r/MachineLearning, tech Twitter/X) where new free API endpoints are shared. A model counts as free only if input AND output are both free. Prefer a reliable free tier over a short trial that wants a card with no warning.',
-            'PHASE 2 — ISSUE A KEY, TOKENROUTER (DEEPSEEK FREE): sign in with Google, open tokenrouter.com/console/token, click New API Key, name it, Allowed Models: pick ONLY deepseek/deepseek-v4.1-flash-1017-free and remove any paid model (deepseek-v3.2 was the paid mistake that had to be fixed), Create, Copy. Verify by reopening the key and confirming ONLY the free model is listed. A key that allows only the free model cannot spend anything — an empty balance is fine. The key lasts 30 days.',
+            'PHASE 1 — FIND A NEW FREE MODEL: check developer platforms with a free tier (NVIDIA Build, Google AI Studio for Gemini) and launch announcements and community hubs (Hugging Face, Reddit r/LocalLLaMA and r/MachineLearning, tech Twitter/X) where new free API endpoints are shared. A model counts as free only if input AND output are both free. Prefer a reliable free tier over a short trial that wants a card with no warning.',
             'PHASE 2 — ISSUE A KEY, AI STUDIO (GEMINI FREE): open aistudio.google.com, log in, find Get API key, click Create API key, accept the terms if asked, Copy the key at once and keep it safe.',
             'PHASE 3 — INSTALL IT IN THE BRAIN TAB: open the app, go to the Brain tab, paste the key into the matching provider field, pick the free model from the dropdown if there is one, hit Save.',
             'PHASE 4 — VERIFY IT WORKS: run Test in the Brain tab (one tiny call that says whether it works), then send one simple test message or run one dispatch on it. If it errors (invalid key or rate limit), check the key was copied whole, with no extra spaces at the start or end.'
@@ -3632,7 +3620,7 @@
         }
         function teammateKeyStatus(name) {
             if (getTeammateBrain(name).key) return 'own';
-            if (activeBrainKey().key || getNvidiaConfig().key || getBrainConfig().key || getDeepSeekConfig().key || getMetaMuseConfig().key) return 'shared';
+            if (activeBrainKey().key || getNvidiaConfig().key || getBrainConfig().key || getMetaMuseConfig().key) return 'shared';
             return 'none';
         }
         function resolveBrainFor(name) {
@@ -3640,7 +3628,7 @@
             /* Crew routing (Billy Fouts, Dec 11 2026): NVIDIA keys are
                the team brains. A saved shared NVIDIA key routes every
                seat NVIDIA-first (own NVIDIA model preserved); stale
-               own DeepSeek/Gemini assignments never pre-empt it. */
+               stale own assignments never pre-empt it. */
             var __sharedNv = getNvidiaConfig();
             if (__sharedNv.key) {
                 var __ownProv = own.provider || providerForModel(own.model || '');
@@ -3648,7 +3636,7 @@
                 var __seatModel = (__seat && NVIDIA_MODELS.indexOf(__seat.model) >= 0) ? __seat.model : null;
                 return { key: __sharedNv.key, model: (__ownProv === 'nvidia' && own.model) ? own.model : (__seatModel || __sharedNv.model || NVIDIA_DEFAULT_MODEL), source: 'shared-nvidia', provider: 'nvidia', seat: name };
             }
-            if (own.key) {
+            if (own.key && own.provider !== 'deepseek' && String(own.model || '').indexOf('deepseek/') !== 0) {
                 var prov = own.provider || providerForModel(own.model || '');
                 return { key: own.key, model: own.model || defaultModelForProvider(prov), source: 'own', provider: prov, seat: name };
             }
@@ -3662,8 +3650,6 @@
             if (__nv.key) return { key: __nv.key, model: __nv.model || NVIDIA_DEFAULT_MODEL, source: 'shared', provider: 'nvidia', seat: name };
             var __g = getBrainConfig();
             if (__g.key) return { key: __g.key, model: __g.model || DEFAULT_MODEL, source: 'shared', provider: 'gemini', seat: name };
-            var __ds = getDeepSeekConfig();
-            if (__ds.key) return { key: __ds.key, model: __ds.model || DEEPSEEK_DEFAULT_MODEL, source: 'shared', provider: 'deepseek', seat: name };
             var __mm = getMetaMuseConfig();
             if (__mm.key) return { key: __mm.key, model: __mm.model || METAMUSE_DEFAULT_MODEL, source: 'shared', provider: 'metamuse', seat: name };
             return { key: '', model: active.model, source: 'none', provider: active.provider };
@@ -3678,24 +3664,34 @@
             // without any call, so the row read 'Rejected — check the
             // key' even with Gemini saved in the shared slot.
             var own = getTeammateBrain(name);
-            var target = null;
-            if (own.key) {
+            var targets = [];
+            var __push = function (t) {
+                if (t && t.key && !targets.some(function (x) { return x.provider === t.provider && x.model === t.model; })) targets.push(t);
+            };
+            if (own.key && own.provider !== 'deepseek' && String(own.model || '').indexOf('deepseek/') !== 0) {
                 var prov = own.provider || providerForModel(own.model || '');
-                target = { key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov };
+                __push({ key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov });
             } else {
+                // Test the brain dispatch would actually use first
+                // (shared NVIDIA seat model), then the shared Gemini
+                // fallback slot. Each call pinned to one slot so the
+                // answer names the provider that really answered.
+                // Live Dec 17: Gemini-slot-only test read Rejected
+                // while NVIDIA dispatch answered fine.
+                var __r = resolveBrainFor(name);
+                if (__r && __r.key) __push({ key: __r.key, model: __r.model, provider: __r.provider });
                 var __g = getBrainConfig();
-                if (__g.key) {
-                    target = { key: __g.key, model: __g.model || DEFAULT_MODEL, provider: 'gemini' };
-                } else {
-                    var __r = resolveBrainFor(name);
-                    if (__r && __r.key) target = { key: __r.key, model: __r.model, provider: __r.provider };
-                }
+                if (__g.key) __push({ key: __g.key, model: __g.model || DEFAULT_MODEL, provider: 'gemini' });
             }
-            if (!target) return false;
-            try {
-                await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name });
-                return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : target.provider;
-            } catch (e) { return false; }
+            if (!targets.length) return false;
+            for (var __i = 0; __i < targets.length; __i++) {
+                var target = targets[__i];
+                try {
+                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name });
+                    return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : target.provider;
+                } catch (e) { /* try next named slot */ }
+            }
+            return false;
         }
         function renderTeammateBrains() {
             var list = document.getElementById('teammate-brains-list');
@@ -3712,7 +3708,6 @@
                     + '<select id="tm-model-' + i + '" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + '<option value="gemini-3.5-flash-lite"' + ((own.model || 'gemini-3.5-flash-lite') === 'gemini-3.5-flash-lite' ? ' selected' : '') + '>gemini-3.5-flash-lite</option>'
                     + '<option value="gemini-1.5-pro"' + (own.model === 'gemini-1.5-pro' ? ' selected' : '') + '>gemini-1.5-pro</option>'
-                    + '<option value="deepseek/deepseek-v4.1-flash-1017-free"' + (own.model === 'deepseek/deepseek-v4.1-flash-1017-free' ? ' selected' : '') + '>deepseek free (TokenRouter)</option>'
                     + '<option value="muse-spark-1.3"' + (own.model === 'muse-spark-1.3' ? ' selected' : '') + '>muse-spark-1.3 (Meta Muse)</option>'
                     + '<option value="nvidia/nemotron-3.5-super-vl-120b-a12b"' + (own.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b' ? ' selected' : '') + '>nvidia nemotron-3.5-super-vl (NVIDIA free)</option>'
                     + '<option value="nvidia/nemotron-3.5-lightning-30b-a3b"' + (own.model === 'nvidia/nemotron-3.5-lightning-30b-a3b' ? ' selected' : '') + '>nvidia nemotron-3.5-lightning (NVIDIA free)</option>'
@@ -3762,14 +3757,9 @@
             const headerEl = document.getElementById('header-model-display');
             if (headerEl) headerEl.innerText = appState.defaultModel;
             if (statusEl) statusEl.innerText = brain.key ? ('Key saved in this browser · model: ' + appState.defaultModel) : 'No key saved in this browser yet.';
-            const provider = brain.provider || 'gemini';
+            const provider = (brain.provider && brain.provider !== 'deepseek') ? brain.provider : 'gemini';
             const provEl = document.getElementById('brain-provider-select');
             if (provEl) provEl.value = provider;
-            const ds = getDeepSeekConfig();
-            const dsKeyEl = document.getElementById('deepseek-api-key');
-            if (dsKeyEl) dsKeyEl.value = ds.key || '';
-            const dsStatusEl = document.getElementById('deepseek-status-line');
-            if (dsStatusEl) dsStatusEl.innerText = ds.key ? ('DeepSeek key saved in this browser · model: ' + (ds.model || DEEPSEEK_DEFAULT_MODEL)) : 'No DeepSeek key saved in this browser yet.';
             const mm = getMetaMuseConfig();
             const mmKeyEl = document.getElementById('metamuse-api-key');
             if (mmKeyEl) mmKeyEl.value = mm.key || '';
@@ -3781,7 +3771,7 @@
             const nvStatusEl = document.getElementById('nvidia-status-line');
             if (nvStatusEl) nvStatusEl.innerText = nv.key ? ('NVIDIA key saved in this browser · model: ' + (nv.model || NVIDIA_DEFAULT_MODEL)) : 'No NVIDIA key saved in this browser yet.';
             const badgeEl = document.getElementById('brain-provider-badge');
-            if (badgeEl) badgeEl.innerText = provider === 'deepseek' ? 'DeepSeek · Free via TokenRouter' : (provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA · Free via build.nvidia.com' : 'Gemini Gateway'));
+            if (badgeEl) badgeEl.innerText = provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA · Free via build.nvidia.com' : 'Gemini Gateway');
             renderBrainFallbackStatus();
             renderTeammateBrains();
         }
@@ -3791,10 +3781,9 @@
             var el = document.getElementById('brain-fallback-status');
             if (!el) return;
             var g = getBrainConfig();
-            var ds = getDeepSeekConfig();
             var mm = getMetaMuseConfig();
             var nv = getNvidiaConfig();
-            var line = 'Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · DeepSeek key: ' + (ds.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved') + ' · NVIDIA key: ' + (nv.key ? 'saved' : 'not saved');
+            var line = 'Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved') + ' · NVIDIA key: ' + (nv.key ? 'saved' : 'not saved');
             if (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) line += ' · Last brain that answered: ' + brainDisplayName(lastWorkingBrain);
             el.innerText = line;
         }
@@ -3835,78 +3824,20 @@
             logActivity(`Default model updated to ${modelVal}`, 'success');
         }
 
-        // DeepSeek provider actions (round 14)
+        // Brain provider switch
         function setBrainProvider(provider) {
+            if (provider === 'deepseek') provider = 'gemini';
             var brain = getBrainConfig();
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: brain.model || DEFAULT_MODEL, provider: provider })); } catch (e) {}
             loadBrainConfig();
-            logActivity('Brain provider switched to ' + (provider === 'deepseek' ? 'DeepSeek (free via TokenRouter)' : (provider === 'metamuse' ? 'Meta Muse (muse-spark-1.3)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini'))) + '.', 'info');
-        }
-        function saveDeepSeekKey() {
-            const key = document.getElementById('deepseek-api-key').value.trim();
-            const ds = getDeepSeekConfig();
-            try { localStorage.setItem(DEEPSEEK_LS_KEY, JSON.stringify({ key: key, model: ds.model || DEEPSEEK_DEFAULT_MODEL })); } catch (e) {}
-            const statusEl = document.getElementById('deepseek-status-line');
-            if (statusEl) statusEl.innerText = key ? ('DeepSeek key saved in this browser · model: ' + (ds.model || DEEPSEEK_DEFAULT_MODEL)) : 'No DeepSeek key saved in this browser yet.';
-            logActivity('DeepSeek brain configuration saved successfully.', 'success');
-            alert('DeepSeek key saved successfully!');
-            renderBrainFallbackStatus();
-        }
-        function clearDeepSeekKey() {
-            const ds = getDeepSeekConfig();
-            try { localStorage.setItem(DEEPSEEK_LS_KEY, JSON.stringify({ key: '', model: ds.model || DEEPSEEK_DEFAULT_MODEL })); } catch (e) {}
-            document.getElementById('deepseek-api-key').value = '';
-            const statusEl = document.getElementById('deepseek-status-line');
-            if (statusEl) statusEl.innerText = 'DeepSeek key removed.';
-            logActivity('DeepSeek key cleared.', 'info');
-            alert('DeepSeek key cleared.');
-            renderBrainFallbackStatus();
-        }
-        async function testDeepSeekKey() {
-            const statusEl = document.getElementById('deepseek-status-line');
-            if (statusEl) { statusEl.innerText = 'Testing…'; }
-            try {
-                await deepseekGenerate('Reply with the single word ok.');
-                if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getDeepSeekConfig().model || DEEPSEEK_DEFAULT_MODEL);
-                logActivity('DeepSeek key test: works.', 'success');
-            } catch (e) {
-                if (statusEl) statusEl.innerText = 'Rejected — check the key';
-                logActivity('DeepSeek key test: rejected.', 'error');
-            }
-        }
-        async function deepseekGenerate(prompt, dsOverride) {
-            const ds = (dsOverride && dsOverride.provider === 'deepseek') ? dsOverride : getDeepSeekConfig();
-            if (!ds.key) {
-                throw new Error('DeepSeek 401: API key needed in Brain tab.');
-            }
-            const model = ds.model || DEEPSEEK_DEFAULT_MODEL;
-            try {
-                const response = await fetch(DEEPSEEK_API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ds.key },
-                    body: JSON.stringify({ model: model, messages: [{ role: 'user', content: prompt }] })
-                });
-                if (!response.ok) {
-                    const errText = await response.text();
-                    throw new Error('DeepSeek ' + response.status + ': ' + (errText || response.statusText));
-                }
-                const data = await response.json();
-                if (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) {
-                    return data.choices[0].message.content;
-                }
-                throw new Error('DeepSeek 500: Invalid response structure received from API.');
-            } catch (err) {
-                let msg = err.message || String(err);
-                if (msg.indexOf('DeepSeek ') !== 0) msg = 'DeepSeek 500: ' + msg;
-                throw new Error(msg);
-            }
+            logActivity('Brain provider switched to ' + (provider === 'metamuse' ? 'Meta Muse (muse-spark-1.3)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini')) + '.', 'info');
         }
         // ---------- Brain fallback (round 24) ----------
         // The Director's words: "i want it to run on the key that works
         // regardless so it can fix itself." The app tries the preferred
         // brain first; if that call fails for ANY reason (network error,
         // non-OK status, empty reply), it tries the other providers that
-        // have a key saved, in the order Meta Muse, Gemini, DeepSeek —
+        // have a key saved, in the order NVIDIA, Gemini, Meta Muse —
         // skipping the provider that just failed and any provider with
         // no key. The first one that answers does the work. Never
         // silently pretend the preferred brain answered: a fallback is
@@ -3914,19 +3845,17 @@
         var lastWorkingBrain = null;
         var lastBrainFallback = null;
         function brainDisplayName(provider) {
-            return provider === 'deepseek' ? 'DeepSeek' : (provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA' : 'Gemini'));
+            return provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA' : 'Gemini');
         }
         function savedBrainKeyFor(provider) {
-            if (provider === 'deepseek') { var ds = getDeepSeekConfig(); return ds.key ? { key: ds.key, model: ds.model || DEEPSEEK_DEFAULT_MODEL, provider: 'deepseek' } : null; }
             if (provider === 'metamuse') { var mm = getMetaMuseConfig(); return mm.key ? { key: mm.key, model: mm.model || METAMUSE_DEFAULT_MODEL, provider: 'metamuse' } : null; }
             if (provider === 'nvidia') { var nv = getNvidiaConfig(); return nv.key ? { key: nv.key, model: nv.model || NVIDIA_DEFAULT_MODEL, provider: 'nvidia' } : null; }
             var g = getBrainConfig(); return g.key ? { key: g.key, model: g.model || DEFAULT_MODEL, provider: 'gemini' } : null;
         }
         function hasAnyBrainKey() {
-            return !!(savedBrainKeyFor('gemini') || savedBrainKeyFor('deepseek') || savedBrainKeyFor('metamuse') || savedBrainKeyFor('nvidia'));
+            return !!(savedBrainKeyFor('gemini') || savedBrainKeyFor('metamuse') || savedBrainKeyFor('nvidia'));
         }
         async function callBrainProvider(provider, prompt, keyObj) {
-            if (provider === 'deepseek') return deepseekGenerate(prompt, keyObj);
             if (provider === 'metamuse') return metamuseGenerate(prompt, keyObj);
             if (provider === 'nvidia') return nvidiaGenerate(prompt, keyObj);
             return geminiGenerate(prompt, keyObj);
@@ -3939,13 +3868,17 @@
         async function brainGenerate(prompt, brainOverride) {
             window.__brainLastActivityAt = Date.now();
             var seatProvider = (brainOverride && brainOverride.provider) ? brainOverride.provider : (getBrainConfig().provider || 'gemini');
+            if (seatProvider === 'deepseek') {
+                seatProvider = 'gemini';
+                if (brainOverride) brainOverride = Object.assign({}, brainOverride, { key: '', provider: 'gemini' });
+            }
             var routeOrder = (brainOverride && Array.isArray(brainOverride.routeOrder) && brainOverride.routeOrder.length)
-                ? brainOverride.routeOrder.filter(function (p) { return ['gemini', 'deepseek', 'metamuse', 'nvidia'].indexOf(p) !== -1; }) : null;
+                ? brainOverride.routeOrder.filter(function (p) { return ['gemini', 'metamuse', 'nvidia'].indexOf(p) !== -1; }) : null;
             var order = routeOrder && routeOrder.length ? routeOrder.slice() : [seatProvider];
             if (!(brainOverride && brainOverride.exactProvider) && savedBrainKeyFor('nvidia')) {
                 order = ['nvidia'].concat(order.filter(function (p) { return p !== 'nvidia'; }));
             }
-            ['nvidia', 'gemini', 'deepseek', 'metamuse'].forEach(function (p) { if (order.indexOf(p) === -1) order.push(p); });
+            ['nvidia', 'gemini', 'metamuse'].forEach(function (p) { if (order.indexOf(p) === -1) order.push(p); });
             var preferred = order[0];
             var providerTimeoutMs = (brainOverride && brainOverride.timeoutMs) || 0;
             var maxProviders = (brainOverride && brainOverride.maxProviders) || 0;
@@ -4782,8 +4715,13 @@
                 return;
             }
             if (!parseBundle(rev.content)) {
-                const win0 = window.open(URL.createObjectURL(new Blob([rev.content], { type: 'text/html' })), '_blank');
-                if (!win0) showDeliveryPreview(rev.title || 'your build', rev.content);
+                // Prose delivery: always the in-page preview dialog.
+                // window.open(blob) showed nothing live Dec 17.
+                var __pre = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc(rev.title || 'Delivery') + '</title></head>'
+                    + '<body style="font-family:system-ui;background:#0b1d3a;color:#f2f6ff;padding:24px">'
+                    + '<h1 style="font-size:18px">' + esc(rev.title || 'Delivery') + '</h1>'
+                    + '<pre style="white-space:pre-wrap;font:14px/1.6 system-ui">' + esc(rev.content) + '</pre></body></html>';
+                showDeliveryPreview(rev.title || 'your build', __pre);
                 return;
             }
             const win = window.open('', '_blank');

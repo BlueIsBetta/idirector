@@ -42,7 +42,6 @@
             // a saved NVIDIA key alone used to trip this banner).
             if (activeBrainKey().key) return true;
             if (getBrainConfig().key) return true;
-            if (getDeepSeekConfig().key) return true;
             if (getMetaMuseConfig().key) return true;
             if (getNvidiaConfig().key) return true;
             return false;
