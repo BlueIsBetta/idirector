@@ -1053,7 +1053,7 @@
     {
       "path": "web/js/app.js",
       "bytes": 11004,
-      "sha256": "ebe2fab0aaa429b4b2350798c7823b0af2c21741f57a95b35ff3076f41776520"
+      "sha256": "4085bd193df8acf662b5c8461e696d157b235f3bc9750348b3aa596c71fc8ec8"
     },
     {
       "path": "web/js/app.test.js",
