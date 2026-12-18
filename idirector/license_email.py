@@ -5,16 +5,20 @@ licenses@getidirector.com". That sender lives here, in the tree, so the
 claim is verifiable at the exact commit -- not only in an out-of-tree
 Worker. Resend is the transport: POST https://api.resend.com/emails
 with the API key named by env label IDIRECTOR_RESEND_API_KEY (value
-injected by the caller, never logged/returned). The HTTP transport is
-injectable for bench tests with the same callable shape as checkout:
+injected by the caller, never logged/returned). Without an injected
+transport it uses pinned_http (DNS-pinned, no redirects; see
+pinned_http.py). The HTTP transport is injectable for bench tests
+with the same callable shape as checkout:
 transport(url, headers, body, timeout) -> {"status": int, "body": str}.
 Send-once/idempotency per checkout session is enforced by
 CheckoutService plus the Resend Idempotency-Key below. This module
 sends nothing on import and deploys nothing.
 """
 from __future__ import annotations
-import json, urllib.error, urllib.request
+import json
 from typing import Any, Callable
+
+from .pinned_http import PinnedHTTPError, pinned_request
 
 RESEND_API_KEY_ENV = "IDIRECTOR_RESEND_API_KEY"
 RESEND_EMAILS_URL = "https://api.resend.com/emails"
@@ -72,18 +76,29 @@ class ResendLicenseMailer:
             resp = self._transport(RESEND_EMAILS_URL, headers, body,
                                    self.timeout_seconds)
         else:
-            req = urllib.request.Request(RESEND_EMAILS_URL, data=body,
-                                         headers=headers, method="POST")
+            # DNS-pinned transport (see pinned_http): resolve once,
+            # vet every answer, dial only the vetted IP with
+            # Host/SNI/cert name = api.resend.com, so the bearer
+            # key can never be rebound onto a private/metadata
+            # address. Redirects are never followed (a 3xx is
+            # refused below as its own status); body capped; one
+            # total deadline. Error shape is the old one: an HTTP
+            # error status returns with an empty body and is
+            # refused below, a transport failure raises
+            # LicenseEmailError naming only the pinned error code
+            # (never the key, never a resolver/socket internal).
             try:
-                with urllib.request.urlopen(
-                        req, timeout=self.timeout_seconds) as r:
-                    resp = {"status": r.status,
-                            "body": r.read().decode("utf-8", "replace")}
-            except urllib.error.HTTPError as e:
-                resp = {"status": e.code, "body": ""}
-            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                pinned = pinned_request(
+                    "POST", RESEND_EMAILS_URL, headers=headers,
+                    body=body, timeout=self.timeout_seconds,
+                    policy="public", max_body=1_000_000,
+                    field="license_email.endpoint")
+            except PinnedHTTPError as e:
                 raise LicenseEmailError(
-                    f"license email transport failed: {type(e).__name__}")
+                    f"license email transport failed: {e.code}")
+            resp = {"status": pinned.status,
+                    "body": pinned.body.decode("utf-8", "replace")
+                    if pinned.status < 300 else ""}
         status = resp.get("status") if isinstance(resp, dict) else None
         if not (isinstance(status, int) and 200 <= status < 300):
             raise LicenseEmailError(

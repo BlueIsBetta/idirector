@@ -11,7 +11,7 @@
     "bench/",
     "__pycache__/"
   ],
-  "total_bytes_listed": 12590603,
+  "total_bytes_listed": 12594563,
   "note": "Manifest lists in-scope files only: it excludes itself, bench/, and __pycache__/. total_files_in_tree counts listed files plus this manifest, not every file in the git tree. Tree fingerprint (idirector/checks.py) is SHA-256 over sorted relpath + NUL + sha256hex + LF for every file except __pycache__/ and *.pyc, including bench/ and this manifest.",
   "files": [
     {
@@ -421,18 +421,18 @@
     },
     {
       "path": "idirector/bundles.py",
-      "bytes": 12911,
-      "sha256": "85e6975a118df9a3f83743efa02e4300d0ca4615e1b70d2da36f48832f86b2da"
+      "bytes": 13876,
+      "sha256": "301c27691e82e5b037b72ce6cc8ce4f9d06c948062687b6bda30e62b285e011b"
     },
     {
       "path": "idirector/checkout.py",
-      "bytes": 32145,
-      "sha256": "3eaf1dc0b9265ab7934f6f6bfa2fdb067f050900eff4eef498bd0b415c8cc927"
+      "bytes": 33103,
+      "sha256": "154f292c144aed32e849a85935127679c61ebf7562e58771a9bb3d7efe7abf92"
     },
     {
       "path": "idirector/checks.py",
-      "bytes": 35388,
-      "sha256": "6ce1d58cda534968b62ad0b2d7289ba701f882632a91f11afa60465d069dea67"
+      "bytes": 36680,
+      "sha256": "9281fa9fab76326404f5b8f09fc6d75420c9cc42974cc7a7625cd7573b621db3"
     },
     {
       "path": "idirector/cli.py",
@@ -506,8 +506,8 @@
     },
     {
       "path": "idirector/license_email.py",
-      "bytes": 4482,
-      "sha256": "5c5a963e0883f91b42a32735a91361228b58bea3c73d68a8d22141a311792286"
+      "bytes": 5227,
+      "sha256": "7092142031f4a1fed46a127fd3e9872e88cbbbb31eee5fb311025a9b3680f535"
     },
     {
       "path": "idirector/long_memory.py",

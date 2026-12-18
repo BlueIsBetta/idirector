@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import urllib.request
 import uuid
 import zipfile
 from functools import partial
@@ -21,6 +20,7 @@ from .inventory import inventory_dir, _safe_member
 from .remint import canonical_manifest, manifest_sha256, fingerprint
 from .contracts import validate_manifest_matches
 from .secrets import contains_secret, is_secret_path
+from .pinned_http import PinnedHTTPError, pinned_request
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -197,10 +197,28 @@ class BundleService:
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             self._open_servers[bid] = srv
             url = f"http://127.0.0.1:{srv.server_address[1]}/"
-            with urllib.request.urlopen(url, timeout=5) as r:
-                body = r.read()
-                run = {"mode": "served_http", "ran": True, "url": url, "http_status": r.status,
-                       "served_bytes": len(body), "served_sha256": _sha256_bytes(body)}
+            # DNS-pinned loopback (see pinned_http): dial only the
+            # vetted 127.0.0.1 literal, never follow a redirect off
+            # this self-served preview, cap the body at the index
+            # file's own size, one 5s deadline. Fail closed: a
+            # pinned-transport error or any non-200 answer refuses
+            # the open instead of reporting ran=True.
+            try:
+                resp = pinned_request(
+                    "GET", url, timeout=5, policy="loopback",
+                    max_body=max(1, os.path.getsize(index)),
+                    field="bundle.open")
+            except PinnedHTTPError as e:
+                raise InvalidError(
+                    "open failed: the served preview did not answer "
+                    f"safely ({e.code})", {"run": run})
+            if resp.status != 200:
+                raise InvalidError(
+                    "open failed: the served preview answered "
+                    f"HTTP {resp.status}", {"run": run})
+            body = resp.body
+            run = {"mode": "served_http", "ran": True, "url": url, "http_status": resp.status,
+                   "served_bytes": len(body), "served_sha256": _sha256_bytes(body)}
         elif main_py:
             proc = subprocess.run([sys.executable, main_py], cwd=open_dir, capture_output=True,
                                   text=True, timeout=10)

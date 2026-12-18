@@ -1,12 +1,11 @@
 """Check definitions/execution/redaction/timeouts per packet 07 and 06."""
 from __future__ import annotations
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import subprocess
-import urllib.request
-import urllib.error
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,6 +13,7 @@ from .errors import InvalidError, BlockedError
 from .schemas import validate_check_definition
 from .secrets import SecretManager
 from .db import now_iso
+from .pinned_http import PinnedHTTPError, pinned_request
 
 CHECK_KINDS = {
     "file_exists",
@@ -608,24 +608,49 @@ class CheckRunner:
         if not url.startswith(("http://", "https://")):
             raise InvalidError("http_get url must be absolute")
         from urllib.parse import urlparse
-        host = (urlparse(url).hostname or "").lower()
-        if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") \
+        host = (urlparse(url).hostname or "").lower().rstrip(".")
+        try:
+            loopback_host = host == "localhost" or \
+                ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback_host = False
+        if (loopback_host or host == "0.0.0.0") \
                 and not params.get("allow_localhost"):
             return {"status": "BLOCKED", "evidence_label": "blocked_not_live",
                     "details": {"url": url,
                                 "blocker": "live endpoint is loopback; "
                                            "localhost health is not live proof"}}
+        # DNS-pinned transport (see pinned_http): resolve once, vet
+        # every answer, dial only the vetted IP with Host/SNI/cert
+        # name = original host. A public name rebound to a private/
+        # loopback/metadata address (or a mixed answer) FAILs
+        # without dialing; redirects are never followed, so a 3xx
+        # is judged as its own status. Loopback is reachable only
+        # via the explicit allow_localhost opt-in above, a private
+        # LAN endpoint only via explicit allow_private_network
+        # (plaintext LAN checks are private_only, mirroring
+        # providers, so they cannot be rebound to the WAN); both
+        # still vet every resolved address. Body capped at
+        # 1 MB, then sliced to the same first 8192 bytes the old
+        # read judged, so needle semantics are unchanged.
+        if loopback_host:
+            policy = "loopback"
+        elif params.get("allow_private_network"):
+            policy = "private" if url.startswith("https://") \
+                else "private_only"
+        else:
+            policy = "public"
         try:
-            with urllib.request.urlopen(url, timeout=timeout) as resp:
-                status = resp.status
-                body = resp.read(8192).decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:
-            status = e.code
-            body = e.read(8192).decode("utf-8", "replace") \
-                if hasattr(e, "read") else ""
-        except urllib.error.URLError as e:
+            resp = pinned_request("GET", url, timeout=timeout,
+                                  policy=policy,
+                                  max_body=1_000_000,
+                                  field="parameters.url")
+        except PinnedHTTPError as e:
             return {"status": "FAIL", "evidence_label": "live_http",
-                    "details": {"url": url, "error": str(e.reason)}}
+                    "details": {"url": url, "error": e.message,
+                                "code": e.code}}
+        status = resp.status
+        body = resp.body[:8192].decode("utf-8", "replace")
         needle = params.get("expected_body_contains")
         body_ok = needle is None or needle in body
         return {"status": "PASS" if status == expected and body_ok else "FAIL",

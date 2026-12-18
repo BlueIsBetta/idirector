@@ -10,7 +10,8 @@ by config/env labels whose values are injected by the caller. Its HTTP
 transport is injectable for bench tests (same callable shape as
 providers.BrainProvider: transport(url, headers, body, timeout) ->
 {"status": int, "body": str}); without an injected transport it uses
-urllib. Missing/blank labels fail closed BLOCKED naming every missing
+pinned_http (DNS-pinned, no redirects; see pinned_http.py).
+Missing/blank labels fail closed BLOCKED naming every missing
 label, and no network call is made. StripeShapedAdapter mirrors Stripe's
 webhook signing (t=,v1=HMAC_SHA256(secret,"t.raw")) and event shape but
 makes NO network call: it stays as the explicit bench/swap twin, never
@@ -18,10 +19,10 @@ the default. StubAdapter is the other swap-test twin. License is issued
 ONLY on a verified paid completed event; event/session idempotency is
 enforced in CheckoutService."""
 from __future__ import annotations
-import hashlib, hmac, json, os, sqlite3, time, urllib.error, urllib.parse
-import urllib.request, uuid
+import hashlib, hmac, json, os, sqlite3, time, urllib.parse, uuid
 from typing import Any, Callable, Protocol
 from .errors import FailError, InvalidError, UnsafeError, BlockedError
+from .pinned_http import PinnedHTTPError, pinned_request
 
 # Config/env labels for the real Stripe test-mode socket. Values are
 # Billy-entered into the app process environment / config only; they are
@@ -242,24 +243,39 @@ class StripeTestModeAdapter(StripeShapedAdapter):
         if self._transport is not None:
             out = self._transport(url, headers, body, self.timeout_seconds)
             return out if isinstance(out, dict) else {"error": "transport", "body": ""}
-        req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        # DNS-pinned transport (see pinned_http): resolve once, vet
+        # every answer, dial only the vetted IP with Host/SNI/cert
+        # name = original host, so the bearer key can never be
+        # rebound onto a private/metadata address. Redirects are
+        # never followed (a 3xx returns as a status and the caller
+        # refuses it); body capped; one total deadline. The
+        # return-dict shape is the old one: HTTP error statuses
+        # carry error="http" with the body, transport failures
+        # carry status=None. Unsafe/invalid destinations (mixed
+        # or non-public DNS, TLS failure, bad timeout) fail closed
+        # as error="unsafe" before any dial, mirroring providers.
+        if not isinstance(url, str) or not url.startswith("https://"):
+            return {"status": None, "body": "", "error": "unsafe",
+                    "reason": "checkout endpoint must be https"}
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                return {"status": resp.status,
-                        "body": resp.read().decode("utf-8", "replace")}
-        except urllib.error.HTTPError as e:
-            try:
-                detail = e.read().decode("utf-8", "replace")
-            except Exception:
-                detail = ""
-            return {"status": e.code, "body": detail, "error": "http"}
-        except urllib.error.URLError as e:
+            resp = pinned_request(
+                "POST", url, headers=headers, body=body,
+                timeout=self.timeout_seconds, policy="public",
+                max_body=1_000_000, field="checkout.endpoint")
+        except PinnedHTTPError as e:
+            if e.code == "timeout":
+                return {"status": None, "body": "", "error": "timeout"}
+            if e.kind in ("unsafe", "invalid") \
+                    or e.code == "response_too_large":
+                return {"status": None, "body": "", "error": "unsafe",
+                        "reason": e.message}
             return {"status": None, "body": "", "error": "network",
-                    "reason": str(e.reason)}
-        except TimeoutError:
-            return {"status": None, "body": "", "error": "timeout"}
-        except OSError as e:
-            return {"status": None, "body": "", "error": "network", "reason": str(e)}
+                    "reason": e.message}
+        out = {"status": resp.status,
+               "body": resp.body.decode("utf-8", "replace")}
+        if resp.status >= 300:
+            out["error"] = "http"
+        return out
 
     def _fail(self, message: str, **details: Any) -> FailError:
         # Scrub the exact secret value if a transport/Stripe message
