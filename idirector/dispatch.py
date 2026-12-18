@@ -329,7 +329,11 @@ class Dispatcher:
     def _aggregate(self, project_id: str, artifacts: list[dict[str, Any]],
                    actor: str = "Operator") -> dict[str, Any]:
         """Operator aggregation: merged manifest entries for accepted
-        artifacts only. Refuses (named error) below 2 accepted."""
+        artifacts only. Refuses (named error) below 2 accepted. A partial
+        aggregation (e.g. 2/15) is labelled complete=False with its exact
+        fraction and the incomplete seats named; only accepted == total
+        is complete, and only a complete full-team aggregation may land
+        a project in bundle_ready (see api._dispatch_project)."""
         entries = []
         for art in artifacts:
             if art.get("verdict") != "accepted":
@@ -345,6 +349,8 @@ class Dispatcher:
                           for f in art.get("files", [])],
             })
         accepted = len(entries)
+        incomplete = [art["seat"] for art in artifacts
+                      if art.get("verdict") != "accepted"]
         aggregation = {
             "actor": actor,
             "project_id": project_id,
@@ -352,6 +358,9 @@ class Dispatcher:
             "accepted_count": accepted,
             "rejected_count": len(artifacts) - accepted,
             "total": len(artifacts),
+            "accepted_fraction": f"{accepted}/{len(artifacts)}",
+            "complete": bool(artifacts) and accepted == len(artifacts),
+            "incomplete_seats": incomplete,
             "proseApproved": 0,
         }
         if accepted < 2:

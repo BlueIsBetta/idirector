@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12177464,
+  "total_bytes_listed": 12181828,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -397,8 +397,8 @@
     },
     {
       "path": "idirector/api.py",
-      "bytes": 37978,
-      "sha256": "cf8d6fa2053cfdd2a88e0a0395ae55554ac2aa268d2d7dc0ca51e311e7dd555e"
+      "bytes": 38636,
+      "sha256": "64259109c00a4079314eda9f6798826b9d2dbfa9f7bd8c50341d8aecc7171493"
     },
     {
       "path": "idirector/augmentation.py",
@@ -457,8 +457,8 @@
     },
     {
       "path": "idirector/dispatch.py",
-      "bytes": 41266,
-      "sha256": "9662d4df573c189f1fa0c3c027eb878a8b3fd811a7ec4011bdd88d0472276f4c"
+      "bytes": 41852,
+      "sha256": "186d1d89fd2415680b99a58596f0d7e7afc8cee039488860ac58c87fdf19979a"
     },
     {
       "path": "idirector/errors.py",
@@ -872,8 +872,8 @@
     },
     {
       "path": "tests/test_api_dispatch_wiring.py",
-      "bytes": 25081,
-      "sha256": "7e1654b88135dd7f35c4fef820a9837f4e01c7f17859ff4d97a324e34699afd7"
+      "bytes": 28201,
+      "sha256": "e25abf134434eb3c9f5c4cf9dc0751e342be24800383001b11390362e2a8f64a"
     },
     {
       "path": "tests/test_api_license.py",

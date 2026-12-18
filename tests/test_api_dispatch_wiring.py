@@ -515,3 +515,67 @@ class TestAggregationRefusal(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAggregationCompletenessMayaDevon(unittest.TestCase):
+    """Defect 2: partial aggregation labelled incomplete, never
+    bundle_ready; only complete 15/15 lands bundle_ready."""
+
+    class _Router:
+        def __init__(self, accept_seats=None):
+            self.accept_seats = accept_seats
+
+        def route(self, seat, prompt, system=None):
+            if prompt.startswith("Review this artifact"):
+                ok = self.accept_seats is None or any(
+                    f"{s.lower()}.txt" in prompt for s in self.accept_seats)
+                content = json.dumps({
+                    "verdict": "accepted" if ok else "rejected",
+                    "checks": [{"name": "structured", "passed": ok}],
+                    "reasons": [] if ok else ["fixture_reject"]})
+            else:
+                content = json.dumps({
+                    "artifact": f"{seat.lower()}.txt",
+                    "files": [{"path": f"{seat.lower()}.txt",
+                               "content": f"{seat} contribution"}],
+                    "checks": ["built"], "summary": f"{seat} summary"})
+            return {"content": content, "provider": "fixture",
+                    "model": "fixture-model",
+                    "primary_model": "fixture-model",
+                    "secondary_model": None, "latency_ms": 1,
+                    "fallback_used": False, "fallback_reason": None,
+                    "evidence_label": "fixture"}
+
+    def _dispatch_via_api(self, accept_seats):
+        from idirector.api import AppContext, _dispatch_project
+        from idirector.config import default_config, write_config
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cfg = os.path.join(tmp.name, "config.json")
+        write_config(cfg, default_config())
+        ctx = AppContext(cfg, os.path.join(tmp.name, "t.db"),
+                         os.path.join(tmp.name, "b"),
+                         os.path.join(tmp.name, "o"),
+                         os.path.join(tmp.name, "w"),
+                         os.path.join(tmp.name, "a.json"),
+                         director_bootstrap_code="bench",
+                         brain_router=self._Router(accept_seats))
+        self.addCleanup(ctx.db.close)
+        proj = ctx.dispatcher.create_project("T", "Build fixture")
+        return _dispatch_project(ctx, proj["id"], {})
+
+    def test_partial_dispatch_stays_in_repair(self):
+        out = self._dispatch_via_api({"Elias", "Clara"})
+        agg = out["dispatch"]["aggregation"]
+        self.assertEqual(agg["accepted_count"], 2)
+        self.assertFalse(agg["complete"])
+        self.assertEqual(agg["accepted_fraction"], "2/15")
+        self.assertEqual(len(agg["incomplete_seats"]), 13)
+        self.assertEqual(out["project"]["status"], "repair")
+        self.assertFalse(out["bundle"]["complete"])
+
+    def test_full_dispatch_bundle_ready(self):
+        out = self._dispatch_via_api(None)
+        self.assertTrue(out["dispatch"]["aggregation"]["complete"])
+        self.assertEqual(out["project"]["status"], "bundle_ready")
+        self.assertTrue(out["bundle"]["complete"])

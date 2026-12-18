@@ -342,11 +342,23 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
         ctx, pid, dispatch, augmentation["info"])
     created = ctx.bundles.create_bundle(
         pid, None, "Operator", "Assistant", source_dir, owner_map=owner_map)
+    # bundle_ready means the whole team landed: a partial aggregation
+    # (e.g. 2/15 accepted) keeps its bundle for inspection/repair but
+    # the project stays in repair, never bundle_ready.
+    aggregation = dispatch.get("aggregation") or {}
+    complete = bool(aggregation.get("complete")) and \
+        aggregation.get("accepted_count") == len(builder_seats()) and \
+        aggregation.get("total") == len(builder_seats())
     fresh = ctx.db.get_project(pid)
-    updated = ctx.db.update_project(pid, fresh["revision"], status="bundle_ready")
+    updated = ctx.db.update_project(
+        pid, fresh["revision"],
+        status="bundle_ready" if complete else "repair")
     bundle = {"bundle_id": created["bundle_id"], "manifest": created["manifest"],
               "delivery": created["delivery"], "source_dir": source_dir,
-              "written_files": written, "conflicts": conflicts}
+              "written_files": written, "conflicts": conflicts,
+              "complete": complete,
+              "accepted_fraction": aggregation.get("accepted_fraction"),
+              "incomplete_seats": aggregation.get("incomplete_seats", [])}
     return {"project": updated, "augmentation": augmentation["info"],
             "dispatch": dispatch, "bundle": bundle, "demo_cap": demo_cap,
             "license": ctx.license.state()}
