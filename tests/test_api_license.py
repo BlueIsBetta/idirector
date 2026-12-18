@@ -258,11 +258,11 @@ class TestLocalStagingChain(unittest.TestCase):
                 self.assertTrue(body["data"]["duplicate"])
                 self.assertEqual(body["data"]["license_key"], key)
 
-                expired = issue_license_key(_LIC, seed="x",
-                                            expires_at=int(time.time()) - 60)
-                tampered = key[:-1] + ("0" if key[-1] != "0" else "1")
-                for bad in ("IDIR-FFFFFFFF-12345678-ABCDEF01-23456789",
-                            tampered, expired, "bogus"):
+                # Perpetual contract: no expiry claim; legacy IDR and
+                # tampered/malformed keys are refused with distinct errors.
+                tampered = key[:-2] + "AA"
+                for bad in ("IDR-AAAA-BBBB-CCCC-DDDD",
+                            tampered, "bogus"):
                     status, _b, _h = srv.json("POST", "/api/license/activate",
                                               {"key": bad}, auth)
                     self.assertEqual(status, 400, bad)

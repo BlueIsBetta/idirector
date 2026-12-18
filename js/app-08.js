@@ -1,10 +1,13 @@
-    // LICENSE — Round 18 (Dec 1, 2026): sell the Studio & Command Edition.
-    // See license-patch.py for the corrected design. No server anywhere:
-    // manual key issuance + client-side format/checksum validation only.
+    // LICENSE — canonical signed contract (Billy, Dec 18 2026): signed
+    // server-verified perpetual keys (term perpetual, no expiry), verified
+    // at licenses.getidirector.com/verify. Legacy IDR- keys verify only on
+    // exact issued-key server-record match during the 12-month transition.
+    // Already-Licensed devices stay Licensed offline — never downgraded.
     (function () {
         var LICENSE_LS_KEY = 'idirector-license-v1';
         var LICENSE_USAGE_LS_KEY = 'idirector-license-usage-v1';
         var LICENSE_CHECKOUT_URL = 'https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01';
+        var LICENSE_VERIFY_URL = 'https://licenses.getidirector.com/verify';
         var LICENSE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         var LICENSE_DEMO_AGENTS = ['Finn', 'Maya', 'Devon'];
         var LICENSE_DEMO_PER_DAY = 5;
@@ -15,10 +18,21 @@
             for (var i = 0; i < first15.length; i++) sum += LICENSE_CHARSET.indexOf(first15.charAt(i));
             return LICENSE_CHARSET.charAt(sum % LICENSE_CHARSET.length);
         }
+        function licenseIsLegacyKey(key) {
+            return !!key && typeof key === 'string' &&
+                /^IDR-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$/.test(key.trim().toUpperCase());
+        }
+        function licenseIsSignedKey(key) {
+            return !!key && typeof key === 'string' &&
+                /^IDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key.trim());
+        }
+        // Stored-key shape only: an already-activated device stays Licensed
+        // offline and across refresh; the server verdict gates NEW activation.
         function licenseValidateKey(key) {
-            if (!key || typeof key !== 'string') return false;
-            var k = key.trim().toUpperCase();
-            var m = /^IDR-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})$/.exec(k);
+            return licenseIsSignedKey(key) || licenseIsLegacyKey(key);
+        }
+        function licenseLegacyChecksumOk(key) {
+            var m = /^IDR-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})$/.exec(key.trim().toUpperCase());
             if (!m) return false;
             var chars = (m[1] + m[2] + m[3] + m[4]);
             return licenseChecksum15(chars.slice(0, 15)) === chars.charAt(15);
@@ -102,28 +116,70 @@
                 }
             } catch (e) {}
         }
+        var LICENSE_ERROR_MESSAGES = {
+            malformed: 'That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.',
+            tampered: 'That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.',
+            wrong_product: 'That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
+            wrong_edition: 'That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
+            revoked: 'That license key has been revoked and cannot activate iDIRECTOR. If you bought the Studio & Command Edition, email licenses@getidirector.com from your order email and we will sort it out. Your key stays in the box so you can compare it.',
+            legacy_unknown: 'We could not find that older key in our issued-key records. Paste it exactly as emailed, or email licenses@getidirector.com and we will reissue your key. Do not buy again.',
+            legacy_past_window: 'That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.',
+            unreachable: 'We could not reach the license server, so your key was not checked and has not been refused. Your key stays in the box — check your connection and press Activate again. If this device was already Licensed, it stays Licensed while offline.'
+        };
+        function licenseSaveAndShow(input, st, key, legacy) {
+            try { localStorage.setItem(LICENSE_LS_KEY, JSON.stringify({ key: key, edition: 'studio-command', term: 'perpetual', activatedAt: new Date().toISOString() })); } catch (e) {}
+            if (!licenseIsActive()) {
+                if (st) st.innerText = 'That key checks out, but this browser would not save it (storage is full or blocked), so the demo is still running. Free up space or allow site storage, then paste the key again. Your key stays in the box.';
+                return;
+            }
+            input.value = ''; // cleared only on success
+            refreshLicenseUI();
+            try { renderReviews(); } catch (e) {}
+            if (st) st.innerText = legacy
+                ? 'Licensed — Studio & Command Edition. Your earlier IDR key was accepted during the transition, and a signed replacement key is being emailed to you — use the new key next time. Your perpetual license does not expire: unlimited dispatches, full team, approvals, every export format.'
+                : 'Licensed — Studio & Command Edition. Your perpetual license is active: unlimited dispatches, full team, approvals, every export format. No expiry, no subscription.';
+        }
         function activateLicense() {
             var input = document.getElementById('license-key-input');
             var st = document.getElementById('license-status-line');
             if (!input) return;
-            var key = (input.value || '').trim().toUpperCase();
+            var key = (input.value || '').trim();
             if (!key) {
                 if (st) st.innerText = 'Paste your license key first — it arrived by email after checkout.';
                 return;
             }
             if (!licenseValidateKey(key)) {
-                if (st) st.innerText = 'That key does not check out — check the format IDR-XXXX-XXXX-XXXX-XXXX and try again.';
+                if (st) st.innerText = LICENSE_ERROR_MESSAGES.malformed;
+                return; // input preserved
+            }
+            if (st) st.innerText = 'Checking your key…';
+            fetch(LICENSE_VERIFY_URL, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ key: licenseIsLegacyKey(key) ? key.toUpperCase() : key })
+            }).then(function (res) {
+                return res.json().catch(function () { return null; }).then(function (data) {
+                    if (res.ok && data && data.ok) {
+                        licenseSaveAndShow(input, st, licenseIsLegacyKey(key) ? key.toUpperCase() : key, !!data.legacy);
+                    } else if (data && data.code && LICENSE_ERROR_MESSAGES[data.code]) {
+                        if (st) st.innerText = LICENSE_ERROR_MESSAGES[data.code];
+                    } else if (res.status === 404 || res.status >= 500) {
+                        licenseVerifyUnreachable(input, st, key);
+                    } else {
+                        if (st) st.innerText = (data && data.message) || LICENSE_ERROR_MESSAGES.tampered;
+                    }
+                });
+            }).catch(function () { licenseVerifyUnreachable(input, st, key); });
+        }
+        function licenseVerifyUnreachable(input, st, key) {
+            // Pre-migration safety: until the signed verifier is live, a
+            // legacy key that passes its checksum still activates exactly as
+            // before — no buyer lockout. Signed keys need the server verdict.
+            if (licenseIsLegacyKey(key) && licenseLegacyChecksumOk(key)) {
+                licenseSaveAndShow(input, st, key.toUpperCase(), true);
                 return;
             }
-            try { localStorage.setItem(LICENSE_LS_KEY, JSON.stringify({ key: key, edition: 'studio-command', activatedAt: new Date().toISOString() })); } catch (e) {}
-            if (!licenseIsActive()) {
-                if (st) st.innerText = 'That key checks out, but this browser would not save it (storage is full or blocked), so the demo is still running. Free up space or allow site storage, then paste the key again.';
-                return;
-            }
-            input.value = '';
-            refreshLicenseUI();
-            try { renderReviews(); } catch (e) {}
-            if (st) st.innerText = 'Licensed — Studio & Command Edition. Unlimited dispatches, full team, approvals, every export format.';
+            if (st) st.innerText = LICENSE_ERROR_MESSAGES.unreachable; // input preserved
         }
         function deactivateLicense() {
             try { localStorage.removeItem(LICENSE_LS_KEY); } catch (e) {}
@@ -139,7 +195,7 @@
             if (m) m.classList.add('hidden');
         }
         var LICENSE_MODAL_HTML = `<div id="license-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4"><div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl"><h3 class="text-sm font-bold text-white mb-1">Studio &amp; Command Edition</h3><p class="text-xs text-slate-400 mb-4">The full iDIRECTOR.</p><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3"><h4 class="text-xs font-bold text-slate-200 mb-2">Free demo</h4><ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside"><li>5 dispatches a day</li><li>Hero crew shown: Finn, Maya and Devon — 3 of 15 builders</li><li>Reviews view-only</li><li>Exports as .txt, demo watermark</li></ul></div><div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3"><h4 class="text-xs font-bold text-amber-300 mb-2">Studio &amp; Command</h4><ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"><li>Unlimited dispatches</li><li>All 15 builders + team builder</li><li>Full reviews with approvals</li><li>Every export format, no watermark</li></ul></div></div><p class="text-[11px] text-slate-400 mb-4"><strong class="text-slate-200">$14.99 — one time.</strong> Perpetual license: no expiry, no subscription, and you will not be charged again for this license. Secure checkout by Stripe. After checkout, your license key is emailed automatically from licenses@getidirector.com. Then open Settings &gt; Brain, paste your license key, and activate.</p><div class="flex items-center space-x-3"><a href="${LICENSE_CHECKOUT_URL}" target="_blank" rel="noopener noreferrer" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold">Continue to Secure Checkout</a><button onclick="closeLicenseModal(); switchTab('brain')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">I already have a key</button><button onclick="closeLicenseModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">Close</button></div></div></div>`;
-        var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, hero crew Finn, Maya and Devon shown (3 of 15 builders), reviews view-only, exports as .txt with a demo watermark. Studio &amp; Command: unlimited dispatches, all 15 builders plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Honest part: no server checks the key — it is checked in this browser only, by format and checksum. Keys are emailed automatically after Stripe checkout. Keep that email — the same key can be re-entered if you switch browsers.</p><p class="text-[11px] text-slate-400 mb-4"><strong class="text-slate-200">$14.99 — one time.</strong> Perpetual license: no expiry, no subscription, and you will not be charged again for this license. Secure checkout by Stripe. After checkout, your license key is emailed automatically from licenses@getidirector.com. Then open Settings &gt; Brain, paste your license key, and activate.</p><div class="flex flex-wrap items-center gap-3 mt-3"><a id="license-checkout-link" href="${LICENSE_CHECKOUT_URL}" target="_blank" rel="noopener noreferrer" class="inline-block bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Continue to Secure Checkout</a><p class="text-[11px] text-slate-400">Checkout stays available whether this browser is licensed or running the demo. Your license key is emailed after checkout.</p></div><div class="flex space-x-2 mt-3"><input type="text" id="license-key-input" placeholder="IDR-XXXX-XXXX-XXXX-XXXX" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
+        var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, hero crew Finn, Maya and Devon shown (3 of 15 builders), reviews view-only, exports as .txt with a demo watermark. Studio &amp; Command: unlimited dispatches, all 15 builders plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Your key is a signed perpetual license, verified with our license server when you activate; this device then stays Licensed, including offline. Older IDR keys keep working during the 12-month transition and a signed replacement is emailed automatically. Keep that email — the same key can be re-entered if you switch browsers.</p><p class="text-[11px] text-slate-400 mb-4"><strong class="text-slate-200">$14.99 — one time.</strong> Perpetual license: no expiry, no subscription, and you will not be charged again for this license. Secure checkout by Stripe. After checkout, your license key is emailed automatically from licenses@getidirector.com. Then open Settings &gt; Brain, paste your license key, and activate.</p><div class="flex flex-wrap items-center gap-3 mt-3"><a id="license-checkout-link" href="${LICENSE_CHECKOUT_URL}" target="_blank" rel="noopener noreferrer" class="inline-block bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Continue to Secure Checkout</a><p class="text-[11px] text-slate-400">Checkout stays available whether this browser is licensed or running the demo. Your license key is emailed after checkout.</p></div><div class="flex space-x-2 mt-3"><input type="text" id="license-key-input" placeholder="Paste your license key" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
         (function licenseInjectUI() {
             var btn = document.querySelector('button[onclick="openNewTaskModal()"]');
             if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDIRECTOR Studio</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');

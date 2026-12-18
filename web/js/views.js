@@ -813,13 +813,35 @@
     root.querySelector("#license-activate").onclick = async () => {
       if (!lic.value.trim()) { showFieldError(root, "license-error", "Paste your license key first — it arrived by email."); lic.focus(); return; }
       showFieldError(root, "license-error", "");
-      const r = await window.iDirectorActions.activateLicense(lic.value.trim());
-      lic.value = "";
-      if (r.ok) renderSettings(root);
-      else showFieldError(root, "license-error", "That key was refused. Check it against the email and try again — wrong, tampered, and expired keys never activate.");
+      let r;
+      try {
+        r = await window.iDirectorActions.activateLicense(lic.value.trim());
+      } catch (e) {
+        r = { ok: false, error: { code: "unreachable" } };
+      }
+      if (r.ok) {
+        lic.value = ""; // cleared only on success; recoverable errors keep the key
+        renderSettings(root);
+      } else {
+        const code = (r.error && r.error.code) || "";
+        const messages = {
+          tampered: "That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.",
+          wrong_product: "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
+          wrong_edition: "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
+          revoked: "That license key has been revoked and cannot activate iDIRECTOR. If you bought the Studio & Command Edition, email licenses@getidirector.com from your order email and we will sort it out. Your key stays in the box so you can compare it.",
+          legacy: "That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.",
+          legacy_past_window: "That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.",
+          unreachable: "We could not reach the license server, so your key was not checked and has not been refused. Your key stays in the box — check your connection and press Activate again. If this device was already Licensed, it stays Licensed while offline.",
+          network: "We could not reach the license server, so your key was not checked and has not been refused. Your key stays in the box — check your connection and press Activate again. If this device was already Licensed, it stays Licensed while offline.",
+        };
+        showFieldError(root, "license-error",
+          messages[code] || (r.error && r.error.message) ||
+          "That key was not accepted. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.");
+        lic.focus();
+      }
     };
     const licState = root.querySelector("#license-state");
-    licState.textContent = st.license && !st.license.demo ? "License active." : "Demo: download and open need an active license.";
+    licState.textContent = st.license && !st.license.demo ? "Licensed — Studio & Command Edition. Your perpetual license is active: unlimited dispatches, full team, approvals, every export format. No expiry, no subscription." : "Demo: download and open need an active license.";
     wireBundlePanel(root, "settings");
   }
 

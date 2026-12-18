@@ -1,18 +1,31 @@
-"""Signed, expiring license keys (Everest/tool fix, staging).
-Format IDIR-EEEEEEEE-NNNNNNNN-SSSSSSSS-SSSSSSSS
-E=expiry epoch hex, N=nonce hex, S=HMAC-SHA256(secret,"IDIR:E:N")[:16] hex.
-Secret comes from caller/env; if none, an ephemeral in-memory secret is
-generated per service instance (issued keys die on restart -- fail-closed,
-never a known/default secret). Real deployment: Billy-entered env secret."""
+"""Canonical signed license keys (Billy contract, Dec 18 2026).
+Format IDIR1.<base64url payload>.<base64url HMAC-SHA256>
+Payload binds product/edition/order-ref/issue-time, term="perpetual",
+and carries NO exp claim: the one-time Studio & Command license never
+expires. The 365-day expiry path is retired. Revocation is by issued-key
+server record status (refund/chargeback/fraud/abuse), never blanket expiry.
+Secret comes from caller/env secure server config only, by label/status,
+never client/bundle/chat/log/memory. Legacy IDR- checksum keys are NOT
+accepted here; they verify only against exact issued-key server records
+during the 12-month transition (license-delivery Worker /verify)."""
 from __future__ import annotations
-import hashlib, hmac, json, os, re, secrets, time
+import base64, hashlib, hmac, json, os, re, secrets, time
 from datetime import datetime, timezone
 from typing import Any
 from .db import Database
 from .events import EventLog
 from .errors import InvalidError, BlockedError
 
-LICENSE_RE = re.compile(r"^IDIR-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})-([0-9A-F]{8})$")
+LICENSE_RE = re.compile(r"^IDIR1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$")
+LEGACY_RE = re.compile(r"^IDR-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$")
+LICENSE_ERRORS = {
+    "malformed": "That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.",
+    "tampered": "That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.",
+    "wrong_product": "That is a valid key, but for a different product — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
+    "wrong_edition": "That is a valid key, but for a different iDIRECTOR edition — not Studio & Command. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
+    "revoked": "That license key has been revoked and cannot activate iDIRECTOR. If you bought the Studio & Command Edition, email licenses@getidirector.com from your order email and we will sort it out. Your key stays in the box so you can compare it.",
+    "legacy": "That earlier IDR key is checked against our issued-key records during the 12-month transition. If it is not accepted here, email licenses@getidirector.com for your signed replacement key. You do not need to buy again.",
+}
 
 # Server-side demo machinery (BUY-05): demo is a watermarked preview,
 # capped at 5 dispatches per UTC day, and Download/Open are refused
@@ -21,23 +34,27 @@ DEMO_DAILY_DISPATCH_LIMIT = 5
 DEMO_WATERMARK_LABEL = "Demo preview"
 DEMO_DISPATCH_EVENT = "demo.dispatch_reserved"
 
-def _sig(secret: bytes, expiry_hex: str, nonce_hex: str) -> str:
-    return hmac.new(secret, f"IDIR:{expiry_hex}:{nonce_hex}".encode(), hashlib.sha256).hexdigest()[:16].upper()
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+def _b64url_decode(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 def _secret_bytes(secret: str | bytes | None) -> bytes | None:
     if secret is None: return None
     return secret.encode() if isinstance(secret, str) else secret
 
-def issue_license_key(secret: str | bytes, seed: str = "", ttl_seconds: int = 365*86400,
-                      expires_at: int | None = None) -> str:
+def issue_license_key(secret: str | bytes, seed: str = "", order_ref: str = "",
+                      issued_at: int | None = None) -> str:
     s = _secret_bytes(secret)
     if not s: raise BlockedError("license secret missing", field="license.secret")
-    exp = int(expires_at if expires_at is not None else time.time() + ttl_seconds)
-    expiry_hex = f"{exp:08X}"
-    nonce_hex = (hashlib.sha256(f"{seed}:{secrets.token_hex(8)}".encode()).hexdigest()[:8].upper()
-                 if seed else secrets.token_hex(4).upper())
-    sig = _sig(s, expiry_hex, nonce_hex)
-    return f"IDIR-{expiry_hex}-{nonce_hex}-{sig[:8]}-{sig[8:]}"
+    payload = {"p": "idirector", "e": "studio-command", "term": "perpetual",
+               "iat": int(issued_at if issued_at is not None else time.time()),
+               "ref": hashlib.sha256(str(order_ref or seed).encode()).hexdigest()[:16],
+               "n": _b64url(secrets.token_bytes(9))}
+    body = _b64url(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
+    sig = hmac.new(s, f"IDIR1.{body}".encode(), hashlib.sha256).digest()
+    return f"IDIR1.{body}.{_b64url(sig)}"
 
 def format_license_key(seed: str, secret: str | bytes | None = None, **kw) -> str:
     """Back-compat name; now REQUIRES the signing secret (no unsigned keys)."""
@@ -45,14 +62,40 @@ def format_license_key(seed: str, secret: str | bytes | None = None, **kw) -> st
         raise BlockedError("license secret required to issue a key", field="license.secret")
     return issue_license_key(secret, seed=seed, **kw)
 
-def validate_license_key(key: str, secret: str | bytes | None = None, now: int | None = None) -> bool:
+def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
+                                  now: int | None = None) -> dict[str, Any]:
+    """Distinct honest verdicts. `now` is accepted for QA simulated dates;
+    a perpetual key validates at +1/+5/+10 years — there is no expiry."""
     s = _secret_bytes(secret)
-    if s is None or not isinstance(key, str): return False
-    m = LICENSE_RE.match(key.strip().upper())
-    if not m: return False
-    expiry_hex, nonce_hex, sig = m.group(1), m.group(2), m.group(3) + m.group(4)
-    if not hmac.compare_digest(sig, _sig(s, expiry_hex, nonce_hex)): return False
-    return int(expiry_hex, 16) > int(now if now is not None else time.time())
+    if not isinstance(key, str) or not key.strip():
+        return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    k = key.strip()
+    if LEGACY_RE.match(k.upper()):
+        return {"ok": False, "code": "legacy", "message": LICENSE_ERRORS["legacy"]}
+    m = LICENSE_RE.match(k)
+    if not m:
+        return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    if s is None:
+        return {"ok": False, "code": "server_not_configured",
+                "message": "License verification is not available right now. Your key is still in the box; try again in a few minutes. This does not mean your key is invalid."}
+    try:
+        payload = json.loads(_b64url_decode(m.group(1)))
+        given = _b64url_decode(m.group(2))
+    except Exception:
+        return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    expected = hmac.new(s, f"IDIR1.{m.group(1)}".encode(), hashlib.sha256).digest()
+    if not hmac.compare_digest(given, expected):
+        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
+    if payload.get("p") != "idirector":
+        return {"ok": False, "code": "wrong_product", "message": LICENSE_ERRORS["wrong_product"]}
+    if payload.get("e") != "studio-command":
+        return {"ok": False, "code": "wrong_edition", "message": LICENSE_ERRORS["wrong_edition"]}
+    if payload.get("term") != "perpetual" or "exp" in payload:
+        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
+    return {"ok": True, "code": "ok", "edition": "studio-command", "term": "perpetual"}
+
+def validate_license_key(key: str, secret: str | bytes | None = None, now: int | None = None) -> bool:
+    return validate_license_key_detailed(key, secret, now)["ok"]
 
 def checksum(payload: str) -> str:  # retained helper, no longer the validation
     return hashlib.sha256(payload.encode()).hexdigest()[:8].upper()
@@ -84,8 +127,14 @@ class LicenseService:
 
     def _licensed(self) -> bool:
         st = self.db.get_license_state()
-        # Re-validate stored key: a tampered/expired stored key is not licensed.
-        return (not st["demo"]) and bool(st["license_key"]) and self.validate(st["license_key"])
+        if st["demo"] or not st["license_key"]:
+            return False
+        # Offline Licensed is never downgraded: an already-activated device
+        # stays Licensed. Only a stored signed key that now fails signature
+        # verification (tampered storage) drops to demo; legacy stored keys
+        # from before migration keep working (preserve Licensed/Billy).
+        verdict = validate_license_key_detailed(st["license_key"], self._secret)
+        return verdict["ok"] or verdict["code"] in ("legacy", "server_not_configured")
 
     @staticmethod
     def _utc_day(now: datetime | None = None) -> str:
@@ -151,12 +200,11 @@ class LicenseService:
                 "demo_cap": self.demo_cap_status()}
 
     def activate(self, key: str, actor: str = "Director") -> dict[str, Any]:
-        if not isinstance(key, str) or not LICENSE_RE.match(key.strip().upper()):
-            raise InvalidError("license key format invalid; expected IDIR-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX", {"field": "key"})
-        if not self.validate(key):
-            raise InvalidError("license key rejected: bad signature or expired", {"field": "key"})
+        verdict = validate_license_key_detailed(key, self._secret)
+        if not verdict["ok"]:
+            raise InvalidError(verdict["message"], {"field": "key", "code": verdict["code"]})
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        self.db.set_license_state(demo=False, license_key=key.strip().upper(), activated_at=ts)
+        self.db.set_license_state(demo=False, license_key=key.strip(), activated_at=ts)
         self.events.record("license.activated", actor, "license", "state", {"key_masked": key[:9] + "..."})
         return self.state()
 
