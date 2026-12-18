@@ -31,10 +31,21 @@
                     saved.reviews.forEach(function (sr) {
                         var mine = appState.reviews.find(function (r) { return r.id === sr.id; });
                         if (!mine) { appState.reviews.push(sr); return; }
-                        if ((sr.status === 'approved' || sr.status === 'rejected') && mine.status === 'pending') mine.status = sr.status;
-                        if (sr.feedback) mine.feedback = sr.feedback;
-                        if (sr.verified !== undefined) mine.verified = sr.verified;
-                        if (sr.stackRun !== undefined) mine.stackRun = sr.stackRun;
+                        /* Verdict fields move as one record, never piecemeal:
+                           copying only status/feedback/verified from a stale
+                           saved copy manufactured rejected+verified+approved-
+                           feedback cards. Newer ruling wins whole; a stale
+                           saved copy cannot clobber a newer local decision. */
+                        var __at = function (r) { return Date.parse(r.decidedAt || (r.operatorRuling && r.operatorRuling.at) || (r.watchdog && r.watchdog.at) || '') || 0; };
+                        var __savedDecided = (sr.status === 'approved' || sr.status === 'rejected');
+                        var __mineDecided = (mine.status === 'approved' || mine.status === 'rejected');
+                        if (__savedDecided && (!__mineDecided || __at(sr) > __at(mine))) {
+                            Object.keys(sr).forEach(function (k) { mine[k] = sr[k]; });
+                        } else if (!__mineDecided && !__savedDecided) {
+                            if (sr.feedback && !mine.feedback) mine.feedback = sr.feedback;
+                            if (sr.verified !== undefined && mine.verified === undefined) mine.verified = sr.verified;
+                            if (sr.stackRun !== undefined) mine.stackRun = sr.stackRun;
+                        }
                     });
                 }
                 if (Array.isArray(saved.tasks)) {

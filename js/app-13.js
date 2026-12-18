@@ -39,21 +39,24 @@
     // (codex/claude/gpt-4o/r1) no receipt ever evidenced. Label = what
     // resolveBrainFor will actually call + last receipt for the seat.
     var FAKE_ENGINES = /^(codex|claude|gpt-|r1-)/i;
+    // Dec 16 brain table primaries (must match the app-03 roster seed).
     var ASSIGNED = {
-        Operator: 'gemini-3.5-flash-lite', Finn: 'mistralai/mistral-large-4-1t-a52b',
-        Elias: 'moonshotai/kimi-k3.1-pro', Clara: 'z-ai/glm-5.3-flash',
-        Marcus: 'mistralai/mistral-large-4-1t-a52b', Soren: 'mistralai/mistral-large-4-1t-a52b',
-        Maya: 'moonshotai/kimi-k3.1-pro', Zoe: 'nvidia/nemotron-3-ultra-550b-a55b',
-        Devon: 'nvidia/nemotron-3.5-lightning-30b-a3b', Ivy: 'google/gemma-3-12b-it',
-        Leo: 'google/gemma-3-12b-it', Aria: 'google/gemma-3-12b-it',
-        Nova: 'google/gemma-3-12b-it', Priya: 'nvidia/nemotron-3.5-lightning-30b-a3b',
-        Owen: 'nvidia/nemotron-3-ultra-550b-a55b', Tessa: 'mistralai/mistral-large-4-1t-a52b'
+        Operator: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Assistant: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+        Finn: 'qwen/qwen4-35b-a3b', Elias: 'poolside/laguna-xs-2.1',
+        Clara: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Marcus: 'nvidia/nemotron-3-ultra-550b-a55b',
+        Soren: 'qwen/qwen4-35b-a3b', Maya: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+        Zoe: 'nvidia/nemotron-3-ultra-550b-a55b', Devon: 'poolside/laguna-xs-2.1',
+        Ivy: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', Leo: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+        Aria: 'nvidia/nemotron-3.5-super-vl-120b-a12b', Nova: 'minimaxai/minimax-m3.1-flash',
+        Priya: 'nvidia/nemotron-3.5-lightning-30b-a3b', Owen: 'nvidia/nemotron-3-ultra-550b-a55b',
+        Tessa: 'minimaxai/minimax-m3.1-flash'
     };
+    var DEAD_ENGINES = ['mistralai/mistral-large-4-1t-a52b', 'google/gemma-3-12b-it'];
     function migrateFakeEngineLabels() {
         var changed = 0;
         try {
             (appState.teammates || []).forEach(function (m) {
-                if (m.model && FAKE_ENGINES.test(m.model)) {
+                if (m.model && (FAKE_ENGINES.test(m.model) || DEAD_ENGINES.indexOf(m.model) !== -1)) {
                     m.model = ASSIGNED[m.name] || 'gemini-3.5-flash-lite'; changed++;
                 }
             });
@@ -76,7 +79,13 @@
         var provider = (resolved && resolved.provider) || '';
         var label = (provider ? provider + ' · ' : '') + model;
         var rec = lastReceiptFor(member.name);
-        if (rec && rec.model) label += ' · last answered ' + rec.provider + '/' + rec.model;
+        var recAt = rec && rec.at ? Date.parse(rec.at) : NaN;
+        if (rec && rec.model && ['nvidia', 'gemini', 'metamuse'].indexOf(rec.provider) !== -1
+                && !(recAt > Date.now() + 5 * 60 * 1000)) {
+            var answered = rec.model.indexOf(rec.provider + '/') === 0 ? rec.model : rec.provider + '/' + rec.model;
+            label += ' · last answered ' + answered + (rec.fallback ? ' (fallback)' : '')
+                + (isFinite(recAt) ? ' at ' + new Date(recAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+        }
         return label;
     }
     window.engineLabelFor = engineLabelFor;

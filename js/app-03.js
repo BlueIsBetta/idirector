@@ -2465,15 +2465,18 @@
         }
         function reviewScore(rev) {
             if (!rev) return null;
-            // Stored score is re-derived, never trusted as-is: coerce and
-            // recompute pct so tampered persisted state cannot inject
-            // markup or a fake percentage into the card.
-            if (rev.score && isFinite(rev.score.passed) && isFinite(rev.score.total) && rev.score.total > 0) {
-                var __p = Math.max(0, Math.min(Math.floor(rev.score.passed), Math.floor(rev.score.total)));
+            // Ruling checks are the evidence; a stored score that
+            // disagrees with them (stale or tampered persisted state)
+            // must never outrank them on the card.
+            var __fromChecks = deliveryScoreOf(rev.operatorRuling && rev.operatorRuling.checks);
+            if (__fromChecks) return __fromChecks;
+            if (rev.score && isFinite(rev.score.passed) && isFinite(rev.score.total)) {
                 var __t = Math.floor(rev.score.total);
+                if (__t < 1) return null;
+                var __p = Math.max(0, Math.min(Math.floor(rev.score.passed), __t));
                 return { passed: __p, total: __t, pct: Math.round(100 * __p / __t) };
             }
-            return deliveryScoreOf(rev.operatorRuling && rev.operatorRuling.checks);
+            return null;
         }
         function __stampScore(review, checks) { var sc = deliveryScoreOf(checks); if (sc) review.score = sc; return sc; }
         window.reviewScore = reviewScore;
@@ -2509,9 +2512,10 @@
                 || order.match(/(?:answer|reply|respond)\s+with\s+the\s+single\s+word\s+(\S+)\s+only/i)
                 || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*([^\n]{1,200})/i);
             if (m) {
-                expected = m[1].trim().replace(/["'\u201d`]+$/, '').trim();
+                expected = m[1].trim().replace(/^["'\u201c`]+/, '').replace(/["'\u201d`]+$/, '').trim();
                 expected = expected.replace(/\s*\([^)]*\)\s*$/, '').trim();
                 expected = expected.replace(/\s+and\s+nothing\s+else\.?$/i, '').trim();
+                expected = expected.replace(/^["'\u201c`]+/, '').replace(/["'\u201d`]+$/, '').trim();
                 var __dot = expected.indexOf('. ');
                 if (__dot > 0) expected = expected.slice(0, __dot).trim();
                 if (/^\S+\.$/.test(expected)) expected = expected.slice(0, -1);
@@ -2647,7 +2651,15 @@
         }
         function pendingReviewLine(review) {
             if (!review) return '';
-            if (review.status !== 'pending') return review.status.toUpperCase() + (review.verified === false ? ' — HAS ERRORS' : '');
+            var __st = review.status || 'pending';
+            if (__st !== 'pending') {
+                var __when = review.decidedAt || (review.operatorRuling && review.operatorRuling.at) || (review.watchdog && review.watchdog.at) || '';
+                var __line = String(__st).toUpperCase() + (review.verified === false ? ' — HAS ERRORS' : '');
+                if (__st === 'approved' && review.verified === false) __line += ' · approved despite recorded errors — see verdict';
+                if (__st === 'rejected' && review.verified === true) __line += ' · denied despite clean checks — see verdict';
+                if (__when) __line += ' · ruling at the time: ' + __when;
+                return __line;
+            }
             // Never RAN CLEAN on absence of evidence: clean requires
             // verified===true, no check errors, and no shape error.
             var errs = (review.checkErrors || []).slice();
@@ -3689,25 +3701,24 @@
                 var __seat = (appState.teammates || []).find(function (m) { return m.name === name; });
                 var __seatModel = (__seat && NVIDIA_MODELS.indexOf(__seat.model) >= 0) ? __seat.model : null;
                 var __ownModel = (__ownProv === 'nvidia' && NVIDIA_MODELS.indexOf(own.model) >= 0) ? own.model : null;
-                var __assistModel = name === 'Assistant' ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : null;
-                return { key: __sharedNv.key, model: __seatModel || __assistModel || __ownModel || __sharedNv.model || NVIDIA_DEFAULT_MODEL, source: 'shared-nvidia', provider: 'nvidia', seat: name };
+                var __pinModel = (name === 'Operator' || name === 'Assistant') ? 'nvidia/nemotron-3.5-super-vl-120b-a12b' : null;
+                return { key: __sharedNv.key, model: __pinModel || __seatModel || __ownModel || __sharedNv.model || NVIDIA_DEFAULT_MODEL, source: 'shared-nvidia', provider: 'nvidia', seat: name };
             }
+            /* Brain law: NVIDIA primary -> NVIDIA secondary -> Gemini
+               overall fallback -> optional own key last. The shared
+               Gemini slot therefore resolves before a seat's own key;
+               brainGenerate appends the own key as the final leg.
+               Shared Meta is never a chain leg: it resolves only when
+               nothing in the chain is saved (user-selected own brain). */
+            var __g = getBrainConfig();
+            if (__g.key) return { key: __g.key, model: __g.model || DEFAULT_MODEL, source: 'shared', provider: 'gemini', seat: name };
             if (own.key && own.provider !== 'deepseek' && String(own.model || '').indexOf('deepseek/') !== 0) {
                 var prov = own.provider || providerForModel(own.model || '');
                 return { key: own.key, model: own.model || defaultModelForProvider(prov), source: 'own', provider: prov, seat: name };
             }
-            var active = activeBrainKey();
-            if (active.key) return { key: active.key, model: active.model, source: 'shared', provider: active.provider, seat: name };
-            /* Routing fix (Billy Fouts, Dec 11 2026): the shared floor
-               is NVIDIA first — a saved shared NVIDIA key must answer
-               before any Gemini fallback when the preferred provider
-               has no key saved. */
-            var __nv = getNvidiaConfig();
-            if (__nv.key) return { key: __nv.key, model: __nv.model || NVIDIA_DEFAULT_MODEL, source: 'shared', provider: 'nvidia', seat: name };
-            var __g = getBrainConfig();
-            if (__g.key) return { key: __g.key, model: __g.model || DEFAULT_MODEL, source: 'shared', provider: 'gemini', seat: name };
             var __mm = getMetaMuseConfig();
             if (__mm.key) return { key: __mm.key, model: __mm.model || METAMUSE_DEFAULT_MODEL, source: 'shared', provider: 'metamuse', seat: name };
+            var active = activeBrainKey();
             return { key: '', model: active.model, source: 'none', provider: active.provider };
         }
         async function testTeammateBrain(name) {
@@ -3773,6 +3784,7 @@
                 return '<div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mb-2">'
                     + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">' + esc(m.name) + ' <span class="text-slate-400 font-normal">(' + esc(m.role || '') + ')</span></span>'
                     + '<span id="tm-status-' + i + '" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
+                    + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : (m.model || '')) + '</div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                     + '<select id="tm-model-' + i + '" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
@@ -3814,7 +3826,10 @@
             appState.apiKey = brain.key || '';
             appState.defaultModel = brain.model || DEFAULT_MODEL;
             const headerEl = document.getElementById('header-model-display');
-            if (headerEl) headerEl.innerText = appState.defaultModel;
+            // Header names the model routing will actually try first:
+            // a saved NVIDIA key routes NVIDIA-first (Operator primary),
+            // not the Gemini default-model slot.
+            if (headerEl) headerEl.innerText = getNvidiaConfig().key ? resolveBrainFor('Operator').model : appState.defaultModel;
             if (statusEl) statusEl.innerText = brain.key ? ('Key saved in this browser · model: ' + appState.defaultModel) : 'No key saved in this browser yet.';
             const provider = (brain.provider && brain.provider !== 'deepseek') ? brain.provider : 'gemini';
             const provEl = document.getElementById('brain-provider-select');
@@ -3830,7 +3845,8 @@
             const nvStatusEl = document.getElementById('nvidia-status-line');
             if (nvStatusEl) nvStatusEl.innerText = nv.key ? ('NVIDIA key saved in this browser · model: ' + (nv.model || NVIDIA_DEFAULT_MODEL)) : 'No NVIDIA key saved in this browser yet.';
             const badgeEl = document.getElementById('brain-provider-badge');
-            if (badgeEl) badgeEl.innerText = provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA · Free via build.nvidia.com' : 'Gemini Gateway');
+            var firstRoute = nv.key ? 'nvidia' : provider;
+            if (badgeEl) badgeEl.innerText = firstRoute === 'metamuse' ? 'Meta Muse' : (firstRoute === 'nvidia' ? 'NVIDIA · Free via build.nvidia.com' : 'Gemini Gateway');
             renderBrainFallbackStatus();
             renderTeammateBrains();
         }
@@ -3908,7 +3924,7 @@
         var lastWorkingBrain = null;
         var lastBrainFallback = null;
         function brainDisplayName(provider) {
-            return provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA' : 'Gemini');
+            return provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA' : (provider === 'gemini' ? 'Gemini' : 'Unknown brain'));
         }
         function savedBrainKeyFor(provider) {
             if (provider === 'metamuse') { var mm = getMetaMuseConfig(); return mm.key ? { key: mm.key, model: mm.model || METAMUSE_DEFAULT_MODEL, provider: 'metamuse' } : null; }
@@ -3930,34 +3946,76 @@
         }
         async function brainGenerate(prompt, brainOverride) {
             window.__brainLastActivityAt = Date.now();
+            var seat = (brainOverride && brainOverride.seat) || '';
             var seatProvider = (brainOverride && brainOverride.provider) ? brainOverride.provider : (getBrainConfig().provider || 'gemini');
             if (seatProvider === 'deepseek') {
                 seatProvider = 'gemini';
                 if (brainOverride) brainOverride = Object.assign({}, brainOverride, { key: '', provider: 'gemini' });
             }
-            var routeOrder = (brainOverride && Array.isArray(brainOverride.routeOrder) && brainOverride.routeOrder.length)
-                ? brainOverride.routeOrder.filter(function (p) { return ['gemini', 'metamuse', 'nvidia'].indexOf(p) !== -1; }) : null;
-            var order = routeOrder && routeOrder.length ? routeOrder.slice() : [seatProvider];
-            if (!(brainOverride && brainOverride.exactProvider) && savedBrainKeyFor('nvidia')) {
-                order = ['nvidia'].concat(order.filter(function (p) { return p !== 'nvidia'; }));
+            /* Brain law (fixed leg order, routeOrder cannot reorder it):
+               NVIDIA primary (seat model; Operator/Assistant pinned to
+               nemotron-3.5-super-vl) -> NVIDIA secondary (seat's named
+               secondary model, same shared key) -> Gemini overall
+               fallback (gemini-3.5-flash-lite slot) -> optional own
+               key last. Shared Meta is never a leg; Meta answers only
+               as a seat's own key or the user's selected brain, last.
+               exactProvider pins the call to the one named slot. */
+            var legs = [];
+            var __pushLeg = function (provider, key, model, leg) {
+                if (!key || !provider) return;
+                var m = model || defaultModelForProvider(provider);
+                if (legs.some(function (l) { return l.provider === provider && l.key === key && l.model === m; })) return;
+                legs.push({ provider: provider, key: key, model: m, leg: leg });
+            };
+            if (brainOverride && brainOverride.exactProvider) {
+                __pushLeg(seatProvider, brainOverride.key, brainOverride.model, 'exact');
+            } else {
+                var __nvShared = savedBrainKeyFor('nvidia');
+                if (__nvShared) {
+                    var __seatRow = seat ? (appState.teammates || []).find(function (m) { return m.name === seat; }) : null;
+                    var __primary = (seat === 'Operator' || seat === 'Assistant')
+                        ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+                        : (brainOverride && brainOverride.provider === 'nvidia' && brainOverride.source !== 'own' && NVIDIA_MODELS.indexOf(brainOverride.model) >= 0)
+                            ? brainOverride.model
+                            : (__seatRow && NVIDIA_MODELS.indexOf(__seatRow.model) >= 0) ? __seatRow.model : __nvShared.model;
+                    __pushLeg('nvidia', __nvShared.key, __primary, 'nvidia_primary');
+                    var __secondary = (seat && SEAT_SECONDARY_MODEL[seat]) || (__primary !== NVIDIA_DEFAULT_MODEL ? NVIDIA_DEFAULT_MODEL : null);
+                    if (__secondary && __secondary !== __primary) __pushLeg('nvidia', __nvShared.key, __secondary, 'nvidia_secondary');
+                }
+                var __gemShared = savedBrainKeyFor('gemini');
+                if (__gemShared) __pushLeg('gemini', __gemShared.key, __gemShared.model, 'gemini');
+                else if (brainOverride && brainOverride.provider === 'gemini' && brainOverride.source !== 'own')
+                    __pushLeg('gemini', brainOverride.key, brainOverride.model, 'gemini');
+                var __own = seat ? getTeammateBrain(seat) : null;
+                if (__own && __own.key && __own.provider !== 'deepseek' && String(__own.model || '').indexOf('deepseek/') !== 0) {
+                    var __ownProv = __own.provider || providerForModel(__own.model || '');
+                    __pushLeg(__ownProv, __own.key, __own.model || defaultModelForProvider(__ownProv), 'own');
+                } else if (brainOverride && brainOverride.key && (brainOverride.source === 'own' || seatProvider === 'metamuse')) {
+                    __pushLeg(seatProvider, brainOverride.key, brainOverride.model, 'own');
+                } else if (!seat && seatProvider === 'metamuse') {
+                    var __mmShared = savedBrainKeyFor('metamuse');
+                    if (__mmShared) __pushLeg('metamuse', __mmShared.key, __mmShared.model, 'own');
+                }
             }
-            ['nvidia', 'gemini', 'metamuse'].forEach(function (p) { if (order.indexOf(p) === -1) order.push(p); });
-            var preferred = order[0];
+            var preferred = legs.length ? legs[0].provider : seatProvider;
             var providerTimeoutMs = (brainOverride && brainOverride.timeoutMs) || 0;
             var maxProviders = (brainOverride && brainOverride.maxProviders) || 0;
-            var keyForProvider = function (prov) {
-                if (prov === seatProvider && brainOverride && brainOverride.key)
-                    return { key: brainOverride.key, model: brainOverride.model || '', provider: prov };
-                return savedBrainKeyFor(prov);
-            };
+            if (maxProviders && !(brainOverride && brainOverride.exactProvider)) {
+                /* A legacy provider cap (chunk maxProviders:2, build
+                   maxProviders:3) must never dead-end a law leg:
+                   secondary, Gemini overall, and own-last all stay
+                   reachable. Only exactProvider pins one slot. */
+                maxProviders = Math.max(maxProviders, legs.length);
+            }
             var tried = [];
             var lastErr = null;
-            for (var i = 0; i < order.length; i++) {
+            var __tStart = Date.now();
+            for (var i = 0; i < legs.length; i++) {
                 if (maxProviders && tried.length >= maxProviders) break;
-                var prov = order[i];
-                var keyObj = keyForProvider(prov);
-                if (!keyObj || !keyObj.key) continue;
-                tried.push(prov);
+                var legObj = legs[i];
+                var prov = legObj.provider;
+                var keyObj = { key: legObj.key, model: legObj.model, provider: prov };
+                tried.push(prov + ':' + legObj.model);
                 window.__brainLastActivityAt = Date.now();
                 var __t0 = Date.now();
                 try {
@@ -3973,20 +4031,17 @@
                         : await callBrainProvider(prov, prompt, keyObj);
                     if (!text || !String(text).trim()) throw new Error(brainDisplayName(prov) + ' returned no text.');
                     lastWorkingBrain = prov;
-                    // v2.49 provider receipt: who actually answered,
-                    // which model, fallback or not, latency, size.
-                    // No key, no prompt — evidence, not narration.
-                    window.__lastBrainReceipt = { provider: prov, model: keyObj.model || '', seat: (brainOverride && brainOverride.seat) || '', preferred: preferred, fallback: prov !== preferred, latencyMs: Date.now() - __t0, responseChars: String(text).length, at: new Date().toISOString() };
+                    window.__lastBrainReceipt = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat, preferred: preferred, fallback: i > 0, fallbackReason: i > 0 && lastErr ? String(lastErr.message || lastErr) : '', tried: tried.slice(), latencyMs: Date.now() - __t0, totalLatencyMs: Date.now() - __tStart, responseChars: String(text).length, at: new Date().toISOString() };
                     if (brainOverride && brainOverride.receiptBox) brainOverride.receiptBox.receipt = window.__lastBrainReceipt;
                     try {
                         var __ledger = JSON.parse(localStorage.getItem('idirector-brain-receipts-v1') || '[]');
                         __ledger.push(window.__lastBrainReceipt);
                         localStorage.setItem('idirector-brain-receipts-v1', JSON.stringify(__ledger.slice(-50)));
                     } catch (e) {}
-                    if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus(prov === preferred ? 'active' : 'fallback', prov);
-                    if (prov !== preferred) {
-                        lastBrainFallback = { preferred: preferred, answered: prov, tried: tried.slice() };
-                        try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' — ' + brainDisplayName(preferred) + ' did not answer.', 'info'); } catch (e) {}
+                    if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus(i === 0 ? 'active' : 'fallback', prov);
+                    if (i > 0) {
+                        lastBrainFallback = { preferred: preferred, answered: prov, tried: tried.slice(), reason: lastErr ? String(lastErr.message || lastErr) : '' };
+                        try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' (' + legObj.model + ') — ' + tried.slice(0, -1).join(', ') + ' did not answer.', 'info'); } catch (e) {}
                     } else {
                         lastBrainFallback = null;
                     }
@@ -3997,15 +4052,12 @@
                 }
             }
             lastBrainFallback = null;
-            // A pinned one-slot test (seat Test) failing proves
-            // that slot only — it must not flip the whole header
-            // to Brain Offline while another brain answers.
             if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus('offline', preferred);
             if (tried.length === 0) {
                 if (lastErr) throw lastErr;
                 throw new Error(brainDisplayName(preferred) + ' 401: API key needed in Brain tab.');
             }
-            throw new Error('Brain call failed: tried ' + tried.map(brainDisplayName).join(', ') + ' — none answered.' + (lastErr ? ' Last error: ' + (lastErr.message || String(lastErr)) : ''));
+            throw new Error('Brain call failed: tried ' + tried.join(', ') + ' — none answered.' + (lastErr ? ' Last error: ' + (lastErr.message || String(lastErr)) : ''));
         }
 
         // Meta Muse provider actions (round 23)
@@ -4134,7 +4186,7 @@
                 // at 8.5s and a full file in 38s, vs zero answer at the
                 // 8192 cap without it). Other models reject the parameter
                 // outright (Mistral answers 400), so it is Nemotron-only.
-                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = 128;
+                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = 1024;
                 const response = await fetch(NVIDIA_API_URL, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + nv.key },
@@ -4177,29 +4229,13 @@
                 if (content) {
                     return content;
                 }
-                // Round 27: an all-reasoning draw ends with zero answer
-                // text. Reasoning length varies per draw, so take ONE
-                // fresh draw before giving up.
-                // Round 28: only the shared model earns that second draw.
-                // A member model that drew empty goes straight to the
-                // shared-model fallback in the catch below - a second
-                // draw on a slow member model just burns another minute.
-                if (!nvRetried && model === (getNvidiaConfig().model || NVIDIA_DEFAULT_MODEL)) {
-                    return nvidiaGenerate(prompt, nvOverride, true);
-                }
+                // Empty/all-reasoning draw: throw. brainGenerate owns
+                // fallback (seat secondary, then Gemini, then own);
+                // substituting the shared model here hid the seat's
+                // secondary, broke exactProvider seat Tests, and made
+                // the receipt name a model that never answered.
                 throw new Error('NVIDIA 500: The model spent its whole reply thinking and produced no answer - try the order again.');
             } catch (err) {
-                // Round 28: if a member's assigned model failed - too slow
-                // to answer inside the relay window, an all-reasoning draw,
-                // a model the account cannot serve - fall back ONCE to the
-                // shared NVIDIA model on the same key before giving up.
-                // The model was the problem, not the key.
-                if (nvOverride && !nvRetried) {
-                    const sharedModel = getNvidiaConfig().model || NVIDIA_DEFAULT_MODEL;
-                    if (model !== sharedModel) {
-                        return nvidiaGenerate(prompt, { provider: 'nvidia', key: nv.key, model: sharedModel }, true);
-                    }
-                }
                 let msg = err.message || String(err);
                 if (msg.indexOf('NVIDIA ') !== 0) msg = 'NVIDIA 500: ' + msg;
                 throw new Error(msg);
@@ -4384,6 +4420,8 @@
                 if (countEl) countEl.innerText = cols[status].length;
 
                 cols[status].forEach(task => {
+                    var __rev = (appState.reviews || []).find(function (r) { return r && ((r.taskId != null && r.taskId === task.id) || (r.title === task.title && r.author === task.assignee)); });
+                    var __revChip = __rev ? '<p class="text-[10px] font-mono mb-2 ' + (__rev.status === 'rejected' ? 'text-red-300' : (__rev.status === 'approved' ? 'text-emerald-300' : 'text-amber-300')) + '">' + (status === 'done' ? 'Done dispatch · ' : '') + 'delivery ' + (__rev.status === 'rejected' ? 'DENIED' : String(__rev.status || 'pending').toUpperCase()) + '</p>' : '';
                     const card = document.createElement('div');
                     card.className = 'bg-slate-950/80 border border-slate-800 hover:border-slate-700 rounded-xl p-3 shadow cursor-grab active:cursor-grabbing transition-all';
                     card.draggable = true;
@@ -4393,7 +4431,8 @@
                             <span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded font-mono border border-indigo-500/30">${task.assignee}</span>
                             <span class="text-[10px] text-slate-500 font-mono">#${task.id}</span>
                         </div>
-                        <p class="text-xs font-medium text-slate-200 mb-2">${task.title}</p>
+                        <p class="text-xs font-medium text-slate-200 mb-2">${esc(task.title || '')}</p>
+                        ${__revChip}
                         ${task.brief ? `<p class="text-[11px] text-slate-400 mb-2">${esc(task.brief)}</p>` : ''}
                     ${task.error ? `<p class="text-[10px] text-red-400 bg-red-950/40 p-1.5 rounded border border-red-900/50 mb-2">${esc(task.error)}</p>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-900">
@@ -4473,10 +4512,34 @@
             var surfaceBadge = document.getElementById('surface-review-badge');
             if (surfaceBadge) surfaceBadge.innerText = appState.reviews.filter(r => r.status === 'pending').length;
         }
+        // Display-only honesty for verdicts ruled under older grading
+        // law: never rewrite a historical ruling, but say plainly when
+        // today's exact-reply rule would rule the same delivery the
+        // other way (exact short reply denied under the old 40-char
+        // floor; verbose non-exact prose approved before the contract).
+        function __historicalRegradeNote(rev) {
+            try {
+                if (!rev || !rev.status || rev.status === 'pending' || rev.bundle || !rev.content) return '';
+                var task = (appState.tasks || []).find(function (t) { return t && ((rev.taskId != null && t.id === rev.taskId) || (t.title === rev.title && t.assignee === rev.author)); });
+                if (!task) return '';
+                var v = __exactReplyVerdict(task, String(rev.content || '').trim());
+                if (!v.contract) return '';
+                if (v.exact && rev.status === 'rejected') return 'Historical verdict unchanged. Under today\'s exact-reply rule this delivery would pass — it matches the exact contract in the order.';
+                if (!v.exact && rev.status === 'approved') return 'Historical verdict unchanged. Under today\'s exact-reply rule this delivery would not pass — it does not match the exact contract in the order.';
+            } catch (e) {}
+            return '';
+        }
+        window.__historicalRegradeNote = __historicalRegradeNote;
         function renderReviewsInto(list, idPrefix) {
             if (!list) return;
             list.innerHTML = '';
-            if (!idPrefix) { var __pc = appState.reviews.filter(r => r.status === 'pending').length; var __rb = document.getElementById('review-badge'); if (__rb) __rb.innerText = __pc; var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pc; var __hb = document.getElementById('home-pending-count'); if (__hb) __hb.innerText = __pc; }
+            var __pendingCt = appState.reviews.filter(r => (r.status || 'pending') === 'pending').length;
+            var __blockedCt = (appState.tasks || []).filter(t => t && !t.archived && t.status === 'blocked').length;
+            if (!idPrefix) { var __rb = document.getElementById('review-badge'); if (__rb) __rb.innerText = __pendingCt; var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendingCt + __blockedCt; var __hb = document.getElementById('home-pending-count'); if (__hb) __hb.innerText = __pendingCt + __blockedCt; }
+            var __sum = document.createElement('div');
+            __sum.className = 'text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2';
+            __sum.innerHTML = appState.reviews.length + ' deliveries · ' + __pendingCt + ' pending · ' + appState.reviews.filter(r => r.status === 'approved').length + ' approved · ' + appState.reviews.filter(r => r.status === 'rejected').length + ' denied. Board Done counts finished dispatches, including denied ones — it is not an approval count. Blocked dispatches (' + __blockedCt + ') wait in Decisions.';
+            list.appendChild(__sum);
 
             appState.reviews.forEach(rev => {
                 const item = document.createElement('div');
@@ -4492,37 +4555,47 @@
                 var __demoDl = (typeof window.licenseIsActive === 'function') && !window.licenseIsActive();
                 var __zipName = String((rev.bundle && rev.bundle.project) || rev.title || 'delivery').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 60) + '.zip';
                 var __dlLabel = __demoDl ? 'Download (.txt demo)' : (__isBundle ? 'Download ZIP' : 'Download');
+                var __status = rev.status || 'pending';
+                var __histNote = __historicalRegradeNote(rev);
+                var __opFeedback = (rev.operatorRuling && rev.operatorRuling.feedback) || '';
+                var __feedbackHtml = '';
+                if (__opFeedback) __feedbackHtml += '<p class="text-xs text-slate-200 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold">Operator ruling:</span> ' + esc(__opFeedback) + '</p>';
+                if (rev.directorFeedback) __feedbackHtml += '<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">Director\'s feedback:</span> ' + esc(rev.directorFeedback) + '</p>';
+                else if (rev.feedback && rev.feedback !== __opFeedback) __feedbackHtml += '<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">' + (/by Operator|Operator watchdog|Operator \(buyer-clean/.test(rev.feedback) ? 'Operator ruling:' : 'Director\'s feedback:') + '</span> ' + esc(rev.feedback) + '</p>';
+                var __numOr = function (v, suffix) { return (v == null || !isFinite(v)) ? 'not recorded' : (v + suffix); };
                 item.innerHTML = `
                     <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
-                        <span class="text-xs font-bold text-indigo-300">${rev.author}</span>
-                        <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">${rev.status}</span>
-                        ${__hasErr ? '<span class="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded uppercase font-mono">Has errors</span>' : (rev.verified === true && rev.status !== 'pending' ? '<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded uppercase font-mono">Ran clean</span>' : '')}
+                        <span class="text-xs font-bold text-indigo-300">${esc(rev.author || 'Unknown seat')}</span>
+                        <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">${esc(__status)}</span>
+                        ${rev.archived ? '<span class="text-[10px] bg-slate-500/20 text-slate-300 px-2 py-0.5 rounded uppercase font-mono">Archived history</span>' : ''}
+                        ${__hasErr ? '<span class="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded uppercase font-mono">Has errors</span>' : (rev.verified === true && __status !== 'pending' ? '<span class="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded uppercase font-mono">Ran clean</span>' : '')}
                     </div>
-                    <h3 class="text-sm font-bold text-white mb-1">${rev.title}</h3>
+                    <h3 class="text-sm font-bold text-white mb-1">${esc(rev.title || 'Untitled delivery')}</h3>
                     ${__verdictLine ? `<p class="text-[11px] ${__hasErr ? 'text-red-300' : 'text-slate-300'} mb-2">${esc(__verdictLine)}</p>` : ''}
+                    ${__histNote ? `<p class="text-[11px] text-amber-300 mb-2 bg-amber-500/10 p-2 rounded-lg border border-amber-500/30">${esc(__histNote)}</p>` : ''}
                     <div class="flex items-center flex-wrap gap-2 mb-3" data-delivery-evidence="${rev.id}">
                         <span class="text-xs font-bold ${__score ? (__score.pct === 100 && !__hasErr && rev.status !== 'rejected' ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'} bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__score ? 'Checks score: ' + __score.passed + '/' + __score.total + ' · ' + __score.pct + '%' + (rev.status === 'rejected' ? ' · denied — see verdict' : '') : 'Checks score: not graded yet'}</span>
                         ${__files.length ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__files.length} file${__files.length === 1 ? '' : 's'} · ${__fileBytes} bytes${__isBundle && !__demoDl ? ' · ' + esc(__zipName) : ''}</span>` : ''}
                         ${rev.content ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
                     </div>
-                    ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Provider receipt: ${esc(rev.providerReceipt.provider)}${rev.providerReceipt.model ? ' · ' + esc(rev.providerReceipt.model) : ''}${rev.providerReceipt.fallback ? ' · fallback from ' + esc(rev.providerReceipt.preferred) : ' · fallback: no'} · ${rev.providerReceipt.latencyMs}ms · ${rev.providerReceipt.responseChars} chars · ${esc(rev.providerReceipt.at)}</p>` : ''}
-                    <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${rev.summary}</p>
-                    ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project)} · ${esc(rev.bundle.language)} · entry: ${esc(rev.bundle.entry)}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${rev.bundle.files.map(function (bf) { return '<div>' + esc(bf.path) + ' — ' + (Number(bf.bytes) || 0) + ' bytes — sha256 ' + esc(bf.sha256) + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest)}</div></div>` : ''}
-                    ${rev.runEvidence ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold text-slate-100">Run evidence</span> — loaded: ${rev.runEvidence.loadFired ? 'yes' : 'no'} · runtime errors: ${(rev.runEvidence.runtimeErrors || []).length}${(rev.runEvidence.canvases || []).map(function (cv) { return cv.tainted ? ' · canvas: ' + cv.w + '×' + cv.h + ', could not be sampled' : ' · canvas: ' + cv.w + '×' + cv.h + ', ' + cv.drawnPct + '% drawn, ' + cv.colors + ' colors, σ ' + cv.lumStd + ', ' + cv.regions + '/9 regions'; }).join('')} · DOM: ${rev.runEvidence.domChildren} elements, ${rev.runEvidence.visibleTextChars} visible chars</div>` : ''}
+                    ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Provider receipt: ${esc(rev.providerReceipt.provider || 'not recorded')}${rev.providerReceipt.model ? ' · ' + esc(rev.providerReceipt.model) : ''}${rev.providerReceipt.fallback ? ' · fallback from ' + esc(rev.providerReceipt.preferred || 'not recorded') : ' · fallback: no'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
+                    <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${esc(rev.summary || 'No summary recorded.')}</p>
+                    ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project || 'not recorded')} · ${esc(rev.bundle.language || 'not recorded')} · entry: ${esc(rev.bundle.entry || 'not recorded')}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${(rev.bundle.files || []).map(function (bf) { return '<div>' + esc(bf.path || 'not recorded') + ' — ' + (Number(bf.bytes) || 0) + ' bytes — sha256 ' + esc(bf.sha256 || 'not recorded') + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest || 'not recorded')}</div></div>` : ''}
+                    ${rev.runEvidence ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold text-slate-100">Run evidence</span> — loaded: ${rev.runEvidence.loadFired ? 'yes' : 'no'} · runtime errors: ${(rev.runEvidence.runtimeErrors || []).length}${(rev.runEvidence.canvases || []).map(function (cv) { var __dim = (cv.w == null || cv.h == null) ? 'size not recorded' : cv.w + '×' + cv.h; return cv.tainted ? ' · canvas: ' + __dim + ', could not be sampled' : ' · canvas: ' + __dim + ', ' + __numOr(cv.drawnPct, '% drawn') + ', ' + __numOr(cv.colors, ' colors') + ', σ ' + __numOr(cv.lumStd, '') + ', ' + __numOr(cv.regions, '/9 regions'); }).join('')} · DOM: ${__numOr(rev.runEvidence.domChildren, ' elements')}, ${__numOr(rev.runEvidence.visibleTextChars, ' visible chars')}</div>` : ''}
                     ${(rev.checkErrors && rev.checkErrors.length && rev.verified === false) ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Grading:</span><br>${rev.checkErrors.map(function (ce) { return esc(ce); }).join('<br>')}</p>` : ''}
                     ${rev.shapeError ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
-                    ${rev.feedback ? `<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">Director's feedback:</span> ${esc(rev.feedback)}</p>` : ''}
+                    ${__feedbackHtml}
                     ${rev.content ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div></div>` : ''}
-                    <div class="space-y-3">
+                    ${__status === 'pending' ? `<div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-medium text-slate-400 mb-1">Feedback / Rejection Reason (Required for rejection)</label>
-                            <input type="text" id="${idPrefix}feedback-${rev.id}" value="${esc(rev.feedback || '')}" placeholder="Provide structured feedback..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                            <input type="text" id="${idPrefix}feedback-${rev.id}" value="" placeholder="Provide structured feedback..." class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
                         </div>
                         <div class="flex items-center space-x-3">
                             <button onclick="${approveOnclick}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Approve</button>
                             <button onclick="${rejectOnclick}" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Reject (Blank-Ruling Guard)</button>
                         </div>
-                    </div>
+                    </div>` : '<p class="text-[11px] text-slate-400">Already decided — Approve/Reject are closed for this card. The historical verdict above stands as ruled at the time.</p>'}
                 `;
                 list.appendChild(item);
             });
@@ -4533,11 +4606,13 @@
         // input is used, exactly as before.
         function approveReview(id, feedbackInput) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (rev) {
+            if (rev && (rev.status || 'pending') === 'pending') {
                 if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
                 const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';
-                if (feedbackText) rev.feedback = feedbackText;
+                if (feedbackText) { rev.directorFeedback = feedbackText; rev.feedback = feedbackText; }
                 rev.status = 'approved';
+                rev.decidedAt = new Date().toISOString();
+                rev.decidedBy = 'Director';
                 logActivity(`Review #${id} approved.` + (feedbackText ? ` Feedback: "${feedbackText}"` : ''), 'success');
                 if (window.logFeed) logFeed('decision', 'Director', 'Approved: "' + rev.title + '"' + (feedbackText ? ' — ' + feedbackText : ''), null, rev.id);
                 renderReviews();
@@ -4554,9 +4629,12 @@
                 return;
             }
             const rev = appState.reviews.find(r => r.id === id);
-            if (rev) {
+            if (rev && (rev.status || 'pending') === 'pending') {
                 rev.status = 'rejected';
+                rev.directorFeedback = feedbackText;
                 rev.feedback = feedbackText;
+                rev.decidedAt = new Date().toISOString();
+                rev.decidedBy = 'Director';
                 logActivity(`Review #${id} rejected with feedback: "${feedbackText}"`, 'error');
                 if (window.logFeed) logFeed('decision', 'Director', 'Denied: "' + rev.title + '" — ' + feedbackText, null, rev.id);
                 renderReviews();
@@ -4958,7 +5036,7 @@
             if (!activeDeviceMember) return;
 
             document.getElementById('device-title').innerText = `${activeDeviceMember.name}'s Workstation`;
-            document.getElementById('device-subtitle').innerText = `${activeDeviceMember.role} (${activeDeviceMember.model})`;
+            document.getElementById('device-subtitle').innerText = `${activeDeviceMember.role} (${typeof engineLabelFor === 'function' ? engineLabelFor(activeDeviceMember) : activeDeviceMember.model})`;
             document.getElementById('device-avatar-container').innerHTML = avatarFor(activeDeviceMember);
             document.getElementById('device-avatar-container').className = 'w-7 h-7 rounded-full bg-indigo-900 flex items-center justify-center overflow-hidden border border-indigo-500 ' + avatarMoodClass(activeDeviceMember.name);
 

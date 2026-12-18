@@ -163,7 +163,7 @@ class BrainProvider:
                 self.name, status=status, code="non_string_content", retryable=False,
                 details={"content_type": type(content).__name__},
             )
-        if content == "":
+        if content.strip() == "":
             raise ProviderError(
                 f"provider {self.name} returned empty content",
                 self.name, status=status, code="empty_content", retryable=False,
@@ -332,7 +332,7 @@ class GeminiProvider(BrainProvider):
             )
         texts = [str(p["text"]) for p in parts if isinstance(p, dict) and isinstance(p.get("text"), str)]
         content = "".join(texts)
-        if content == "":
+        if content.strip() == "":
             raise ProviderError(
                 f"provider {self.name} returned empty content",
                 self.name, status=status, code="empty_content", retryable=False,
@@ -562,6 +562,25 @@ class BrainRouter:
         if chain is None:
             dc = p.get("default_chain")
             chain = [str(k) for k in dc] if isinstance(dc, list) and dc else list(DEFAULT_CHAIN)
+        # Brain law order is fixed for law legs: a configured chain
+        # may select a subset, never reorder law legs, duplicate a
+        # leg, or put own_key anywhere but last. Explicit-config-only
+        # providers (e.g. deepseek socket, never in the default
+        # chain) keep their configured place after Gemini, before
+        # own_key, so an explicit deepseek-only chain still works.
+        rank = {k: i for i, k in enumerate(DEFAULT_CHAIN)}
+        seen = []
+        for k in chain:
+            if k not in seen:
+                seen.append(k)
+        law = sorted([k for k in seen if k in rank and k != "own_key"],
+                     key=lambda k: rank[k])
+        # Explicit socket-only chain (no law legs, e.g. deepseek
+        # fixture) is honored as configured; once any law leg is
+        # present, non-law providers cannot join the shared chain.
+        extra = [k for k in seen if k not in rank] if not law else []
+        chain = law + extra + (["own_key"] if "own_key" in seen else [])
+        chain = chain or list(DEFAULT_CHAIN)
         if seat in ASSISTANT_OPERATOR_PINS:
             # Pin enforcement: Assistant/Operator always try the pinned
             # NVIDIA primary, then their distinct pinned secondary,
@@ -656,23 +675,27 @@ class BrainRouter:
         primary_model, secondary_model = self.configured_models(seat, chain)
         attempts: list[dict[str, Any]] = []
         first_failure: dict[str, str] | None = None
+        last_failure: dict[str, str] | None = None
         for key in chain:
             provider = self.registry.get(key)
             if provider is None:
                 attempts.append({"provider": key, "result": "unknown_provider"})
+                last_failure = {"provider": key, "reason": "unknown_provider"}
                 if first_failure is None:
-                    first_failure = {"provider": key, "reason": "unknown_provider"}
+                    first_failure = last_failure
                 continue
             if key in self.force_failure:
                 self.cb.record_failure(key)
                 attempts.append({"provider": key, "result": "fail: forced_failure"})
+                last_failure = {"provider": key, "reason": "forced_failure"}
                 if first_failure is None:
-                    first_failure = {"provider": key, "reason": "forced_failure"}
+                    first_failure = last_failure
                 continue
             if self.cb.is_open(key):
                 attempts.append({"provider": key, "result": "circuit_open"})
+                last_failure = {"provider": key, "reason": "circuit_open"}
                 if first_failure is None:
-                    first_failure = {"provider": key, "reason": "circuit_open"}
+                    first_failure = last_failure
                 continue
             model_override = self._seat_model(seat, key)
             try:
@@ -685,8 +708,12 @@ class BrainRouter:
                 # key. Primary falls back to the model actually used
                 # when no seat/section primary is configured.
                 ledger_primary = primary_model or str(model_used)
-                reason = first_failure["reason"] if first_failure is not None else None
-                self._ledger(seat, ledger_primary, secondary_model, reason,
+                reason = last_failure["reason"] if last_failure is not None else None
+                # Ledger schema has no provider column: name the actual
+                # answering provider/model in the reason so a Gemini
+                # fallback never reads as the seat primary answering.
+                ledger_reason = f"{reason}; answered={key}/{model_used}" if reason else None
+                self._ledger(seat, ledger_primary, secondary_model, ledger_reason,
                              res.get("latency_ms"), "ok", label)
                 return {
                     "ok": True,
@@ -706,16 +733,18 @@ class BrainRouter:
             except BlockedError as e:
                 missing = self._missing_of(e)
                 attempts.append({"provider": key, "result": "blocked", "missing": missing})
+                last_failure = {"provider": key, "reason": "blocked:" + ",".join(missing)}
                 if first_failure is None:
-                    first_failure = {"provider": key, "reason": "blocked:" + ",".join(missing)}
+                    first_failure = last_failure
                 continue
             except FailError as e:
                 self.cb.record_failure(key)
                 details = getattr(e, "details", {}) or {}
                 code = details.get("code") or "fail"
                 attempts.append({"provider": key, "result": f"fail: {getattr(e, 'message', str(e))}", "code": code})
+                last_failure = {"provider": key, "reason": f"fail:{code}"}
                 if first_failure is None:
-                    first_failure = {"provider": key, "reason": f"fail:{code}"}
+                    first_failure = last_failure
                 continue
         self._ledger(
             seat, primary_model or "", secondary_model,

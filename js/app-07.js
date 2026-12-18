@@ -308,20 +308,32 @@
     // ---------- Decisions ----------
     function renderDecisions() {
         var list = document.getElementById('decisions-list');
-        var pending = (appState.reviews || []).filter(function (r) { return r.status === 'pending'; });
-        var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length;
+        var pending = (appState.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; });
+        var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
+        var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length + blocked.length;
         if (!list) return;
         var drafts = {};
         var focusId = (document.activeElement && document.activeElement.id) || '';
         pending.forEach(function (r) { var el = document.getElementById('dec-feedback-' + r.id); if (el && el.value) drafts[r.id] = el.value; });
-        if (!pending.length) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
-        list.innerHTML = '';
+        if (!pending.length && !blocked.length) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
+        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + pending.length + ' deliver' + (pending.length === 1 ? 'y' : 'ies') + ' awaiting your ruling · ' + blocked.length + ' blocked dispatch' + (blocked.length === 1 ? '' : 'es') + ' needing a decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
+        blocked.forEach(function (t) {
+            var bItem = document.createElement('div');
+            bItem.className = 'bg-slate-900 border border-red-900/60 rounded-xl p-5 shadow-xl mb-3';
+            bItem.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(t.assignee || 'Unknown seat') + '</span><span class="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded uppercase font-mono">Blocked dispatch</span></div>'
+                + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(t.title || 'Untitled dispatch') + '</h3>'
+                + '<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">' + __esc237(t.error || 'Blocked with no error recorded.') + '</p>'
+                + (t.escalation ? '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(t.escalation) + '</p>' : '')
+                + '<p class="text-[11px] text-slate-500">This is a blocked dispatch, not a delivery — there is nothing to approve. Change the order, the route, or the seat, then redispatch from the board.</p>';
+            list.appendChild(bItem);
+        });
         pending.forEach(function (rev) {
             var item = document.createElement('div');
             item.className = 'bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl';
             var evidence;
             evidence = (typeof pendingReviewLine === 'function') ? pendingReviewLine(rev) : (rev.verified === true ? 'Pending review — RAN CLEAN' : (rev.verified === false ? 'Pending review — HAS ERRORS' : 'Checks: not tested.'));
-            var evLine = rev.runEvidence ? '<p class="text-[11px] text-slate-400 mb-2">Run evidence — loaded: ' + (rev.runEvidence.loadFired ? 'yes' : 'no') + ' · runtime errors: ' + ((rev.runEvidence.runtimeErrors || []).length) + ' · DOM: ' + rev.runEvidence.domChildren + ' elements, ' + rev.runEvidence.visibleTextChars + ' visible chars</p>' : '';
+            var __numOr = function (v, suffix) { return (v == null || !isFinite(v)) ? 'not recorded' : (v + suffix); };
+            var evLine = rev.runEvidence ? '<p class="text-[11px] text-slate-400 mb-2">Run evidence — loaded: ' + (rev.runEvidence.loadFired ? 'yes' : 'no') + ' · runtime errors: ' + ((rev.runEvidence.runtimeErrors || []).length) + ' · DOM: ' + __numOr(rev.runEvidence.domChildren, ' elements') + ', ' + __numOr(rev.runEvidence.visibleTextChars, ' visible chars') + '</p>' : '';
             var bundleLine = rev.bundle ? '<p class="text-[11px] text-slate-400 mb-2">Bundle: ' + __esc237(rev.bundle.project) + ' · ' + __esc237(rev.bundle.language) + ' · entry ' + __esc237(rev.bundle.entry) + ' · ' + (rev.bundle.files || []).length + ' file(s)' + (rev.bundle.assembled ? ' · assembled mechanically by the app' : '') + '</p>' : '';
             var shapeLine = rev.shapeError ? '<p class="text-[11px] text-red-300 mb-2">Refused at intake: ' + __esc237(rev.shapeError) + '</p>' : '';
             var __sc = (typeof window.reviewScore === 'function') ? window.reviewScore(rev) : null;
@@ -329,7 +341,7 @@
             var __chair = !!(rev.approvalChair || (rev.operatorRuling && rev.operatorRuling.verdict === 'approved-pending-director'));
             var scoreLine = '<div class="flex items-center flex-wrap gap-2 mb-3" data-decision-evidence="' + rev.id + '">'
                 + (__chair ? '<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded uppercase font-mono">Approval Chair</span>' : '')
-                + '<span class="text-xs font-bold ' + (__sc && __sc.pct === 100 ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' : 'Checks score: not graded yet') + '</span>'
+                + '<span class="text-xs font-bold ' + (__sc && __sc.pct === 100 && rev.verified !== false && !(rev.checkErrors && rev.checkErrors.length) && !rev.shapeError ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' + (rev.verified === false ? ' · has errors — see verdict' : '') : 'Checks score: not graded yet') + '</span>'
                 + (rev.bundle ? '<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (rev.bundle.files || []).length + ' files · ' + __esc237(__zipName) + '</span>' : '')
                 + (rev.content ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + (rev.bundle ? 'Download ZIP' : 'Download') + '</button>' : '')
                 + '</div>';
@@ -418,7 +430,8 @@
     function updateHomeStrip() {
         if (typeof appState === 'undefined') return;
         var pc = document.getElementById('home-pending-count');
-        if (pc) pc.innerText = appState.reviews.filter(function (r) { return r.status === 'pending'; }).length;
+        var __blockedCt = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }).length;
+        if (pc) pc.innerText = appState.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; }).length + __blockedCt;
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
@@ -427,8 +440,9 @@
         }
         var nd = document.getElementById('home-next-decision');
         if (nd) {
-            var pend = appState.reviews.filter(function (r) { return r.status === 'pending'; });
-            nd.innerText = pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : '';
+            var pend = appState.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; });
+            var __blk = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
+            nd.innerText = pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : (__blk.length ? ' Next decision waiting: blocked dispatch "' + __blk[0].title + '"' : '');
         }
         var lu = document.getElementById('home-last-update');
         if (lu && appState.activity && appState.activity.length) lu.innerText = appState.activity[0].time || '—';
@@ -467,6 +481,8 @@
             // A stale offline verdict must not pin the header red
             // forever after keys change: past 30 minutes with a
             // key saved it reads unverified until the next call.
+            if (rec.at && rec.at > Date.now() + 5 * 60 * 1000)
+                return { state: __brainKeyPresent() ? 'unverified' : 'offline', engine: '', at: 0 };
             if ((!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && __brainKeyPresent())
                 return { state: 'unverified', engine: '', at: 0 };
             if (!__brainKeyPresent() && rec.state !== 'offline')
