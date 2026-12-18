@@ -302,7 +302,7 @@
             structuredFeedbackAlways: true, reviewsNeverLeftSitting: true,
             evidenceBeforeNarration: true, patchOnlyBuilds: true,
             sessionLogJsonl: true, sessionCapPerSeat: 50,
-            calendarEnabled: true, mcpEnabled: true, connectorsEnabled: true
+            calendarEnabled: true, mcpEnabled: false, connectorsEnabled: false
         }, null, 2) + '\n';
     }
     function calendarSeed(mate) {

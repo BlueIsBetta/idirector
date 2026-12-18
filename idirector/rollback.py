@@ -26,6 +26,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
 import uuid
 from typing import Any
@@ -58,15 +59,18 @@ def _safe_rel(path: Any, field: str) -> str:
         raise UnsafeError(f"rollback {field} path is not a plain relative path: {path}",
                           {"field": field, "path": path})
     parts = path.split("/")
-    if any(p in ("", "..", ".") for p in parts):
+    if any(p in ("", "..", ".") or p != p.strip() or p.endswith(".")
+           or p.split(".")[0].upper() in ("CON", "PRN", "AUX", "NUL")
+           or re.match(r"^(COM|LPT)[1-9]$", p.split(".")[0].upper())
+           for p in parts):
         raise UnsafeError(f"rollback {field} path is not a plain relative path: {path}",
                           {"field": field, "path": path})
     return "/".join(parts)
 
 
 def _inside(child: str, parent: str) -> bool:
-    child_abs = os.path.abspath(child)
-    parent_abs = os.path.abspath(parent)
+    child_abs = os.path.realpath(child)
+    parent_abs = os.path.realpath(parent)
     return os.path.commonpath([child_abs, parent_abs]) == parent_abs
 
 
@@ -137,7 +141,7 @@ class RollbackService:
                            {"staging_path": staging_path, "file_count": len(changed)})
         return rec
 
-    def restore(self, rid: str, backup_root: str) -> dict[str, Any]:
+    def restore(self, rid: str, backup_root: str, allow_empty_wipe: bool = False) -> dict[str, Any]:
         if not isinstance(rid, str) or not _RID_RE.match(rid):
             raise UnsafeError(f"rollback id is not a plain record id: {rid!r}",
                               {"field": "rid"})
@@ -188,6 +192,16 @@ class RollbackService:
             if not isinstance(raw_dirs, list):
                 raise InvalidError("rollback manifest dirs is not a list")
             dirs = [_safe_rel(d, "manifest dirs") for d in raw_dirs]
+            if len(set(dirs)) != len(dirs) or set(dirs) & seen:
+                raise InvalidError("rollback manifest dirs duplicate or collide with files")
+            raw_files = json.load(open(manifest_path, encoding="utf-8")).get("files")
+            if raw_files is not None:
+                mf = sorted(({"path": _safe_rel(f.get("path"), "manifest files"),
+                              "bytes": f.get("bytes"), "sha256": f.get("sha256")}
+                             for f in raw_files if isinstance(f, dict)),
+                            key=lambda x: x["path"])
+                if mf != expected:
+                    raise InvalidError("rollback manifest files do not match record; refusing restore")
 
         # Verify backup integrity BEFORE touching staging (fail closed).
         backup_real = os.path.realpath(backup_dir)
@@ -199,10 +213,14 @@ class RollbackService:
                     or _sha256(src) != f["sha256"]:
                 raise BlockedError(f"backup file missing/corrupt: {f['path']}", field="backup")
 
+        if not expected and not allow_empty_wipe and _exact_tree(staging_path):
+            raise UnsafeError("rollback record is empty but staging is not; "
+                              "refusing silent wipe (pass allow_empty_wipe to confirm)")
         # Build + verify the restored tree beside staging. Staging itself
         # is not modified until the replacement is proven exact.
         parent = os.path.dirname(os.path.abspath(staging_path))
         build_dir = tempfile.mkdtemp(prefix=".rollback-restore-", dir=parent)
+        os.chmod(build_dir, stat.S_IMODE(os.stat(staging_path).st_mode))
         try:
             for d in dirs:
                 os.makedirs(os.path.join(build_dir, *d.split("/")), exist_ok=True)
@@ -228,7 +246,14 @@ class RollbackService:
             shutil.rmtree(build_dir, ignore_errors=True)
             raise
         shutil.rmtree(old_dir, ignore_errors=True)
-        self.db.mark_rollback_restored(rid)
-        self.events.record("rollback.restored", "Rollback", "rollback", rid,
-                           {"file_count": len(expected)})
-        return {"id": rid, "restored": True, "files": len(expected)}
+        warning = None
+        try:
+            self.db.mark_rollback_restored(rid)
+            self.events.record("rollback.restored", "Rollback", "rollback", rid,
+                               {"file_count": len(expected)})
+        except Exception as e:  # swap already done; never report it as failed
+            warning = f"restored, but record/event update failed: {e}"
+        out = {"id": rid, "restored": True, "files": len(expected)}
+        if warning:
+            out["record_warning"] = warning
+        return out

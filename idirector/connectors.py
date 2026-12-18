@@ -19,6 +19,9 @@ endpoint configured it still returns BLOCKED labelled
 """
 from __future__ import annotations
 import ipaddress
+import math
+import os
+import socket
 import subprocess
 import urllib.request
 import urllib.error
@@ -32,12 +35,81 @@ RISKY_KINDS = {"write", "execute", "deploy", "spend", "credential",
                "publish", "public_commitment"}
 KNOWN_KINDS = RISKY_KINDS | {"read"}
 
+_MAX_BODY = 1_000_000
+
+def _effective_kind(caller_kind, intrinsic):
+    if caller_kind is None:
+        return intrinsic
+    if not isinstance(caller_kind, str) or caller_kind not in KNOWN_KINDS:
+        raise InvalidError(f"unknown connector action kind: {caller_kind!r}", {"kind": caller_kind, "field": "kind"})
+    if intrinsic in RISKY_KINDS and caller_kind == "read":
+        return intrinsic
+    return caller_kind
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def _open_no_redirect(req, timeout):
+    return urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout)
+
+def _clamp_timeout(value, default, field):
+    t = default if value is None else value
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(float(t)) or not (0 < float(t) <= 120):
+        raise InvalidError("connector timeout must be in (0, 120] seconds", {"field": field})
+    return float(t)
+
+def _read_capped(resp):
+    body = resp.read(_MAX_BODY + 1)
+    if len(body) > _MAX_BODY:
+        raise FailError("connector response too large", {"limit_bytes": _MAX_BODY})
+    return body.decode("utf-8", "replace")
+
+def _check_host_public(host, allow_private, field):
+    if allow_private:
+        return
+    if not host:
+        raise UnsafeError("connector url has no host", {"field": field})
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        raise FailError("connector host did not resolve", {"field": field})
+    if not infos:
+        raise FailError("connector host did not resolve", {"field": field})
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            raise UnsafeError("connector destination resolves to a non-public address; set allow_private_network only for a Director-owned local service", {"field": field})
+
+def _confine_http_url(base, url):
+    b = urllib.parse.urlparse(base) if isinstance(base, str) else None
+    u = urllib.parse.urlparse(url) if isinstance(url, str) else None
+    if b is None or b.scheme not in ("http", "https") or not b.hostname or b.username or b.password or b.query or b.fragment:
+        raise InvalidError("connectors.http.base_url must be a plain http(s) URL without credentials/query/fragment", {"field": "connectors.http.base_url"})
+    if u is None or u.scheme != b.scheme or u.hostname != b.hostname or u.port != b.port or u.username or u.password or u.fragment:
+        raise UnsafeError("HTTP connector url outside configured base_url", {"url": url})
+    raw = u.path or "/"
+    decoded = raw
+    for _ in range(3):
+        nxt = urllib.parse.unquote(decoded)
+        if nxt == decoded:
+            break
+        decoded = nxt
+    if "\\" in decoded or any(ord(c) < 32 for c in decoded) or any(seg in ("..", ".") for seg in decoded.split("/")) or "%2f" in raw.lower() or "%5c" in raw.lower():
+        raise UnsafeError("HTTP connector url path escapes base_url", {"url": url})
+    base_path = (b.path or "/").rstrip("/")
+    if decoded != base_path and not decoded.startswith(base_path + "/"):
+        raise UnsafeError("HTTP connector url outside configured base_url", {"url": url})
+    return b
+
+
 
 class Connector:
     def __init__(self, config: dict[str, Any], secrets=None, decisions=None) -> None:
         self.config = config
         self.secrets = secrets
         self.decisions = decisions
+        self._consumed_decisions = set()
 
     def require_approval(self, decision_id: str | None, kind: str) -> None:
         if not isinstance(kind, str) or kind not in KNOWN_KINDS:
@@ -64,6 +136,22 @@ class Connector:
         except Exception:
             record = None
         status = record.get("status") if isinstance(record, dict) else None
+        if isinstance(record, dict) and status == "approved":
+            bound_kind = record.get("kind") or record.get("action_kind")
+            if bound_kind is not None and bound_kind != kind:
+                raise UnsafeError(f"decision {decision_id} approved kind {bound_kind!r}, not {kind!r}", {"kind": kind, "field": "decision_id", "decision_id": decision_id})
+            exp = record.get("expires_at")
+            if exp is not None:
+                import time as _time
+                try:
+                    expired = float(exp) < _time.time()
+                except (TypeError, ValueError):
+                    expired = True
+                if expired:
+                    raise UnsafeError(f"decision {decision_id} approval expired", {"kind": kind, "field": "decision_id", "decision_id": decision_id})
+            if decision_id in self._consumed_decisions:
+                raise UnsafeError(f"decision {decision_id} already consumed; approvals are single-use", {"kind": kind, "field": "decision_id", "decision_id": decision_id})
+            self._consumed_decisions.add(decision_id)
         if status != "approved":
             raise UnsafeError(
                 f"connector action '{kind}' refused: decision {decision_id} "
@@ -84,15 +172,13 @@ class HTTPConnector(Connector):
                 "GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"):
             raise InvalidError("HTTP connector method not allowed", {"method": method})
         method = method.upper()
-        if not url.startswith(("http://", "https://")):
-            raise InvalidError("HTTP connector url must be absolute", {"url": url})
-        if url != base and not url.startswith(base.rstrip("/") + "/"):
-            raise UnsafeError("HTTP connector url outside configured base_url", {"url": url})
-        t = timeout or cfg.get("timeout_seconds")
-        if not t:
+        parsed_base = _confine_http_url(base, url)
+        if cfg.get("timeout_seconds") is None and timeout is None:
             raise BlockedError("connectors.http.timeout_seconds missing", field="connectors.http.timeout_seconds")
+        t = _clamp_timeout(timeout, cfg.get("timeout_seconds"), "connectors.http.timeout_seconds")
+        _check_host_public(parsed_base.hostname, cfg.get("allow_private_network") is True, "connectors.http.base_url")
         self.require_approval(
-            decision_id, kind or ("read" if method in ("GET", "HEAD", "OPTIONS") else "write"))
+            decision_id, _effective_kind(kind, "read" if method in ("GET", "HEAD", "OPTIONS") else "write"))
         data = None
         headers = {}
         if body is not None:
@@ -101,8 +187,8 @@ class HTTPConnector(Connector):
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=float(t)) as resp:
-                return {"status": resp.status, "body": resp.read().decode("utf-8", "replace")}
+            with _open_no_redirect(req, timeout=t) as resp:
+                return {"status": resp.status, "body": _read_capped(resp)}
         except urllib.error.HTTPError as e:
             raise FailError(f"HTTP connector error", {"status": e.code})
         except urllib.error.URLError as e:
@@ -124,10 +210,15 @@ class CommandConnector(Connector):
             raise UnsafeError("command connector argv and allowed_argv_prefix must be strings")
         if argv[0] not in prefix:
             raise UnsafeError("command not in allowed_argv_prefix", {"argv0": argv[0]})
-        self.require_approval(decision_id, kind or "execute")
-        t = timeout or 30.0
+        sequences = cfg.get("allowed_argv_sequences")
+        if not sequences:
+            raise BlockedError("connectors.command.allowed_argv_sequences missing: argv[0]-only allowlisting does not confine arguments", field="connectors.command.allowed_argv_sequences")
+        if not isinstance(sequences, (list, tuple)) or not any(isinstance(s, (list, tuple)) and s and all(isinstance(x, str) for x in s) and argv[:len(s)] == list(s) and len(argv) == len(s) for s in sequences):
+            raise UnsafeError("command argv is not an allowed exact sequence", {"argv0": argv[0]})
+        self.require_approval(decision_id, _effective_kind(kind, "execute"))
+        t = _clamp_timeout(timeout, 30.0, "timeout")
         try:
-            proc = subprocess.run(argv, capture_output=True, text=True, timeout=float(t), shell=False)
+            proc = subprocess.run(argv, capture_output=True, text=True, timeout=t, shell=False, stdin=subprocess.DEVNULL, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
             return {"exit_code": proc.returncode, "stdout": proc.stdout[-4000:], "stderr": proc.stderr[-4000:]}
         except subprocess.TimeoutExpired:
             raise FailError("command connector timeout", {"timeout": t})
@@ -149,7 +240,7 @@ class BrowserConnector(Connector):
                                {"field": "connectors.browser.endpoint"})
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):
             raise InvalidError("browser connector url must be http(s)", {"url": url})
-        self.require_approval(decision_id, kind or "read")
+        self.require_approval(decision_id, _effective_kind(kind, "read"))
         raise BlockedError(
             "browser connector is not implemented in this build: the socket is "
             "present but no browser automation organ is wired to the configured "
@@ -215,7 +306,7 @@ class DaemonConnector(Connector):
                 "endpoint; configure an https endpoint",
                 {"field": "connectors.daemon.endpoint"})
         rel = _daemon_path(path)
-        self.require_approval(decision_id, kind or "write")
+        self.require_approval(decision_id, _effective_kind(kind, "write"))
         if self.secrets is None:
             raise BlockedError("secret manager not configured", field="secrets")
         token = self.secrets.get_value(env_var)
@@ -228,8 +319,8 @@ class DaemonConnector(Connector):
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
                                      method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=30.0) as resp:
-                return {"status": resp.status, "body": resp.read().decode("utf-8", "replace")}
+            with _open_no_redirect(req, timeout=30.0) as resp:
+                return {"status": resp.status, "body": _read_capped(resp)}
         except urllib.error.HTTPError as e:
             raise FailError("daemon connector error", {"status": e.code})
         except Exception:
