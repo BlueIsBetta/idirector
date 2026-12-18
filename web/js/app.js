@@ -125,13 +125,23 @@
     },
   };
 
+  // Buyer-clean demo: internal/extra surfaces stay hidden until licensed.
+  const GATED_VIEWS = ["memory", "model", "operator", "project", "agentfs", "device"];
+  function isLicensed() {
+    const lic = S.get().license;
+    return !!(lic && !lic.demo);
+  }
   function updateDirectorLabel() {
     const st = S.get();
     // Generic Director in demo and licensed alike; never a personal name.
     const elLabel = document.getElementById("director-label");
     if (elLabel) elLabel.textContent = "Director";
     const banner = document.getElementById("demo-banner");
-    if (banner) banner.hidden = !!(st.license && !st.license.demo);
+    if (banner) banner.hidden = isLicensed();
+    document.querySelectorAll("[data-licensed-only]").forEach(el => {
+      el.hidden = !isLicensed();
+    });
+    if (!isLicensed() && GATED_VIEWS.includes(st.view)) navigate("surface");
   }
 
   const VIEW_ALIASES = { studio: "surface", home: "surface", build: "project", files: "agentfs" };
@@ -143,6 +153,7 @@
   function navigate(view, opts) {
     const options = opts || {};
     if (!S.viewNames.includes(view)) view = "surface";
+    if (!isLicensed() && GATED_VIEWS.includes(view)) view = "surface";
     document.querySelectorAll(".tabs button").forEach(b => {
       const active = b.getAttribute("data-view") === view;
       b.setAttribute("aria-selected", active ? "true" : "false");

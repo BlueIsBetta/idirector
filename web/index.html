@@ -27,16 +27,16 @@
       <button role="tab" id="tab-reviews" data-view="reviews">Reviews</button>
       <button role="tab" id="tab-recurring" data-view="recurring">Recurring</button>
       <button role="tab" id="tab-brain" data-view="brain">Brain</button>
-      <button role="tab" id="tab-memory" data-view="memory">Memory</button>
+      <button role="tab" id="tab-memory" data-view="memory" data-licensed-only hidden>Memory</button>
       <button role="tab" id="tab-channels" data-view="channels">Channels</button>
       <button role="tab" id="tab-activity" data-view="activity">Activity</button>
-      <button role="tab" id="tab-model" data-view="model">Model</button>
-      <button role="tab" id="tab-operator" data-view="operator">Operator</button>
-      <button role="tab" id="tab-project" data-view="project">Build</button>
+      <button role="tab" id="tab-model" data-view="model" data-licensed-only hidden>Model</button>
+      <button role="tab" id="tab-operator" data-view="operator" data-licensed-only hidden>Operator</button>
+      <button role="tab" id="tab-project" data-view="project" data-licensed-only hidden>Build</button>
       <button role="tab" id="tab-decisions" data-view="decisions">Decisions</button>
       <button role="tab" id="tab-settings" data-view="settings">Settings</button>
-      <button role="tab" id="tab-agentfs" data-view="agentfs">Files</button>
-      <button role="tab" id="tab-device" data-view="device">Device</button>
+      <button role="tab" id="tab-agentfs" data-view="agentfs" data-licensed-only hidden>Files</button>
+      <button role="tab" id="tab-device" data-view="device" data-licensed-only hidden>Device</button>
     </nav>
   </header>
 
@@ -275,7 +275,7 @@
     <section id="tab-settings-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Director</span><img class="hero-face" src="/web/assets/avatar-director-pixar-v3.jpg" alt="Director, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Settings</h1><p>Your session, your license, your checkout — inside iDIRECTOR.</p></div></div>
       <div id="settings-body" class="card"></div>
-      <div class="card">
+      <div class="card" id="director-session-card" data-licensed-only hidden>
         <h2>Director session</h2>
         <p id="auth-status" class="hint"></p>
         <label for="auth-bootstrap-input">Director bootstrap code</label>
@@ -346,6 +346,6 @@
   <script src="/web/js/state.js?v=79b6f31adb"></script>
   <script src="/web/js/components.js?v=20261218-pixar4"></script>
   <script src="/web/js/views.js?v=20261218-webshell1"></script>
-  <script src="/web/js/app.js?v=20261218-pixar2"></script>
+  <script src="/web/js/app.js?v=20261218-buyerclean1"></script>
 </body>
 </html>
