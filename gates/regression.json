@@ -1049,5 +1049,126 @@
       ],
       "cwd": "{candidate_path}"
     }
+  },
+  {
+    "id": "REG-73",
+    "title": "Regression module tests.test_finish_reason_security_qa passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_finish_reason_security_qa"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-74",
+    "title": "Regression module tests.test_generated_asset_socket passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_generated_asset_socket"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-75",
+    "title": "Regression module tests.test_pipeline_organs passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_pipeline_organs"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-76",
+    "title": "Regression module tests.test_plan_dispatch passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_plan_dispatch"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-77",
+    "title": "Regression module tests.test_plan_validator passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_plan_validator"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-78",
+    "title": "Regression module tests.test_registry_seeding passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_registry_seeding"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-79",
+    "title": "Contract anchor 'LICENSE_EMAIL_FROM = \"iDIRECTOR <licenses@getidirector.com>\"' present in idirector/license_email.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/license_email.py",
+      "needle": "LICENSE_EMAIL_FROM = \"iDIRECTOR <licenses@getidirector.com>\""
+    }
   }
 ]

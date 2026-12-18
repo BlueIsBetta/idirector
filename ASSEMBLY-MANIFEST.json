@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12508100,
+  "total_bytes_listed": 12510992,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -377,8 +377,8 @@
     },
     {
       "path": "gates/regression.json",
-      "bytes": 25712,
-      "sha256": "0f7e07d43b19e74f9f14e75685c9716bebf75a8cdadc2e6b5dba83981964443a"
+      "bytes": 28539,
+      "sha256": "f1d8e1e9e0254d760b4b43980ef669af8eaacdabeb7a7965a5f6d586d448c090"
     },
     {
       "path": "idirector/__init__.py",
@@ -427,8 +427,8 @@
     },
     {
       "path": "idirector/checks.py",
-      "bytes": 35323,
-      "sha256": "0be5187a4ab43a016e43b71e834abfcf77be32346de4cf82489a8e41e06b48b4"
+      "bytes": 35388,
+      "sha256": "6ce1d58cda534968b62ad0b2d7289ba701f882632a91f11afa60465d069dea67"
     },
     {
       "path": "idirector/cli.py",
@@ -973,7 +973,7 @@
     {
       "path": "tests/test_hosting_gates_definitions.py",
       "bytes": 18846,
-      "sha256": "7417ebfff9ae71e84008333047324b195b238f83fef37428c79917550614766f"
+      "sha256": "16e0bad6c47cf89c18cd38883a4fc2ecadede0d7605cef12d2d53435ba80ad6a"
     },
     {
       "path": "tests/test_inventory_remint_rollback.py",
