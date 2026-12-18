@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 import unittest
 
 from idirector.connectors import CommandConnector, approval_target
@@ -105,7 +106,7 @@ class TestSelfBuildOrgans(unittest.TestCase):
         argv = ["python3", "-m", "unittest"]
         target = approval_target("command", argv=argv)
         d = decisions.enqueue("run tests", "exact argv", kind="execute",
-                              target=target)
+                              target=target, expires_at=time.time() + 3600)
         decisions.approve(d["id"])
         record = self.db.get_decision(d["id"])
         self.assertEqual(record["kind"], "execute")

@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12264694,
+  "total_bytes_listed": 12266651,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -437,8 +437,8 @@
     },
     {
       "path": "idirector/connectors.py",
-      "bytes": 19676,
-      "sha256": "01389741e97e0a0a2fcc82593a3969d510a7a639a9a656679285a52d7514fef2"
+      "bytes": 20177,
+      "sha256": "a19eee230d321edfd572fe1e6cec3ba59591b5d9178ad41f1fa529e04dd4195f"
     },
     {
       "path": "idirector/contracts.py",
@@ -447,13 +447,13 @@
     },
     {
       "path": "idirector/db.py",
-      "bytes": 32341,
-      "sha256": "6a27cdde1ee2868787eb6ec85dee274b1267bfe5af44b0b2345f523460e03e18"
+      "bytes": 33563,
+      "sha256": "ae7de1d6b8caca70865da42da2a869795980b78b7d1b7c39420bf6bc51e11d71"
     },
     {
       "path": "idirector/decisions.py",
-      "bytes": 2864,
-      "sha256": "7169af593fa953e6d5f9a2992f827dce0758213587f367fc076e4d4e5a272a84"
+      "bytes": 3055,
+      "sha256": "40bb52982d9c6f4181999518706bc39cdaf640948745fc141a43157858a4d724"
     },
     {
       "path": "idirector/dispatch.py",
@@ -972,8 +972,8 @@
     },
     {
       "path": "tests/test_selfbuild_organs.py",
-      "bytes": 5467,
-      "sha256": "0c4d1c62bcd8bf275df613b72d3ed1a80388cc35b42748afaa12f680b9333c81"
+      "bytes": 5510,
+      "sha256": "a9087ab6aab1112a12430c7ea87e301b0d6ae9cab2d1d7f8b75c6481af22c37d"
     },
     {
       "path": "tests/test_stripe_test_mode_checkout.py",

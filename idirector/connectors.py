@@ -197,9 +197,20 @@ class Connector:
                     expired = True
                 if expired:
                     raise UnsafeError(f"decision {decision_id} approval expired", {"kind": kind, "field": "decision_id", "decision_id": decision_id})
-            if decision_id in self._consumed_decisions:
-                raise UnsafeError(f"decision {decision_id} already consumed; approvals are single-use", {"kind": kind, "field": "decision_id", "decision_id": decision_id})
-            self._consumed_decisions.add(decision_id)
+            consume = getattr(self.decisions, "consume_decision", None)
+            if consume is None:
+                raise BlockedError(
+                    "connectors.decisions.consume_decision missing: "
+                    "approvals must be consumed atomically in the store",
+                    field="connectors.decisions.consume_decision")
+            import time as _time2
+            if not consume(decision_id, kind,
+                           (target or {}).get("sha256"), _time2.time()):
+                raise UnsafeError(
+                    f"decision {decision_id} approval is consumed, expired, "
+                    "or not bound to this exact target",
+                    {"kind": kind, "field": "decision_id",
+                     "decision_id": decision_id})
         if status != "approved":
             raise UnsafeError(
                 f"connector action '{kind}' refused: decision {decision_id} "

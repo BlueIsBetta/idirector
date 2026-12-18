@@ -114,6 +114,8 @@ CREATE TABLE IF NOT EXISTS decisions (
   kind TEXT,
   target TEXT,
   expires_at REAL,
+  target_sha256 TEXT,
+  consumed_at TEXT,
   created_at TEXT NOT NULL,
   decided_at TEXT,
   decided_by TEXT,
@@ -242,7 +244,9 @@ class Database:
             _cols = {r[1] for r in self._conn.execute(
                 "PRAGMA table_info(decisions)")}
             for _col, _decl in (("kind", "TEXT"), ("target", "TEXT"),
-                                ("expires_at", "REAL")):
+                                ("expires_at", "REAL"),
+                                ("target_sha256", "TEXT"),
+                                ("consumed_at", "TEXT")):
                 if _col not in _cols:
                     self._conn.execute(
                         f"ALTER TABLE decisions ADD COLUMN {_col} {_decl}")
@@ -473,12 +477,12 @@ class Database:
         ts = now_iso()
         with self.transaction() as c:
             c.execute(
-                "INSERT INTO decisions (id,project_id,task_id,title,description,evidence,status,kind,target,expires_at,created_at,revision) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO decisions (id,project_id,task_id,title,description,evidence,status,kind,target,expires_at,target_sha256,created_at,revision) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (did, project_id, task_id, title, description,
                  json.dumps(evidence or []), "pending", kind,
                  json.dumps(target, sort_keys=True) if target is not None else None,
-                 expires_at, ts, 0),
+                 expires_at, (target or {}).get("sha256"), ts, 0),
             )
         return self.get_decision(did)
 
@@ -499,6 +503,8 @@ class Database:
                 "kind": row["kind"] if "kind" in row.keys() else None,
                 "target": target,
                 "expires_at": row["expires_at"] if "expires_at" in row.keys() else None,
+                "target_sha256": row["target_sha256"] if "target_sha256" in row.keys() else None,
+                "consumed_at": row["consumed_at"] if "consumed_at" in row.keys() else None,
                 "created_at": row["created_at"],
                 "decided_at": row["decided_at"],
                 "decided_by": row["decided_by"],
@@ -530,6 +536,22 @@ class Database:
             (decision, now_iso(), actor, did),
         )
         return self.get_decision(did)
+
+    def consume_decision(self, did: str, kind: str,
+                         target_sha256: str | None, now: float) -> bool:
+        """Atomic single-use consumption: exactly one caller wins,
+        across connector instances and restarts. Legacy/unbound,
+        expired, kind/target mismatch, and replay all match 0 rows."""
+        if not target_sha256:
+            return False
+        with self.transaction() as c:
+            cur = c.execute(
+                "UPDATE decisions SET consumed_at = ?, revision = revision + 1 "
+                "WHERE id = ? AND status = 'approved' AND kind = ? "
+                "AND target_sha256 = ? AND expires_at IS NOT NULL "
+                "AND expires_at > ? AND consumed_at IS NULL",
+                (now_iso(), did, kind, target_sha256, now))
+            return cur.rowcount == 1
 
     # ---- reviews ----
     def create_review(self, rid: str, verifier: str, verdict: str, score: float,

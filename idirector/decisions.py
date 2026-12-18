@@ -28,6 +28,10 @@ class DecisionService:
             raise InvalidError(
                 "approval kind requires an exact target binding",
                 {"field": "target", "kind": kind})
+        if kind is not None and expires_at is None:
+            raise InvalidError(
+                "approval kind requires an expiry",
+                {"field": "expires_at", "kind": kind})
         did = f"dec-{uuid.uuid4().hex[:12]}"
         d = self.db.create_decision(
             did, title.strip(), description, project_id, task_id, evidence,
