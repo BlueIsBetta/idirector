@@ -236,7 +236,7 @@
                     events.forEach(function (e) { if (e.taskId === t.id && e.ts > lastTs) lastTs = e.ts; });
                     var stale = (t.status === 'working' && (Date.now() - lastTs) > 600000) ? '<div class="text-[11px] text-amber-300 mt-1">No update received since ' + new Date(lastTs).toLocaleString() + ' — that is all this view knows; it does not mean the work failed.</div>' : '';
                     var blocked = (t.status === 'blocked' && t.error) ? '<div class="text-[11px] text-red-300 mt-1">' + __esc237(t.error) + '</div>' : '';
-                    var statusLabel = ({ queued: 'Waiting to start', working: 'Working on it', blocked: 'Stuck — needs attention', done: 'Finished' })[t.status] || t.status;
+                    var statusLabel = ({ queued: 'Queued', working: 'Working', blocked: 'Blocked', done: 'Done' })[t.status] || t.status;
                     var result = (t.status === 'done') ? '<div class="text-[11px] text-emerald-300 mt-1">Result ready — it is waiting for your OK. <button onclick="switchTab(\'decisions\')" class="underline text-indigo-300">Go to Decisions</button></div>' : '';
                     return '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4"><div class="flex items-center justify-between mb-1"><span class="text-xs font-bold text-white">' + __esc237(t.title) + '</span><span class="text-[10px] bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-medium">' + __esc237(statusLabel) + '</span></div><div class="text-[11px] text-slate-400">Assigned to ' + __esc237(t.assignee) + '</div>' + blocked + stale + result + '</div>';
                 }).join('');

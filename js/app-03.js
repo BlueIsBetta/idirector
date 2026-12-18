@@ -3706,6 +3706,7 @@
                 try { logActivity('switchTab: unknown tab "' + tabId + '" — showing Settings instead of a blank screen.', 'error'); } catch (e) {}
             }
             if (__tabEl) __tabEl.classList.remove('hidden');
+            if (__tabEl && (tabId === 'settings' || (window.__settingsGroup && window.__settingsGroup[tabId]))) __tabEl.scrollTop = 0;
             const btn = document.getElementById(`nav-${tabId}`) || (window.__settingsGroup && window.__settingsGroup[tabId] ? document.getElementById('nav-settings') : null);
             if (btn) {
                 btn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
