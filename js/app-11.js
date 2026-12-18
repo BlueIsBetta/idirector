@@ -40,6 +40,7 @@
     var SECRET_PATTERNS = [
         /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
         /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
+        /\bIDR(?:-[A-Z0-9]{4}){4}\b/, /\bIDIR-[A-Za-z0-9._-]{12,}/,
         /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /Bearer\s+[A-Za-z0-9._-]{20,}/,
         /\b(api[_-]?key|password|secret|token)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i
     ];
@@ -571,6 +572,109 @@
             note: 'Secret values are never exported. Re-issue credentials through the Operator on the new copy.'
         };
     }
+    // Real work already in this browser: dispatches (incl. blocked) and
+    // deliveries, redacted. seat=null means the whole team.
+    function workEntries(seat) {
+        var tasks = (typeof appState !== 'undefined' && appState.tasks) ? appState.tasks : [];
+        var reviews = (typeof appState !== 'undefined' && appState.reviews) ? appState.reviews : [];
+        if (seat) {
+            tasks = tasks.filter(function (t) { return t.assignee === seat; });
+            reviews = reviews.filter(function (r) { return r.author === seat; });
+        }
+        function cleanTask(t) {
+            return { id: t.id, title: redact(t.title || ''), brief: redact(t.brief || ''),
+                assignee: t.assignee || '', status: t.status || '',
+                error: redact(t.error || ''), archived: !!t.archived };
+        }
+        var entries = [
+            { path: 'work/tasks.json', content: JSON.stringify(tasks.map(cleanTask), null, 2) + '\n' },
+            { path: 'work/blocked.json', content: JSON.stringify(
+                tasks.filter(function (t) { return t.status === 'blocked'; }).map(cleanTask), null, 2) + '\n' }
+        ];
+        reviews.forEach(function (r) {
+            var dir = 'work/deliveries/' + r.id + '-' + slug(r.title || 'delivery');
+            entries.push({ path: dir + '/delivery.json', content: JSON.stringify({
+                id: r.id, title: redact(r.title || ''), author: r.author || '',
+                status: r.status || '', summary: redact(r.summary || ''),
+                bundle: r.bundle ? { project: r.bundle.project || '', language: r.bundle.language || '',
+                    entry: r.bundle.entry || '',
+                    files: (r.bundle.files || []).map(function (f) {
+                        return { path: f.path || '', bytes: Number(f.bytes) || 0, sha256: f.sha256 || '' };
+                    }) } : null
+            }, null, 2) + '\n' });
+            var bundle = (typeof window !== 'undefined' && typeof window.parseBundle === 'function')
+                ? window.parseBundle(r.content || '') : null;
+            if (bundle && bundle.files && bundle.files.length) {
+                bundle.files.forEach(function (f) {
+                    entries.push({ path: dir + '/files/' + f.path, content: redact(f.content || '') });
+                });
+            } else if (r.content) {
+                entries.push({ path: dir + '/delivery.md', content: redact(r.content) });
+            }
+        });
+        return { entries: entries, tasks: tasks, reviews: reviews,
+            blocked: tasks.filter(function (t) { return t.status === 'blocked'; }).length };
+    }
+    function exportLicensed() {
+        return typeof window !== 'undefined' && typeof window.licenseIsActive === 'function' && window.licenseIsActive();
+    }
+    async function downloadExport(seat) {
+        var st = document.getElementById('agentfs-export-status');
+        var scope = seat || 'team';
+        try {
+            await ready;
+            var seats = seat ? allSeats().filter(function (m) { return m.name === seat; }) : allSeats();
+            if (!seats.length) seats = [{ name: seat }];
+            for (var i = 0; i < seats.length; i++) await ensureSeat(seats[i]);
+            var work = workEntries(seat);
+            if (!exportLicensed()) {
+                // Demo contract is txt-only: watermarked summary, no content.
+                var lines = ['Made with iDIRECTOR Demo', '',
+                    'Export summary — ' + scope, '',
+                    'Teammates: ' + seats.map(function (m) { return m.name; }).join(', '),
+                    'Dispatches: ' + work.tasks.length + ' (' + work.blocked + ' blocked)',
+                    'Deliveries: ' + work.reviews.length, ''];
+                work.tasks.forEach(function (t) { lines.push('- [' + t.status + '] ' + redact(t.title || '')); });
+                work.reviews.forEach(function (r) { lines.push('- Delivery: ' + redact(r.title || '') + ' (' + (r.status || '') + ')'); });
+                lines.push('', 'Upgrade to Studio & Command to export the full files and deliveries.');
+                var blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain' });
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'idirector-' + slug(scope) + '-export-demo.txt';
+                document.body.appendChild(a); a.click();
+                setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+                if (st) st.textContent = 'Demo export downloaded: summary only. Full export needs Studio & Command.';
+                return;
+            }
+            var entries = work.entries.slice();
+            seats.forEach(function (m) {
+                var bundle = exportSeat(m.name);
+                Object.keys(bundle.files).sort().forEach(function (path) {
+                    entries.push({ path: 'seats/' + slug(m.name) + '/' + path, content: bundle.files[path] });
+                });
+                entries.push({ path: 'seats/' + slug(m.name) + '/secret-names.json',
+                    content: JSON.stringify(bundle.secretNamesOnly, null, 2) + '\n' });
+            });
+            if (!entries.length) throw new Error('empty export');
+            var manifest = { format: 'idirector-export-v1', exportedAt: new Date().toISOString(),
+                scope: scope, seats: seats.map(function (m) { return m.name; }),
+                counts: { tasks: work.tasks.length, blocked: work.blocked,
+                    deliveries: work.reviews.length, files: entries.length },
+                note: 'Real teammate files plus dispatches and deliveries from this browser. Secret values are never exported.' };
+            if (typeof window.buildBundleZip !== 'function') throw new Error('zip builder unavailable');
+            var zip = window.buildBundleZip({ manifestText: JSON.stringify(manifest, null, 2) + '\n', files: entries });
+            var link = document.createElement('a');
+            link.href = URL.createObjectURL(zip);
+            link.download = 'idirector-' + slug(scope) + '-export.zip';
+            document.body.appendChild(link); link.click();
+            setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 500);
+            if (st) st.textContent = 'Exported ' + scope + ': ' + entries.length + ' files, ' +
+                work.tasks.length + ' dispatches (' + work.blocked + ' blocked), ' +
+                work.reviews.length + ' deliveries. No secret values.';
+        } catch (e) {
+            if (st) st.textContent = 'Export stopped: teammate files are not ready in this browser yet, so nothing empty was downloaded. Wait a moment and try again.';
+        }
+    }
     function download(name, obj) {
         var blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
         var a = document.createElement('a');
@@ -642,10 +746,10 @@
             '<p class="font-mono text-[11px] text-slate-400 px-2 py-1">~/.mote/ — ' + escHtml(selectedSeat) + '</p>' + tree + '</div>' +
             '<div class="bg-slate-900 border border-slate-800 rounded-xl p-3"><p class="font-mono text-[11px] text-cyan-300 mb-2">' + escHtml(selectedPath) + '</p>' + viewer + '</div></div>' +
             '<div class="flex flex-wrap gap-2 mt-3">' +
-            '<button onclick="AgentFS.downloadSeat()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Export ' + escHtml(selectedSeat) + ' folder (no secrets)</button>' +
-            '<button onclick="AgentFS.downloadAll()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Export whole team</button>' +
+            '<button onclick="AgentFS.downloadSeat()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Export ' + escHtml(selectedSeat) + (exportLicensed() ? ' folder + work (.zip, no secrets)' : ' summary (.txt demo)') + '</button>' +
+            '<button onclick="AgentFS.downloadAll()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Export whole team' + (exportLicensed() ? ' (.zip, no secrets)' : ' summary (.txt demo)') + '</button>' +
             '<label class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer">Import folder<input type="file" accept=".json,application/json" class="hidden" onchange="AgentFS.importFile(this)"></label>' +
-            '</div>';
+            '<span id="agentfs-export-status" class="text-[11px] text-slate-400 self-center">Export downloads the real teammate files plus dispatches and deliveries saved in this browser. No secret values.</span></div>';
     }
 
     window.AgentFS = {
@@ -678,13 +782,8 @@
                 ? 'Not saved: a secret name is capital letters, numbers, and underscores, like BRAIN_API_KEY.'
                 : 'Not saved: this browser would not store that secret (storage is full or blocked). Nothing was shown or sent anywhere.'); }
         },
-        downloadSeat: function () { download('agentfs-' + seatSlug(selectedSeat) + '.json', exportSeat(selectedSeat)); },
-        downloadAll: function () {
-            download('agentfs-team.json', {
-                format: 'idirector-agentfs-team-v1', exportedAt: new Date().toISOString(),
-                seats: allSeats().map(function (m) { return exportSeat(m.name); })
-            });
-        },
+        downloadSeat: function () { return downloadExport(selectedSeat); },
+        downloadAll: function () { return downloadExport(null); },
         importFile: function (input) {
             var f = input.files && input.files[0];
             if (!f) return;

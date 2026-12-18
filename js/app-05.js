@@ -276,14 +276,14 @@
             var reviews = memberReviews(m.name);
             var browserEl = document.getElementById('comp-browser-content');
             if (browserEl) {
-                browserEl.innerHTML = '<h4 class="text-sm font-bold text-white mb-2">' + esc(m.name) + '\'s Dispatches (' + tasks.length + ')</h4>' +
+                browserEl.innerHTML = '<p class="text-[11px] text-amber-300 mb-2">Preview — not a connected computer. The dispatches and deliveries below are real records from this browser.</p><h4 class="text-sm font-bold text-white mb-2">' + esc(m.name) + '\'s Dispatches (' + tasks.length + ')</h4>' +
                     (tasks.length === 0 ? '<p class="text-xs text-slate-500">No dispatches assigned yet.</p>' : tasks.map(function (t) {
                         return '<div class="bg-slate-950 border border-slate-800 rounded-lg p-3 mb-2 text-xs cursor-pointer hover:border-indigo-500/50" onclick="openDeviceFileForTask(' + t.id + ')"><div class="flex items-center justify-between"><span class="font-bold text-white">' + esc(t.title) + '</span><span class="font-mono text-cyan-400">' + esc(t.status) + '</span></div>' + (t.brief ? '<p class="text-[11px] text-slate-400 mt-1">' + esc(t.brief) + '</p>' : '') + '<p class="text-[10px] text-indigo-400 mt-1">Tap to open the delivery</p></div>';
                     }).join(''));
             }
             var filesEl = document.getElementById('comp-files-content');
             if (filesEl) {
-                filesEl.innerHTML = reviews.length === 0 ? '<div class="px-4 py-3 text-slate-500">No review artifacts generated yet.</div>' : reviews.map(function (r) {
+                filesEl.innerHTML = reviews.length === 0 ? '<div class="px-4 py-3 text-slate-500">No deliveries yet.</div>' : reviews.map(function (r) {
                     return '<div class="px-4 py-3 hover:bg-slate-850 border-b border-slate-800 cursor-pointer" onclick="openDeviceFile(' + r.id + ')"><div class="flex items-center justify-between"><span class="text-cyan-400 font-mono">' + esc(r.title) + '</span><span class="text-slate-500">Status: ' + esc(r.status) + '</span></div>' + (r.summary ? '<p class="text-[11px] text-slate-400 mt-1">' + esc(r.summary) + '</p>' : '') + '</div>';
                 }).join('');
             }
@@ -1195,19 +1195,11 @@
         // Open a delivered file from the device views: the computer gets a
         // fullscreen viewer, the phone gets a real in-phone browser view.
         function openDeviceFile(id) {
-            var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!rev || !rev.content) return;
-            var viewer = document.getElementById('device-file-viewer');
-            if (!viewer) {
-                viewer = document.createElement('div');
-                viewer.id = 'device-file-viewer';
-                viewer.className = 'fixed inset-0 z-50 bg-slate-950 flex flex-col';
-                viewer.innerHTML = '<div class="flex items-center justify-between p-3 bg-slate-900 border-b border-slate-800"><span id="device-file-title" class="text-xs font-bold text-white truncate"></span><button onclick="closeDeviceFile()" class="text-xs text-indigo-300 px-3 py-1.5 bg-slate-800 rounded-lg">Close</button></div><iframe id="device-file-frame" class="flex-1 w-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>';
-                document.body.appendChild(viewer);
-            }
-            document.getElementById('device-file-title').innerText = rev.title + ' — by ' + rev.author;
-            document.getElementById('device-file-frame').srcdoc = rev.content;
-            viewer.classList.remove('hidden');
+            // Preview only: route through the same gated Open as Reviews
+            // (demo watermark/plain list, licensed assembled preview,
+            // sandbox allow-scripts only). Never raw delivery content.
+            if (typeof closeDeviceModal === 'function') closeDeviceModal();
+            if (typeof openDelivery === 'function') openDelivery(id);
         }
         function closeDeviceFile() {
             var v = document.getElementById('device-file-viewer');
@@ -1216,9 +1208,12 @@
         function openDeviceFileForTask(taskId) {
             var t = appState.tasks.find(function (x) { return x.id === taskId; });
             if (!t) return;
-            var rev = appState.reviews.find(function (r) { return r.title === t.title && r.author === t.assignee; });
+            var rev = appState.reviews.find(function (r) { return r.taskId != null && r.taskId === t.id; })
+                || appState.reviews.find(function (r) { return r.title === t.title && r.author === t.assignee; });
             if (rev) openDeviceFile(rev.id);
-            else alert('No delivery yet for "' + t.title + '".');
+            else alert(t.status === 'blocked'
+                ? 'Blocked — no delivery yet for "' + t.title + '". ' + (t.error || 'Waiting on your decision in Decisions.')
+                : 'No delivery yet for "' + t.title + '" (' + t.status + ').');
         }
         // Round 4 (append only): a small snippet the phone view appends to a
         // delivered file. It adds a "Hide panel" button that hides overlay cards
@@ -1234,20 +1229,8 @@
         window.appendPhoneFix = appendPhoneFix;
 
         function openPhoneFile(id) {
-            var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!rev || !rev.content) return;
-            var screen = document.getElementById('phone-screen');
-            if (!screen) return;
-            var view = document.getElementById('phone-browser');
-            if (!view) {
-                view = document.createElement('div');
-                view.id = 'phone-browser';
-                view.className = 'absolute inset-0 z-20 flex flex-col bg-white';
-                view.innerHTML = '<div class="flex items-center justify-between p-2 bg-slate-900 shrink-0"><span id="phone-browser-title" class="text-[11px] font-bold text-white truncate"></span><button onclick="document.getElementById(\'phone-browser\').remove()" class="text-[11px] text-indigo-300">Back</button></div><iframe id="phone-browser-frame" class="flex-1 w-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>';
-                screen.appendChild(view);
-            }
-            document.getElementById('phone-browser-title').innerText = rev.title;
-            document.getElementById('phone-browser-frame').srcdoc = appendPhoneFix(rev.content);
+            if (typeof closeDeviceModal === 'function') closeDeviceModal();
+            if (typeof openDelivery === 'function') openDelivery(id);
         }
         window.openDeviceFile = openDeviceFile;
         window.closeDeviceFile = closeDeviceFile;

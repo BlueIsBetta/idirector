@@ -890,7 +890,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
         </section>
     </main>
 
-    <!-- DEVICE MODAL (Teammate Computer & Phone OS Simulator) -->
+    <!-- DEVICE MODAL (Teammate workstation preview) -->
     <div id="device-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-5xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             <!-- Device Window Header -->
@@ -899,13 +899,13 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div id="device-avatar-container" class="w-7 h-7 rounded-full bg-indigo-900 flex items-center justify-center overflow-hidden border border-indigo-500"></div>
                     <div>
                         <h3 id="device-title" class="text-xs font-bold text-white">Finn's Workstation</h3>
-                        <p id="device-subtitle" class="text-[10px] text-slate-400">Workstation preview</p>
+                        <p id="device-subtitle" class="text-[10px] text-slate-400">Preview — real dispatches and deliveries from this browser. Not a connected device.</p>
                     </div>
                 </div>
                 <div class="flex items-center space-x-2">
                     <div class="flex bg-slate-900 rounded-lg p-0.5 border border-slate-800 text-xs">
-                        <button onclick="switchDeviceView('computer')" id="btn-view-computer" class="px-3 py-1 rounded-md bg-indigo-600 text-white font-medium transition-all">Computer</button>
-                        <button onclick="switchDeviceView('phone')" id="btn-view-phone" class="px-3 py-1 rounded-md text-slate-400 hover:text-white transition-all">Phone OS</button>
+                        <button onclick="switchDeviceView('computer')" id="btn-view-computer" class="px-3 py-1 rounded-md bg-indigo-600 text-white font-medium transition-all">Computer preview</button>
+                        <button onclick="switchDeviceView('phone')" id="btn-view-phone" class="px-3 py-1 rounded-md text-slate-400 hover:text-white transition-all">Phone preview</button>
                     </div>
                     <button onclick="closeDeviceModal()" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-all ml-4">
                         <i class="fa-solid fa-xmark text-xs"></i>
@@ -920,16 +920,16 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                 <div id="view-computer" class="flex-1 flex flex-col h-full">
                     <!-- Computer Sub-tabs: Browser, Files, Terminal -->
                     <div class="h-10 bg-slate-900/80 border-b border-slate-800 px-4 flex items-center space-x-2">
-                        <button onclick="switchComputerTab('browser')" id="comp-tab-browser" class="px-3 py-1 rounded text-xs font-medium bg-indigo-600/20 text-indigo-300 border border-indigo-500/30">🌐 Browser</button>
-                        <button onclick="switchComputerTab('files')" id="comp-tab-files" class="px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200">📁 Files</button>
-                        <button onclick="switchComputerTab('terminal')" id="comp-tab-terminal" class="px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200">💻 Terminal</button>
+                        <button onclick="switchComputerTab('browser')" id="comp-tab-browser" class="px-3 py-1 rounded text-xs font-medium bg-indigo-600/20 text-indigo-300 border border-indigo-500/30">🌐 Dispatches</button>
+                        <button onclick="switchComputerTab('files')" id="comp-tab-files" class="px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200">📁 Deliveries</button>
+                        <button onclick="switchComputerTab('terminal')" id="comp-tab-terminal" class="px-3 py-1 rounded text-xs font-medium text-slate-400 hover:text-slate-200">💻 Dispatches</button>
                     </div>
 
                     <!-- Browser Sub-view -->
                     <div id="comp-panel-browser" class="flex-1 flex flex-col p-4 overflow-hidden">
                         <div class="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 flex items-center space-x-2 mb-3 text-xs text-slate-400 font-mono">
                             <i class="fa-solid fa-globe text-indigo-400"></i>
-                            <span class="text-slate-200">https://local.idirector.internal/workspace</span>
+                            <span class="text-slate-200">Preview — no web address. Showing this teammate's real dispatches.</span>
                         </div>
                         <div id="comp-browser-content" class="flex-1 bg-slate-900/50 border border-slate-800 rounded-lg p-6 overflow-auto">
                             <h4 class="text-sm font-bold text-white mb-2">Workspace Preview</h4>
@@ -941,26 +941,11 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                     <div id="comp-panel-files" class="flex-1 p-4 hidden overflow-auto font-mono text-xs">
                         <div class="bg-slate-900 border border-slate-800 rounded-lg overflow-hidden">
                             <div class="px-4 py-2.5 bg-slate-880 border-b border-slate-800 font-bold text-slate-300 flex items-center justify-between">
-                                <span>File Explorer</span>
-                                <span class="text-[10px] text-slate-500">/workspace/src</span>
+                                <span>Real deliveries</span>
+                                <span class="text-[10px] text-slate-500">from this browser</span>
                             </div>
                             <div id="comp-files-content" class="divide-y divide-slate-800 text-slate-300">
-                                <div class="px-4 py-2 hover:bg-slate-850 flex items-center justify-between cursor-pointer">
-                                    <span class="flex items-center space-x-2"><i class="fa-solid fa-folder text-amber-400"></i><span>components</span></span>
-                                    <span class="text-slate-500">dir</span>
-                                </div>
-                                <div class="px-4 py-2 hover:bg-slate-850 flex items-center justify-between cursor-pointer">
-                                    <span class="flex items-center space-x-2"><i class="fa-solid fa-file-code text-indigo-400"></i><span>index.html</span></span>
-                                    <span class="text-slate-500">14.2 KB</span>
-                                </div>
-                                <div class="px-4 py-2 hover:bg-slate-850 flex items-center justify-between cursor-pointer">
-                                    <span class="flex items-center space-x-2"><i class="fa-solid fa-file-code text-indigo-400"></i><span>app.js</span></span>
-                                    <span class="text-slate-500">28.5 KB</span>
-                                </div>
-                                <div class="px-4 py-2 hover:bg-slate-850 flex items-center justify-between cursor-pointer">
-                                    <span class="flex items-center space-x-2"><i class="fa-solid fa-file-lines text-emerald-400"></i><span>README.md</span></span>
-                                    <span class="text-slate-500">1.8 KB</span>
-                                </div>
+                                <div class="px-4 py-3 text-slate-500">No deliveries yet.</div>
                             </div>
                         </div>
                     </div>
@@ -970,7 +955,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         <div class="flex-1 bg-slate-900 border border-slate-800 rounded-lg p-4 overflow-auto flex flex-col justify-between crt-scanline">
                             <div id="terminal-output" class="space-y-1 text-slate-300">
                                 <span class="text-indigo-400">iDIRECTOR Terminal</span><br>
-                                Type commands below or inspect agent runtime logs.<br>
+                                Preview — this is a list, not a real terminal.<br>
                                 &gt; Workstation preview — type a command to list this teammate's real dispatches and their status.
                             </div>
                             <div class="flex items-center space-x-2 mt-4 pt-2 border-t border-slate-800">
@@ -1005,7 +990,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                                         <i class="fa-solid fa-bell text-[10px]"></i>
                                         <span class="font-bold">Dispatch Alert</span>
                                     </div>
-                                    <p id="phone-notif-text" class="text-[11px] text-slate-300">New build assigned to teammate.</p>
+                                    <p id="phone-notif-text" class="text-[11px] text-slate-300">No dispatches assigned.</p>
                                 </div>
                                 <button onclick="unlockPhone()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-full text-xs font-semibold shadow-lg transition-all mb-4">
                                     Swipe / Unlock
@@ -1015,39 +1000,10 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                             <!-- App Grid -->
                             <div class="flex-1 flex flex-col">
                                 <div class="text-center mb-6 pt-2">
-                                    <span class="text-xs font-mono text-slate-400">Mobile Agent Link</span>
+                                    <span class="text-xs font-mono text-slate-400">Phone preview — not a connected phone</span>
                                 </div>
                                 <div id="phone-app-grid" class="grid grid-cols-3 gap-4">
-                                    <div class="flex flex-col items-center space-y-1 cursor-pointer group" onclick="alert('Opening Slack/Chat App')">
-                                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
-                                            <i class="fa-solid fa-comments text-lg"></i>
-                                        </div>
-                                        <span class="text-[10px] text-slate-300">Chat</span>
-                                    </div>
-                                    <div class="flex flex-col items-center space-y-1 cursor-pointer group" onclick="alert('Opening Linear / Tasks App')">
-                                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
-                                            <i class="fa-solid fa-list-check text-lg"></i>
-                                        </div>
-                                        <span class="text-[10px] text-slate-300">Linear</span>
-                                    </div>
-                                    <div class="flex flex-col items-center space-y-1 cursor-pointer group" onclick="alert('Opening GitHub App')">
-                                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-700 to-slate-900 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
-                                            <i class="fa-brands fa-github text-lg"></i>
-                                        </div>
-                                        <span class="text-[10px] text-slate-300">GitHub</span>
-                                    </div>
-                                    <div class="flex flex-col items-center space-y-1 cursor-pointer group" onclick="alert('Opening Sentry App')">
-                                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-red-600 to-rose-700 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
-                                            <i class="fa-solid fa-triangle-exclamation text-lg"></i>
-                                        </div>
-                                        <span class="text-[10px] text-slate-300">Sentry</span>
-                                    </div>
-                                    <div class="flex flex-col items-center space-y-1 cursor-pointer group" onclick="alert('Opening Terminal Mobile App')">
-                                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-700 flex items-center justify-center text-white shadow-lg group-hover:scale-105 transition-transform">
-                                            <i class="fa-solid fa-terminal text-lg"></i>
-                                        </div>
-                                        <span class="text-[10px] text-slate-300">Terminal</span>
-                                    </div>
+                                    <p class="text-[11px] text-slate-500 col-span-3">Preview — open a teammate to see their real work.</p>
                                 </div>
                             </div>
 
@@ -1174,7 +1130,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-model3"></script>
+<script src="js/app-03.js?v=20261218-export1"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1188,7 +1144,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=20261218-pixar4"></script>
+<script src="js/app-05.js?v=20261218-export1"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
@@ -1196,13 +1152,13 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=ae2a52a132"></script>
 
-<script src="js/app-07.js?v=20261218-model2"></script>
+<script src="js/app-07.js?v=20261218-export1"></script>
 
 <script src="js/app-08.js?v=182940123e"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
-<script src="js/app-11.js?v=20261218-model1"></script>
+<script src="js/app-11.js?v=20261218-export1"></script>
 <script src="js/app-12.js?v=bab932e4ea"></script>
 <script src="js/app-13.js?v=20261218-model3"></script>
 <script src="js/app-14.js?v=0d91628775"></script>

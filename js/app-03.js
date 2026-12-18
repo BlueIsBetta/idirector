@@ -5287,6 +5287,12 @@
             try {
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
+                var __secretFile = (asm.files || []).find(function (f) {
+                    return /(^|\/)\.env$/.test(f.path || '') ||
+                        (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(f.content || '')) ||
+                        /\bIDR(?:-[A-Z0-9]{4}){4}\b/.test(f.content || '');
+                });
+                if (__secretFile) throw new Error(__secretFile.path + ' looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
                 if (rev.contribution) asm.manifest.contribution = rev.contribution;
                 if (rev.runEvidence && rev.runEvidence.pythonExec) asm.manifest.pythonExecution = rev.runEvidence.pythonExec;
                 asm.manifest.creator = 'Billy Fouts';
