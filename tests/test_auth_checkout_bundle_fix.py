@@ -61,15 +61,16 @@ class TestAuthLicense(FixBase):
         self.assertEqual(s,403)
         s,b = self.j("POST","/api/auth/session",{},headers={"X-Director-Bootstrap":"test-bootstrap"})
         self.assertEqual(s,201); self.assertIn("csrf_token", b["data"])
-    def test_arbitrary_and_tampered_and_expired_license_rejected(self):
+    def test_arbitrary_and_tampered_rejected_perpetual_accepted(self):
         for key in ["IDIR-AAAA-AAAA-AAAA-AAAA"]:
             s,b = self.j("POST","/api/license/activate",{"key":key},headers=self.H); self.assertEqual(s,400)
         good = self.ctx.license.issue_key("x")
         tampered = good[:-1] + ("0" if good[-1]!="0" else "1")
         s,b = self.j("POST","/api/license/activate",{"key":tampered},headers=self.H); self.assertEqual(s,400)
-        expired = self.ctx.license.issue_key("x", expires_at=int(time.time())-10)
-        s,b = self.j("POST","/api/license/activate",{"key":expired},headers=self.H); self.assertEqual(s,400)
         s,b = self.j("GET","/api/license",headers=self.H); self.assertTrue(b["data"]["demo"])
+        old = self.ctx.license.issue_key("x", issued_at=1)
+        s,b = self.j("POST","/api/license/activate",{"key":old},headers=self.H)
+        self.assertEqual(s,200); self.assertTrue(b["data"]["licensed"])
         s,b = self.j("POST","/api/license/activate",{"key":good},headers=self.H)
         self.assertEqual(s,200); self.assertTrue(b["data"]["licensed"])
     def test_providers_configured_false_when_null(self):

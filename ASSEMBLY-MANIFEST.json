@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12212371,
+  "total_bytes_listed": 12212390,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -887,8 +887,8 @@
     },
     {
       "path": "tests/test_auth_checkout_bundle_fix.py",
-      "bytes": 12791,
-      "sha256": "10aacd0edca26af0531d2d26f51fe2a209eb7ab1758d3a04185299c42b8b8eca"
+      "bytes": 12810,
+      "sha256": "b1f547ad018c9a0e2720ba52d5c5c4a1d40f50230306423bc2566fc7feb15cc4"
     },
     {
       "path": "tests/test_blocker_fixes.py",
