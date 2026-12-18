@@ -95,10 +95,10 @@
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Operator</span><img class="hero-face" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Office / Dispatch</h1><p>The Operator runs the floor — every task queued, working, blocked, or done where you can see it.</p></div></div>
       <div class="counts board-summary" id="board-summary" aria-label="Board counts"></div>
       <div class="board">
-        <div class="col" id="col-queued"><h2>Queued</h2><ul></ul></div>
-        <div class="col" id="col-working"><h2>Working</h2><ul></ul></div>
-        <div class="col" id="col-blocked"><h2>Blocked</h2><ul></ul></div>
-        <div class="col" id="col-done"><h2>Done</h2><ul></ul></div>
+        <div class="col" id="col-queued"><h2><img class="col-hero" src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya" /><span class="col-label">Queued</span></h2><ul></ul></div>
+        <div class="col" id="col-working"><h2><img class="col-hero" src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn" /><span class="col-label">Working</span></h2><ul></ul></div>
+        <div class="col" id="col-blocked"><h2><img class="col-hero" src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon" /><span class="col-label">Blocked</span></h2><ul></ul></div>
+        <div class="col" id="col-done"><h2><img class="col-hero" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator" /><span class="col-label">Done</span></h2><ul></ul></div>
       </div>
     </section>
   </template>
@@ -262,9 +262,9 @@
       <div class="pixar-approval">
         <div><span class="nameplate">Director</span><img src="/web/assets/avatar-director-pixar-v3.jpg" alt="Director in the Approval Chair" /></div>
         <div><strong>The Approval Chair</strong><span class="sub">Approve only on evidence. Reject weak work and it goes back to the owning seat.</span></div>
-        <span class="badge" id="decisions-badge">0</span>
+        <span class="badge" id="decisions-badge" aria-label="Pending decisions">0 pending</span>
       </div>
-      <ul id="decisions-list" class="list"></ul>
+      <ul id="decisions-list" class="list decisions-list"></ul>
     </section>
   </template>
 

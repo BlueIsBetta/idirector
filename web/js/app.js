@@ -128,16 +128,35 @@
     if (banner) banner.hidden = !!(st.license && !st.license.demo);
   }
 
+  const VIEW_ALIASES = { studio: "surface", home: "surface", build: "project", files: "agentfs" };
+  function viewFromHash() {
+    const raw = (window.location.hash || "").replace(/^#\/?/, "").split(/[/?&]/)[0].toLowerCase();
+    const view = VIEW_ALIASES[raw] || raw;
+    return S.viewNames.includes(view) ? view : null;
+  }
+  function navigate(view, opts) {
+    const options = opts || {};
+    if (!S.viewNames.includes(view)) view = "surface";
+    document.querySelectorAll(".tabs button").forEach(b => {
+      const active = b.getAttribute("data-view") === view;
+      b.setAttribute("aria-selected", active ? "true" : "false");
+      if (active) b.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    });
+    S.setView(view);
+    if (options.updateHash !== false && window.location.hash !== "#/" + view) {
+      window.history.replaceState(null, "", "#/" + view);
+    }
+    window.iDirectorViews.render(document.getElementById("view-root"), view);
+    if (options.scroll !== false) window.scrollTo({ top: 0, behavior: "auto" });
+  }
+  window.iDirectorNavigate = navigate;
   function wireTabs() {
-    const tabs = document.querySelectorAll(".tabs button");
-    tabs.forEach(btn => {
-      btn.addEventListener("click", () => {
-        const view = btn.getAttribute("data-view");
-        tabs.forEach(b => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
-        S.setView(view);
-        btn.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-        window.iDirectorViews.render(document.getElementById("view-root"), view);
-      });
+    document.querySelectorAll(".tabs button").forEach(btn => {
+      btn.addEventListener("click", () => navigate(btn.getAttribute("data-view")));
+    });
+    window.addEventListener("hashchange", () => {
+      const view = viewFromHash();
+      if (view && view !== S.get().view) navigate(view, { updateHash: false });
     });
   }
 
@@ -164,16 +183,13 @@
     wireTabs();
     checkBackend();
     wireDeviceModal();
-    let initial = S.restoreView();
+    let initial = viewFromHash() || S.restoreView();
     try {
       const asked = new URLSearchParams(location.search).get("view");
-      if (asked && S.viewNames.includes(asked)) { initial = asked; S.setView(asked); }
+      if (!viewFromHash() && asked && S.viewNames.includes(asked)) initial = asked;
     } catch (e) {}
-    document.querySelectorAll(".tabs button").forEach(b => {
-      b.setAttribute("aria-selected", b.getAttribute("data-view") === initial ? "true" : "false");
-    });
     await window.iDirectorActions.refreshState();
-    window.iDirectorViews.render(document.getElementById("view-root"), initial);
+    navigate(initial);
     updateDirectorLabel();
     // Poll for updates every 5s (view cache refresh; server is system of record).
     setInterval(() => window.iDirectorActions.refreshState(), 5000);

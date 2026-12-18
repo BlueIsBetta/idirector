@@ -628,7 +628,7 @@
     const all = st.decisions || [];
     const pending = all.filter(d => d.status === "pending");
     const decided = all.filter(d => d.status !== "pending");
-    root.querySelector("#decisions-badge").textContent = String(pending.length);
+    root.querySelector("#decisions-badge").textContent = pending.length + " pending";
     const list = root.querySelector("#decisions-list");
     if (!st.signedIn) {
       list.appendChild(emptyState("Director",

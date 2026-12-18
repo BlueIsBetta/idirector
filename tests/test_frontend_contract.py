@@ -101,6 +101,18 @@ class TestFrontendContract(unittest.TestCase):
         app = read("js/app.js")
         self.assertIn('"Director"', app)
 
+    def test_nav_deeplink_scroll_board_decisions(self):
+        css = read("css/app.css")
+        self.assertIn("overflow-x:auto", css)
+        self.assertIn("col-hero", css)
+        app = read("js/app.js")
+        self.assertIn("viewFromHash", app)
+        self.assertIn("hashchange", app)
+        self.assertIn("window.scrollTo({ top: 0", app)
+        html = read("index.html")
+        self.assertIn("decisions-list", html)
+        self.assertEqual(html.count('id="settings-bundle-id-input"'), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
