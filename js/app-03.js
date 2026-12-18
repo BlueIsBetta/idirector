@@ -2510,7 +2510,10 @@
                 || order.match(new RegExp(verb + '\\s+(?:exactly|only)\\s+(\\S+)\\s+and\\s+nothing\\s+else', 'i'))
                 || order.match(/only\s+reply\s+(\S+)/i)
                 || order.match(/(?:answer|reply|respond)\s+with\s+the\s+single\s+word\s+(\S+)\s+only/i)
-                || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*([^\n]{1,200})/i);
+                || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*([^\n]{1,200})/i)
+                || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)\\s+(?:one\\s+word|a\\s+single\\s+word|the\\s+single\\s+word|the\\s+word)\\s*[:\\-]?\\s*([^\\n]{1,200})', 'i'))
+                || order.match(/(?:answer|reply|respond)\s+with\s+(?:the\s+|a\s+)?single\s+word\s+(\S+)/i)
+                || order.match(new RegExp(verb + '[ \\t]+(?:exactly|only)[ \\t]+(\\S+(?:[ \\t]+\\S+){0,3})', 'i'));
             if (m) {
                 expected = m[1].trim().replace(/^["'\u201c`]+/, '').replace(/["'\u201d`]+$/, '').trim();
                 expected = expected.replace(/\s*\([^)]*\)\s*$/, '').trim();
@@ -2526,14 +2529,45 @@
             // grade on substance, never deny every real summary.
             if (expected && !/^PASS\b/i.test(expected) && /\s/.test(expected) && order.indexOf('"'+expected+'"') === -1 && order.indexOf("'"+expected+"'") === -1 &&
                 (/^(a|an|the)\s/i.test(expected) ||
-                 /^(questions?|summary|list|report|explanation|details?)\b/i.test(expected)))
+                 /^(questions?|summary|list|report|explanation|details?|what|how|why|when|where|who|which|your)\b/i.test(expected) ||
+                 /\s+and\s+(?!nothing\s+else\b)/i.test(expected)))
                 expected = null;
-            if (!expected && seat && (new RegExp('PASS\\s+(?:' + seat + '|your name|followed by)', 'i').test(order)
+            // "reply exactly PASS <seat> and nothing else" captured
+            // trailing instruction words: the contract is PASS <seat>.
+            if (expected && seat && new RegExp('^PASS\\s+' + seat + '\\b', 'i').test(expected))
+                expected = 'PASS ' + seat;
+            // PASS <seat> is a contract only in reply context — a
+            // build/report order whose tests print PASS lines must
+            // never be graded (or prompted) as an exact short reply.
+            if (!expected && seat && (new RegExp('(?:reply|respond|answer|say|output|return)[^\\n]*PASS\\s+(?:' + seat + '|your name|followed by)', 'i').test(order)
+                || new RegExp('PASS\\s+' + seat + '[^\\n]*(?:nothing else|exactly|only)', 'i').test(order)
                 || /(?:reply|respond|answer)[^.\n]*(?:exactly|only)[^.\n]*\bPASS\b/i.test(order))) expected = 'PASS ' + seat;
             if (expected && seat) expected = expected.replace(/<name>|<seat>|your name/gi, seat);
             if (!expected) return { contract: null, exact: false };
             return { contract: expected, exact: String(content || '').trim() === expected };
         }
+        // Exact-reply dispatch prompt: the general seat prompt (shared
+        // memory, roster, tools, "complete thoroughly") invites the
+        // verbose reply the contract then rejects (Clara live). An
+        // exact contract gets a minimal prompt naming it verbatim.
+        function __exactReplyPrompt(task, seatName) {
+            if (!task || task.requireBundle) return null;
+            var v = __exactReplyVerdict(task, '');
+            if (!v.contract) return null;
+            var seat = String(seatName || task.assignee || 'teammate');
+            return 'You are ' + seat + ', iDIRECTOR teammate.\n'
+                + 'EXACT-REPLY CONTRACT: your entire reply must be exactly this, character for character:\n'
+                + v.contract + '\n'
+                + 'No preamble, no explanation, no markdown, no punctuation added, no tool line. Reply with that text and nothing else.';
+        }
+        function __exactReplyNeedsRepair(task, content) {
+            if (!task || task.requireBundle) return false;
+            var v = __exactReplyVerdict(task, String(content || '').trim());
+            return !!v.contract && !v.exact;
+        }
+        window.__exactReplyVerdict = __exactReplyVerdict;
+        window.__exactReplyPrompt = __exactReplyPrompt;
+        window.__exactReplyNeedsRepair = __exactReplyNeedsRepair;
         function __proseStub(text) {
             return /\bTODO\b|not implemented|placeholder (?:text|content)|stub implementation|lorem ipsum|coming soon/i.test(text)
                 || /^(.)\1{39,}$/.test(String(text || '').trim());
@@ -3761,7 +3795,7 @@
             for (var __i = 0; __i < targets.length; __i++) {
                 var target = targets[__i];
                 try {
-                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name, timeoutMs: 45000 });
+                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name, timeoutMs: 45000, brainStatusHint: __i === 0 ? 'active' : 'fallback' });
                     return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : target.provider;
                 } catch (e) { /* try next named slot */ }
             }
@@ -3862,6 +3896,7 @@
             var line = 'Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved') + ' · NVIDIA key: ' + (nv.key ? 'saved' : 'not saved');
             if (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) line += ' · Last brain that answered: ' + brainDisplayName(lastWorkingBrain);
             el.innerText = line;
+            try { if (window.__updateBrainBadge) __updateBrainBadge(); } catch (e) {}
         }
 
         function saveApiKey() {
@@ -3910,7 +3945,7 @@
             var brain = getBrainConfig();
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: brain.model || DEFAULT_MODEL, provider: provider })); } catch (e) {}
             loadBrainConfig();
-            logActivity('Brain provider switched to ' + (provider === 'metamuse' ? 'Meta Muse (muse-spark-1.3)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini')) + '.', 'info');
+            logActivity('Brain provider switched to ' + (provider === 'metamuse' ? 'Meta Muse (muse-spark-1.3)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini')) + '.' + ((provider !== 'nvidia' && getNvidiaConfig().key) ? ' A saved NVIDIA key still routes the team NVIDIA-first, with Gemini as the overall fallback.' : ''), 'info');
         }
         // ---------- Brain fallback (round 24) ----------
         // The Director's words: "i want it to run on the key that works
@@ -4039,7 +4074,7 @@
                         __ledger.push(window.__lastBrainReceipt);
                         localStorage.setItem('idirector-brain-receipts-v1', JSON.stringify(__ledger.slice(-50)));
                     } catch (e) {}
-                    if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus(i === 0 ? 'active' : 'fallback', prov);
+                    if (window.__recordBrainStatus) __recordBrainStatus((brainOverride && brainOverride.exactProvider) ? ((brainOverride.brainStatusHint === 'fallback') ? 'fallback' : 'active') : (i === 0 ? 'active' : 'fallback'), prov);
                     if (i > 0) {
                         lastBrainFallback = { preferred: preferred, answered: prov, tried: tried.slice(), reason: lastErr ? String(lastErr.message || lastErr) : '' };
                         try { logActivity('Brain fell back to ' + brainDisplayName(prov) + ' (' + legObj.model + ') — ' + tried.slice(0, -1).join(', ') + ' did not answer.', 'info'); } catch (e) {}

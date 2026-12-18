@@ -257,18 +257,35 @@
 
     // ---------- API tool gate panel (daemon adapters) ----------
     function daemonBase() {
-        try { return (localStorage.getItem('idirector-daemon-url') || 'http://127.0.0.1:7331').replace(/\/+$/, ''); }
-        catch (e) { return 'http://127.0.0.1:7331'; }
+        // Loopback only: the pairing token never leaves this computer.
+        try {
+            var stored = (localStorage.getItem('idirector-daemon-url') || 'http://127.0.0.1:7331').replace(/\/+$/, '');
+            var p = new URL(stored);
+            var local = (p.protocol === 'http:' || p.protocol === 'https:') &&
+                (p.hostname === '127.0.0.1' || p.hostname === 'localhost' || p.hostname === '::1' || p.hostname === '[::1]');
+            return local ? stored : null;
+        } catch (e) { return 'http://127.0.0.1:7331'; }
     }
     function daemonToken() { try { return sessionStorage.getItem('idirector-daemon-token') || ''; } catch (e) { return ''; } }
     async function daemonApi(method, path, body) {
+        if (!daemonBase()) {
+            throw new Error('That helper address is not on this computer, so nothing was sent there. Use the local helper address (127.0.0.1 or localhost).');
+        }
         var headers = { 'Content-Type': 'application/json' };
         if (daemonToken()) headers['Authorization'] = 'Bearer ' + daemonToken();
-        var r = await fetch(daemonBase() + path, { method: method, headers: headers,
-            body: body === undefined ? undefined : JSON.stringify(body) });
+        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+        var r;
+        try {
+            r = await fetch(daemonBase() + path, { method: method, headers: headers,
+                signal: ctrl ? ctrl.signal : undefined,
+                body: body === undefined ? undefined : JSON.stringify(body) });
+        } catch (e) {
+            throw new Error('The helper on this computer is not answering — start it and pair first. Nothing was sent anywhere else.');
+        } finally { if (timer) clearTimeout(timer); }
         var json = null;
         try { json = await r.json(); } catch (e) {}
-        if (!r.ok) throw new Error((json && json.error) || ('daemon HTTP ' + r.status));
+        if (!r.ok) throw new Error('The helper on this computer stopped that step. Nothing was lost.');
         return json;
     }
     var pendingApproval = null;
@@ -303,7 +320,7 @@
     window.ApiTools = {
         status: async function () {
             try { toolOut(await daemonApi('GET', '/v1/tools')); }
-            catch (e) { toolOut('Daemon offline/unpaired: ' + e.message + ' — start idirector-daemon and pair first.'); }
+            catch (e) { toolOut(e.message); }
         },
         request: async function () {
             var provider = document.getElementById('apitool-provider').value;
@@ -321,7 +338,7 @@
                     '<div class="flex gap-2"><button onclick="ApiTools.decide(true)" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Operator approve + call</button>' +
                     '<button onclick="ApiTools.decide(false)" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Deny</button></div>';
                 toolOut({ pendingApproval: pendingApproval });
-            } catch (e) { toolOut('Daemon offline/unpaired: ' + e.message); }
+            } catch (e) { toolOut(e.message); }
         },
         decide: async function (approved) {
             if (!pendingApproval) return;
@@ -333,7 +350,7 @@
                 var prompt = document.getElementById('apitool-prompt').value;
                 toolOut(await daemonApi('POST', '/v1/tools/' + appr.provider + '/call',
                     { model: appr.model, prompt: prompt, seat: 'Operator', approvalId: appr.id }));
-            } catch (e) { toolOut('Tool call failed: ' + redactText(e.message)); }
+            } catch (e) { toolOut('That tool call did not finish. Nothing was lost — check the helper on this computer is running and paired, then try again.'); }
         },
         /* Programmatic path for Finn/Operator dispatches: same gate,
            approval still required (returns denied_by_approval + id). */

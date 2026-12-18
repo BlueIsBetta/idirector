@@ -50,13 +50,29 @@
     }
     let data = null;
     try { data = await resp.json(); } catch (e) { /* non-json */ }
-    if (!data) {
-      return { ok: false, error: { code: "bad_response", message: "The studio backend is not answering on this address yet.", status: resp.status } };
+    // Only the {ok, data, error} envelope is a studio answer. Static
+    // hosting / proxies answer 405/404 with their own JSON ({detail},
+    // {message}) and a bare 200 can be any other service: all of those
+    // are "backend not answering here", never a silent half-success
+    // and never raw text for the buyer.
+    const badResponse = () => ({ ok: false, error: { code: "bad_response",
+      message: "The studio backend is not answering on this address yet.",
+      status: resp.status } });
+    if (!data || typeof data !== "object" || typeof data.ok !== "boolean") {
+      return badResponse();
     }
     if ((resp.status === 401 || resp.status === 403) && !isPublic) {
       saveSession(null);
     }
-    if (data && data.error && !data.error.status) data.error.status = resp.status;
+    if (data.ok && !(resp.status >= 200 && resp.status < 300)) return badResponse();
+    if (!data.ok) {
+      const err = data.error;
+      if (!err || typeof err !== "object") {
+        data.error = { code: "bad_response",
+          message: "The studio backend is not answering on this address yet.",
+          status: resp.status };
+      } else if (!err.status) err.status = resp.status;
+    }
     return data;
   }
 

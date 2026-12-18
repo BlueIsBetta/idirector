@@ -12,15 +12,17 @@ FORBIDDEN_PATH_RE = re.compile(r"(^/|\.\.|\\|^~|^[A-Za-z]://)")
 
 
 def validate_relative_path(path: str) -> str:
-    if not isinstance(path, str) or not path:
-        raise InvalidError("agentfs path required")
+    plain = ("That file path is not allowed, so nothing was opened or "
+             "written. Use a plain relative path inside the teammate's folder.")
+    if not isinstance(path, str) or not path.strip():
+        raise InvalidError("Enter a file path inside the teammate's folder first.")
     if FORBIDDEN_PATH_RE.search(path):
-        raise UnsafeError(f"unsafe agentfs path: {path}", {"path": path})
+        raise UnsafeError(plain, {"field": "path"})
     parts = [p for p in path.split("/") if p]
-    if any(p in ("..", ".") for p in parts):
-        raise UnsafeError(f"unsafe agentfs path segment: {path}", {"path": path})
+    if not parts or any(p in ("..", ".") for p in parts):
+        raise UnsafeError(plain, {"field": "path"})
     if any(ord(c) < 32 for c in path):
-        raise UnsafeError(f"control character in path: {path}", {"path": path})
+        raise UnsafeError(plain, {"field": "path"})
     return "/".join(parts)
 
 
@@ -34,20 +36,21 @@ class AgentFS:
 
     def get_file(self, seat: str, path: str) -> dict[str, Any]:
         require_seat(seat, "seat")
-        validate_relative_path(path)
-        return self.db.get_agent_file(seat, path)
+        return self.db.get_agent_file(seat, validate_relative_path(path))
 
     def put_file(self, seat: str, path: str, content: str, owner: str,
                  visibility: str = "seat") -> dict[str, Any]:
         require_seat(seat, "seat")
         require_seat(owner, "owner")
-        validate_relative_path(path)
+        path = validate_relative_path(path)
         if not isinstance(content, str):
-            raise InvalidError("agentfs content must be a string")
+            raise InvalidError("That file's content could not be read as text, so nothing was written.")
         sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
         return self.db.put_agent_file(seat, path, content, sha, owner, visibility)
 
     def is_secret_reference(self, path: str) -> bool:
+        if not isinstance(path, str):
+            return False
         low = path.lower()
         return any(k in low for k in ("secret", "password", "token", "key")) and low.endswith((".ref", ".meta"))
 

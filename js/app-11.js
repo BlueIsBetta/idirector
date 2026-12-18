@@ -30,7 +30,11 @@
     function seatSlug(name) { return slug(name); }
     function key(seat, path) { return seatSlug(seat) + '/' + path; }
     function isSecretPath(path) { return /(^|\/)\.env$/.test(path) || /^connectors\/[^/]+\.env$/.test(path); }
-    function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    var storageError = '';
+    function plainStorageError() {
+        return 'This browser would not save teammate files (storage is full or blocked), so the latest change is only on screen and will not survive a reload. Free up space or allow site storage, then save again.';
+    }
     var SECRET_PATTERNS = [
         /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
         /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
@@ -65,6 +69,7 @@
             };
             req.onsuccess = function () { resolve(req.result); };
             req.onerror = function () { reject(req.error); };
+            req.onblocked = function () { reject(new Error('storage blocked by another tab')); };
         });
         return dbPromise;
     }
@@ -102,7 +107,10 @@
         try { return JSON.parse(localStorage.getItem(LS_FALLBACK) || '{"files":{},"secrets":{}}'); }
         catch (e) { return { files: {}, secrets: {} }; }
     }
-    function lsSave(data) { try { localStorage.setItem(LS_FALLBACK, JSON.stringify(data)); } catch (e) {} }
+    function lsSave(data) {
+        try { localStorage.setItem(LS_FALLBACK, JSON.stringify(data)); }
+        catch (e) { storageError = plainStorageError(); throw new Error(storageError); }
+    }
 
     function persistFile(k, content) {
         cache[k] = content;
@@ -117,7 +125,8 @@
     function persistSecretMeta(k, rec) {
         secretMeta[k] = { names: rec.names.slice(), updatedAt: rec.updatedAt };
         if (backend === 'indexeddb') {
-            return idb('secrets', 'readwrite', function (s) { s.put(rec); });
+            return idb('secrets', 'readwrite', function (s) { s.put(rec); })
+                .catch(function () { backend = 'localstorage'; return persistSecretMeta(k, rec); });
         }
         var d = lsLoad(); d.secrets[k] = rec; lsSave(d);
         return Promise.resolve();
@@ -364,7 +373,8 @@
             });
         }
         try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-        await migrate();
+        try { await migrate(); }
+        catch (e) { if (!storageError) storageError = plainStorageError(); }
         readyResolve(true);
         try { renderAgentFs(); } catch (e) {}
         return true;
@@ -501,14 +511,19 @@
         setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     }
     async function importSeat(bundle) {
-        if (!bundle || bundle.format !== 'idirector-agentfs-v1' || !bundle.seat || !bundle.files) {
-            throw new Error('not an idirector-agentfs-v1 bundle');
+        if (!bundle || bundle.format !== 'idirector-agentfs-v1' || !bundle.seat ||
+            !bundle.files || typeof bundle.files !== 'object' || Array.isArray(bundle.files)) {
+            throw new Error('That file is not an iDIRECTOR teammate-folder export, so nothing was imported.');
         }
-        var written = 0;
+        var written = 0, skipped = 0;
         for (var path in bundle.files) {
-            if (!validPath(path) || isSecretPath(path)) continue;
-            await write(bundle.seat, path, String(bundle.files[path]));
-            written++;
+            if (!validPath(path) || isSecretPath(path)) { skipped++; continue; }
+            try { await write(bundle.seat, path, String(bundle.files[path])); written++; }
+            catch (e) { skipped++; }
+        }
+        if (!written && skipped) {
+            throw new Error('No files from that export could be imported (' + skipped +
+                ' skipped — unsafe paths, secret files, or secret-looking content are never imported). Nothing was overwritten.');
         }
         return written;
     }
@@ -549,7 +564,11 @@
         }
         host.innerHTML =
             '<p class="text-[11px] text-slate-400 mb-3">Every seat owns <span class="font-mono">~/.mote/</span> — SOUL, BODY, users, skills, calendar, mcp.json, connectors, config, sessions. ' +
-            'Storage: ' + backend + '. Copy the folder and you have copied the agent — minus secrets, which never leave the vault.</p>' +
+            (backend === 'indexeddb'
+                ? 'Saved in this browser, on this device. '
+                : 'Saved in this browser\'s backup storage, on this device (the main browser store was unavailable). ') +
+            'Copy the folder and you have copied the agent — minus secrets, which never leave the vault.</p>' +
+            (storageError ? '<p class="text-[11px] text-amber-300 mb-3" role="alert">' + escHtml(storageError) + '</p>' : '') +
             '<div class="flex flex-wrap gap-1.5 mb-3">' + seatBtns + '</div>' +
             '<div class="grid md:grid-cols-[300px_1fr] gap-3"><div class="bg-slate-900 border border-slate-800 rounded-xl p-2 max-h-[460px] overflow-auto">' +
             '<p class="font-mono text-[11px] text-slate-400 px-2 py-1">~/.mote/ — ' + escHtml(selectedSeat) + '</p>' + tree + '</div>' +
@@ -574,8 +593,10 @@
         saveEditor: async function () {
             var el = document.getElementById('agentfs-editor');
             var st = document.getElementById('agentfs-status');
-            try { await write(selectedSeat, selectedPath, el.value); if (st) st.textContent = 'Saved.'; }
-            catch (e) { if (st) st.textContent = e.message; }
+            try { await write(selectedSeat, selectedPath, el.value); storageError = ''; if (st) st.textContent = 'Saved in this browser.'; }
+            catch (e) { if (st) st.textContent = /secret/i.test(e.message || '')
+                ? 'Not saved: that text looks like a secret. Secrets belong in the vault (the locked .env file), never in a plain file.'
+                : plainStorageError(); }
         },
         promptSecret: async function () {
             var name = prompt('Secret NAME (UPPER_SNAKE). The value is encrypted immediately and never shown again.');
@@ -583,7 +604,9 @@
             var value = prompt('Value for ' + name + ' (Operator only; blank deletes):');
             if (value === null) return;
             try { await setSecret(selectedSeat, selectedPath, name.trim(), value); renderAgentFs(); }
-            catch (e) { alert(e.message); }
+            catch (e) { alert(/UPPER_SNAKE/.test(e.message || '')
+                ? 'Not saved: a secret name is capital letters, numbers, and underscores, like BRAIN_API_KEY.'
+                : 'Not saved: this browser would not store that secret (storage is full or blocked). Nothing was shown or sent anywhere.'); }
         },
         downloadSeat: function () { download('agentfs-' + seatSlug(selectedSeat) + '.json', exportSeat(selectedSeat)); },
         downloadAll: function () {
@@ -598,11 +621,13 @@
             f.text().then(async function (t) {
                 try {
                     var bundle = JSON.parse(t);
-                    if (bundle.format === 'idirector-agentfs-team-v1') {
+                    if (bundle && bundle.format === 'idirector-agentfs-team-v1' && Array.isArray(bundle.seats)) {
                         for (var i = 0; i < bundle.seats.length; i++) await importSeat(bundle.seats[i]);
                     } else { await importSeat(bundle); }
                     renderAgentFs();
-                } catch (e) { alert('Import refused: ' + e.message); }
+                } catch (e) { alert(e && /not an iDIRECTOR|No files from/.test(e.message || '')
+                    ? e.message
+                    : 'Import refused: that file could not be read as a teammate-folder export. Nothing was overwritten.'); }
             });
         }
     };

@@ -38,7 +38,8 @@ class CheckoutAdapter(Protocol):
     def create_session(self, email: str, idempotency_key: str) -> dict[str, Any]: ...
     def verify_webhook(self, raw_body: bytes, signature_header: str | None) -> dict[str, Any]: ...
 
-_EMAIL_RE = __import__("re").compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL_RE = __import__("re").compile(
+    r"^[^@\s.][^@\s]*@[^@\s.]+(\.[^@\s.]+)+$")
 
 def _check_email_idem(email: Any, idem: Any) -> None:
     if not email or not isinstance(email, str) or not email.strip():
@@ -50,8 +51,13 @@ def _check_email_idem(email: Any, idem: Any) -> None:
             "That email does not look complete. Check it — your license "
             "is sent to this address.",
             {"field": "email", "code": "email_invalid"})
-    if not idem or not isinstance(idem, str):
-        raise InvalidError("idempotency_key required", {"field": "idempotency_key"})
+    if not idem or not isinstance(idem, str) or not idem.strip() or len(idem) > 255:
+        # Blank keys collide across buyers; keys past Stripe's 255-char
+        # header limit truncate there while staying distinct here.
+        raise InvalidError(
+            "Checkout could not start safely, so nothing was charged. "
+            "Refresh the page and try again.",
+            {"field": "idempotency_key", "code": "idempotency_key_invalid"})
 
 def validate_checkout_request(email: Any, idempotency_key: Any) -> None:
     """Validate before any adapter/config check, so a bad email always
@@ -65,10 +71,11 @@ class _Base:
         self._by_idem: dict[str, dict[str, Any]] = {}
     def create_session(self, email: str, idempotency_key: str) -> dict[str, Any]:
         _check_email_idem(email, idempotency_key)
+        email = email.strip()
         prior = self._by_idem.get(idempotency_key)
         if prior:
             if prior["email"] != email:
-                raise InvalidError("idempotency_key reused with different email", {"field": "idempotency_key"})
+                raise InvalidError("That checkout attempt was already used for a different email, so nothing was charged. Refresh the page and try again.", {"field": "idempotency_key"})
             return dict(prior, idempotent_replay=True)
         sid = f"{self.prefix}_{uuid.uuid4().hex[:24]}"
         sess = {"id": sid, "url": f"staging://checkout/{self.name}/{sid}", "status": "open",
@@ -256,10 +263,11 @@ class StripeTestModeAdapter(StripeShapedAdapter):
 
     def create_session(self, email: str, idempotency_key: str) -> dict[str, Any]:
         _check_email_idem(email, idempotency_key)
+        email = email.strip()
         prior = self._by_idem.get(idempotency_key)
         if prior:
             if prior["email"] != email:
-                raise InvalidError("idempotency_key reused with different email",
+                raise InvalidError("That checkout attempt was already used for a different email, so nothing was charged. Refresh the page and try again.",
                                    {"field": "idempotency_key"})
             return dict(prior, idempotent_replay=True)
         form = urllib.parse.urlencode({
@@ -278,16 +286,23 @@ class StripeTestModeAdapter(StripeShapedAdapter):
         try:
             resp = self._http(STRIPE_CHECKOUT_SESSIONS_URL, headers, form)
         except Exception as e:  # injected transport raised: no session cached
-            raise self._fail("stripe checkout transport error",
+            raise self._fail("Checkout could not start, so nothing was charged. Try again in a moment.",
                              code="transport", retryable=True,
                              reason=type(e).__name__)
         status = resp.get("status")
+        if isinstance(status, bool) or not isinstance(status, int):
+            try:
+                status = int(status)
+            except (TypeError, ValueError):
+                status = None
         if resp.get("error") in ("network", "timeout", "transport") or status is None:
-            raise self._fail("stripe checkout network error",
+            raise self._fail("Checkout could not reach the secure payment page, so nothing was charged. Check the connection and try again.",
                              code=str(resp.get("error") or "transport"),
                              status=status, retryable=True,
                              reason=resp.get("reason"))
         raw = resp.get("body") or ""
+        if isinstance(raw, (bytes, bytearray)):
+            raw = bytes(raw).decode("utf-8", "replace")
         try:
             data = json.loads(raw) if isinstance(raw, str) and raw else {}
         except json.JSONDecodeError:
@@ -296,23 +311,23 @@ class StripeTestModeAdapter(StripeShapedAdapter):
             err = (data or {}).get("error") if isinstance(data, dict) else None
             err = err if isinstance(err, dict) else {}
             raise self._fail(
-                f"stripe checkout HTTP {status}",
+                "Checkout could not start, so nothing was charged. Try again in a moment.",
                 code=str(err.get("code") or f"http_{status}"),
                 stripe_type=err.get("type"), status=int(status),
                 retryable=int(status) == 429 or int(status) >= 500,
                 stripe_message=str(err.get("message") or "")[:300] or None)
         if not isinstance(data, dict):
-            raise self._fail("stripe checkout invalid JSON response",
+            raise self._fail("Checkout sent an answer iDIRECTOR could not read, so nothing was charged. Try again in a moment.",
                              code="invalid_json", status=int(status), retryable=False)
         sid, url = data.get("id"), data.get("url")
         if data.get("livemode") is not False or not (
                 isinstance(sid, str) and sid.startswith("cs_test_")):
             # A live-mode (or unlabelled) session is never handed out.
-            raise self._fail("stripe checkout session is not test-mode",
+            raise self._fail("Checkout was refused before any charge, so nothing was charged.",
                              code="not_test_mode", status=int(status), retryable=False)
         parsed = urllib.parse.urlparse(url) if isinstance(url, str) else None
         if not parsed or parsed.scheme != "https" or parsed.hostname != "checkout.stripe.com":
-            raise self._fail("stripe checkout session missing hosted url",
+            raise self._fail("Checkout did not return a secure payment page, so nothing was charged. Try again in a moment.",
                              code="missing_checkout_url", status=int(status),
                              retryable=False)
         sess = {"id": sid, "url": url,
@@ -436,10 +451,11 @@ class CheckoutService:
                 [(k, json.dumps(v)) for k, v in self._created_sessions.items()])
     def create_session(self, email: str, idempotency_key: str) -> dict[str, Any]:
         _check_email_idem(email, idempotency_key)
+        email = email.strip()
         prior = self._created_sessions.get(idempotency_key)
         if prior:
             if prior.get("email") != email:
-                raise InvalidError("idempotency_key reused with different email",
+                raise InvalidError("That checkout attempt was already used for a different email, so nothing was charged. Refresh the page and try again.",
                                    {"field": "idempotency_key"})
             return dict(prior, idempotent_replay=True)
         sess = self.adapter.create_session(email, idempotency_key)

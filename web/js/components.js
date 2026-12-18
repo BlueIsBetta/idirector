@@ -164,9 +164,21 @@
     if (status === 401 || status === 403) return "Sign in as Director first (Settings), then try again.";
     if (status === 404) return "That was not found. Check the id and try again.";
     if (status === 409) return "That step is blocked until its configuration is filled inside iDIRECTOR. Nothing was charged.";
-    // Never render a raw machine code as if it were an explanation.
-    if (!msg || /^[a-z0-9_]+$/.test(msg)) return "Something stopped that step. Nothing was charged or lost.";
-    return msg;
+    if (/load failed|failed to fetch|networkerror|daemon|unhealthy/i.test(msg)) {
+      return "The studio backend is not answering. Your work is safe in this browser — check the connection and try again.";
+    }
+    if (/checkout|stripe|payment/i.test(msg)) {
+      return "Checkout could not start, so nothing was charged. Try again in a moment.";
+    }
+    if (/seat|agentfs|unsafe|path/i.test(msg)) {
+      return "Those teammate files could not be opened that way. Nothing was lost — pick a teammate and try again.";
+    }
+    // Only sentences already written for the buyer pass through; every
+    // other backend/machine message becomes one plain verdict. Raw
+    // codes, paths, env labels, and exception text never render.
+    if (/^(Enter|That email|Those teammate files|Sign in|Paste|Checkout is|That bundle|That key|Demo|Nothing|Your|The studio backend is not answering)/.test(msg)
+        && !/env\.|idempotency|sqlite|\/home\/|HTTP \d|_[a-z]+:/i.test(msg)) return msg;
+    return "Something stopped that step. Nothing was charged or lost.";
   }
 
   function errorCard(error) {

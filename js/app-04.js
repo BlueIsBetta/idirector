@@ -431,6 +431,12 @@
                 } else {
                     basePrompt += 'Complete this task thoroughly and professionally in plain, friendly English.';
                 }
+                // Exact-reply contract (Clara live): minimal prompt
+                // naming the contract; the general thorough/tools
+                // prompt is what produced verbose non-exact replies.
+                var __exactPrompt = (!__isSkeleton && !__isChecklistOrder && window.__exactReplyPrompt)
+                    ? __exactReplyPrompt(task, mate.name) : null;
+                if (__exactPrompt) { basePrompt = __exactPrompt; type = 'general'; }
                 var __routeOpts = function (kind) {
                     if (__isSkeleton) return __skeletonFix.routing()[kind] || {};
                     return type === 'build' ? { timeoutMs: __isChecklistOrder ? 240000 : 90000, maxProviders: 3 } : {};
@@ -521,6 +527,18 @@
                 var toolResult = null;
                 var pulled = pullToolLine(cleanText);
                 if (pulled.tool) { cleanText = pulled.cleaned; toolResult = (window.runToolGuarded ? await window.runToolGuarded(pulled.tool, task) : runTool(pulled.tool)); }
+                if (__exactPrompt && window.__exactReplyNeedsRepair && __exactReplyNeedsRepair(task, cleanText)
+                        && !(window.__cancelledGuard && window.__cancelledGuard(task))) {
+                    logActivity('Exact-reply contract missed by ' + mate.name + ' — one bounded repair retry with the contract restated.', 'info');
+                    try {
+                        var __repairText = await __brainWithLease(__exactPrompt + '\nYour last reply did not match the contract exactly. Reply again with the contract text and nothing else.', 'first');
+                        if (__leaseAlive()) {
+                            cleanText = stripCodeFences(__repairText);
+                            var __pulled2 = pullToolLine(cleanText);
+                            if (__pulled2.tool) cleanText = __pulled2.cleaned;
+                        }
+                    } catch (__repairErr) { /* keep first delivery; grading rules on it honestly */ }
+                }
                 var verified = { ok: true, errors: [] };
                 var asm = null;
                 if (type === 'build') {

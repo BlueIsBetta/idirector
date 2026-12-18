@@ -719,6 +719,9 @@
     // checkout never silently clears the field.
     email.value = S.get().checkoutEmail || "";
     email.oninput = () => { S.state.checkoutEmail = email.value; };
+    email.onkeydown = (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); root.querySelector("#checkout-start").click(); }
+    };
     const showCheckout = (panel, replay) => {
       if (!replay) S.state.checkoutPanel = panel;
       clear(coOut);
@@ -795,7 +798,7 @@
       .map(s => s.name).filter(n => n !== "Director");
     const sel = root.querySelector("#agentfs-seat-select") || el("select", {});
     for (const s of seats) sel.appendChild(el("option", { value: s, text: s }));
-    sel.value = seats.includes(S.get().agentfsSeat) ? S.get().agentfsSeat : "Devon";
+    sel.value = seats.includes(S.get().agentfsSeat) ? S.get().agentfsSeat : (seats[0] || "");
     let requestToken = 0;
     const load = async () => {
       const token = ++requestToken;
@@ -824,8 +827,15 @@
         el("strong", { text: seat + "'s files" }),
       ]));
       if (!r.ok) { body.appendChild(errorCard(r.error)); return; }
-      const files = (r.data && (r.data.files || r.data.entries)) || [];
-      if (!Array.isArray(files) || !files.length) {
+      const files = r.data && (r.data.files || r.data.entries);
+      if (!Array.isArray(files)) {
+        // A malformed answer is a plain stop, never dressed up as
+        // "no files yet" (that would hide lost work).
+        body.appendChild(errorCard({ code: "bad_response",
+          message: "Those teammate files did not come back in a readable shape, so nothing was shown as empty. Your work is not lost — try again." }));
+        return;
+      }
+      if (!files.length) {
         const ul = el("ul", { class: "list" });
         ul.appendChild(emptyState(seat, seat + " has no files yet. Delivered work lands here."));
         body.appendChild(ul);

@@ -483,6 +483,15 @@
         try { if (typeof hasAnyBrainKey === 'function' && hasAnyBrainKey()) return true; } catch (e) {}
         try { if (typeof getBrainConfig === 'function' && getBrainConfig().key) return true; } catch (e) {}
         try { if (typeof getNvidiaConfig === 'function' && getNvidiaConfig().key) return true; } catch (e) {}
+        try { if (typeof getMetaMuseConfig === 'function' && getMetaMuseConfig().key) return true; } catch (e) {}
+        // A seat's own key is a saved brain key too: own-key-only
+        // seats (Clara) must not read Brain Offline in the header.
+        try {
+            if (typeof getTeammateBrains === 'function') {
+                var __own = getTeammateBrains() || {};
+                if (Object.keys(__own).some(function (k) { return __own[k] && __own[k].key; })) return true;
+            }
+        } catch (e) {}
         return false;
     }
     // The badge reports OBSERVED brain state, not saved keys: a saved
@@ -510,7 +519,11 @@
             // key saved it reads unverified until the next call.
             if (rec.at && rec.at > Date.now() + 5 * 60 * 1000)
                 return { state: __brainKeyPresent() ? 'unverified' : 'offline', engine: '', at: 0 };
-            if ((!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && __brainKeyPresent())
+            // Only a stale OFFLINE verdict expires to unverified. A
+            // stale active/fallback record stays as observed, with
+            // its last-answered time shown — never downgraded to
+            // "not verified yet" while the key demonstrably worked.
+            if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && __brainKeyPresent())
                 return { state: 'unverified', engine: '', at: 0 };
             if (!__brainKeyPresent() && rec.state !== 'offline')
                 return { state: 'offline', engine: '', at: 0 };

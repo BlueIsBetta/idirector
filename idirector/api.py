@@ -7,7 +7,7 @@ import os
 import re
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, unquote
 from typing import Any
 
 from .errors import IDirectorError, BlockedError, InvalidError, FailError, UnsafeError
@@ -396,7 +396,12 @@ def make_handler(ctx: AppContext):
 
         def _raw_body(self) -> bytes:
             if getattr(self, "_raw_cache", None) is None:
-                length = int(self.headers.get("Content-Length", "0") or 0)
+                try:
+                    length = int(self.headers.get("Content-Length", "0") or 0)
+                except (TypeError, ValueError):
+                    raise InvalidError("That request could not be read, so nothing was charged or changed. Refresh the page and try again.")
+                if length < 0 or length > 10 * 1024 * 1024:
+                    raise InvalidError("That request was too large to read safely, so nothing was charged or changed.")
                 self._raw_cache = self.rfile.read(length) if length else b""
             return self._raw_cache
 
@@ -405,9 +410,12 @@ def make_handler(ctx: AppContext):
             if not raw:
                 return {}
             try:
-                return json.loads(raw.decode("utf-8"))
+                parsed = json.loads(raw.decode("utf-8"))
             except Exception:
-                raise InvalidError("request body is not valid JSON")
+                raise InvalidError("That request could not be read, so nothing was charged or changed. Refresh the page and try again.")
+            if not isinstance(parsed, dict):
+                raise InvalidError("That request could not be read, so nothing was charged or changed. Refresh the page and try again.")
+            return parsed
 
         def _token(self) -> str | None:
             auth = self.headers.get("Authorization", "")
@@ -436,7 +444,7 @@ def make_handler(ctx: AppContext):
             except IDirectorError as e:
                 self._err(e)
             except Exception as e:
-                self._send_json(500, {"ok": False, "error": {"code": "server_error", "message": str(e)}})
+                self._send_json(500, {"ok": False, "error": {"code": "server_error", "message": "Something stopped that step inside iDIRECTOR. Nothing was charged or lost — try again in a moment."}})
 
         def do_POST(self) -> None:
             try:
@@ -444,7 +452,7 @@ def make_handler(ctx: AppContext):
             except IDirectorError as e:
                 self._err(e)
             except Exception as e:
-                self._send_json(500, {"ok": False, "error": {"code": "server_error", "message": str(e)}})
+                self._send_json(500, {"ok": False, "error": {"code": "server_error", "message": "Something stopped that step inside iDIRECTOR. Nothing was charged or lost — try again in a moment."}})
 
         def do_PUT(self) -> None:
             try:
@@ -452,7 +460,7 @@ def make_handler(ctx: AppContext):
             except IDirectorError as e:
                 self._err(e)
             except Exception as e:
-                self._send_json(500, {"ok": False, "error": {"code": "server_error", "message": str(e)}})
+                self._send_json(500, {"ok": False, "error": {"code": "server_error", "message": "Something stopped that step inside iDIRECTOR. Nothing was charged or lost — try again in a moment."}})
 
         # ---- static ----
         def _serve_static(self, path: str) -> bool:
@@ -480,7 +488,15 @@ def make_handler(ctx: AppContext):
             if self._serve_static(path):
                 return
             if path == "/api/health":
-                self._ok({"status": "ok", "schema_version": "1.0"})
+                checkout_open = ctx.checkout is not None
+                self._ok({
+                    "status": "ok", "schema_version": "1.0",
+                    "backend": "answering",
+                    "checkout_open": checkout_open,
+                    "message": ("The studio backend is answering and checkout is open."
+                                if checkout_open else
+                                "The studio backend is answering, but checkout is not open yet — its configuration is not filled inside iDIRECTOR. Nothing is charged."),
+                })
                 return
             self._require_auth()  # every other /api GET needs a Director session
             if path == "/api/state":
@@ -513,7 +529,7 @@ def make_handler(ctx: AppContext):
                 return
             m = AGENTFS_RE.match(path)
             if m:
-                seat = m.group(1)
+                seat = unquote(m.group(1))
                 self._ok({"seat": seat, "files": ctx.agentfs.list_files(seat)})
                 return
             m = BUNDLE_RE.match(path)
@@ -546,7 +562,7 @@ def make_handler(ctx: AppContext):
             if path == "/api/events":
                 self._ok(ctx.events.list())
                 return
-            self._send_json(404, {"ok": False, "error": {"code": "not_found", "message": path}})
+            self._send_json(404, {"ok": False, "error": {"code": "not_found", "message": "That was not found. Check it and try again."}})
 
         # ---- POST ----
         def _handle_post(self) -> None:
@@ -571,7 +587,7 @@ def make_handler(ctx: AppContext):
                     _missing = list(ctx.checkout_missing_labels
                                     or [ctx.checkout_blocked_reason])
                     raise BlockedError(
-                        "checkout not configured; missing: " + ", ".join(_missing),
+                        "Checkout is not open yet — it is not configured inside iDIRECTOR yet. Nothing was charged.",
                         field=ctx.checkout_blocked_reason, missing=_missing)
                 self._ok(ctx.checkout.create_session(
                     body.get("email"), body.get("idempotency_key") or self.headers.get("Idempotency-Key")), status=201)
@@ -581,7 +597,7 @@ def make_handler(ctx: AppContext):
                     _missing = list(ctx.checkout_missing_labels
                                     or [ctx.checkout_blocked_reason])
                     raise BlockedError(
-                        "checkout not configured; missing: " + ", ".join(_missing),
+                        "Checkout is not open yet — it is not configured inside iDIRECTOR yet. Nothing was charged.",
                         field=ctx.checkout_blocked_reason, missing=_missing)
                 sig = self.headers.get("Stripe-Signature") or self.headers.get("X-Stub-Signature")
                 self._ok(ctx.checkout.handle_webhook(self._raw_body(), sig))
@@ -701,7 +717,7 @@ def make_handler(ctx: AppContext):
                     raise InvalidError("key required", {"field": "key"})
                 self._ok(ctx.license.activate(key))
                 return
-            self._send_json(404, {"ok": False, "error": {"code": "not_found", "message": path}})
+            self._send_json(404, {"ok": False, "error": {"code": "not_found", "message": "That was not found. Check it and try again."}})
 
         # ---- PUT ----
         def _handle_put(self) -> None:
@@ -718,19 +734,20 @@ def make_handler(ctx: AppContext):
                 return
             m = AGENTFS_RE.match(path)
             if m:
-                seat = m.group(1)
+                seat = unquote(m.group(1))
                 files = body.get("files")
                 if not isinstance(files, list):
                     raise InvalidError("files must be a list", {"field": "files"})
                 owner = body.get("owner", seat)
-                out = []
                 for f in files:
                     if not isinstance(f, dict) or "path" not in f or "content" not in f:
-                        raise InvalidError("each file requires path and content")
+                        raise InvalidError("Each file needs a path and its content, so nothing was written. Check the list and try again.")
+                out = []
+                for f in files:
                     out.append(ctx.agentfs.put_file(seat, f["path"], f["content"], owner=owner))
                 self._ok({"seat": seat, "files": out})
                 return
-            self._send_json(404, {"ok": False, "error": {"code": "not_found", "message": path}})
+            self._send_json(404, {"ok": False, "error": {"code": "not_found", "message": "That was not found. Check it and try again."}})
 
     return Handler
 

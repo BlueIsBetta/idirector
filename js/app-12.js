@@ -17,9 +17,24 @@
     var syncTimer = null;
     var syncing = false;
 
+    var DEFAULT_DAEMON_URL = 'http://127.0.0.1:7331';
+    function isLoopbackUrl(u) {
+        try {
+            var p = new URL(u);
+            return (p.protocol === 'http:' || p.protocol === 'https:') &&
+                (p.hostname === '127.0.0.1' || p.hostname === 'localhost' || p.hostname === '::1' || p.hostname === '[::1]');
+        } catch (e) { return false; }
+    }
     function baseUrl() {
-        try { return (localStorage.getItem(URL_KEY) || 'http://127.0.0.1:7331').replace(/\/+$/, ''); }
-        catch (e) { return 'http://127.0.0.1:7331'; }
+        // The pairing token and secret values move only over loopback.
+        // A stored non-local address is ignored, never contacted.
+        try {
+            var stored = (localStorage.getItem(URL_KEY) || DEFAULT_DAEMON_URL).replace(/\/+$/, '');
+            return isLoopbackUrl(stored) ? stored : null;
+        } catch (e) { return DEFAULT_DAEMON_URL; }
+    }
+    function localCopyDetail() {
+        return 'Your teammate files are safe in this browser (the local copy is active) and will sync when the helper on this computer is running and paired.';
     }
     function token() { try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
     function loadBase() {
@@ -32,27 +47,48 @@
         return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
     }
     async function api(method, path, body) {
+        if (!baseUrl()) {
+            throw new Error('That helper address is not on this computer, so nothing was sent there.');
+        }
         var headers = { 'Content-Type': 'application/json' };
         if (token()) headers['Authorization'] = 'Bearer ' + token();
-        var r = await fetch(baseUrl() + path, {
-            method: method, headers: headers,
-            body: body === undefined ? undefined : JSON.stringify(body)
-        });
+        var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+        var r;
+        try {
+            r = await fetch(baseUrl() + path, {
+                method: method, headers: headers,
+                signal: ctrl ? ctrl.signal : undefined,
+                body: body === undefined ? undefined : JSON.stringify(body)
+            });
+        } catch (e) {
+            throw new Error('The helper on this computer is not answering.');
+        } finally { if (timer) clearTimeout(timer); }
         var text = await r.text();
         var json = null;
         try { json = JSON.parse(text); } catch (e) { /* non-JSON */ }
-        if (!r.ok) throw new Error((json && json.error) || ('daemon HTTP ' + r.status));
+        if (!r.ok) throw new Error(r.status === 401 || r.status === 403
+            ? 'The helper on this computer refused that pairing token. Pair again, then sync.'
+            : 'The helper on this computer stopped that step. Nothing was lost.');
+        if (!json || typeof json !== 'object') {
+            throw new Error('The helper on this computer sent an answer iDIRECTOR could not read. Nothing was lost.');
+        }
         return json;
     }
     async function probe() {
         try {
             var h = await api('GET', '/v1/health');
+            if (!h || (h.status !== 'ok' && !h.version)) {
+                throw new Error('not the iDIRECTOR helper');
+            }
             state.status = token() ? 'paired' : 'found-unpaired';
-            state.detail = 'daemon v' + h.version + ' at ' + baseUrl();
+            state.detail = token()
+                ? 'Paired with the helper on this computer. Teammate files sync to disk here.'
+                : 'The helper on this computer is running but not paired yet. Paste the pairing token to sync teammate files to disk.';
             return true;
         } catch (e) {
             state.status = 'offline';
-            state.detail = 'IndexedDB copy active — syncs when the daemon returns';
+            state.detail = localCopyDetail();
             return false;
         }
     }
@@ -78,24 +114,29 @@
             files[path] = { content: bundle.files[path], baseHash: base[id + '/' + path] };
         }
         var pushed = await api('POST', '/v1/agents/' + id + '/sync', { files: files });
+        if (!pushed || typeof pushed !== 'object' || Array.isArray(pushed)) {
+            throw new Error('sync answer unreadable');
+        }
+        var conflictList = Array.isArray(pushed.conflicts) ? pushed.conflicts : [];
         var conflicts = 0;
-        for (var i = 0; i < (pushed.conflicts || []).length; i++) {
-            var c = pushed.conflicts[i];
-            if (c.daemonContent !== undefined) {
-                try { await AgentFS.write(name, c.path + '.conflict-daemon', c.daemonContent); } catch (e) { /* surfaced via count */ }
+        for (var i = 0; i < conflictList.length; i++) {
+            var c = conflictList[i];
+            if (c && typeof c.path === 'string' && typeof c.daemonContent === 'string') {
+                try { await AgentFS.write(name, c.path + '.conflict-daemon', c.daemonContent); conflicts++; }
+                catch (e) { /* not counted as preserved: the verdict stays honest */ }
             }
-            conflicts++;
         }
         // Pull: daemon files the browser has not changed since base.
-        var manifest = pushed.manifest || {};
+        var manifest = (pushed.manifest && typeof pushed.manifest === 'object') ? pushed.manifest : {};
         for (var p in manifest) {
             var localHash = bundle.files[p] !== undefined ? await sha256(bundle.files[p]) : null;
             if (localHash === manifest[p].sha256) { base[id + '/' + p] = manifest[p].sha256; continue; }
             var baseHash = base[id + '/' + p];
             var localUnchanged = (localHash === null && baseHash === undefined) || localHash === baseHash;
-            var conflicted = (pushed.conflicts || []).some(function (c) { return c.path === p; });
+            var conflicted = conflictList.some(function (c) { return c && c.path === p; });
             if (localUnchanged && !conflicted) {
                 var got = await api('GET', '/v1/agents/' + id + '/file?path=' + encodeURIComponent(p));
+                if (!got || typeof got.content !== 'string') continue;
                 await AgentFS.write(name, p, got.content);
                 base[id + '/' + p] = got.sha256;
             } else if (!conflicted && localHash !== null) {
@@ -120,11 +161,11 @@
             state.status = 'synced';
             state.conflicts = conflicts;
             state.lastSync = new Date().toISOString();
-            state.detail = seats.length + ' seats synced with ' + baseUrl() +
-                (conflicts ? ' · ' + conflicts + ' conflict(s) preserved as .conflict-daemon files' : ' · no conflicts');
+            state.detail = seats.length + ' teammates synced with the helper on this computer' +
+                (conflicts ? ' · ' + conflicts + ' conflict(s) kept beside the original file for you to merge' : ' · no conflicts') + '.';
         } catch (e) {
             state.status = 'offline';
-            state.detail = 'sync failed (' + e.message + ') — IndexedDB copy active';
+            state.detail = 'Sync did not finish. ' + localCopyDetail();
         } finally {
             syncing = false;
             renderPanel();
@@ -155,9 +196,9 @@
             if (token()) {
                 try {
                     await api('POST', '/v1/agents/' + slug(seat) + '/secrets', { path: path, name: name, value: value });
-                    state.detail = 'secret ' + name + ' vaulted in daemon (names only returned)';
+                    state.detail = 'Secret ' + name + ' saved in the vault on this computer (only its name ever comes back).';
                 } catch (e) {
-                    state.detail = 'daemon vault write failed (' + e.message + ') — browser vault copy kept';
+                    state.detail = 'That secret was kept in this browser\'s vault only — the helper on this computer did not answer. Nothing was shown or sent anywhere else.';
                 }
                 renderPanel();
             }
@@ -183,15 +224,17 @@
         }
         var statusColor = state.status === 'synced' || state.status === 'paired' ? 'text-emerald-300'
             : state.status === 'offline' ? 'text-amber-300' : 'text-slate-300';
+        var statusLabel = { synced: 'Synced', paired: 'Paired', 'found-unpaired': 'Running, not paired',
+            offline: 'Browser copy active', unknown: 'Checking…' }[state.status] || 'Checking…';
         panel.innerHTML =
-            '<p class="text-xs font-semibold text-white mb-1">Local daemon — true filesystem on disk</p>' +
+            '<p class="text-xs font-semibold text-white mb-1">Helper on this computer — teammate files on disk</p>' +
             '<p class="text-[11px] text-slate-400 mb-2">Run <span class="font-mono">idirector-daemon start</span> on your computer, then ' +
             '<span class="font-mono">idirector-daemon pair</span> and paste the pairing token. Agent folders live at ' +
             '<span class="font-mono">~/.idirector/agents/&lt;seat&gt;/.mote</span>. No daemon? IndexedDB copy keeps working and syncs later.</p>' +
-            '<p class="text-[11px] mb-2"><span class="' + statusColor + ' font-semibold">' + esc(state.status) + '</span>' +
+            '<p class="text-[11px] mb-2"><span class="' + statusColor + ' font-semibold">' + esc(statusLabel) + '</span>' +
             ' <span class="text-slate-400">' + esc(state.detail) + '</span></p>' +
             '<div class="flex flex-wrap gap-2 items-center">' +
-            '<input id="agentdaemon-url" value="' + esc(baseUrl()) + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="Daemon URL">' +
+            '<input id="agentdaemon-url" value="' + esc(baseUrl() || DEFAULT_DAEMON_URL) + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="Daemon URL">' +
             '<input id="agentdaemon-token" type="password" placeholder="pairing token" autocomplete="off" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-slate-200 w-[210px]" aria-label="Pairing token">' +
             '<button onclick="AgentDaemon.connectFromPanel()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Connect + sync</button>' +
             '<button onclick="AgentDaemon.syncNow()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Sync now</button>' +
@@ -203,6 +246,12 @@
         syncNow: syncNow,
         status: function () { return Object.assign({}, state); },
         connect: async function (url, tok) {
+            if (url && !isLoopbackUrl(url.replace(/\/+$/, ''))) {
+                state.status = 'offline';
+                state.detail = 'That address is not on this computer, so iDIRECTOR will not send the pairing token or secrets there. Use the local helper address (127.0.0.1 or localhost). ' + localCopyDetail();
+                renderPanel();
+                return Object.assign({}, state);
+            }
             try {
                 if (url) localStorage.setItem(URL_KEY, url.replace(/\/+$/, ''));
                 if (tok) sessionStorage.setItem(TOKEN_KEY, tok);
@@ -219,8 +268,9 @@
         },
         disconnect: function () {
             try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) {}
+            clearTimeout(syncTimer);
             state.status = 'offline';
-            state.detail = 'disconnected — IndexedDB copy active';
+            state.detail = 'Disconnected. ' + localCopyDetail();
             renderPanel();
             return Object.assign({}, state);
         },
