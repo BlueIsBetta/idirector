@@ -799,7 +799,7 @@
                 var task = window.iDirector.createDispatch(seat + ' landing: ' + String(order).slice(0, 55),
                     'Your seat part of a premium landing page build. ' + spec[1] + '\nReply under 1200 characters, concrete and usable by the aggregation builder. No invented business facts; unknowns stay labeled unknown. No code bundle from you in this step.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 1500),
                     seat, spec[0]);
-                task.planRole = 'landing-seat'; task.originalOrder = String(order || '');
+                task.planRole = 'landing-seat'; task.landingChain = true; task.originalOrder = String(order || '');
                 task.handoffFrom = 'Operator'; task.handoffTo = 'Finn';
                 created.push(task);
             });
@@ -825,31 +825,31 @@
                     + '\n\nSeat outputs:\n' + seatOutputs.slice(0, 16000)
                     + (round > 1 ? '\n\nPrevious bundle DENIED. Critique:\n' + critiqueText.slice(0, 4000) + '\nPrevious delivery verbatim:\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 16000) : '')
                     + '\n\nARTIFACT LAW: return ONLY the exact <<<BUNDLE {...}>>> envelope, first line the BUNDLE line, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["README.md","index.html","styles.css","app.js"]}, then <<<FILE README.md>>>, <<<FILE index.html>>>, <<<FILE styles.css>>>, <<<FILE app.js>>> blocks and <<<END BUNDLE>>>. No prose outside the envelope, no markdown fences, no CDN, no external images/fonts, no manifest/hashes (app computes them).'
-                    + '\nPage requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). README states unknowns and contains the lines: pass - landing page bundle delivered. all tests ran clean - self-check listed. Self-check syntax before output.',
+                    + '\nVISUAL BAR (functional-but-plain FAILS): better than a typical template/agency page — striking hero composition, layered gradients/shapes, strong type hierarchy, generous spacing, polished cards/buttons/hover states, cohesive palette, motion where tasteful. Design seats own this bar. Page requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). README states unknowns and contains the lines: pass - landing page bundle delivered. all tests ran clean - self-check listed. Self-check syntax before output.',
                     'Finn', 'Build project bundle');
-                buildTask.planRole = 'build'; buildTask.originalOrder = String(order || '');
+                buildTask.planRole = 'build'; buildTask.landingChain = true; buildTask.originalOrder = String(order || '');
                 buildTask.requireBundle = true; buildTask.deliveryKind = 'bundle'; buildTask.approvalChair = true;
                 buildTask.handoffFrom = 'Operator'; buildTask.handoffTo = 'Devon';
                 await window.iDirector.runDispatch(buildTask.id);
                 buildReview = reviewFor(buildTask);
-                if (buildReview && (buildReview.status === 'approved' || buildReview.approvalChair)) break;
+                if (buildReview && (buildReview.status === 'approved' || (buildReview.status === 'pending' && buildReview.approvalChair))) break;
                 if (round >= 3) break;
                 var critiqueTask = window.iDirector.createDispatch('Landing critique round ' + round + ': ' + String(order).slice(0, 45),
                     'Critique the DENIED landing bundle on exact evidence. Gate errors: ' + ((buildReview && buildReview.checkErrors) || []).join(' | ')
                     + '\nName exact fixes. End with PATCH_PLAN JSON one line. No code. Claim no device test.\n\nDenied delivery (truncated):\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 10000),
                     'Devon', 'Test a build and list failures');
-                critiqueTask.planRole = 'qa'; critiqueTask.originalOrder = String(order || '');
+                critiqueTask.planRole = 'qa'; critiqueTask.landingChain = true; critiqueTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(critiqueTask.id);
                 var cr = reviewFor(critiqueTask);
                 critiqueText = String(cr ? cr.content || '' : '').slice(0, 5000);
             }
             var qaNote = '';
-            if (buildReview && (buildReview.status === 'approved' || buildReview.approvalChair)) {
+            if (buildReview && (buildReview.status === 'approved' || (buildReview.status === 'pending' && buildReview.approvalChair))) {
                 var qaTask = window.iDirector.createDispatch('Landing QA: ' + String(order).slice(0, 55),
                     'Check the approved landing bundle evidence against the order. Bundle files: ' + (((buildReview.bundle || {}).files || []).map(function (f) { return f.path; }).join(', ') || 'see delivery')
-                    + '. Report what evidence proves, what is unproven (mobile render, publish), exact next test. Claim NO device/browser test you did not run. No invented facts.\n\nDirector order: ' + order,
+                    + '. Grade VISUAL rubric explicitly: hero impact, hierarchy, palette cohesion, spacing, card/button polish, template-plain or premium verdict — plain fails. Report what evidence proves, what is unproven (mobile render, publish), exact next test. Claim NO device/browser test you did not run. No invented facts.\n\nDirector order: ' + order,
                     'Devon', 'Test a build and list failures');
-                qaTask.planRole = 'qa'; qaTask.originalOrder = String(order || '');
+                qaTask.planRole = 'qa'; qaTask.landingChain = true; qaTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(qaTask.id);
                 var qr = reviewFor(qaTask);
                 qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + '.';

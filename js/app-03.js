@@ -2798,7 +2798,7 @@
             // a report is NOT artifact proof — the build delivery and
             // the Director device run decide that.
             var planRole = review.planRole || (task && task.planRole) || '';
-            if ((planRole === 'spec' || planRole === 'qa') && !((task && task.requireBundle) || review.requireBundle)) {
+            if ((planRole === 'spec' || planRole === 'qa' || planRole === 'landing-seat') && !((task && task.requireBundle) || review.requireBundle)) {
                 var reportText = String(review.content || '').trim();
                 var __exactPlan = __exactReplyVerdict(task, reportText);
                 var reportOk = (__exactPlan.contract ? __exactPlan.exact : (reportText.length >= 40 && !__proseStub(reportText))) && (__exactPlan.exact || !/i cannot produce|let me think|reasoning dump/i.test(reportText));

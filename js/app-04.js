@@ -303,7 +303,7 @@
                 __isLora = __isDist = __isTenant = __isOptimize = __isIngest = __isWorkflow = __isSandbox = __isRag = __isCapstone = __isSafety = __isInference = __isEval = __isScaling = __isTransformer = __isDataset = __isOffline = __isRealtime = __isAuth = __isCalculator = false;
                 task.skeleton = '';
             }
-            if (task.allSeatFanOut && !__isChecklistOrder) {
+            if ((task.allSeatFanOut || task.landingChain) && !__isChecklistOrder) {
                 /* Explicit all-15-seat order: each seat does its own
                    part; single-seat skeleton routing (Finn wording)
                    must not hijack the other 14 jobs. */
