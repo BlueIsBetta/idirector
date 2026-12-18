@@ -3958,6 +3958,7 @@
             var all = getTeammateBrains();
             var m = (model && String(model).indexOf('deepseek/') !== 0 && DEAD_NVIDIA_MODELS.indexOf(model) === -1) ? model : DEFAULT_MODEL;
             if (model && String(model).indexOf('deepseek/') === 0) key = '';
+            if (!String(key || '').trim()) key = (all[name] && all[name].key) || ''; // empty Save keeps saved key; vault-only key stays vault-only
             all[name] = { key: String(key || '').trim(), model: m, provider: providerForModel(m) };
             try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
         }
@@ -4069,7 +4070,7 @@
                 + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(seatBrainChainText('Assistant')) + '</div>'
                 + '<div class="text-[11px] text-slate-400 mt-1">Assistant runs its assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
                 + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
-                + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-assistant" value="' + esc(own.key || '') + '" placeholder="Paste Assistant\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
+                + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-assistant" name="tm-key-assistant" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Assistant own API key" placeholder="' + (own.key ? 'Saved - paste to replace' : 'Paste Assistant\'s free key') + '" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                 + '<select id="tm-model-assistant" aria-label="Assistant own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                 + teammateModelOptions(own.model || m.model) + '</select>'
                 + '<button onclick="saveAssistantBrainFromRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
@@ -4089,7 +4090,7 @@
                     + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(seatBrainChainText(m.name)) + '</div>'
                     + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' runs the assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
                     + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
-                    + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
+                    + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" name="tm-key-' + i + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Teammate own API key" placeholder="' + (own.key ? 'Saved - paste to replace' : 'Paste ' + esc(m.name) + '\'s free key') + '" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                     + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
@@ -4142,7 +4143,7 @@
             const keyEl = document.getElementById('brain-api-key');
             const modelEl = document.getElementById('brain-model-select');
             const statusEl = document.getElementById('brain-status-line');
-            if (keyEl) keyEl.value = brain.key || '';
+            if (keyEl) keyEl.value = ''; // saved key never repopulated into DOM; empty Save keeps it, Clear Key removes it
             if (modelEl) modelEl.value = brain.model || DEFAULT_MODEL;
             if (modelEl && !modelEl.value) modelEl.value = DEFAULT_MODEL;
             appState.apiKey = brain.key || '';
@@ -4164,12 +4165,12 @@
                 : 'NVIDIA brain is the recommended default and is tried first. Each seat runs its assigned NVIDIA brain, then its backup NVIDIA brain, then the Gemini backup, then an own key last. Meta is an own-key last resort only, never part of the shared chain. Pick a different preferred brain and your choice will be kept.';
             const mm = getMetaMuseConfig();
             const mmKeyEl = document.getElementById('metamuse-api-key');
-            if (mmKeyEl) mmKeyEl.value = mm.key || '';
+            if (mmKeyEl) mmKeyEl.value = '';
             const mmStatusEl = document.getElementById('metamuse-status-line');
             if (mmStatusEl) mmStatusEl.innerText = mm.key ? 'Meta own-key saved in this browser (last resort only).' : 'No Meta Muse key saved in this browser yet.';
             const nv = getNvidiaConfig();
             const nvKeyEl = document.getElementById('nvidia-api-key');
-            if (nvKeyEl) nvKeyEl.value = nv.key || '';
+            if (nvKeyEl) nvKeyEl.value = '';
             const nvStatusEl = document.getElementById('nvidia-status-line');
             if (nvStatusEl) nvStatusEl.innerText = nv.key ? 'NVIDIA key saved in this browser.' : 'No NVIDIA key saved in this browser yet.';
             const badgeEl = document.getElementById('brain-provider-badge');
@@ -4193,7 +4194,7 @@
         }
 
         function saveApiKey() {
-            const key = document.getElementById('brain-api-key').value.trim();
+            const key = document.getElementById('brain-api-key').value.trim() || getBrainConfig().key || '';
             const model = document.getElementById('brain-model-select').value || DEFAULT_MODEL;
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: key, model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
             appState.apiKey = key;
@@ -4421,8 +4422,8 @@
         // Meta Muse provider actions (round 23)
         function saveMetaMuseKey() {
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
-            const key = document.getElementById('metamuse-api-key').value.trim();
             const mm = getMetaMuseConfig();
+            const key = document.getElementById('metamuse-api-key').value.trim() || mm.key || '';
             try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: key, model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
             const statusEl = document.getElementById('metamuse-status-line');
             if (statusEl) statusEl.innerText = key ? 'Meta own-key saved in this browser (last resort only).' : 'No Meta Muse key saved in this browser yet.';
@@ -4487,8 +4488,8 @@
         // NVIDIA provider actions (round 25)
         function saveNvidiaKey() {
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
-            const key = document.getElementById('nvidia-api-key').value.trim();
             const nv = getNvidiaConfig();
+            const key = document.getElementById('nvidia-api-key').value.trim() || nv.key || '';
             try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: key, model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
             const statusEl = document.getElementById('nvidia-status-line');
             if (statusEl) statusEl.innerText = key ? 'NVIDIA key saved in this browser.' : 'No NVIDIA key saved in this browser yet.';

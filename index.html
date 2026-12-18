@@ -421,7 +421,7 @@
                         <h4 class="text-xs font-bold text-slate-200 mb-1">NVIDIA — free via build.nvidia.com</h4>
                         <p class="text-[11px] text-slate-400">NVIDIA is the team brain: every seat runs its assigned NVIDIA brain first. The key is free to create for API testing, and the NVIDIA models run on the free tier. Get the key: <span class="text-slate-200">1) Open build.nvidia.com and sign in. 2) Go to API keys and generate a key. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
                         <div class="flex space-x-2 mt-3">
-                            <input type="password" id="nvidia-api-key" placeholder="NVIDIA key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
+                            <input type="password" id="nvidia-api-key" name="nvidia-api-key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="NVIDIA API key" data-key-label="NVIDIA_API_KEY" placeholder="NVIDIA key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveNvidiaKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
                             <button onclick="testNvidiaKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Test</button>
                             <button onclick="clearNvidiaKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
@@ -434,7 +434,7 @@
                     <div>
                         <label class="block text-xs font-medium text-slate-300 mb-1.5">API Key (Google Gemini — overall fallback)</label>
                         <div class="flex space-x-2">
-                            <input type="password" id="brain-api-key" placeholder="AIzaSy..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
+                            <input type="password" id="brain-api-key" name="brain-api-key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Gemini API key" data-key-label="GEMINI_API_KEY" placeholder="AIzaSy..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveApiKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
                             <button onclick="testGeminiKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Test</button>
                             <button onclick="clearApiKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
@@ -493,7 +493,7 @@
                         <h4 class="text-xs font-bold text-slate-200 mb-1">Meta Muse — optional, paid per use (last resort)</h4>
                         <p class="text-[11px] text-slate-400">Add your own Meta key only if you want Meta available after the free NVIDIA and Gemini brains. Without your key, Meta is not used. The key is free to create, but Meta bills API calls per token and advertises no free call allowance — calls are not free, so the free NVIDIA and Gemini brains stay the no-cost story. Get the key: <span class="text-slate-200">1) Open dev.meta.ai, go to the Model API dashboard, then API keys. 2) Create an API key and copy it. 3) Paste it below and tap Save, then Test</span> — one tiny call that says whether it works. Nothing here is ever saved in the app files — only in this browser.</p>
                         <div class="flex space-x-2 mt-3">
-                            <input type="password" id="metamuse-api-key" placeholder="Meta Muse key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
+                            <input type="password" id="metamuse-api-key" name="metamuse-api-key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Meta Muse API key" data-key-label="METAMUSE_API_KEY" placeholder="Meta Muse key..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveMetaMuseKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
                             <button onclick="testMetaMuseKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Test</button>
                             <button onclick="clearMetaMuseKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
@@ -1112,7 +1112,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-notes1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261218-notes1-retry&quot;><\/scr'+'ipt>')}"></script>
+<script src="js/app-03.js?v=20261218-securefill1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261218-securefill1-retry&quot;><\/scr'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1136,7 +1136,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 
 <script src="js/app-07.js?v=20261218-bootfix1"></script>
 
-<script src="js/app-08.js?v=20261218-license-entry1"></script>
+<script src="js/app-08.js?v=20261218-securefill1"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>

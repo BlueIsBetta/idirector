@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12233031,
+  "total_bytes_listed": 12234271,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -562,8 +562,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 101652,
-      "sha256": "3679845ac6cb6cd7e41b4b414837459326170527584386e571f06e279d260825"
+      "bytes": 102142,
+      "sha256": "5d1b230e9968422660b272b59386ca926de44643d50a478f78187c9a3486d326"
     },
     {
       "path": "js/app-01.js",
@@ -577,8 +577,8 @@
     },
     {
       "path": "js/app-03.js",
-      "bytes": 505647,
-      "sha256": "4d40b83682d48f23f2bb870e29dbb3248dd341168eefdd21163d64e606110579"
+      "bytes": 506210,
+      "sha256": "dd6dcc7f964c20efe4860ce342a7862dab8407117a5c72f3fb3fbfdf46776919"
     },
     {
       "path": "js/app-04.js",
@@ -602,8 +602,8 @@
     },
     {
       "path": "js/app-08.js",
-      "bytes": 30988,
-      "sha256": "32bdec17ebacf4b68eab8c277435e731d5f781ab057e18842f7a918b0b01cd4d"
+      "bytes": 31069,
+      "sha256": "c7023e98639bb4e20923b2835253f643101b21e2ed0b5f823ba1a02f2556ce02"
     },
     {
       "path": "js/app-09.js",
@@ -1042,8 +1042,8 @@
     },
     {
       "path": "web/index.html",
-      "bytes": 23364,
-      "sha256": "d7aa8e7641a2c2032f95296e05f95a8f1e16a4f1a76318b31484977665137115"
+      "bytes": 23470,
+      "sha256": "18c84ba72fdce42fdb453d363cbf6a6ddf5c1d92d5750479afab193fdcfd5ccc"
     },
     {
       "path": "web/js/api.js",
