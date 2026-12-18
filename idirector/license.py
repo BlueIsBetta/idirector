@@ -80,10 +80,16 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
     # malformed even when the server secret is absent — never
     # misreported as server_not_configured/unreachable.
     try:
-        payload = json.loads(_b64url_decode(m.group(1)))
+        payload_bytes = _b64url_decode(m.group(1))
+        payload = json.loads(payload_bytes)
         given = _b64url_decode(m.group(2))
     except Exception:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    # Canonical base64url only: a 32-byte signature encodes to 43 chars
+    # whose last char carries 2 unused bits, so non-canonical variants
+    # decode to identical bytes and must not verify as a different key.
+    if _b64url(payload_bytes) != m.group(1) or _b64url(given) != m.group(2):
+        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     if not isinstance(payload, dict) or len(given) != 32:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
     if s is None:

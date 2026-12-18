@@ -50,6 +50,11 @@
             if (payload.p !== 'idirector' || payload.e !== 'studio-command') return 'wrong_product';
             if (payload.term !== 'perpetual' || ('exp' in payload)) return 'malformed';
             try { if (dec(parts[2]).length !== 32) return 'malformed'; } catch (e) { return 'malformed'; }
+            // Canonical base64url only: 32-byte sig = 43 chars, last char
+            // index must be a multiple of 4 (2 unused bits zero), else a
+            // changed last character decodes to the identical signature.
+            var b64chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+            if (parts[2].length !== 43 || b64chars.indexOf(parts[2].charAt(42)) % 4 !== 0) return 'malformed';
             return null;
         }
         function licenseLoad() {
