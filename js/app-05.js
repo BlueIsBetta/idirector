@@ -809,17 +809,17 @@
                 return '### ' + t.assignee + ' (' + t.status + (r ? '/' + r.status : '/no review') + ')\n' + String(r ? r.content || '' : '(no delivery)').slice(0, 1400);
             }).join('\n\n');
             var doneCount = created.filter(function (t) { return t.status === 'done'; }).length;
-            opLog('Landing seats finished: ' + doneCount + '/15 done. Finn aggregating bundle.');
+            opLog('Landing seats finished: ' + doneCount + '/3 prose seats done. Finn aggregating bundle.');
             var buildReview = null, critiqueText = '';
             for (var round = 1; round <= 3; round++) {
                 var buildTask = window.iDirector.createDispatch(
                     (round > 1 ? 'Landing patch round ' + round + ': ' : 'Landing page bundle: ') + String(order).slice(0, 55),
-                    'Aggregate the 15 seat outputs below into ONE premium landing page bundle. Director order (verbatim): ' + order
+                    'Aggregate the five-seat team outputs below into ONE premium landing page bundle. Director order (verbatim): ' + order
                     + '\nAssistant augmentation:\n' + String(augmented).slice(0, 1200)
                     + '\n\nSeat outputs:\n' + seatOutputs.slice(0, 16000)
                     + (round > 1 ? '\n\nPrevious bundle DENIED. Critique:\n' + critiqueText.slice(0, 4000) + '\nPrevious delivery verbatim:\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 16000) : '')
                     + '\n\nARTIFACT LAW: return ONLY the exact <<<BUNDLE {...}>>> envelope, first line the BUNDLE line, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["README.md","index.html","styles.css","app.js"]}, then <<<FILE README.md>>>, <<<FILE index.html>>>, <<<FILE styles.css>>>, <<<FILE app.js>>> blocks and <<<END BUNDLE>>>. No prose outside the envelope, no markdown fences, no CDN, no external images/fonts, no manifest/hashes (app computes them).'
-                    + '\nVISUAL BAR (functional-but-plain FAILS): better than a typical template/agency page — striking hero composition, layered gradients/shapes, strong type hierarchy, generous spacing, polished cards/buttons/hover states, cohesive palette, motion where tasteful. Design seats own this bar. Page requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). README states unknowns and contains the lines: pass - landing page bundle delivered. all tests ran clean - self-check listed. Self-check syntax before output.',
+                    + '\nVISUAL BAR (functional-but-plain FAILS): better than a typical template/agency page — striking hero composition, layered gradients/shapes, strong type hierarchy, generous spacing, polished cards/buttons/hover states, cohesive palette, motion where tasteful. Design seats own this bar. Page requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). Unknowns labeled in page. Self-check syntax before output. Exactly 3 files.',
                     'Finn', 'Build project bundle');
                 buildTask.planRole = 'build'; buildTask.landingChain = true; buildTask.originalOrder = String(order || '');
                 buildTask.requireBundle = true; buildTask.deliveryKind = 'bundle'; buildTask.approvalChair = true;
@@ -849,7 +849,7 @@
                 qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + '.';
             }
             window.__lastLandingChain.build = buildReview ? { status: buildReview.status, approvalChair: !!buildReview.approvalChair, checkErrors: buildReview.checkErrors || [], bundle: buildReview.bundle || null } : null;
-            var report = 'Landing chain: Assistant augmented, Operator dispatched 15 seats (' + doneCount + '/15 done), Finn bundle ' + (buildReview ? buildReview.status + (buildReview.approvalChair ? ' (Approval Chair)' : '') : 'no review') + '.' + qaNote + ' Publish/mobile render still require live evidence.';
+            var report = 'Landing chain: Assistant augmented, Operator dispatched the five-seat team (' + doneCount + '/3 prose seats done), Finn bundle ' + (buildReview ? buildReview.status + (buildReview.approvalChair ? ' (Approval Chair)' : '') : 'no review') + '.' + qaNote + ' Publish/mobile render still require live evidence.';
             opLog(report); opSetReport(report);
             if (window.logFeed) logFeed('decision', 'Operator', report, null, buildReview ? buildReview.id : null);
         }
