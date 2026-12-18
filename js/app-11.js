@@ -1,6 +1,7 @@
 /* AgentFS — per-seat agent filesystem (Billy, Dec 11 2026).
    Every seat owns ~/.mote/: SOUL.md + BODY.md (ride in every request,
-   BODY top 4,000 chars), users/<id>.md (when that person writes),
+   BODY top 4,000 chars), CONTRACT.md (the seat contract, seeded
+   from the one contract source), users/<id>.md (when that person writes),
    skills/<name>/SKILL.md (catalog first, full text only when issued)
    + skills/<name>/.env (secret, never shown to the model, never in
    git/export), calendar/<name>.md, mcp.json, connectors/<name>.env
@@ -285,10 +286,39 @@
         ];
         return skills;
     }
+    function contractSeed(mate) {
+        // Single source: the same contractFor() the Seat contracts panel
+        // renders (SEAT_CONTRACTS in app-03.js). No contract data is
+        // copied here, so this file cannot drift from that source at
+        // seed time. A seat with no contract gets no CONTRACT.md.
+        var routing = (typeof window !== 'undefined') ? window.iDirectorMasterRouting : null;
+        if (!routing || typeof routing.contractFor !== 'function') return '';
+        var c;
+        try { c = routing.contractFor(mate.name); } catch (e) { return ''; }
+        if (!c) return '';
+        var lines = [
+            '# CONTRACT — ' + mate.name, '',
+            '- Seat: ' + mate.name,
+            '- Role: ' + (c.role || mate.role || ''),
+            '- Chain: ' + (c.chain || ''),
+            '- Primary model: ' + (c.primaryModel || 'not recorded'),
+            '- Secondary model: ' + (c.secondaryModel || 'none'),
+            '- Verifier: ' + (c.verifier || ''),
+            '- Focus: ' + ((c.focus || []).join(', ') || 'none recorded'),
+            '- Skills: ' + ((c.skills || []).join(', ') || 'none recorded'),
+            '- Stop rule: ' + (c.stop || ''), '',
+            'Seeded from this seat\'s contract when this folder was created.',
+            'Your edits to this file are kept — it is never overwritten.',
+            'The Seat contracts panel above Agent Files shows the current contract.', ''
+        ];
+        return redact(lines.join('\n'));
+    }
     function seedFiles(mate) {
         var files = {};
         files['SOUL.md'] = roleSoul(mate);
         files['BODY.md'] = bodySeed(mate);
+        var contract = contractSeed(mate);
+        if (contract) files['CONTRACT.md'] = contract;
         files['users/director.md'] = '# Director\n\nWhat this seat knows of the Director: plain-English orders, ' +
             'structured Verdict / Works / Improve feedback, every review/Decision answered immediately, ' +
             'evidence over narration, merge what worked — do not rebuild. Generic by design: a buyer copy ' +
@@ -602,7 +632,7 @@
                 '<span id="agentfs-status" class="text-[11px] text-slate-400 self-center"></span></div>';
         }
         host.innerHTML =
-            '<p class="text-[11px] text-slate-400 mb-3">Every seat owns <span class="font-mono">~/.mote/</span> — SOUL, BODY, users, skills, calendar, mcp.json, connectors, config, sessions. ' +
+            '<p class="text-[11px] text-slate-400 mb-3">Every seat owns <span class="font-mono">~/.mote/</span> — SOUL, BODY, CONTRACT, users, skills, calendar, mcp.json, connectors, config, sessions. ' +
             (lastLocalHealth
                 ? escHtml(lastLocalHealth.message) + ' '
                 : 'Checking that teammate files save in this browser… ') +

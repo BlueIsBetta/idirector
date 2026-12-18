@@ -1009,7 +1009,7 @@
             var state = window.iDirector.getState();
             var prompt = OP_RULES + '\n\nCurrent team:\n- Assistant (Director\'s Assistant, coordinator — not a dispatch assignee) — skills: Verify in the open, Route through the Operator\n' + state.team.map(function (m) { return '- ' + m.name + ' (' + m.role + ', ' + m.model + ') — skills: ' + ((m.skills || []).join(', ') || 'none') + ' — key: ' + (m.keyStatus || 'shared') + ' — brain: ' + (m.brain || 'unknown'); }).join('\n')
                 + '\n\nFree brains the Operator knows:\n' + freeBrainsText()
-                + '\n\nFree-key hunt — how the Operator finds and issues a new free brain (Riley wrote this procedure; use it when the Director asks for a new free brain or key):\n' + freeBrainHuntText()
+                + '\n\nFree-key hunt — how the Operator finds and issues a new free brain (the team procedure Maya, Finn, and Devon follow; use it when the Director asks for a new free brain or key):\n' + freeBrainHuntText()
                 + '\n\nCurrent dispatches:\n' + state.tasks.map(function (t) { return '- [' + t.id + '] ' + t.title + ' — ' + t.assignee + ' — ' + t.status; }).join('\n')
                 + '\n\nReviews waiting on the Director:\n' + state.reviews.filter(function (r) { return (r.status || 'pending') === 'pending'; }).map(function (r) { return '- [' + r.id + '] ' + r.title + ' by ' + r.author; }).join('\n')
                 + (typeof modelGuidance === 'function' && modelGuidance(order) ? '\n\n' + modelGuidance(order) : '')

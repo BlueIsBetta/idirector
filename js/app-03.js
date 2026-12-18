@@ -3851,13 +3851,13 @@
         }
 
         // ---------- Free-key hunt (round 16) ----------
-        // Riley wrote this procedure for the team (dispatch #1796147137734,
+        // Maya, Finn, and Devon follow this team procedure (
         // approved by the Director). The Operator cannot sign up, cannot
         // create a key, and cannot paste — it walks the Director through
         // the steps, opens the right console page, and checks each step
         // lands. The Director does the signup and the paste.
         const FREE_BRAIN_HUNT = [
-            'FREE-KEY HUNT — the procedure Riley wrote for finding a new free model and issuing its key (dispatch #1796147137734, approved by the Director).',
+            'FREE-KEY HUNT — the team procedure Maya, Finn, and Devon follow for finding a new free model and issuing its key (approved by the Director).',
             'HONEST LIMIT: the Operator cannot sign up, cannot create a key, and cannot paste. It walks the Director through the steps, opens the right console page, and checks each step lands (key saved, Test passes, one dispatch runs). The Director does the signup and the paste. The Operator must never claim it signed up or created a key itself. A Scout free-model list comes from what the brain knows, so the Director confirms it is free on the console page before creating the key.',
             'PHASE 1 — FIND A NEW FREE MODEL: check developer platforms with a free tier (NVIDIA Build, Google AI Studio for Gemini) and launch announcements and community hubs (Hugging Face, Reddit r/LocalLLaMA and r/MachineLearning, tech Twitter/X) where new free API endpoints are shared. A model counts as free only if input AND output are both free. Prefer a reliable free tier over a short trial that wants a card with no warning.',
             'PHASE 2 — ISSUE A KEY, AI STUDIO (GEMINI FREE): open aistudio.google.com, log in, find Get API key, click Create API key, accept the terms if asked, Copy the key at once and keep it safe.',
@@ -4735,7 +4735,7 @@
                         ${task.brief ? `<p class="text-[11px] text-slate-400 mb-2">${esc(task.brief)}</p>` : ''}
                     ${task.error ? `<p class="text-[10px] text-red-400 bg-red-950/40 p-1.5 rounded border border-red-900/50 mb-2">${esc(task.error)}</p>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-900">
-                            <span>Engine: ${task.model}</span>
+                            <span>${esc(task.model || '')}</span>
                             <button onclick="deleteTask(${task.id})" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>
                         </div>
                     `;
@@ -5275,7 +5275,7 @@
             const nameEl = document.getElementById('chat-teammate-name');
             const descEl = document.getElementById('chat-teammate-desc');
             if (nameEl) nameEl.innerText = mate.name;
-            if (descEl) descEl.innerText = mate.role + ' · Engine: ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || appState.defaultModel));
+            if (descEl) descEl.innerText = mate.role + ' · ' + (((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || appState.defaultModel)) || 'team brain');
             const container = document.getElementById('chat-messages');
             if (!container) return;
             container.innerHTML = '';
