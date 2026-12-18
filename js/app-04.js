@@ -869,14 +869,40 @@
                     .filter(function (t) { return !t.archived && t.status === 'queued' && !t._running && !t._dispatchClaimed && !t._executorClaimed && !(t.notBefore && t.notBefore > Date.now()); })
                     .sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
                 var __ladderWorking = running.some(function (t) { return !t.allSeatFanOut && /ladder|TEST LADDER/i.test((t.title || '') + ' ' + (t.brief || '')); });
-                for (var qi = 0; qi < queued.length; qi++) {
+                /* Plan-scheduler wave (js/app-51.js): the scheduler organ
+                   decides this pump's wave -- one queued dispatch per
+                   owner seat, plan order wins, the rest deferred to a
+                   later pump, never dropped. Busy seats and the ladder
+                   batch barrier are its blockedPaths; the seat cap and
+                   the checks below still apply. Attempts/watchdog are
+                   unchanged (no attempts passed, so nothing exhausts
+                   here). If the organ is absent or rejects a task shape,
+                   fall back to the proven queue order unchanged. */
+                var __waveQueued = queued;
+                try {
+                    var __sched = window.iDirectorPlanScheduler;
+                    if (__sched && typeof __sched.selectWave === 'function') {
+                        var __byPath = {};
+                        var __planned = queued.map(function (t, ti) {
+                            var __path = 'task-' + ti + '-' + t.id;
+                            __byPath[__path] = t;
+                            return { path: __path, owner: t.assignee, depends_on: [] };
+                        });
+                        var __blockedPaths = queued.filter(function (t) {
+                            return busySeats[t.assignee] || (__ladderWorking && !t.allSeatFanOut && /ladder|TEST LADDER/i.test((t.title || '') + ' ' + (t.brief || '')));
+                        }).map(function (t) { return 'task-' + queued.indexOf(t) + '-' + t.id; });
+                        var __wave = __sched.selectWave(__planned, [], { blockedPaths: __blockedPaths });
+                        __waveQueued = __wave.selected.map(function (f) { return __byPath[f.path]; });
+                    }
+                } catch (e) { __waveQueued = queued; }
+                for (var qi = 0; qi < __waveQueued.length; qi++) {
                     if (running.length + started.length >= maxParallel) break;
                     /* All-seat jobs are exempt from the ladder batch barrier:
                        the seat cap (maxParallel, one running per seat) is the
                        limit, so a finished seat's slot refills immediately
                        instead of idling until the slowest seat in its batch. */
-                    if (__ladderWorking && !queued[qi].allSeatFanOut && /ladder|TEST LADDER/i.test((queued[qi].title || '') + ' ' + (queued[qi].brief || ''))) continue;
-                    var qt = queued[qi];
+                    if (__ladderWorking && !__waveQueued[qi].allSeatFanOut && /ladder|TEST LADDER/i.test((__waveQueued[qi].title || '') + ' ' + (__waveQueued[qi].brief || ''))) continue;
+                    var qt = __waveQueued[qi];
                     if (busySeats[qt.assignee]) continue;
                     busySeats[qt.assignee] = true;
                     qt._dispatchClaimed = true;
