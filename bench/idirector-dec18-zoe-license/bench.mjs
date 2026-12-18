@@ -1,8 +1,8 @@
 // Devon/Finn bench: client license strictness (app-08.js + web/js/views.js)
-// Usage: node bench.mjs [baseDir]   default ./patched ; point at the
+// Usage: node bench.mjs [baseDir]   default repo root ; point at the
 // original clone as negative control (must FAIL the strictness cases).
 import fs from "node:fs"; import vm from "node:vm"; import path from "node:path";
-const base = process.argv[2] || new URL("./patched", import.meta.url).pathname;
+const base = process.argv[2] || new URL("../../", import.meta.url).pathname;
 let pass = 0, fail = 0; const fails = [];
 const check = (name, cond) => { if (cond) pass++; else { fail++; fails.push(name); } };
 const b64 = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");

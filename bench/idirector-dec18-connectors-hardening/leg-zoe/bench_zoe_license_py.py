@@ -10,7 +10,7 @@ for name, attrs in [("db", {"Database": object}), ("events", {"EventLog": object
     sys.modules[f"idirector.{name}"] = m
 spec = importlib.util.spec_from_file_location(
     "idirector.license",
-    os.path.expanduser("~/workspace/idirector-dec18-license-bypass-fix/patched/idirector/license.py"))
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "idirector", "license.py"))
 lic = importlib.util.module_from_spec(spec); spec.loader.exec_module(lic)
 S = "bench-secret-not-real"
 def sign(payload, secret=S):

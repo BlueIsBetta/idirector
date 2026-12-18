@@ -145,8 +145,8 @@ function check(name, cond, detail = "") { cond ? pass++ : fail++;
     "reason=" + state.revocations.get(sha(LEGACY)));
 }
 // static client/backend checks
-const app = readFileSync(new URL("../../idirector-dec18-license-bypass-fix/patched/js/app-08.js", import.meta.url), "utf8");
-const py = readFileSync(new URL("../../idirector-dec18-license-bypass-fix/patched/idirector/license.py", import.meta.url), "utf8");
+const app = readFileSync(new URL("../../../js/app-08.js", import.meta.url), "utf8");
+const py = readFileSync(new URL("../../../idirector/license.py", import.meta.url), "utf8");
 check("client: no checksum fallback", !/licenseChecksum|licenseLegacyChecksumOk/.test(app));
 check("client: acceptance requires edition+term", /data\.edition === 'studio-command'/.test(app));
 check("client: wrong_edition distinct locally", /payload\.e !== 'studio-command'\) return 'wrong_edition'/.test(app));

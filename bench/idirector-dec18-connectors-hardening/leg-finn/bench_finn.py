@@ -3,7 +3,8 @@
 Able-to-fail: PASS = contract holds; FAIL = demonstrated defect/gap.
 Exit 1 if any FAIL. No network/payment/secrets; temp dirs only."""
 import os, sys, json, stat, shutil, tempfile, subprocess
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "src"))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+sys.path.insert(0, REPO)
 from idirector.db import Database
 from idirector.events import EventLog
 from idirector.rollback import RollbackService, _safe_rel
@@ -131,7 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
             "tmp=%r;st=os.path.join(tmp,'stfifo');os.makedirs(st);os.mkfifo(os.path.join(st,'pipe'));"
             "bk=os.path.join(tmp,'bkfifo');os.makedirs(bk);"
             "db=Database(os.path.join(tmp,'f.db'));RollbackService(db,EventLog(db)).snapshot(st,'s',bk);print('done')"
-            ) % (os.path.join(os.path.dirname(__file__), "src"), tmp)
+            ) % (REPO, tmp)
     try:
         p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=5)
         ok, detail = p.returncode != 0, (p.stdout + p.stderr)[-120:]
@@ -141,7 +142,7 @@ with tempfile.TemporaryDirectory() as tmp:
     db.close()
 
 # --- checkout disclosure (static, a312 src) ---
-src = os.path.join(os.path.dirname(__file__), "src")
+src = REPO
 app08 = open(os.path.join(src, "js/app-08.js")).read()
 index = open(os.path.join(src, "index.html")).read()
 checkout = open(os.path.join(src, "idirector/checkout.py")).read()
