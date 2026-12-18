@@ -290,9 +290,27 @@
     }
     var pendingApproval = null;
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    function renderContractPanel(host) {
+        if (!host || document.getElementById('seat-contracts-panel')) return;
+        var routing = window.iDirectorMasterRouting;
+        if (!routing || !routing.contracts) return;
+        var panel = document.createElement('div');
+        panel.id = 'seat-contracts-panel';
+        panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';
+        var rows = Object.keys(routing.contracts).map(function (n) {
+            var c = routing.contracts[n];
+            return '<div class="text-[11px] text-slate-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · ' + esc(c.role) +
+                ' · primary ' + esc(c.primaryModel || 'not recorded') + ' → secondary ' + esc(c.secondaryModel || 'none') +
+                ' · verifier ' + esc(c.verifier) + '<br><span class="text-slate-400">Focus: ' + esc((c.focus || []).join(', ')) + ' · Stop: ' + esc(c.stop) + '</span></div>';
+        }).join('');
+        panel.innerHTML = '<p class="text-xs font-semibold text-white mb-1">Seat contracts — role, models, verifier, stop rule</p>' + rows;
+        host.appendChild(panel);
+    }
     function renderToolPanel() {
         var host = document.getElementById('agentfs-body');
-        if (!host || document.getElementById('apitools-panel')) return;
+        if (!host) return;
+        renderContractPanel(host);
+        if (document.getElementById('apitools-panel')) return;
         var panel = document.createElement('div');
         panel.id = 'apitools-panel';
         panel.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 mt-3';

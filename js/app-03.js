@@ -166,8 +166,11 @@
         function masterSeatContract(name) {
             var c = SEAT_CONTRACTS[name];
             if (!c) return null;
+            var __mate = (typeof appState !== 'undefined' && appState.teammates || []).find(function (m) { return m.name === name; });
             return { name: name, chain: c.chain, role: c.role, focus: c.focus.slice(),
                 verifier: c.verifier, stop: c.stop,
+                primaryModel: (__mate && __mate.model) || null,
+                secondaryModel: (typeof SEAT_SECONDARY_MODEL !== 'undefined' && SEAT_SECONDARY_MODEL[name]) || null,
                 skills: skillsForRole(c.role).map(function (s) { return s.name; }) };
         }
         function masterTokens(text) {
@@ -3888,7 +3891,7 @@
             var own = getTeammateBrain(name);
             /* Crew routing (Billy Fouts, Dec 11 2026): NVIDIA keys are
                the team brains. A saved shared NVIDIA key routes every
-               seat NVIDIA-first (own NVIDIA model preserved); stale
+               seat NVIDIA-first (seat primary wins; own model is the last leg); stale
                stale own assignments never pre-empt it. */
             var __sharedNv = getNvidiaConfig();
             if (__sharedNv.key) {
@@ -3955,8 +3958,8 @@
             for (var __i = 0; __i < targets.length; __i++) {
                 var target = targets[__i];
                 try {
-                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name, timeoutMs: 45000, brainStatusHint: __i === 0 ? 'active' : 'fallback' });
-                    return (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) ? lastWorkingBrain : target.provider;
+                    await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name, timeoutMs: 45000, receiptFallback: __i > 0, brainStatusHint: __i === 0 ? 'active' : 'fallback' });
+                    return { provider: target.provider, model: target.model, fallback: __i > 0 };
                 } catch (e) { /* try next named slot */ }
             }
             return false;
@@ -3979,7 +3982,8 @@
                 return '<div class="bg-slate-900 border border-slate-800 rounded-lg p-3 mb-2">'
                     + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">' + esc(m.name) + ' <span class="text-slate-400 font-normal">(' + esc(m.role || '') + ')</span></span>'
                     + '<span id="tm-status-' + i + '" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
-                    + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : (m.model || '')) + '</div>'
+                    + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(typeof engineLabelFor === 'function' ? engineLabelFor(m) : (m.model || '')) + ' · primary ' + esc(m.model || 'not recorded') + ' → secondary ' + esc(SEAT_SECONDARY_MODEL[m.name] || 'none') + ' → Gemini fallback → own key last</div>'
+                    + '<div class="text-[11px] text-slate-500 mt-1">Model picker below is the own-key model (last leg only); it does not change the seat primary above.</div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
                     + '<select id="tm-model-' + i + '" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
@@ -4003,10 +4007,10 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
             var answered = await testTeammateBrain(m.name);
             if (statusEl) {
-                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered) + ' answered') : 'Rejected — check the key');
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + ' answered' + (answered.fallback ? ' (fallback — primary did not answer)' : '')) : 'Rejected — check the key');
                 statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
             }
-            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered) + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
+            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + ' · ' + (answered.model || 'model not recorded') + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
         }
 
 
@@ -4227,7 +4231,7 @@
                         : await callBrainProvider(prov, prompt, keyObj);
                     if (!text || !String(text).trim()) throw new Error(brainDisplayName(prov) + ' returned no text.');
                     lastWorkingBrain = prov;
-                    window.__lastBrainReceipt = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat, preferred: preferred, fallback: i > 0, fallbackReason: i > 0 && lastErr ? String(lastErr.message || lastErr) : '', tried: tried.slice(), latencyMs: Date.now() - __t0, totalLatencyMs: Date.now() - __tStart, responseChars: String(text).length, at: new Date().toISOString() };
+                    window.__lastBrainReceipt = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat, preferred: preferred, fallback: i > 0 || !!(brainOverride && brainOverride.receiptFallback), fallbackReason: i > 0 && lastErr ? String(lastErr.message || lastErr) : '', tried: tried.slice(), latencyMs: Date.now() - __t0, totalLatencyMs: Date.now() - __tStart, responseChars: String(text).length, at: new Date().toISOString() };
                     if (brainOverride && brainOverride.receiptBox) brainOverride.receiptBox.receipt = window.__lastBrainReceipt;
                     try {
                         var __ledger = JSON.parse(localStorage.getItem('idirector-brain-receipts-v1') || '[]');
