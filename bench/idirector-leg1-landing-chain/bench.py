@@ -3,8 +3,8 @@ s=(pathlib.Path(__file__).resolve().parents[2]/'js/app-05.js').read_text()
 checks=[
  ('landing fn','opRunLandingChain' in s),
  ('route before build',s.index('await opRunLandingChain')<s.index('await opRunBuildPlan')),
- ('5 prose briefs smaller team',len(re.findall(r"^\s+(?:Maya|Leo|Aria|Nova|Tessa): \[",s,re.M))==5),
- ('parked exact','PARKED exact' in s and 'Ivy, Clara, Elias, Marcus, Soren, Zoe, Priya, Owen' in s),
+ ('3 prose briefs five team',len(re.findall(r"^\s+(?:Maya|Leo|Aria): \[",s,re.M))==3),
+ ('removed exact','REMOVED exact' in s and 'Elias, Clara, Marcus, Soren, Zoe, Ivy' in s and "OP_ALL_SEATS = ['Maya', 'Aria', 'Leo', 'Finn', 'Devon']" in s),
  ('assistant seat',"{ seat: 'Assistant' }" in s),
  ('bundle required landing','buildTask.requireBundle = true' in s),
  ('explicit build skill',"'Build project bundle'" in s),

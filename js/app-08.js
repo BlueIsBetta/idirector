@@ -386,7 +386,7 @@
                 var nameEl = document.getElementById('new-team-name');
                 var name = nameEl ? (nameEl.value || '').trim() : '';
                 if (name && LICENSE_DEMO_AGENTS.indexOf(name) === -1) {
-                    alert('Free demo shows hero crew Finn, Maya and Devon — 3 of 15 builders. Upgrade to Studio & Command to build with all 15 builders.');
+                    alert('Free demo shows hero crew Finn, Maya and Devon — 3 of 5 builders. Upgrade to Studio & Command to build with all 5 builders.');
                     return;
                 }
             }

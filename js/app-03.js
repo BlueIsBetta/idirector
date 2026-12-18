@@ -8,20 +8,10 @@
             Assistant: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
             Operator: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
             Finn: { primary: 'qwen/qwen4-35b-a3b', secondary: 'poolside/laguna-xs-2.1' },
-            Elias: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
-            Clara: { primary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
-            Marcus: { primary: 'nvidia/nemotron-3-ultra-550b-a55b', secondary: 'qwen/qwen4-35b-a3b' },
-            Soren: { primary: 'qwen/qwen4-35b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
             Maya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
-            Zoe: { primary: 'nvidia/nemotron-3-ultra-550b-a55b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
             Devon: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
-            Ivy: { primary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
             Leo: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-bolt-e4b' },
             Aria: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' },
-            Nova: { primary: 'minimaxai/minimax-m3.1-flash', secondary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' },
-            Priya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
-            Owen: { primary: 'nvidia/nemotron-3-ultra-550b-a55b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
-            Tessa: { primary: 'minimaxai/minimax-m3.1-flash', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' }
         };
         function plainBrainLabel(model) {
             var m = String(model || '');
@@ -45,20 +35,10 @@
                 { name: 'Assistant', role: "Director's Assistant", model: SEAT_MODEL_ASSIGNMENT.Assistant.primary, avatarSvg: '' },
                 { name: 'Operator', role: 'Chief of Staff', model: SEAT_MODEL_ASSIGNMENT.Operator.primary, avatarSvg: '' },
                 { name: 'Finn', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Finn.primary, avatarSvg: '' },
-                { name: 'Elias', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Elias.primary, avatarSvg: '' },
-                { name: 'Clara', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Clara.primary, avatarSvg: '' },
-                { name: 'Marcus', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Marcus.primary, avatarSvg: '' },
-                { name: 'Soren', role: 'Software Engineer', model: SEAT_MODEL_ASSIGNMENT.Soren.primary, avatarSvg: '' },
                 { name: 'Maya', role: 'Product Manager', model: SEAT_MODEL_ASSIGNMENT.Maya.primary, avatarSvg: '' },
-                { name: 'Zoe', role: 'Security Lead', model: SEAT_MODEL_ASSIGNMENT.Zoe.primary, avatarSvg: '' },
                 { name: 'Devon', role: 'QA Engineer', model: SEAT_MODEL_ASSIGNMENT.Devon.primary, avatarSvg: '' },
-                { name: 'Ivy', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Ivy.primary, avatarSvg: '' },
                 { name: 'Leo', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Leo.primary, avatarSvg: '' },
                 { name: 'Aria', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Aria.primary, avatarSvg: '' },
-                { name: 'Nova', role: 'Designer', model: SEAT_MODEL_ASSIGNMENT.Nova.primary, avatarSvg: '' },
-                { name: 'Priya', role: 'Data Analyst', model: SEAT_MODEL_ASSIGNMENT.Priya.primary, avatarSvg: '' },
-                { name: 'Owen', role: 'Researcher', model: SEAT_MODEL_ASSIGNMENT.Owen.primary, avatarSvg: '' },
-                { name: 'Tessa', role: 'Content Writer', model: SEAT_MODEL_ASSIGNMENT.Tessa.primary, avatarSvg: '' }
             ],
             reviews: [],
             recurring: [],
@@ -130,7 +110,8 @@
                 { name: 'Route through the Operator', desc: 'Work Director to Assistant to Operator to team. Use for every build order.', instructions: 'Translate plain orders, work through the Operator, surface only real complete work or a real needed credential.' }
             ]
         };
-        function skillsForRole(role) { return (ROLE_SKILLS[role] || []).slice(); }
+        var ROLE_SKILL_MERGES = { 'Product Manager': ['Researcher', 'Content Writer', 'Data Analyst'], 'QA Engineer': ['Security Lead'] };
+        function skillsForRole(role) { var out = (ROLE_SKILLS[role] || []).slice(); (ROLE_SKILL_MERGES[role] || []).forEach(function (r) { out = out.concat(ROLE_SKILLS[r] || []); }); return out; }
         function skillsForTeammate(mate) {
             var master = skillsForRole(mate ? mate.role : '');
             var saved = (mate && Array.isArray(mate.skills)) ? mate.skills : [];
@@ -147,27 +128,17 @@
         }
         // ---------- Master seat contracts + skill routing ----------
         // One contract per chain seat: Assistant + Operator manage,
-        // 15 builders build. Focus tags mirror the Python roster;
+        // 5 builders build (Maya/Aria/Leo/Finn/Devon); other 10 removed Dec 18, skills distributed, no orphan. Focus tags mirror the Python roster;
         // skills stay the role skills above. Everest's external skills
         // are routing references only — never claimed bundled here.
         const SEAT_CONTRACTS = {
             Assistant: { chain: 'management', role: "Director's Assistant", focus: ['plain-English translation', 'unknowns', 'live verification'], verifier: 'Operator', stop: 'Never dispatch builders directly; route through Operator.' },
             Operator: { chain: 'management', role: 'Chief of Staff', focus: ['dispatch routing', 'aggregation', 'evidence rulings'], verifier: 'Assistant', stop: 'Never build solo or approve prose; Director edges stay Director-only.' },
-            Finn: { chain: 'builder', role: 'Software Engineer', focus: ['coding', 'build systems', 'bundle generation', 'never audio'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
-            Elias: { chain: 'builder', role: 'Software Engineer', focus: ['architecture', 'backend', 'integration', 'exact-match patching'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
-            Clara: { chain: 'builder', role: 'Software Engineer', focus: ['frontend', 'state', 'contracts', 'regression repair'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
-            Marcus: { chain: 'builder', role: 'Software Engineer', focus: ['backend', 'APIs', 'persistence', 'deployment preparation'], verifier: 'Devon', stop: 'No account, spending, or production release without Director word.' },
-            Soren: { chain: 'builder', role: 'Software Engineer', focus: ['systems', 'concurrency', 'runtime', 'performance'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
-            Maya: { chain: 'builder', role: 'Product Manager', focus: ['specification', 'acceptance criteria', 'sequencing', 'scope control'], verifier: 'Devon', stop: 'No invented requirements; unknowns stay named.' },
-            Zoe: { chain: 'builder', role: 'Security Lead', focus: ['threat modeling', 'secret hygiene', 'approval edges', 'sandbox policy'], verifier: 'Devon', stop: 'Never expose or move a secret value outside iDIRECTOR.' },
-            Devon: { chain: 'builder', role: 'QA Engineer', focus: ['test design', 'regression', 'negative proof', 'evidence verification'], verifier: 'Maya', stop: 'Bench or narration never counts as live proof.' },
-            Ivy: { chain: 'builder', role: 'Designer', focus: ['UX flows', 'visual system', 'accessibility'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
-            Leo: { chain: 'builder', role: 'Designer', focus: ['interaction design', 'responsive layout', 'motion'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
-            Aria: { chain: 'builder', role: 'Designer', focus: ['cinematic UI', 'avatars', 'visual polish'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
-            Nova: { chain: 'builder', role: 'Designer', focus: ['3D/design systems', 'visual QA', 'asset consistency'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
-            Priya: { chain: 'builder', role: 'Data Analyst', focus: ['data models', 'metrics', 'evidence analysis', 'dataset validation'], verifier: 'Owen', stop: 'Quote real numbers; unresolved stays unresolved.' },
-            Owen: { chain: 'builder', role: 'Researcher', focus: ['primary-source research', 'competitor capability evidence', 'unknowns'], verifier: 'Priya', stop: 'Name only real sources; never invent evidence.' },
-            Tessa: { chain: 'builder', role: 'Content Writer', focus: ['plain-English documentation', 'release notes', 'Director-facing explanations'], verifier: 'Maya', stop: 'No claim without evidence; no price inside the app.' }
+            Finn: { chain: 'builder', role: 'Software Engineer', focus: ['coding', 'build systems', 'bundle generation', 'architecture/integration (Elias)', 'backend/APIs/persistence/deployment prep (Marcus)', 'never audio'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
+            Maya: { chain: 'builder', role: 'Product Manager', focus: ['specification', 'acceptance criteria', 'sequencing', 'scope control', 'copy/documentation (Tessa)', 'research/unknowns (Owen)', 'metrics/data honesty (Priya)'], verifier: 'Devon', stop: 'No invented requirements; unknowns stay named.' },
+            Devon: { chain: 'builder', role: 'QA Engineer', focus: ['test design', 'regression', 'negative proof', 'evidence verification', 'security/secret hygiene/CTA honesty (Zoe)'], verifier: 'Maya', stop: 'Bench or narration never counts as live proof.' },
+            Leo: { chain: 'builder', role: 'Designer', focus: ['interaction design', 'responsive layout', 'motion', 'frontend contracts/state (Clara)', 'performance/runtime (Soren)'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Aria: { chain: 'builder', role: 'Designer', focus: ['cinematic UI', 'avatars', 'visual polish', 'UX flows/accessibility (Ivy)', 'design system/visual QA (Nova)'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
         };
         const MASTER_SKILL_ROUTES = {
             'Build project bundle': ['build', 'create', 'implement', 'app', 'bundle', 'self-build', 'self build'],
@@ -324,7 +295,7 @@
             else mouthSvg = '<ellipse class="av-mouth" cx="18" cy="19" rx="1.6" ry="1.2" fill="#1e1b4b"/>';
             return '<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="18" fill="' + bg + '"/><g class="av-face">' + hairSvg + '<circle cx="18" cy="15" r="6" fill="' + skin + '"/><g class="av-eyes">' + eyesSvg + '</g>' + mouthSvg + '<path d="M6 32c0-6 6-8 12-8s12 2 12 8" fill="' + shirt + '"/></g></svg>';
         }
-        var PIXAR_AVATARS = { Director:'director-pixar-v3', Assistant:'assistant-pixar-v3', Operator:'operator-pixar-v3', Maya:'maya-pixar-v3', Finn:'finn-pixar-v3', Devon:'devon-pixar-v3', Elias:'elias-pixar-v4', Clara:'clara-pixar-v4', Marcus:'marcus-pixar-v4', Soren:'soren-pixar-v4', Zoe:'zoe-pixar-v4', Ivy:'ivy-pixar-v4', Leo:'leo-pixar-v4', Aria:'aria-pixar-v4', Nova:'nova-pixar-v4', Priya:'priya-pixar-v4', Owen:'owen-pixar-v4', Tessa:'tessa-pixar-v4' };
+        var PIXAR_AVATARS = { Director:'director-pixar-v3', Assistant:'assistant-pixar-v3', Operator:'operator-pixar-v3', Maya:'maya-pixar-v3', Finn:'finn-pixar-v3', Devon:'devon-pixar-v3', Leo:'leo-pixar-v4', Aria:'aria-pixar-v4' };
         /* Canonical portraits win over ANY saved roster override
            (avatarSvg/photo/avatar from an older save or New face):
            the 12 v4 + hero v3 cast always render the shipped asset,
@@ -333,7 +304,7 @@
            sits pending behind lazy-load. */
         function avatarFor(mate) { var raw = mate ? String(mate.name || '') : 'Teammate'; var n = Object.keys(PIXAR_AVATARS).filter(function (k) { return k.toLowerCase() === raw.trim().toLowerCase(); })[0] || raw; if (PIXAR_AVATARS[n]) return '<img src="assets/avatar-' + PIXAR_AVATARS[n] + '.jpg?v=20261218-pixar4" alt="' + n + '" width="640" height="640" class="w-full h-full object-cover" loading="eager" decoding="async" />'; return (mate && mate.avatarSvg) || generateAvatarSVG(n); }
         // Chain order everywhere a roster renders: Assistant, then Operator, then builders (Director heads Home trio).
-        function chainOrderedTeammates() { var rank = { Assistant: 0, Operator: 1 }; return (appState.teammates || []).map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { var ra = (a.m.name in rank) ? rank[a.m.name] : 2, rb = (b.m.name in rank) ? rank[b.m.name] : 2; return (ra - rb) || (a.i - b.i); }).map(function (x) { return x.m; }); }
+        function chainOrderedTeammates() { var rank = { Assistant: 0, Operator: 1 }; var keep = { Assistant:1, Operator:1, Maya:1, Aria:1, Leo:1, Finn:1, Devon:1 }; return (appState.teammates || []).filter(function (m) { return keep[m.name]; }).map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { var ra = (a.m.name in rank) ? rank[a.m.name] : 2, rb = (b.m.name in rank) ? rank[b.m.name] : 2; return (ra - rb) || (a.i - b.i); }).map(function (x) { return x.m; }); }
         var talkingTeammate = null;
         function avatarMoodClass(name) {
             // Talking wins over working: a reply is a momentary event and

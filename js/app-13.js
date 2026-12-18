@@ -489,7 +489,7 @@
                 return '<div data-seat-contract="' + esc(n) + '" class="text-[11px] text-red-300 py-1 border-b border-slate-800"><span class="font-semibold text-white">' + esc(n) + ' contract</span> · could not render this contract — other seats below are unaffected.</div>';
             }
         }).join('');
-        var html = '<p class="text-xs font-semibold text-white mb-1">Seat contracts (17) — Assistant, Operator + 15 builders · role, models, skills, verifier, stop rule</p>' + rows;
+        var html = '<p class="text-xs font-semibold text-white mb-1">Seat contracts (7) — Assistant, Operator + 5 builders · role, models, skills, verifier, stop rule</p>' + rows;
         var panel = document.getElementById('seat-contracts-panel');
         if (!panel) {
             panel = document.createElement('div');

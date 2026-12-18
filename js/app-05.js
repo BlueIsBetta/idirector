@@ -610,7 +610,7 @@
         // no Maya/Finn/Devon-only build plan. A seat missing/renamed
         // on the roster is logged and skipped; the other seats still
         // get their jobs. Operator is the dispatcher, not a seat here.
-        var OP_ALL_SEATS = ['Finn', 'Elias', 'Clara', 'Marcus', 'Soren', 'Maya', 'Zoe', 'Devon', 'Ivy', 'Leo', 'Aria', 'Nova', 'Priya', 'Owen', 'Tessa'];
+        var OP_ALL_SEATS = ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'];
         window.OP_ALL_SEATS = OP_ALL_SEATS;
         function opIsAllSeatOrder(order) {
             var t = String(order || '');
@@ -626,7 +626,7 @@
         window.opIsAllSeatOrder = opIsAllSeatOrder;
         async function opRunAllSeatFanOut(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — all-seat order held, no dispatch created.'); return; }
-            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 15 seats creates 15 individual jobs, past the free demo limit of 5 dispatches a day — upgrade to the Studio & Command Edition and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 5-a-day limit, nothing created.'); return; }
+            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 5 seats creates 5 individual jobs, past the free demo limit of 5 dispatches a day — upgrade to the Studio & Command Edition and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 5-a-day limit, nothing created.'); return; }
             var roster = appState.teammates || [];
             var created = [], failed = [];
             /* All-seat artifact contract (Billy Dec 15): an all-seat
@@ -659,7 +659,7 @@
                     if (!mate) { failed.push(seat + ' (not on the roster under that name)'); opLog('All-seat dispatch: ' + seat + ' is not on the roster under that name — skipped, the other seats continue.'); return; }
                     try {
                         var task = window.iDirector.createDispatch(seat + ': ' + String(order).slice(0, 70),
-                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 15 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order + __contract,
+                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 5 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order + __contract,
                             mate.name, '');
                         task.originalOrder = String(order || '');
                         task.allSeatFanOut = true;
@@ -762,17 +762,16 @@
                 && /\b(make|build|create|design|need|want)\b/i.test(String(order || ''));
         }
         window.opIsLandingPageOrder = opIsLandingPageOrder;
-        /* Smaller proven team only (Billy Dec 18): Maya spec,
-           Aria/Nova premium visual, Leo responsive, Tessa copy,
-           Finn builds the bundle, Devon QA/visual rubric.
-           PARKED exact, queued behind building, not dispatched:
-           Ivy, Clara, Elias, Marcus, Soren, Zoe, Priya, Owen. */
+        /* Five-seat team only (Billy Dec 18): Maya spec/copy/
+           unknowns, Aria premium visual/design system, Leo
+           responsive/frontend, Finn builds bundle, Devon QA/
+           security/visual rubric. REMOVED exact, skills mapped
+           no orphan: Elias, Clara, Marcus, Soren, Zoe, Ivy,
+           Nova, Priya, Owen, Tessa. */
         var LANDING_SEAT_BRIEFS = {
-            Maya: ['Write a product brief', 'Acceptance spec: sections, CTA, mobile 390/320 criteria, unknowns list. No invented business facts.'],
-            Aria: ['Write a design spec', 'PREMIUM VISUAL OWNER: palette, type scale, spacing, hero composition, layered gradients/shapes. Better than typical template/agency; plain fails. No stock-photo claims.'],
-            Nova: ['Review a UI for consistency', 'Design system tokens + visual QA rubric: hierarchy, cohesion, card/button polish, template-plain vs premium verdict rules.'],
-            Leo: ['Design a UI layout', 'Responsive layout at 390px and 320px: exact breakpoints, no horizontal scroll, hero/CTA inside viewport.'],
-            Tessa: ['Draft a post or announcement', 'Page copy draft using only facts in the order; unknowns as labeled to-be-confirmed lines.']
+            Maya: ['Write a product brief', 'Acceptance spec + page copy + unknowns register + metrics honesty: sections, CTA, mobile 390/320 criteria. No invented business facts.'],
+            Aria: ['Write a design spec', 'PREMIUM VISUAL OWNER: palette, type scale, spacing, hero composition, layered gradients/shapes, design tokens, UX/accessibility, visual QA rubric. Better than typical template/agency; plain fails. No stock-photo claims.'],
+            Leo: ['Design a UI layout', 'Responsive layout at 390px and 320px + frontend contract + performance: exact breakpoints, no horizontal scroll, hero/CTA inside viewport, semantic HTML, no external dependencies.'],
         };
         async function opRunLandingChain(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — upgrade to Studio & Command for the full team chain.'); return; }
@@ -786,7 +785,7 @@
                 opLog('Landing chain held: Assistant failed.'); return;
             }
             if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 1500), null, null);
-            opLog('Assistant augmented the order; Operator dispatching all 15 seats.');
+            opLog('Assistant augmented the order; Operator dispatching the five-seat team.');
             window.__lastLandingChain = { order: order, augmented: String(augmented), seats: [], at: Date.now() };
             var created = [];
             Object.keys(LANDING_SEAT_BRIEFS).forEach(function (seat) {
