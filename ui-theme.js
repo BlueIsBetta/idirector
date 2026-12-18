@@ -117,7 +117,7 @@
    Decorative text scrub only — machinery, IDs, storage, dispatch untouched. */
 (function(){try{
   var PATTERNS=[/v2\.49\s*·\s*b20261212-idirectorbot2/g,/b20261212-idirectorbot2/g,/\bv2\.49\b/g,/idirectorbot2/gi,/#\d{10,}/g,/Engine:\s*\S+/g,/REFUSED ORDER:\s*/g];
-  var REPLACEMENTS=[[/Stuck — needs attention/g,'Waiting on you'],[/· blocked/g,'· waiting'],[/\bblocked\b/g,'waiting']];
+  var REPLACEMENTS=[]; /* Blocked stays Blocked everywhere (Dec 18 2026). */
   var busy=false;
   function scrub(){
     if(busy)return; busy=true;

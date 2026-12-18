@@ -209,10 +209,17 @@ body.pixar-theme .tab-content input,body.pixar-theme .tab-content textarea,body.
 body.pixar-theme .tab-content input::placeholder,body.pixar-theme .tab-content textarea::placeholder{color:#9FB6E8!important}
 body.pixar-theme [role="dialog"],body.pixar-theme .modal,body.pixar-theme [id*="modal"]>div{background:linear-gradient(180deg,#16316F,#0B1F4B)!important;color:#EAF0FF!important;border:1px solid rgba(141,180,255,.4)!important;border-radius:24px!important;font-family:Inter,sans-serif}
 
-/* Mobile layout contract (Dec 18 2026, Jewel Android inspection):
-   no clipped nav, no sideways scroll, desks/columns stack readable,
-   pills wrap instead of covering names/roles. Desktop untouched. */
+/* Layout contract (Dec 18 2026): SYNC table is static in flow at
+   every width, never over desk corners or status rows; desks below it. */
 .office-zoe-avatar{width:40px;height:40px;border-radius:9999px;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(45deg,#059669,#34D399);color:#022C22;font-weight:900;font-size:17px;border:1px solid #34D399}
+body.pixar-theme .office-blueprint{height:auto!important;padding:16px!important;overflow:visible!important;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start}
+body.pixar-theme .office-plant{display:none!important}
+body.pixar-theme .office-sync{position:static!important;transform:none!important;margin:0 auto 16px;width:fit-content;max-width:100%}
+body.pixar-theme .office-desks{position:static!important;display:grid;grid-template-columns:1fr 1fr;gap:16px;width:100%;pointer-events:auto}
+body.pixar-theme .office-desk{min-width:0}
+body.pixar-theme .office-desk-head{flex-wrap:wrap;gap:6px}
+body.pixar-theme .office-pill{max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere;text-overflow:clip!important}
+body.pixar-theme .office-desk>div:last-child{flex-wrap:wrap;gap:4px 10px}
 @media (max-width:900px){
   body.pixar-theme #tab-office,body.pixar-theme #tab-dispatch,body.pixar-theme #tab-team{padding:12px!important}
   body.pixar-theme .office-head{flex-wrap:wrap;gap:10px}
