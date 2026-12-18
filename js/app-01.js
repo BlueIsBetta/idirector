@@ -1,5 +1,4 @@
-/* v2.44b single-tab mutex + origin guard (Billy/Grok/Gemini agreement,
-   Dec 10 2026). Root failure: multiple iDIRECTOR tabs on one profile
+/* Single-tab mutex + origin guard. Root failure: multiple iDIRECTOR tabs on one profile
    competing over localStorage state — takeovers, silent drops, restarted
    dispatches. Machinery, not instructions:
    - BroadcastChannel('idirector_lock') + localStorage lease/heartbeat.
@@ -12,17 +11,19 @@
      state writes and dispatch entry points refused, primary undisturbed.
      No silent takeover: promotion happens only when the lease is gone
      or expired, and the banner visibly clears.
-   - Origin guard: canonical origins are blueisbetta.github.io and
-     getidirector.com (www.getidirector.com). No redirect to any other
-     host. localhost/file (bench/standalone) are allowed as primary. */
+   - Origin guard: the only canonical buyer origins are
+     getidirector.com and www.getidirector.com. Any other web host is
+     read-only and points to getidirector.com; no redirect is made.
+     localhost/file (bench/standalone) are allowed as primary. */
 (function () {
     'use strict';
     var LEASE_KEY = 'idirector-single-tab-lease-v1';
     var HEARTBEAT_MS = 1000;
     var EXPIRY_MS = 3500;
     var host = (location.hostname || '').toLowerCase();
-    var CANONICAL_HOSTS = { 'blueisbetta.github.io': 1, 'getidirector.com': 1, 'www.getidirector.com': 1 };
-    var originBlocked = false;
+    var CANONICAL_HOSTS = { 'getidirector.com': 1, 'www.getidirector.com': 1 };
+    var LOCAL_HOSTS = { '': 1, 'localhost': 1, '127.0.0.1': 1, '[::1]': 1, '::1': 1 };
+    var originBlocked = !(CANONICAL_HOSTS[host] || LOCAL_HOSTS[host]);
     var CANONICAL = 'getidirector.com';
     var ALIASES = {};
     var aliasRedirect = false;

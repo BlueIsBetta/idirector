@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12213458,
+  "total_bytes_listed": 12212133,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -337,8 +337,8 @@
     },
     {
       "path": "css/app.css",
-      "bytes": 24939,
-      "sha256": "54bdce98a1b4af6ea025942f19a298146ea528a58005789484b5784fb8c78630"
+      "bytes": 24927,
+      "sha256": "6b996b6992a658cd2158a1e9aff4e6881f8dc25ecf0575cae9a243c1ec90fdb8"
     },
     {
       "path": "favicon.ico",
@@ -527,8 +527,8 @@
     },
     {
       "path": "idirector/remint.py",
-      "bytes": 3844,
-      "sha256": "3d50c33cf209064e5599c52687a914726f295566b6aa94540bc02f06e635d746"
+      "bytes": 3778,
+      "sha256": "1f944e604a3c06882f82dd03ec7b537542142ca55d5e453e3a4a0efc439391e5"
     },
     {
       "path": "idirector/reviews.py",
@@ -562,13 +562,13 @@
     },
     {
       "path": "index.html",
-      "bytes": 106272,
-      "sha256": "263651398f1e3deaa5c19af57e33b5bc446840bd75a47bb4a310354774539afa"
+      "bytes": 106228,
+      "sha256": "e644df9d5bb0f1b8bc9ddc7a92a20754c77d91def531968513907f273e968f58"
     },
     {
       "path": "js/app-01.js",
-      "bytes": 9454,
-      "sha256": "d76108a1cd38cfab72562d8fc085196d12f6a47da944eab68b32133a3a67c0a4"
+      "bytes": 9550,
+      "sha256": "4437409f9cb533a7a3913475b03f9553075a0b3e1bd687087f829c3fc826aa63"
     },
     {
       "path": "js/app-02.js",
@@ -582,8 +582,8 @@
     },
     {
       "path": "js/app-04.js",
-      "bytes": 108584,
-      "sha256": "ebfc023a3f2b94a1455fa64742d542a63e6808706cfdb8a09c2a026848b8e9dd"
+      "bytes": 107490,
+      "sha256": "694ba9fd35f17a8c4c8311871632abf6cd7b1853229883ee715a5cd4af14f637"
     },
     {
       "path": "js/app-05.js",
@@ -782,8 +782,8 @@
     },
     {
       "path": "js/app-44.js",
-      "bytes": 36770,
-      "sha256": "6fc91b509dab958af6148b6e1e649f8464707f58965055d1cb2b1d937c3837d9"
+      "bytes": 36632,
+      "sha256": "f8a5d267c2205b53342e4b408d2b8123bc73bf50503fcdf58eb52fd4ca73029d"
     },
     {
       "path": "js/app-45.js",
@@ -857,8 +857,8 @@
     },
     {
       "path": "pyproject.toml",
-      "bytes": 434,
-      "sha256": "07906b150ef48a19f315931ade7fb853b23bdb9f3cf83894a6c99c1f66abdb85"
+      "bytes": 437,
+      "sha256": "34f3cb48af840b31adfe54b9a0a4099cef17fea19e69b57b8c60b8dc55b17b18"
     },
     {
       "path": "site.webmanifest",
@@ -987,8 +987,8 @@
     },
     {
       "path": "ui-theme.js",
-      "bytes": 8115,
-      "sha256": "aa66d6da4d23ca6e9928c2ebdab4385bd9016876017eb1490e595746ccf0d3be"
+      "bytes": 8080,
+      "sha256": "00b04add2b47fb71639c16bec4cb1c7da4abca654c4d810e8c07d809b9f09f5c"
     },
     {
       "path": "web/assets/avatar-assistant-pixar-v3.jpg",
@@ -1077,8 +1077,8 @@
     },
     {
       "path": "worker/nvidia-relay.js",
-      "bytes": 2074,
-      "sha256": "09b53239c9ae32e99a5a7e287dd1f2c78cc7fecb2ac38379031f6b33e963cd28"
+      "bytes": 2039,
+      "sha256": "80026d7a8dd7b253ed0f9e524f43222f564ae2c259c96d95e0e71f50f96a3226"
     },
     {
       "path": "wrangler.toml",

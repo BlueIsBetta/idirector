@@ -6,7 +6,6 @@
 
 const NVIDIA_CHAT_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const ALLOWED_ORIGINS = new Set([
-  'https://blueisbetta.github.io',
   'https://www.getidirector.com',
   'https://getidirector.com',
 ]);

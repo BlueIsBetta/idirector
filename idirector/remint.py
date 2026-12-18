@@ -12,7 +12,7 @@ from .db import now_iso
 
 
 def canonical_manifest(files: list[dict[str, Any]], owner_map: dict[str, str] | None = None,
-                       authorship: str = "DeepSeek-authored code is not iDIRECTOR team proof, Everest proof, or Jewel-authored work.") -> dict[str, Any]:
+                       authorship: str = "iDIRECTOR by Billy Fouts") -> dict[str, Any]:
     """Build the canonical manifest: 1:1 files with path/bytes/sha256/owner/status/authorship."""
     owner_map = owner_map or {}
     recs = []

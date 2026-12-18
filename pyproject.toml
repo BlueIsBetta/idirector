@@ -7,7 +7,7 @@ name = "idirector"
 version = "1.0.0"
 description = "iDIRECTOR - ordinary person directs a software development team in plain words"
 requires-python = ">=3.11"
-authors = [{ name = "DeepSeek" }]
+authors = [{ name = "Billy Fouts" }]
 license = { text = "Proprietary" }
 
 [project.scripts]

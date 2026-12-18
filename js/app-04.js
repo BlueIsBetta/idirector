@@ -490,24 +490,24 @@
                 var resultText;
                 try {
                     if (__isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSavedState || __isBackendCrud) {
-                        if (__isIDirectorBot && !(window.IDirectorBotFix && IDirectorBotFix.chunkedBuild)) throw new Error('IDirectorBotFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' \u2014 stale cache/deploy; hard-refresh before rerunning iDIRECTORBot.');
-                        if (__isIDirectorBot) logActivity('iDIRECTORBot1 skeleton-first chunkedBuild (b20261212-idirectorbot2) for \"' + task.title + '\" \u2014 IDirectorBotFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, injection denied generic.', 'info');
-                        if (__isIDirectorBuild && !(window.IDirectorBuildFix && IDirectorBuildFix.chunkedBuild)) throw new Error('IDirectorBuildFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning iDIRECTORBuild.');
-                        if (__isIDirectorBuild) logActivity('iDIRECTORBuild1 skeleton-first chunkedBuild (b20261212-idirectorbuild3) for "' + task.title + '" — IDirectorBuildFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, SQLi denied generic.', 'info');
-                        if (__isDirectorCode && !(window.DirectorCodeFix && DirectorCodeFix.chunkedBuild)) throw new Error('DirectorCodeFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning DirectorCode.');
-                        if (__isDirectorCode) logActivity('DirectorCode3 DirectorCode split-chunk brain-step skeleton-first chunkedBuild (b20261212-directorcode3) for "' + task.title + '" — DirectorCodeFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call, injection denied exit 42.', 'info');
-                        if (__isSelfPatch && !(window.SelfPatchFix && SelfPatchFix.chunkedBuild)) throw new Error('SelfPatchFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L29.');
-                        if (__isSelfPatch) logActivity('L29 sandbox self-patch skeleton-first chunkedBuild (b20261212-l29) for "' + task.title + '" — SelfPatchFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
-                        if (__isTriage && !(window.TriageFix && TriageFix.chunkedBuild)) throw new Error('TriageFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L28.');
-                        if (__isTriage) logActivity('L28 failure triage skeleton-first chunkedBuild (b20261212-l28) for "' + task.title + '" — TriageFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
-                        if (__isDistill && !(window.DistillFix && DistillFix.chunkedBuild)) throw new Error('DistillFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L27.');
-                        if (__isDistill) logActivity('L27 distillation skeleton-first chunkedBuild (b20261212-l27) for "' + task.title + '" — DistillFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
-                        if (__isCanary && !(window.CanaryFix && CanaryFix.chunkedBuild)) throw new Error('CanaryFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L26.');
-                        if (__isCanary) logActivity('L26 canary skeleton-first chunkedBuild (b20261212-clean1) for "' + task.title + '" — CanaryFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
-                        if (__isFlywheel && !(window.FlywheelFix && FlywheelFix.chunkedBuild)) throw new Error('FlywheelFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L25.');
-                        if (__isFlywheel) logActivity('L25 flywheel skeleton-first chunkedBuild (b20261212-l25) for "' + task.title + '" — FlywheelFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
-                        if (__isPolicy && !(window.PolicyFix && PolicyFix.chunkedBuild)) throw new Error('PolicyFix chunkedBuild missing in loaded build ' + (window.__IDIRECTOR_BUILD || 'unknown') + ' — stale cache/deploy; hard-refresh before rerunning L24.');
-                        if (__isPolicy) logActivity('L24 policy skeleton-first chunkedBuild (b20261212-l24x5) for "' + task.title + '" — PolicyFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isIDirectorBot && !(window.IDirectorBotFix && IDirectorBotFix.chunkedBuild)) throw new Error('IDirectorBotFix chunkedBuild missing — hard-refresh before rerunning iDIRECTORBot.');
+                        if (__isIDirectorBot) logActivity('skeleton-first chunkedBuild for \"' + task.title + '\" \u2014 IDirectorBotFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, injection denied generic.', 'info');
+                        if (__isIDirectorBuild && !(window.IDirectorBuildFix && IDirectorBuildFix.chunkedBuild)) throw new Error('IDirectorBuildFix chunkedBuild missing — hard-refresh before rerunning iDIRECTORBuild.');
+                        if (__isIDirectorBuild) logActivity('skeleton-first chunkedBuild for "' + task.title + '" — IDirectorBuildFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, SQLi denied generic.', 'info');
+                        if (__isDirectorCode && !(window.DirectorCodeFix && DirectorCodeFix.chunkedBuild)) throw new Error('DirectorCodeFix chunkedBuild missing — hard-refresh before rerunning DirectorCode.');
+                        if (__isDirectorCode) logActivity('DirectorCode split-chunk brain-step skeleton-first chunkedBuild for "' + task.title + '" — DirectorCodeFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call, injection denied exit 42.', 'info');
+                        if (__isSelfPatch && !(window.SelfPatchFix && SelfPatchFix.chunkedBuild)) throw new Error('SelfPatchFix chunkedBuild missing — hard-refresh before rerunning.');
+                        if (__isSelfPatch) logActivity('sandbox self-patch skeleton-first chunkedBuild for "' + task.title + '" — SelfPatchFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isTriage && !(window.TriageFix && TriageFix.chunkedBuild)) throw new Error('TriageFix chunkedBuild missing — hard-refresh before rerunning.');
+                        if (__isTriage) logActivity('failure triage skeleton-first chunkedBuild for "' + task.title + '" — TriageFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isDistill && !(window.DistillFix && DistillFix.chunkedBuild)) throw new Error('DistillFix chunkedBuild missing — hard-refresh before rerunning.');
+                        if (__isDistill) logActivity('distillation skeleton-first chunkedBuild for "' + task.title + '" — DistillFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isCanary && !(window.CanaryFix && CanaryFix.chunkedBuild)) throw new Error('CanaryFix chunkedBuild missing — hard-refresh before rerunning.');
+                        if (__isCanary) logActivity('canary skeleton-first chunkedBuild for "' + task.title + '" — CanaryFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isFlywheel && !(window.FlywheelFix && FlywheelFix.chunkedBuild)) throw new Error('FlywheelFix chunkedBuild missing — hard-refresh before rerunning.');
+                        if (__isFlywheel) logActivity('flywheel skeleton-first chunkedBuild for "' + task.title + '" — FlywheelFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
+                        if (__isPolicy && !(window.PolicyFix && PolicyFix.chunkedBuild)) throw new Error('PolicyFix chunkedBuild missing — hard-refresh before rerunning.');
+                        if (__isPolicy) logActivity('policy skeleton-first chunkedBuild for "' + task.title + '" — PolicyFix.chunkedBuild invoked, per-file chunks, seed lands if chunks bad, never a single generic call.', 'info');
                         resultText = await __chunkedFallback('', [], 'skeleton-first per-file chunks');
                     } else {
                     resultText = await __brainWithLease(basePrompt, 'first');
@@ -816,7 +816,6 @@
         executeDispatch = executeDispatchWithBrief;
         window.executeDispatch = executeDispatchWithBrief;
         window.executeDispatchWithBrief = executeDispatchWithBrief;
-        window.__IDIRECTOR_BUILD = 'b20261212-idirectorbot2';
 
         // ---------- Queue pump (v2.30 No Vanishing Orders; Dec 11
         // parallel-seat merge) ----------
