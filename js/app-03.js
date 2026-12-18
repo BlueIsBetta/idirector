@@ -4775,7 +4775,9 @@
             for (const status in cols) {
                 const container = document.getElementById(prefix + `col-${status}`);
                 if (!container) continue;
-                container.innerHTML = '';
+                container.innerHTML = cols[status].length ? '' : '<p class="text-[11px] text-slate-500">' +
+                    ({ queued: 'Nothing waiting. Give the order above.', working: 'Nobody mid-task right now.',
+                       blocked: 'Nothing blocked. Good.', done: 'Finished work lands here with its proof.' }[status] || 'Nothing here yet.') + '</p>';
                 var countEl = document.getElementById(prefix + `count-${status}`);
                 if (countEl) countEl.innerText = cols[status].length;
 
@@ -4900,6 +4902,12 @@
             __sum.className = 'text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2';
             __sum.innerHTML = appState.reviews.length + ' deliveries · ' + __pendingCt + ' pending · ' + appState.reviews.filter(r => r.status === 'approved').length + ' approved · ' + appState.reviews.filter(r => r.status === 'rejected').length + ' denied. Board Done counts finished dispatches, including denied ones — it is not an approval count. Blocked dispatches (' + __blockedCt + ') wait in Decisions.';
             list.appendChild(__sum);
+            if (!appState.reviews.length) {
+                var __empty = document.createElement('p');
+                __empty.className = 'text-xs text-slate-500';
+                __empty.textContent = 'No deliveries yet. When the team finishes a build, it lands here for your approval — with its checks score and download.';
+                list.appendChild(__empty);
+            }
 
             appState.reviews.forEach(rev => {
                 const item = document.createElement('div');
@@ -5004,7 +5012,7 @@
         // Recurring Work Controller
         function renderRecurring() {
             const list = document.getElementById('recurring-list');
-            list.innerHTML = '';
+            list.innerHTML = appState.recurring.length ? '' : '<p class="text-xs text-slate-500">No recurring work yet. Add one and it will show here.</p>';
             appState.recurring.forEach(rec => {
                 const item = document.createElement('div');
                 item.className = 'bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between shadow-lg';
@@ -5044,7 +5052,7 @@
             document.getElementById('current-channel-desc').innerText = ch.desc;
 
             const container = document.getElementById('channel-messages');
-            container.innerHTML = '';
+            container.innerHTML = ch.messages.length ? '' : '<p class="text-xs text-slate-500">No messages yet in this channel.</p>';
             ch.messages.forEach(msg => {
                 const div = document.createElement('div');
                 div.className = 'bg-slate-900/60 border border-slate-800/80 rounded-xl p-3 shadow';
@@ -5076,7 +5084,7 @@
         // Activity Log Controller
         function renderActivityLog() {
             const list = document.getElementById('activity-log-list');
-            list.innerHTML = '';
+            list.innerHTML = appState.activity.length ? '' : '<p class="text-xs text-slate-500">No activity yet. Orders and results will show here.</p>';
             appState.activity.forEach(act => {
                 const item = document.createElement('div');
                 item.className = 'bg-slate-900 border border-slate-800 rounded-xl p-3 flex items-center space-x-3 shadow';
@@ -5399,10 +5407,15 @@
 
         function openDevice(memberName) {
             activeDeviceMember = appState.teammates.find(m => m.name === memberName);
-            if (!activeDeviceMember) return;
+            if (!activeDeviceMember) { alert('That teammate is not on the team, so there is no work preview to open.'); return; }
+            ['phone-feed', 'phone-browser', 'device-file-viewer'].forEach(function (id) {
+                var stale = document.getElementById(id); if (stale) stale.remove();
+            });
+            var lock = document.getElementById('phone-lockscreen');
+            if (lock) { lock.classList.remove('hidden'); lock.style.opacity = '1'; }
 
-            document.getElementById('device-title').innerText = `${activeDeviceMember.name}'s Workstation`;
-            document.getElementById('device-subtitle').innerText = `${activeDeviceMember.role} (${typeof engineLabelFor === 'function' ? engineLabelFor(activeDeviceMember) : activeDeviceMember.model})`;
+            document.getElementById('device-title').innerText = `${activeDeviceMember.name}'s work`;
+            document.getElementById('device-subtitle').innerText = `Preview of ${activeDeviceMember.name}'s dispatches and deliveries — not a connected device.`;
             document.getElementById('device-avatar-container').innerHTML = avatarFor(activeDeviceMember);
             document.getElementById('device-avatar-container').className = 'w-7 h-7 rounded-full bg-indigo-900 flex items-center justify-center overflow-hidden border border-indigo-500 ' + avatarMoodClass(activeDeviceMember.name);
 
@@ -5441,7 +5454,8 @@
             const cmd = inputEl.value.trim();
             if (!cmd) return;
             const output = document.getElementById('terminal-output');
-            output.innerHTML += `<br><span class="text-indigo-400">$ ${cmd}</span><br>&gt; Execution successful. Process returned code 0.`;
+            var safe = cmd.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            output.innerHTML += `<br><span class="text-indigo-400">$ ${safe}</span><br>&gt; Not run — this preview lists dispatches; it is not a shell.`;
             inputEl.value = '';
             output.scrollTop = output.scrollHeight;
         }
