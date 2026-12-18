@@ -18,6 +18,40 @@ from .errors import InvalidError, BlockedError
 
 LICENSE_RE = re.compile(r"^IDIR1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$")
 LEGACY_RE = re.compile(r"^IDR-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$")
+# Strict signed-payload schema: exactly the fields the issuer mints
+# (issue_license_key), no extras -- a future field means a new key
+# version prefix, not a silently-accepted IDIR1 payload. "exp" is
+# therefore rejected as an extra field, as before.
+_PAYLOAD_FIELDS = frozenset({"p", "e", "term", "kid", "iat", "ref", "n"})
+_REF_RE = re.compile(r"^[0-9a-f]{16}$")          # sha256(order_ref)[:16]
+_NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{12}$")   # base64url(9 random bytes), unpadded
+_FUTURE_IAT_SKEW_SECONDS = 300                   # issuer/verifier clock skew only
+
+def _strict_payload_schema_ok(payload: dict[str, Any], now_i: int) -> bool:
+    """Types/formats only for p/e/term: their VALUES are still judged
+    after signature verification (wrong_product/wrong_edition stay
+    reserved for validly signed keys). Everything else, including a
+    future iat, is a schema failure here."""
+    if set(payload) != _PAYLOAD_FIELDS:
+        return False
+    if not all(isinstance(payload[f], str) for f in ("p", "e", "term")):
+        return False
+    kid = payload["kid"]
+    if (not isinstance(kid, str) or not 1 <= len(kid) <= 64
+            or any(ord(c) <= 32 or ord(c) == 127 for c in kid)):
+        return False
+    iat = payload["iat"]
+    # type(...) is int, not isinstance: bool is an int subclass.
+    # No lower bound beyond >0 and no expiry: perpetual keys issued
+    # years ago stay valid; only future-dated keys are rejected.
+    if type(iat) is not int or not 0 < iat <= now_i + _FUTURE_IAT_SKEW_SECONDS:
+        return False
+    if not isinstance(payload["ref"], str) or not _REF_RE.match(payload["ref"]):
+        return False
+    if not isinstance(payload["n"], str) or not _NONCE_RE.match(payload["n"]):
+        return False
+    return True
+
 LICENSE_ERRORS = {
     "malformed": "That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.",
     "tampered": "That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.",
@@ -93,6 +127,18 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
         return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     if not isinstance(payload, dict) or len(given) != 32:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    # Strict schema + canonical payload JSON, classified tampered like
+    # the canonical-base64url check above (padded segments never reach
+    # here: LICENSE_RE excludes "=", so padding stays malformed).
+    # Re-serializing exactly as the issuer does (sort_keys, compact
+    # separators, ensure_ascii) rejects reordered/whitespace/duplicate-
+    # key/non-UTF-8 payloads that json.loads would otherwise accept.
+    # Runs before the secret check, same as the structural checks
+    # above, so verdicts do not depend on server configuration.
+    now_i = int(time.time()) if now is None else int(now)
+    canonical = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
+    if canonical != payload_bytes or not _strict_payload_schema_ok(payload, now_i):
+        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     kid = payload.get("kid")
     if kid is not None and kid == os.environ.get("LICENSE_SIGNING_KID_PREV") and prev_secret:
         s = _secret_bytes(prev_secret)  # rotation overlap: previous kid, previous secret label only
@@ -232,13 +278,13 @@ class LicenseService:
                 "demo_cap": self.demo_cap_status()}
 
     def activate(self, key: str, actor: str = "Director") -> dict[str, Any]:
-        verdict = validate_license_key_detailed(key, self._secret)
+        verdict = validate_license_key_detailed(key, self._secret, prev_secret=os.environ.get("IDIRECTOR_LICENSE_SECRET_PREV"))
         if not verdict["ok"]:
             raise InvalidError(verdict["message"], {"field": "key", "code": verdict["code"]})
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.db.set_license_state(demo=False, license_key=key.strip(), activated_at=ts)
         self.events.record("license.activated", actor, "license", "state", {"key_masked": key[:9] + "..."})
-        return self.state()
+        return {**self.state(), "edition": verdict["edition"], "term": verdict["term"]}
 
     def deactivate(self, actor: str = "Director") -> dict[str, Any]:
         self.db.set_license_state(demo=True, license_key=None, activated_at=None)

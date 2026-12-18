@@ -20,10 +20,16 @@
             return !!key && typeof key === 'string' &&
                 /^IDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(key.trim());
         }
-        // Stored-key shape only: an already-activated device stays Licensed
-        // offline and across refresh; the server verdict gates NEW activation.
+        // Stored-key shape is STRICT: an already-activated device stays
+        // Licensed offline, but only for a legacy IDR- key or a signed key
+        // passing the full local schema below (canonical 43-char sig,
+        // payload schema, non-future iat). A stored IDIR1.x.y forgery or a
+        // truncated/tampered-shape key never activates offline; the server
+        // verdict still gates NEW activation (signature is server-side).
         function licenseValidateKey(key) {
-            return licenseIsSignedKey(key) || licenseIsLegacyKey(key);
+            if (licenseIsLegacyKey(key)) return true;
+            return licenseIsSignedKey(key) && key === key.trim() &&
+                licenseSignedKeyProblem(key) === null;
         }
         // Local structure check for signed keys ONLY (no trust decision):
         // a malformed IDIR1 key is refused here with its own message and
@@ -45,16 +51,29 @@
             }
             var payload;
             try { payload = JSON.parse(dec(parts[1])); } catch (e) { return 'malformed'; }
-            if (!payload || typeof payload !== 'object') return 'malformed';
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return 'malformed';
             if (typeof payload.p !== 'string' || typeof payload.e !== 'string') return 'malformed';
-            if (payload.p !== 'idirector' || payload.e !== 'studio-command') return 'wrong_product';
+            if (payload.p !== 'idirector') return 'wrong_product';
+            if (payload.e !== 'studio-command') return 'wrong_edition';
             if (payload.term !== 'perpetual' || ('exp' in payload)) return 'malformed';
+            // Issued-payload schema (idirector/license.py issue_license_key):
+            // kid/ref/n present and well-formed, iat an integer issue time
+            // that is not in the future (5-minute clock-skew allowance).
+            if (typeof payload.kid !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(payload.kid)) return 'malformed';
+            if (typeof payload.ref !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(payload.ref)) return 'malformed';
+            if (typeof payload.n !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(payload.n)) return 'malformed';
+            if (!Number.isInteger(payload.iat) || payload.iat <= 0 ||
+                payload.iat > Math.floor(Date.now() / 1000) + 300) return 'malformed';
             try { if (dec(parts[2]).length !== 32) return 'malformed'; } catch (e) { return 'malformed'; }
             // Canonical base64url only: 32-byte sig = 43 chars, last char
             // index must be a multiple of 4 (2 unused bits zero), else a
             // changed last character decodes to the identical signature.
+            // Same canonical rule for the payload segment's unused bits.
             var b64chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
             if (parts[2].length !== 43 || b64chars.indexOf(parts[2].charAt(42)) % 4 !== 0) return 'malformed';
+            var pmod = parts[1].length % 4;
+            var plast = b64chars.indexOf(parts[1].charAt(parts[1].length - 1));
+            if ((pmod === 2 && plast % 16 !== 0) || (pmod === 3 && plast % 4 !== 0)) return 'malformed';
             return null;
         }
         function licenseLoad() {
@@ -62,7 +81,14 @@
                 var raw = localStorage.getItem(LICENSE_LS_KEY);
                 if (!raw) return null;
                 var lic = JSON.parse(raw);
-                if (!lic || !licenseValidateKey(lic.key)) return null;
+                if (!lic || typeof lic !== 'object' || Array.isArray(lic)) return null;
+                if (typeof lic.key !== 'string' || lic.key !== lic.key.trim()) return null;
+                // Wrapper edition/term, when present, must be the perpetual
+                // Studio & Command values we saved; absent stays accepted
+                // so already-Licensed legacy devices are never downgraded.
+                if (('edition' in lic) && lic.edition !== 'studio-command') return null;
+                if (('term' in lic) && lic.term !== 'perpetual') return null;
+                if (!licenseValidateKey(lic.key)) return null;
                 return lic;
             } catch (e) { return null; }
         }
@@ -146,8 +172,8 @@
             rate_limited: 'Too many license checks from this connection. Wait a few minutes and press Activate again — your key stays in the box and has not been refused.',
             malformed: 'That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.',
             tampered: 'That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.',
-            wrong_product: 'That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
-            wrong_edition: 'That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
+            wrong_product: 'That is a valid key, but for a different product — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
+            wrong_edition: 'That is a valid key, but for a different iDIRECTOR edition — not Studio & Command. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
             revoked: 'That license key has been revoked and cannot activate iDIRECTOR. If you bought the Studio & Command Edition, email licenses@getidirector.com from your order email and we will sort it out. Your key stays in the box so you can compare it.',
             legacy_unknown: 'We could not find that older key in our issued-key records. Paste it exactly as emailed, or email licenses@getidirector.com and we will reissue your key. Do not buy again.',
             legacy_past_window: 'That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.',
@@ -192,8 +218,16 @@
                 body: JSON.stringify({ key: licenseIsLegacyKey(key) ? key.toUpperCase() : key })
             }).then(function (res) {
                 return res.json().catch(function () { return null; }).then(function (data) {
-                    if (res.ok && data && data.ok) {
+                    if (res.ok && data && data.ok && data.edition === 'studio-command' && data.term === 'perpetual') {
                         licenseSaveAndShow(input, st, licenseIsLegacyKey(key) ? key.toUpperCase() : key, !!data.legacy);
+                    } else if (res.ok && data && data.ok && typeof data.edition === 'string' && data.edition !== 'studio-command') {
+                        // Server said ok for a DIFFERENT edition: never save,
+                        // never clear the input, name it distinctly.
+                        if (st) st.innerText = LICENSE_ERROR_MESSAGES.wrong_edition;
+                    } else if (res.ok && data && data.ok) {
+                        // Incomplete verdict (edition/term missing or term not
+                        // perpetual): key was not properly checked, not refused.
+                        if (st) st.innerText = LICENSE_ERROR_MESSAGES.server_not_configured;
                     } else if (data && data.code && LICENSE_ERROR_MESSAGES[data.code]) {
                         if (st) st.innerText = LICENSE_ERROR_MESSAGES[data.code];
                     } else if (res.status === 404 || res.status >= 500 || !data) {

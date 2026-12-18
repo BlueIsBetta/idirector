@@ -1,0 +1,305 @@
+--- a/worker-canonical/worker.js
++++ b/worker-canonical/worker.js
+@@ -8,9 +8,11 @@
+ // Vars: LEGACY_TRANSITION_END (ISO date, 12 months after live migration),
+ //   LICENSE_SIGNING_KID (current key id, default "k1"),
+ //   LICENSE_SIGNING_KID_PREV (previous key id accepted while rotating)
+-// Hardening: CORS origin allowlist on /verify, per-IP rate limit on
+-// /verify, kid-bound signing with rotation, Stripe refund/dispute
+-// revocation. Legacy checksum activation does not exist anywhere.
++// Hardening: foreign-Origin 403 + CORS allowlist on /verify, atomic
++// per-IP rate limit (fail-closed 503 on limiter error), strict canonical
++// payload schema (exact fields, iat not future), kid-bound signing with
++// rotation, Stripe refund/dispute revocation, $0 checkouts issue no key,
++// legacy reissue email retried until sent. No checksum activation anywhere.
+ // Binding: DB (D1 database idirector-licenses)
+ // Legacy IDR- keys verify ONLY on exact issued_keys record match during
+ // the transition window, and trigger a one-time signed replacement email.
+@@ -51,10 +53,9 @@
+   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+ }
+ function signingSecretForKid(env, kid) {
+-  // Unknown/absent kid fails closed; pre-kid keys verify as current kid
+-  // only while no rotation has happened (kid absent + no PREV configured).
++  // Unknown kid fails closed. Strict schema requires kid, so pre-kid
++  // keys (none issued live) are refused as malformed, never guessed.
+   const currentKid = env.LICENSE_SIGNING_KID || "k1";
+-  if (!kid && !env.LICENSE_SIGNING_SECRET_PREV) return env.LICENSE_SIGNING_SECRET || null;
+   if (kid === currentKid) return env.LICENSE_SIGNING_SECRET || null;
+   if (kid && env.LICENSE_SIGNING_KID_PREV && kid === env.LICENSE_SIGNING_KID_PREV) {
+     return env.LICENSE_SIGNING_SECRET_PREV || null;
+@@ -73,31 +74,66 @@
+   const sig = b64url(await hmac(env.LICENSE_SIGNING_SECRET, `IDIR1.${body}`));
+   return `IDIR1.${body}.${sig}`;
+ }
++const B64URL_RE = /^[A-Za-z0-9_-]+$/;
++function decodeCanonical(segment) {
++  // Canonical unpadded base64url only: "=" padding, "+"/"/", whitespace,
++  // impossible lengths, and non-zero trailing bits are all refused.
++  if (!B64URL_RE.test(segment) || segment.length % 4 === 1) return null;
++  let bytes;
++  try { bytes = b64urlDecode(segment); } catch { return null; }
++  return b64url(bytes) === segment ? bytes : null;
++}
+ async function verifySignedKey(env, key) {
+   const parts = key.split(".");
+   if (parts.length !== 3 || parts[0] !== "IDIR1") return { ok: false, code: "malformed" };
++  // HMAC-SHA256 is 32 bytes = exactly 43 unpadded base64url chars.
++  if (parts[2].length !== 43) return { ok: false, code: "malformed" };
++  const bodyBytes = decodeCanonical(parts[1]);
++  const given = decodeCanonical(parts[2]);
++  if (!bodyBytes || !given || given.length !== 32) return { ok: false, code: "malformed" };
+   let payload;
+-  try { payload = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1]))); }
++  try { payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bodyBytes)); }
+   catch { return { ok: false, code: "malformed" }; }
+-  const secret = signingSecretForKid(env, payload && payload.kid);
++  // Strict schema: exact field set, no exp/extra/missing, typed values.
++  // Structural only here; claim values are trusted after the signature.
++  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
++    return { ok: false, code: "malformed" };
++  }
++  const fields = Object.keys(payload).sort().join(",");
++  if (fields !== "e,iat,kid,n,p,ref,term" ||
++      typeof payload.p !== "string" || typeof payload.e !== "string" ||
++      payload.term !== "perpetual" ||
++      typeof payload.kid !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(payload.kid) ||
++      !Number.isInteger(payload.iat) ||
++      typeof payload.ref !== "string" || !/^[0-9a-f]{16}$/.test(payload.ref) ||
++      typeof payload.n !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(payload.n)) {
++    return { ok: false, code: "malformed" };
++  }
++  const secret = signingSecretForKid(env, payload.kid);
+   if (!secret) return { ok: false, code: "tampered" }; // unknown kid: fail closed
+   const expected = await hmac(secret, `IDIR1.${parts[1]}`);
+-  let given;
+-  try { given = b64urlDecode(parts[2]); } catch { return { ok: false, code: "tampered" }; }
+-  if (given.length !== expected.length) return { ok: false, code: "tampered" };
+   let diff = 0;
+   for (let i = 0; i < given.length; i++) diff |= given[i] ^ expected[i];
+   if (diff !== 0) return { ok: false, code: "tampered" };
+   if (payload.p !== "idirector") return { ok: false, code: "wrong_product" };
+   if (payload.e !== "studio-command") return { ok: false, code: "wrong_edition" };
+-  if (payload.term !== "perpetual" || "exp" in payload) return { ok: false, code: "tampered" };
++  // iat sanity after signature: no pre-dated/future keys (300s clock skew).
++  const nowSec = Math.floor(Date.now() / 1000);
++  if (payload.iat <= 0 || payload.iat > nowSec + 300) return { ok: false, code: "tampered" };
+   return { ok: true, payload };
+ }
++function normalizeKey(key) {
++  // Legacy keys are case-insensitive; signed keys are case-sensitive exact.
++  // Every revocation hash, lookup, and reissue bind uses this one form, so
++  // a revoked legacy key cannot reactivate in lowercase/mixed case.
++  const trimmed = String(key).trim();
++  return LEGACY_RE.test(trimmed.toUpperCase()) ? trimmed.toUpperCase() : trimmed;
++}
+ async function isRevoked(env, key) {
+   // Fail closed: a revocation-check error must never activate a key.
+   // Throws -> caller returns 503 server_not_configured (not checked).
+   const row = await env.DB.prepare("SELECT reason FROM license_revocations WHERE key_hash = ?")
+-    .bind(await sha256Hex(LEGACY_RE.test(key.toUpperCase()) ? key.toUpperCase() : key)).first();
++    .bind(await sha256Hex(normalizeKey(key))).first();
+   return !!row;
+ }
+ 
+@@ -119,21 +155,20 @@
+ const VERIFY_RATE_WINDOW_MS = 10 * 60 * 1000;
+ async function verifyRateLimited(env, request) {
+   // D1-backed fixed window keyed by hashed IP; raw IPs never stored.
++  // Returns "ok" | "limited" | "error". One atomic upsert (no read-then-
++  // write race); a limiter error is "error" -> caller 503s fail-closed,
++  // never a silent unlimited oracle and never a fake 429.
+   try {
+     const ip = request.headers.get("cf-connecting-ip") || "unknown";
+     const ipHash = (await sha256Hex(ip)).slice(0, 32);
+     const windowStart = Math.floor(Date.now() / VERIFY_RATE_WINDOW_MS) * VERIFY_RATE_WINDOW_MS;
+     const row = await env.DB.prepare(
+-      "SELECT count FROM verify_attempts WHERE ip_hash = ? AND window_start = ?",
+-    ).bind(ipHash, windowStart).first();
+-    const count = row ? row.count : 0;
+-    if (count >= VERIFY_RATE_LIMIT) return true;
+-    await env.DB.prepare(
+       "INSERT INTO verify_attempts (ip_hash, window_start, count) VALUES (?, ?, 1) " +
+-      "ON CONFLICT(ip_hash, window_start) DO UPDATE SET count = count + 1",
+-    ).bind(ipHash, windowStart).run();
+-    return false;
+-  } catch { return true; } // fail closed: limiter DB error = rate_limited, key not refused
++      "ON CONFLICT(ip_hash, window_start) DO UPDATE SET count = count + 1 RETURNING count",
++    ).bind(ipHash, windowStart).first();
++    if (!row || !Number.isInteger(row.count)) return "error";
++    return row.count > VERIFY_RATE_LIMIT ? "limited" : "ok";
++  } catch { return "error"; }
+ }
+ async function revokeKeysForOrder(env, paymentIntentId, reason) {
+   // Refund/dispute: revoke every key issued for that payment (original +
+@@ -144,18 +179,18 @@
+   ).bind(paymentIntentId).all();
+   let revoked = 0;
+   for (const row of (rows.results || [])) {
+-    const keys = [row.license_key];
++    const keys = [normalizeKey(row.license_key)];
+     try {
+       const reissue = await env.DB.prepare(
+         "SELECT signed_key FROM license_reissues WHERE legacy_key = ?",
+-      ).bind(row.license_key).first();
++      ).bind(normalizeKey(row.license_key)).first();
+       if (reissue) keys.push(reissue.signed_key);
+     } catch { /* reissues table optional pre-migration */ }
+     for (const key of keys) {
+       await env.DB.prepare(
+         "INSERT INTO license_revocations (key_hash, reason, revoked_at) VALUES (?, ?, ?) " +
+         "ON CONFLICT(key_hash) DO UPDATE SET reason = excluded.reason, revoked_at = excluded.revoked_at",
+-      ).bind(await sha256Hex(key), reason, new Date().toISOString()).run();
++      ).bind(await sha256Hex(normalizeKey(key)), reason, new Date().toISOString()).run();
+       revoked++;
+     }
+   }
+@@ -168,17 +203,20 @@
+   ).bind(paymentIntentId).all();
+   let cleared = 0;
+   for (const row of (rows.results || [])) {
+-    const keys = [row.license_key];
++    const keys = [normalizeKey(row.license_key)];
+     try {
+       const reissue = await env.DB.prepare(
+         "SELECT signed_key FROM license_reissues WHERE legacy_key = ?",
+-      ).bind(row.license_key).first();
++      ).bind(normalizeKey(row.license_key)).first();
+       if (reissue) keys.push(reissue.signed_key);
+     } catch { /* optional */ }
+     for (const key of keys) {
+-      await env.DB.prepare("DELETE FROM license_revocations WHERE key_hash = ? AND reason = 'chargeback'")
+-        .bind(await sha256Hex(key)).run();
+-      cleared++;
++      // Dispute-won clears ONLY the chargeback revocation it reverses;
++      // refund/fraud/abuse revocations for the same key stay in force.
++      const res = await env.DB.prepare(
++        "DELETE FROM license_revocations WHERE key_hash = ? AND reason = 'chargeback'",
++      ).bind(await sha256Hex(normalizeKey(key))).run();
++      cleared += res?.meta?.changes ?? 0;
+     }
+   }
+   return cleared;
+@@ -270,23 +308,38 @@
+       return json({ ok: true, service: "idirector-license-delivery" });
+     }
+     const cors = corsHeaders(request);
++    // Foreign Origin is refused outright, not merely denied CORS headers.
++    // A missing Origin (non-browser client) is allowed: Origin is a
++    // browser control, not authentication, and curl can omit/spoof it.
++    const origin = request.headers.get("origin");
++    const foreignOrigin = origin !== null && !CORS_ORIGINS.has(origin);
+     if (request.method === "OPTIONS" && url.pathname === "/verify") {
++      if (foreignOrigin) return json({ ok: false, code: "forbidden_origin" }, 403);
+       return new Response(null, { status: 204, headers: cors });
+     }
+     if (request.method === "POST" && url.pathname === "/verify") {
+       const vjson = (body, status = 200) => new Response(JSON.stringify(body), {
+-        status, headers: { "content-type": "application/json", ...cors },
++        status,
++        headers: { "content-type": "application/json", "cache-control": "no-store", ...cors },
+       });
+-      if (await verifyRateLimited(env, request)) {
++      if (foreignOrigin) {
++        return vjson({ ok: false, code: "forbidden_origin",
++          message: "License checks are only accepted from getidirector.com. Open https://getidirector.com and press Activate there — your key has not been refused." }, 403);
++      }
++      const rate = await verifyRateLimited(env, request);
++      if (rate === "error") {
++        return vjson({ ok: false, code: "server_not_configured", message: ERRORS.server_not_configured }, 503);
++      }
++      if (rate === "limited") {
+         return new Response(JSON.stringify({ ok: false, code: "rate_limited",
+           message: "Too many license checks from this connection. Wait a few minutes and press Activate again — your key stays in the box and has not been refused." }),
+-          { status: 429, headers: { "content-type": "application/json", "retry-after": "600", ...cors } });
++          { status: 429, headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": "600", ...cors } });
+       }
+       const rawVerify = await request.text();
+       if (rawVerify.length > 4096) return vjson({ ok: false, code: "malformed", message: ERRORS.malformed }, 400);
+       let body;
+       try { body = JSON.parse(rawVerify); } catch { return vjson({ ok: false, code: "malformed", message: ERRORS.malformed }, 400); }
+-      const key = String(body.key || "").trim();
++      const key = typeof body?.key === "string" ? body.key.trim() : "";
+       if (!key || key.length > 512) return vjson({ ok: false, code: "malformed", message: ERRORS.malformed }, 400);
+       let revoked;
+       try { revoked = await isRevoked(env, key); }
+@@ -312,22 +365,35 @@
+         if (Date.now() > end) {
+           return vjson({ ok: false, code: "legacy_past_window", message: ERRORS.legacy_past_window }, 403);
+         }
+-        // One-time automatic signed replacement to the known buyer.
++        // Automatic signed replacement to the known buyer, retried on
++        // every legacy verify until the email is actually sent. The row
++        // is recorded pending BEFORE sending (same stored key is resent,
++        // never a new key per retry); email_status flips to 'sent' only
++        // after Resend accepts. Requires MIGRATION.sql email_status.
+         let replacementSent = false;
+         if (env.LICENSE_SIGNING_SECRET && env.RESEND_API_KEY && row.buyer_email) {
+           try {
+-            const prior = await env.DB.prepare(
+-              "SELECT legacy_key FROM license_reissues WHERE legacy_key = ?",
++            let prior = await env.DB.prepare(
++              "SELECT signed_key, email_status FROM license_reissues WHERE legacy_key = ?",
+             ).bind(legacyKey).first();
+             if (!prior) {
+               const signed = await issueSignedKey(env, `legacy:${legacyKey}`);
+               await env.DB.prepare(
+-                "INSERT INTO license_reissues (legacy_key, buyer_email, signed_key, sent_at) VALUES (?, ?, ?, ?)",
+-              ).bind(legacyKey, row.buyer_email, signed, new Date().toISOString()).run();
+-              await sendKeyEmail(env, row.buyer_email, signed, true);
++                "INSERT INTO license_reissues (legacy_key, buyer_email, signed_key, sent_at, email_status) " +
++                "VALUES (?, ?, ?, '', 'pending') ON CONFLICT(legacy_key) DO NOTHING",
++              ).bind(legacyKey, row.buyer_email, signed).run();
++              prior = await env.DB.prepare(
++                "SELECT signed_key, email_status FROM license_reissues WHERE legacy_key = ?",
++              ).bind(legacyKey).first();
++            }
++            if (prior && prior.email_status !== "sent") {
++              await sendKeyEmail(env, row.buyer_email, prior.signed_key, true);
++              await env.DB.prepare(
++                "UPDATE license_reissues SET email_status = 'sent', sent_at = ? WHERE legacy_key = ?",
++              ).bind(new Date().toISOString(), legacyKey).run();
+               replacementSent = true;
+             }
+-          } catch { /* legacy activation still succeeds; reissue retried next verify */ }
++          } catch { /* legacy activation still succeeds; pending reissue retried next verify */ }
+         }
+         return vjson({ ok: true, edition: "studio-command", term: "perpetual", legacy: true,
+           transition_end: env.LEGACY_TRANSITION_END || null, replacement_sent: replacementSent });
+@@ -387,13 +453,12 @@
+ 
+     const session = event.data?.object || {};
+     const amount = session.amount_total;
+-    const paid =
+-      session.payment_status === "paid" ||
+-      (session.payment_status === "no_payment_required" && amount === 0);
+-    // session.payment_link, when present, is a Payment Link ID (plink_...),
+-    // not the buy.stripe.com URL, so it cannot be matched to PAYMENT_LINK_URL
+-    // from the payload alone. Filter on amount/currency/paid status instead.
+-    if (!paid || (amount !== 1499 && amount !== 0) || session.currency !== "usd") {
++    // Paid $14.99 USD only. A $0 / no_payment_required checkout (e.g. a
++    // 100%-off coupon) issues NO key unless Billy explicitly orders comp
++    // codes. session.payment_link is a Payment Link ID (plink_...), not
++    // the buy.stripe.com URL, so binding it needs a STRIPE_PAYMENT_LINK_ID
++    // var (deploy-gate owed); amount/currency/paid filter until then.
++    if (session.payment_status !== "paid" || amount !== 1499 || session.currency !== "usd") {
+       return json({ received: true, ignored: "filter" });
+     }
+     const buyerEmail = session.customer_details?.email || session.customer_email;
+--- a/worker-canonical/MIGRATION.sql
++++ b/worker-canonical/MIGRATION.sql
+@@ -3,7 +3,13 @@
+   key_hash TEXT PRIMARY KEY, reason TEXT NOT NULL, revoked_at TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS license_reissues (
+   legacy_key TEXT PRIMARY KEY, buyer_email TEXT NOT NULL,
+-  signed_key TEXT NOT NULL, sent_at TEXT NOT NULL);
++  signed_key TEXT NOT NULL, sent_at TEXT NOT NULL,
++  email_status TEXT NOT NULL DEFAULT 'pending');
++-- Reissue retry: 'pending' until Resend accepts, then 'sent'. Existing
++-- rows default to 'pending', so the SAME stored signed key is resent once
++-- on the buyer's next legacy verify (covers pre-fix failed sends).
++-- Run once, ignore "duplicate column" on a fresh table created above.
++ALTER TABLE license_reissues ADD COLUMN email_status TEXT NOT NULL DEFAULT 'pending';
+ -- Hardening (bypass-fix leg): /verify rate limit + refund/dispute revocation.
+ CREATE TABLE IF NOT EXISTS verify_attempts (
+   ip_hash TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL,

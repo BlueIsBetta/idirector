@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12267160,
+  "total_bytes_listed": 12275304,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -492,8 +492,8 @@
     },
     {
       "path": "idirector/license.py",
-      "bytes": 15138,
-      "sha256": "54aaa69de7ad965b423206f0ff800a3bfa6a352ac00b9ba0b3e18b209645885e"
+      "bytes": 17886,
+      "sha256": "0805f752ba4ff6d4caf8f41095e775b30ce273e29a0b172ec92143ad82fdf8e3"
     },
     {
       "path": "idirector/long_memory.py",
@@ -602,8 +602,8 @@
     },
     {
       "path": "js/app-08.js",
-      "bytes": 31069,
-      "sha256": "c7023e98639bb4e20923b2835253f643101b21e2ed0b5f823ba1a02f2556ce02"
+      "bytes": 33843,
+      "sha256": "aa0ab9a32ee8f85a34be1025f630b8d5ca5b253e7678cfcf49d94c1ac5f74b0c"
     },
     {
       "path": "js/app-09.js",
@@ -1057,8 +1057,8 @@
     },
     {
       "path": "web/js/app.js",
-      "bytes": 11004,
-      "sha256": "4085bd193df8acf662b5c8461e696d157b235f3bc9750348b3aa596c71fc8ec8"
+      "bytes": 11086,
+      "sha256": "8fbf3c77ede4a8f0cb087ec230b4862617adb6e33195e889e181e3730c4bad12"
     },
     {
       "path": "web/js/app.test.js",
@@ -1077,8 +1077,8 @@
     },
     {
       "path": "web/js/views.js",
-      "bytes": 52388,
-      "sha256": "a85582396e3bed3029edf95e3da2ea1fd08e685b908662bf9604696d108878d0"
+      "bytes": 54928,
+      "sha256": "89002144a1338ff8834adc040d8b2b4f5d533182b7fa0e828678182a0967de23"
     },
     {
       "path": "worker/nvidia-relay.js",

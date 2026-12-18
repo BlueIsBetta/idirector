@@ -101,7 +101,7 @@
     async activateLicense(key) {
       const r = await api.activateLicense(key);
       if (!r.ok) S.set({ lastError: r.error });
-      else await window.iDirectorActions.refreshState(true);
+      else if (r.data && r.data.edition === "studio-command" && r.data.term === "perpetual") await window.iDirectorActions.refreshState(true);
       return r;
     },
     async downloadBundle(id) {

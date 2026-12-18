@@ -831,16 +831,33 @@
           if (parts.length !== 3) problem = "malformed";
           else {
             const payload = JSON.parse(dec(parts[1]));
-            if (!payload || typeof payload !== "object") problem = "malformed";
+            const b64chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+            const pmod = parts[1].length % 4;
+            const plast = b64chars.indexOf(parts[1].charAt(parts[1].length - 1));
+            if (!payload || typeof payload !== "object" || Array.isArray(payload)) problem = "malformed";
             else if (typeof payload.p !== "string" || typeof payload.e !== "string") problem = "malformed";
-            else if (payload.p !== "idirector" || payload.e !== "studio-command") problem = "wrong_product";
+            else if (payload.p !== "idirector") problem = "wrong_product";
+            else if (payload.e !== "studio-command") problem = "wrong_edition";
             else if (payload.term !== "perpetual" || ("exp" in payload)) problem = "malformed";
-            else if (dec(parts[2]).length !== 32) problem = "malformed";
+            // Issued-payload schema (idirector/license.py): kid/ref/n
+            // present and well-formed; iat integer, not future (+5m skew).
+            else if (typeof payload.kid !== "string" || !/^[A-Za-z0-9_-]{1,32}$/.test(payload.kid)) problem = "malformed";
+            else if (typeof payload.ref !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(payload.ref)) problem = "malformed";
+            else if (typeof payload.n !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(payload.n)) problem = "malformed";
+            else if (!Number.isInteger(payload.iat) || payload.iat <= 0 ||
+                     payload.iat > Math.floor(Date.now() / 1000) + 300) problem = "malformed";
+            // Canonical base64url only: sig is exactly 43 chars (32 bytes)
+            // with zero unused bits; same rule for the payload segment.
+            else if (parts[2].length !== 43 || dec(parts[2]).length !== 32 ||
+                     b64chars.indexOf(parts[2].charAt(42)) % 4 !== 0) problem = "malformed";
+            else if ((pmod === 2 && plast % 16 !== 0) || (pmod === 3 && plast % 4 !== 0)) problem = "malformed";
           }
         } catch (e) { problem = "malformed"; }
         if (problem) {
           showFieldError(root, "license-error", problem === "wrong_product"
-            ? "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box."
+            ? "That is a valid key, but for a different product — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box."
+            : problem === "wrong_edition"
+            ? "That is a valid key, but for a different iDIRECTOR edition — not Studio & Command. Check the key in your iDIRECTOR email and try again. Your key stays in the box."
             : "That key starts like an iDIRECTOR signed key, but part of it is missing or damaged, so we did not check it. Paste the whole key from your license email, exactly as it arrived, and press Activate again. Your key stays in the box.");
           lic.focus(); return;
         }
@@ -852,9 +869,20 @@
       } catch (e) {
         r = { ok: false, error: { code: "unreachable" } };
       }
-      if (r.ok) {
+      if (r.ok && r.data && r.data.edition === "studio-command" && r.data.term === "perpetual") {
         lic.value = ""; // cleared only on success; recoverable errors keep the key
         renderSettings(root);
+      } else if (r.ok && r.data && typeof r.data.edition === "string" && r.data.edition !== "studio-command") {
+        // Server said ok for a DIFFERENT edition: keep the key, name it.
+        showFieldError(root, "license-error",
+          "That is a valid key, but for a different iDIRECTOR edition — not Studio & Command. Check the key in your iDIRECTOR email and try again. Your key stays in the box.");
+        lic.focus();
+      } else if (r.ok) {
+        // Incomplete verdict (edition/term missing or term not perpetual):
+        // key was not properly checked and has not been refused.
+        showFieldError(root, "license-error",
+          "We could not check your key just now — license checking is unavailable, so your key was not checked and has not been refused. Your key stays in the box — wait a few minutes and press Activate again. If this device was already Licensed, it stays Licensed.");
+        lic.focus();
       } else {
         const code = (r.error && r.error.code) || "";
         const messages = {
@@ -864,8 +892,8 @@
           legacy_unknown: "We could not find that older key in our issued-key records. Paste it exactly as emailed, or email licenses@getidirector.com and we will reissue your key. Do not buy again.",
           malformed: "That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.",
           tampered: "That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.",
-          wrong_product: "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
-          wrong_edition: "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
+          wrong_product: "That is a valid key, but for a different product — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
+          wrong_edition: "That is a valid key, but for a different iDIRECTOR edition — not Studio & Command. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
           revoked: "That license key has been revoked and cannot activate iDIRECTOR. If you bought the Studio & Command Edition, email licenses@getidirector.com from your order email and we will sort it out. Your key stays in the box so you can compare it.",
           legacy: "That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.",
           legacy_past_window: "That earlier IDR key is past the 12-month transition window, so it can no longer activate iDIRECTOR by itself. Your purchase has not expired — email licenses@getidirector.com for your signed replacement key. You do not need to buy again.",
