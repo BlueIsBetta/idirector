@@ -4,7 +4,9 @@
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { createHash, createHmac } from "node:crypto";
-import worker from "../worker.js";
+// HISTORICAL prepared-mirror bench; Worker not in tree/not deployed.
+if (!process.env.WORKER) { console.error("BLOCKED: prepared Worker mirror not in tree/not deployed; set WORKER=/path/to/worker.js"); process.exit(2); }
+const worker = (await import(process.env.WORKER)).default;
 
 let pass = 0, fail = 0;
 const check = (name, cond) => { cond ? pass++ : fail++; console.log(`${cond ? "PASS" : "FAIL"} ${name}`); };

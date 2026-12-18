@@ -1,8 +1,8 @@
 // Maya/Zoe Worker bench — prepared edge only, no deploy, fake secrets.
-// Run: node bench.mjs            (patched worker.js)
-//      WORKER=./worker.orig.js node bench.mjs   (must FAIL the gap checks)
+// HISTORICAL prepared-mirror bench. Run: WORKER=/path/to/worker.js node bench-worker.mjs
 import { createHmac, createHash } from "node:crypto";
-const W = (await import(process.env.WORKER || "./worker.js")).default;
+if (!process.env.WORKER) { console.error("BLOCKED: prepared Worker mirror not in tree/not deployed; set WORKER=/path/to/worker.js"); process.exit(2); }
+const W = (await import(process.env.WORKER)).default;
 const SECRET = "bench-secret-not-real";
 const b64u = (b) => Buffer.from(b).toString("base64url");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -217,5 +217,5 @@ const check = (name, cond, detail = "") => { cond ? pass++ : fail++;
     data: { object: { status: "lost", payment_intent: "pi_1" } } })).json();
   check("dispute-lost unrevokes nothing", state.revocations.get(sha(LEGACY)) === "fraud" && r4.ignored === "dispute_closed_lost");
 }
-console.log(`\n${pass} pass / ${fail} fail  (worker: ${process.env.WORKER || "./worker.js"})`);
+console.log(`\n${pass} pass / ${fail} fail  (worker: ${process.env.WORKER})`);
 process.exit(fail ? 1 : 0);

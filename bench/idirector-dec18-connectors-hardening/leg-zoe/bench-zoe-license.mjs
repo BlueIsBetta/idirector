@@ -2,7 +2,9 @@
 // Expected = secure contract; FAIL lines are findings, not bench bugs.
 import { createHmac, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-const W = (await import("../../idirector-dec18-license-bypass-fix/patched/worker.js")).default;
+// HISTORICAL prepared-mirror bench; Worker not in tree/not deployed.
+if (!process.env.WORKER) { console.error("BLOCKED: prepared Worker mirror not in tree/not deployed; set WORKER=/path/to/worker.js"); process.exit(2); }
+const W = (await import(process.env.WORKER)).default;
 const SECRET = "bench-secret-not-real";
 const b64u = b => Buffer.from(b).toString("base64url");
 const sha = s => createHash("sha256").update(s).digest("hex");

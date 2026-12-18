@@ -1,3 +1,4 @@
+// HISTORICAL: default patched dir lacks worker.js/app files; set IDIRECTOR_PATCHED_DIR to prepared candidate or expect BLOCKED.
 // Devon QA bench (diagnostics only, score 0) — license bypass 6bf75e6.
 // Fail-capable: RED on the current patched tree for the bypass + hardening
 // gaps, GREEN where behaviour is already correct. Point at a fixed candidate

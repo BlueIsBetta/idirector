@@ -5,6 +5,7 @@
 import { createHmac } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
+if (!process.argv[2]) { console.error("BLOCKED: prepared Worker mirror not in tree/not deployed; pass /path/to/worker.js"); process.exit(2); }
 const worker = (await import(pathToFileURL(process.argv[2]).href)).default;
 const SECRET = "bench-only-secret-not-a-real-key";
 const NOW = Math.floor(Date.now() / 1000);
