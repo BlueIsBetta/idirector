@@ -1,0 +1,154 @@
+[
+  {
+    "id": "GATE3-01",
+    "title": "Live dispatch endpoint health answers ok",
+    "kind": "http_get",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "url": "{live_dispatch_endpoint}/api/health",
+      "expected_status": 200,
+      "expected_body_contains": "ok"
+    }
+  },
+  {
+    "id": "GATE3-02",
+    "title": "Live dispatch: Director intent dispatched to team on staging",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "live dispatch evidence owed",
+      "evidence_required": "staging dispatch record: project, task, owner, verifier, ledger entry",
+      "evidence_path": "{evidence_root}/gate3-02.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "project_id": "string",
+        "task_id": "string",
+        "owner": "string",
+        "verifier": "string",
+        "ledger_entry_id": "string"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "live"
+      ],
+      "distinct_fields": [
+        "owner",
+        "verifier"
+      ]
+    }
+  },
+  {
+    "id": "GATE3-03",
+    "title": "Live bundle Download from staging candidate package",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "staging download evidence owed",
+      "evidence_required": "ZIP bytes and sha256 from candidate package download",
+      "evidence_path": "{evidence_root}/gate3-03.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "bundle_id": "string",
+        "zip_bytes": "positive_integer",
+        "zip_sha256": "sha256",
+        "candidate_package_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "clean_profile"
+      ],
+      "evidence_equals_params": {
+        "candidate_package_path": "candidate_package_path"
+      },
+      "candidate_package_path": "{candidate_package_path}"
+    }
+  },
+  {
+    "id": "GATE3-04",
+    "title": "Live bundle Open from staging candidate package",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "staging open evidence owed",
+      "evidence_required": "opened bundle served/ran result from candidate package",
+      "evidence_path": "{evidence_root}/gate3-04.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "bundle_id": "string",
+        "open_succeeded": "boolean",
+        "open_result": "string",
+        "candidate_package_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "clean_profile"
+      ],
+      "expected_values": {
+        "open_succeeded": true
+      },
+      "evidence_equals_params": {
+        "candidate_package_path": "candidate_package_path"
+      },
+      "candidate_package_path": "{candidate_package_path}"
+    }
+  },
+  {
+    "id": "GATE3-05",
+    "title": "Buyer path walked end to end on staging",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "buyer path evidence owed",
+      "evidence_required": "clean-profile buyer walk: sign in, checkout/license, dispatch, download, open",
+      "evidence_path": "{evidence_root}/gate3-05.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "profile_label": "string",
+        "steps_completed": "nonempty_list",
+        "completed": "boolean"
+      },
+      "allowed_evidence_labels": [
+        "clean_profile",
+        "staging"
+      ],
+      "expected_values": {
+        "completed": true,
+        "steps_completed": [
+          "sign_in",
+          "checkout_or_license",
+          "dispatch",
+          "download",
+          "open"
+        ]
+      }
+    }
+  },
+  {
+    "id": "GATE3-06",
+    "title": "Dispatch route exists in candidate API",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "/dispatch"
+    }
+  }
+]

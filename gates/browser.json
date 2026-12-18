@@ -1,0 +1,131 @@
+[
+  {
+    "id": "BROWSER-01",
+    "title": "All 17 buyer views reachable in a real browser render",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "browser view evidence owed (17 views)",
+      "evidence_required": "browser probe record naming every one of the 17 views, view_count=17, all_views_reachable=true, bound to candidate fingerprint; bench presence anchors do not close this row",
+      "evidence_path": "{evidence_root}/browser-01.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "view_names": "nonempty_list",
+        "view_count": "integer",
+        "all_views_reachable": "boolean",
+        "profile_label": "string"
+      },
+      "allowed_evidence_labels": [
+        "browser_headless",
+        "clean_profile"
+      ],
+      "expected_values": {
+        "view_names": [
+          "surface",
+          "office",
+          "chat",
+          "team",
+          "reviews",
+          "recurring",
+          "brain",
+          "memory",
+          "channels",
+          "activity",
+          "model",
+          "operator",
+          "project",
+          "decisions",
+          "settings",
+          "agentfs",
+          "device"
+        ],
+        "view_count": 17,
+        "all_views_reachable": true
+      }
+    }
+  },
+  {
+    "id": "BROWSER-02",
+    "title": "All 18 avatars rendered (Director, Assistant, Operator + 15 builders)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "browser avatar evidence owed (18 avatars)",
+      "evidence_required": "browser probe record naming all 18 avatar seats on team and chat surfaces, avatar_count=18, bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/browser-02.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "avatar_names": "nonempty_list",
+        "avatar_count": "integer",
+        "avatar_surfaces": "nonempty_list"
+      },
+      "allowed_evidence_labels": [
+        "browser_headless",
+        "clean_profile"
+      ],
+      "expected_values": {
+        "avatar_names": [
+          "Director",
+          "Assistant",
+          "Operator",
+          "Elias",
+          "Clara",
+          "Marcus",
+          "Finn",
+          "Soren",
+          "Priya",
+          "Owen",
+          "Tessa",
+          "Maya",
+          "Zoe",
+          "Devon",
+          "Ivy",
+          "Leo",
+          "Aria",
+          "Nova"
+        ],
+        "avatar_count": 18,
+        "avatar_surfaces": [
+          "team",
+          "chat"
+        ]
+      }
+    }
+  },
+  {
+    "id": "BROWSER-03",
+    "title": "Rendered buyer surface clean: zero page/console errors, zero forbidden rendered text",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "browser clean-render evidence owed",
+      "evidence_required": "browser probe record: page_error_count=0, console_error_count=0, forbidden_rendered_hits=0 (price/github.io/internal stamps in rendered text), bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/browser-03.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "page_error_count": "integer",
+        "console_error_count": "integer",
+        "forbidden_rendered_hits": "integer",
+        "profile_label": "string"
+      },
+      "allowed_evidence_labels": [
+        "browser_headless",
+        "clean_profile"
+      ],
+      "expected_values": {
+        "page_error_count": 0,
+        "console_error_count": 0,
+        "forbidden_rendered_hits": 0
+      }
+    }
+  }
+]

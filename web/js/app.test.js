@@ -1,0 +1,138 @@
+// FILE: web/js/app.test.js
+// node:test frontend contract test. Python tests do not require Node.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const WEB_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+
+function read(p) {
+  return fs.readFileSync(path.join(WEB_ROOT, p), "utf8");
+}
+
+// Buyer-facing web assets are HTML/CSS/JS that ship to the Director/buyer.
+// Test files (*.test.js) are not buyer-facing and are excluded from price-label scans.
+function buyerAssets() {
+  const files = [];
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.(html|css|js)$/.test(entry.name) && !entry.name.endsWith(".test.js")) {
+        files.push(full);
+      }
+    }
+  }
+  walk(WEB_ROOT);
+  return files;
+}
+
+test("index.html exists and has required ids", () => {
+  const html = read("index.html");
+  const required = [
+    "tab-surface", "surface-director-input", "surface-send",
+    "tab-office", "col-queued", "col-working", "col-blocked", "col-done",
+    "tab-chat", "chat-messages", "chat-input",
+    "tab-team", "team-roster-grid",
+    "tab-reviews", "reviews-list",
+    "tab-brain", "brain-provider-select",
+    "tab-memory", "shared-memory-textarea",
+    "tab-operator", "op-director-input", "op-approval-queue",
+    "tab-project", "project-feed",
+    "tab-decisions", "decisions-list",
+    "tab-settings", "tab-agentfs", "agentfs-body",
+    "device-modal", "btn-view-computer", "btn-view-phone",
+  ];
+  for (const id of required) {
+    assert.ok(html.includes(`id="${id}"`), `missing id: ${id}`);
+  }
+});
+
+test("no price labels in buyer-facing web assets", () => {
+  const files = buyerAssets();
+  assert.ok(files.length > 0, "no buyer-facing web assets scanned");
+  for (const f of files) {
+    const content = fs.readFileSync(f, "utf8");
+    assert.ok(!/\$\s?\d/.test(content), `price label in ${f}`);
+    assert.ok(!content.includes("14.99"), `price label in ${f}`);
+  }
+});
+
+test("api.js exposes fetch envelope and all api paths", () => {
+  const api = read("js/api.js");
+  for (const p of ["/api/health", "/api/state", "/api/projects", "/api/tasks",
+                   "/api/decisions", "/api/reviews", "/api/memory",
+                   "/api/agentfs", "/api/bundles", "/api/gates", "/api/license", "/api/events"]) {
+    assert.ok(api.includes(p), `api path missing: ${p}`);
+  }
+});
+
+test("views.js wires all 17 views", () => {
+  const views = read("js/views.js");
+  const expected = ["surface", "office", "chat", "team", "reviews", "recurring",
+                    "brain", "memory", "channels", "activity", "model", "operator",
+                    "project", "decisions", "settings", "agentfs", "device"];
+  for (const v of expected) {
+    assert.ok(views.includes(v + ":"), `view not wired: ${v}`);
+  }
+});
+
+test("no secret values rendered in client code", () => {
+  for (const f of ["js/views.js", "js/app.js", "js/components.js", "js/api.js"]) {
+    const content = read(f);
+    assert.ok(!content.includes("sk-"), `secret-like in ${f}`);
+    assert.ok(!content.includes("nvapi-"), `secret-like in ${f}`);
+  }
+});
+
+test("director label is generic Director in demo", () => {
+  const html = read("index.html");
+  assert.ok(html.includes('id="director-label"'));
+  const app = read("js/app.js");
+  assert.ok(app.includes('"Director"'));
+});
+
+test("css files present", () => {
+  assert.ok(fs.existsSync(path.join(WEB_ROOT, "css", "app.css")));
+  assert.ok(fs.existsSync(path.join(WEB_ROOT, "css", "theme.css")));
+});
+test("avatars-first: inline SVG portraits for leadership and all 15 builders", () => {
+  const components = read("js/components.js");
+  const names = ["Director", "Assistant", "Operator",
+    "Elias", "Clara", "Marcus", "Finn", "Soren", "Priya", "Owen", "Tessa",
+    "Maya", "Zoe", "Devon", "Ivy", "Leo", "Aria", "Nova"];
+  for (const n of names) assert.ok(components.includes(n + ":"), `avatar missing: ${n}`);
+  assert.ok(components.includes("avatarSvg"));
+  assert.ok(components.includes("avatarPortrait(s.name"), "seatCard must show avatar first");
+  assert.ok(components.includes("<svg"), "avatars must be inline SVG");
+  assert.ok(!/https?:\/\//.test(components), "no external avatar assets");
+  const views = read("js/views.js");
+  assert.ok(views.includes("team-leadership-grid"), "team view shows leadership avatars");
+  assert.ok(views.includes("avatarPortrait(seat.name"), "chat view shows seat avatars");
+  assert.ok(views.includes('avatarPortrait("Director"'), "chat shows generic Director avatar");
+});
+
+test("auth session, checkout, bundle download/open wired with CSRF", () => {
+  const api = read("js/api.js");
+  for (const needle of ["/api/auth/session", "X-Director-Bootstrap", "X-CSRF-Token",
+                        "Authorization", "/api/checkout/sessions", "downloadBundle",
+                        "/download", "/open", "sessionStorage", "createSession",
+                        "startCheckout", "hasSession"]) {
+    assert.ok(api.includes(needle), `api wiring missing: ${needle}`);
+  }
+  const app = read("js/app.js");
+  for (const needle of ["signIn", "startCheckout", "downloadBundle", "openBundle", "activateLicense"]) {
+    assert.ok(app.includes(needle), `app action missing: ${needle}`);
+  }
+  const html = read("index.html");
+  for (const id of ["tab-device", "team-leadership-grid", "auth-bootstrap-input",
+                    "auth-sign-in", "checkout-email-input", "checkout-start",
+                    "license-key-input", "license-activate",
+                    "bundle-id-input", "bundle-download", "bundle-open"]) {
+    assert.ok(html.includes(`id="${id}"`), `missing id: ${id}`);
+  }
+  assert.ok(html.includes('data-view="device"'), "device view must be reachable by tab");
+});
+// END FILE: web/js/app.test.js

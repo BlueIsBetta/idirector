@@ -1,0 +1,89 @@
+"""Safe archive/directory inventory/diff per packet 07 and 03/09."""
+from __future__ import annotations
+import hashlib
+import json
+import os
+import zipfile
+from typing import Any
+
+from .errors import InvalidError, UnsafeError, BlockedError
+
+
+def _sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _safe_member(name: str) -> str:
+    if name.startswith("/") or ".." in name.split("/"):
+        raise UnsafeError(f"unsafe archive member: {name}", {"member": name})
+    return name
+
+
+def inventory_dir(root: str) -> dict[str, Any]:
+    if not os.path.isdir(root):
+        raise InvalidError(f"not a directory: {root}")
+    files: list[dict[str, Any]] = []
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            files.append({"path": rel, "bytes": os.path.getsize(full), "sha256": _sha256_file(full)})
+    files.sort(key=lambda f: f["path"])
+    return {"root": root, "files": files, "count": len(files)}
+
+
+def inventory_zip(path: str) -> dict[str, Any]:
+    if not os.path.exists(path):
+        raise InvalidError(f"archive not found: {path}")
+    files: list[dict[str, Any]] = []
+    with zipfile.ZipFile(path, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            name = _safe_member(info.filename)
+            data = zf.read(info.filename)
+            files.append({"path": name, "bytes": len(data),
+                          "sha256": hashlib.sha256(data).hexdigest()})
+    files.sort(key=lambda f: f["path"])
+    return {"archive": path, "files": files, "count": len(files)}
+
+
+def diff_inventories(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    ia = {f["path"]: f for f in a.get("files", [])}
+    ib = {f["path"]: f for f in b.get("files", [])}
+    common = sorted(set(ia) & set(ib))
+    differing = [p for p in common if ia[p]["sha256"] != ib[p]["sha256"]]
+    identical = [p for p in common if ia[p]["sha256"] == ib[p]["sha256"]]
+    only_a = sorted(set(ia) - set(ib))
+    only_b = sorted(set(ib) - set(ia))
+    return {
+        "differing": differing,
+        "identical": identical,
+        "only_a": only_a,
+        "only_b": only_b,
+        "counts": {
+            "differing": len(differing),
+            "identical": len(identical),
+            "only_a": len(only_a),
+            "only_b": len(only_b),
+        },
+    }
+
+
+def write_inventory(path: str, inv: dict[str, Any]) -> None:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(inv, f, indent=2, sort_keys=True)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def require_path(config: dict[str, Any], key: str) -> str:
+    p = (config.get("candidate") or {}).get(key)
+    if not p:
+        raise BlockedError(f"config.candidate.{key} missing", field=f"candidate.{key}")
+    return p

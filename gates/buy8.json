@@ -1,0 +1,174 @@
+[
+  {
+    "id": "BUY-01",
+    "title": "Buyer landing shows exact iDIRECTOR name",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "iDIRECTOR"
+    }
+  },
+  {
+    "id": "BUY-02",
+    "title": "No price label inside the app",
+    "kind": "file_not_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "14.99"
+    }
+  },
+  {
+    "id": "BUY-03",
+    "title": "Checkout session created for buyer email",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "live checkout session evidence owed",
+      "evidence_required": "clean-profile checkout session record (id, status, provider) with no secret values",
+      "evidence_path": "{evidence_root}/buy-03.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "session_id": "string",
+        "provider": "string",
+        "session_status": "string",
+        "buyer_email_present": "boolean"
+      },
+      "allowed_evidence_labels": [
+        "clean_profile",
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "buyer_email_present": true
+      }
+    }
+  },
+  {
+    "id": "BUY-04",
+    "title": "Clean-profile test-license activation succeeds and wrong key is refused",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "clean-profile license activation evidence owed",
+      "evidence_required": "fresh profile: test license activates; wrong key refused; both outcomes recorded",
+      "evidence_path": "{evidence_root}/buy-04.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "profile_label": "string",
+        "activation_succeeded": "boolean",
+        "wrong_key_refused": "boolean"
+      },
+      "allowed_evidence_labels": [
+        "clean_profile"
+      ],
+      "expected_values": {
+        "activation_succeeded": true,
+        "wrong_key_refused": true
+      }
+    }
+  },
+  {
+    "id": "BUY-05",
+    "title": "Demo profile download is refused before license",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "demo download refusal evidence owed",
+      "evidence_required": "clean demo profile bundle download attempt refused with named error",
+      "evidence_path": "{evidence_root}/buy-05.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "profile_state": "string",
+        "download_refused": "boolean",
+        "refusal_error": "string"
+      },
+      "allowed_evidence_labels": [
+        "clean_profile"
+      ],
+      "expected_values": {
+        "profile_state": "demo",
+        "download_refused": true
+      }
+    }
+  },
+  {
+    "id": "BUY-06",
+    "title": "Licensed bundle Download returns ZIP bytes with matching sha256",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "licensed download evidence owed",
+      "evidence_required": "downloaded ZIP byte count and sha256 matching bundle manifest/fingerprint",
+      "evidence_path": "{evidence_root}/buy-06.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "bundle_id": "string",
+        "zip_bytes": "positive_integer",
+        "zip_sha256": "sha256"
+      },
+      "allowed_evidence_labels": [
+        "clean_profile"
+      ]
+    }
+  },
+  {
+    "id": "BUY-07",
+    "title": "Licensed bundle Open serves or runs the delivered work",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "bundle open evidence owed",
+      "evidence_required": "opened bundle result (served URL or run output) from clean profile",
+      "evidence_path": "{evidence_root}/buy-07.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "bundle_id": "string",
+        "open_succeeded": "boolean",
+        "open_result": "string"
+      },
+      "allowed_evidence_labels": [
+        "clean_profile"
+      ],
+      "expected_values": {
+        "open_succeeded": true
+      }
+    }
+  },
+  {
+    "id": "BUY-08",
+    "title": "Live health endpoint answers ok",
+    "kind": "http_get",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "url": "{live_dispatch_endpoint}/api/health",
+      "expected_status": 200,
+      "expected_body_contains": "ok"
+    }
+  }
+]

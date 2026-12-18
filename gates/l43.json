@@ -1,0 +1,767 @@
+[
+  {
+    "id": "L43-ELIAS-PARALLEL",
+    "title": "Elias worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Elias",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Elias",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-elias.json",
+      "member": "Elias",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Elias",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-ELIAS-SEAT",
+    "title": "Elias is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Elias",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Elias\"",
+      "member": "Elias"
+    }
+  },
+  {
+    "id": "L43-CLARA-PARALLEL",
+    "title": "Clara worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Clara",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Clara",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-clara.json",
+      "member": "Clara",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Clara",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-CLARA-SEAT",
+    "title": "Clara is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Clara",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Clara\"",
+      "member": "Clara"
+    }
+  },
+  {
+    "id": "L43-MARCUS-PARALLEL",
+    "title": "Marcus worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Marcus",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Marcus",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-marcus.json",
+      "member": "Marcus",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Marcus",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-MARCUS-SEAT",
+    "title": "Marcus is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Marcus",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Marcus\"",
+      "member": "Marcus"
+    }
+  },
+  {
+    "id": "L43-FINN-PARALLEL",
+    "title": "Finn worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Finn",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Finn",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-finn.json",
+      "member": "Finn",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Finn",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-FINN-SEAT",
+    "title": "Finn is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Finn",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Finn\"",
+      "member": "Finn"
+    }
+  },
+  {
+    "id": "L43-SOREN-PARALLEL",
+    "title": "Soren worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Soren",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Soren",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-soren.json",
+      "member": "Soren",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Soren",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-SOREN-SEAT",
+    "title": "Soren is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Soren",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Soren\"",
+      "member": "Soren"
+    }
+  },
+  {
+    "id": "L43-PRIYA-PARALLEL",
+    "title": "Priya worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Priya",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Priya",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-priya.json",
+      "member": "Priya",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Priya",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-PRIYA-SEAT",
+    "title": "Priya is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Priya",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Priya\"",
+      "member": "Priya"
+    }
+  },
+  {
+    "id": "L43-OWEN-PARALLEL",
+    "title": "Owen worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Owen",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Owen",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-owen.json",
+      "member": "Owen",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Owen",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-OWEN-SEAT",
+    "title": "Owen is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Owen",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Owen\"",
+      "member": "Owen"
+    }
+  },
+  {
+    "id": "L43-TESSA-PARALLEL",
+    "title": "Tessa worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Tessa",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Tessa",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-tessa.json",
+      "member": "Tessa",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Tessa",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-TESSA-SEAT",
+    "title": "Tessa is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Tessa",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Tessa\"",
+      "member": "Tessa"
+    }
+  },
+  {
+    "id": "L43-MAYA-PARALLEL",
+    "title": "Maya worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Maya",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Maya",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-maya.json",
+      "member": "Maya",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Maya",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-MAYA-SEAT",
+    "title": "Maya is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Maya",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Maya\"",
+      "member": "Maya"
+    }
+  },
+  {
+    "id": "L43-ZOE-PARALLEL",
+    "title": "Zoe worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Zoe",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Zoe",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-zoe.json",
+      "member": "Zoe",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Zoe",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-ZOE-SEAT",
+    "title": "Zoe is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Zoe",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Zoe\"",
+      "member": "Zoe"
+    }
+  },
+  {
+    "id": "L43-DEVON-PARALLEL",
+    "title": "Devon worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Devon",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-devon.json",
+      "member": "Devon",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Devon",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-DEVON-SEAT",
+    "title": "Devon is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Devon\"",
+      "member": "Devon"
+    }
+  },
+  {
+    "id": "L43-IVY-PARALLEL",
+    "title": "Ivy worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Ivy",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Ivy",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-ivy.json",
+      "member": "Ivy",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Ivy",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-IVY-SEAT",
+    "title": "Ivy is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Ivy",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Ivy\"",
+      "member": "Ivy"
+    }
+  },
+  {
+    "id": "L43-LEO-PARALLEL",
+    "title": "Leo worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Leo",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Leo",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-leo.json",
+      "member": "Leo",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Leo",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-LEO-SEAT",
+    "title": "Leo is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Leo",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Leo\"",
+      "member": "Leo"
+    }
+  },
+  {
+    "id": "L43-ARIA-PARALLEL",
+    "title": "Aria worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Aria",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Aria",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-aria.json",
+      "member": "Aria",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Aria",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-ARIA-SEAT",
+    "title": "Aria is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Aria",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Aria\"",
+      "member": "Aria"
+    }
+  },
+  {
+    "id": "L43-NOVA-PARALLEL",
+    "title": "Nova worked in parallel team run (not solo)",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Nova",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "L43 parallel evidence owed for Nova",
+      "evidence_required": "timestamped parallel-run record: member, mode=parallel_team, task_id, started_at, finished_at, overlapping_seats (at least one other builder), shared_state_path equal to the configured shared state; bound to candidate fingerprint",
+      "evidence_path": "{evidence_root}/l43-nova.json",
+      "member": "Nova",
+      "shared_state_path": "{shared_state_path}",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "member": "string",
+        "mode": "string",
+        "task_id": "string",
+        "started_at": "iso8601",
+        "finished_at": "iso8601",
+        "overlapping_seats": "nonempty_list",
+        "shared_state_path": "string"
+      },
+      "allowed_evidence_labels": [
+        "live",
+        "staging"
+      ],
+      "expected_values": {
+        "member": "Nova",
+        "mode": "parallel_team"
+      },
+      "evidence_equals_params": {
+        "shared_state_path": "shared_state_path"
+      }
+    }
+  },
+  {
+    "id": "L43-NOVA-SEAT",
+    "title": "Nova is a real roster seat",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Nova",
+    "verifier": "Devon",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/teams.py",
+      "needle": "\"Nova\"",
+      "member": "Nova"
+    }
+  }
+]

@@ -1,0 +1,144 @@
+{
+  "gate": "golden_parity",
+  "denominator": 6,
+  "comparison_rules": {
+    "allowed_differences": [],
+    "identical_required": true,
+    "only_in_staging_allowed": false,
+    "only_in_golden_allowed": false,
+    "note": "Every differing, added, or missing path is a named blocker unless listed in allowed_differences by Director decision."
+  },
+  "tolerances": {
+    "differing_files": 0,
+    "only_in_staging": 0,
+    "only_in_golden": 0
+  },
+  "checks": [
+    {
+      "id": "GOLD-01",
+      "title": "Golden tree exists",
+      "kind": "file_exists",
+      "required": true,
+      "owner": "Devon",
+      "verifier": "Clara",
+      "timeout_seconds": 30,
+      "parameters": {
+        "path": "{golden_path}"
+      }
+    },
+    {
+      "id": "GOLD-02",
+      "title": "Staging tree exists",
+      "kind": "file_exists",
+      "required": true,
+      "owner": "Devon",
+      "verifier": "Clara",
+      "timeout_seconds": 30,
+      "parameters": {
+        "path": "{staging_path}"
+      }
+    },
+    {
+      "id": "GOLD-03",
+      "title": "Production tree exists for comparison",
+      "kind": "file_exists",
+      "required": true,
+      "owner": "Devon",
+      "verifier": "Clara",
+      "timeout_seconds": 30,
+      "parameters": {
+        "path": "{production_path}"
+      }
+    },
+    {
+      "id": "GOLD-04",
+      "title": "Staging vs golden inventory diff reviewed",
+      "kind": "manual_evidence",
+      "required": true,
+      "owner": "Devon",
+      "verifier": "Clara",
+      "timeout_seconds": 30,
+      "parameters": {
+        "blocker": "golden diff evidence owed",
+        "evidence_required": "runner-computed inventory diff only; an evidence file never passes this row (trees absent = BLOCKED). Counts identical/differing/only_in_staging/only_in_golden are computed by the runner against bundled zero tolerances unless a valid GOLD-05 Director decision record supplies allowed_differences/tolerances.",
+        "evidence_path": "{evidence_root}/gold-04.json",
+        "candidate_fingerprint": "{candidate_fingerprint}",
+        "required_fields": {
+          "identical": "integer",
+          "differing": "integer",
+          "only_in_staging": "integer",
+          "only_in_golden": "integer"
+        },
+        "allowed_evidence_labels": [
+          "bench",
+          "staging"
+        ]
+      }
+    },
+    {
+      "id": "GOLD-05",
+      "title": "Allowed differences approved by Director",
+      "kind": "manual_evidence",
+      "required": true,
+      "owner": "Devon",
+      "verifier": "Clara",
+      "timeout_seconds": 30,
+      "parameters": {
+        "blocker": "Director decision owed: allowed differences / tolerances / behavior-vs-byte parity (GOLD-05)",
+        "evidence_required": "Director decision record for any allowed_differences, or explicit none",
+        "evidence_path": "{evidence_root}/gold-05.json",
+        "candidate_fingerprint": "{candidate_fingerprint}",
+        "required_fields": {
+          "decision": "string",
+          "decision_ref": "string",
+          "decided_by": "string",
+          "allowed_differences": "list",
+          "tolerances": "object"
+        },
+        "allowed_evidence_labels": [
+          "director_decision"
+        ],
+        "expected_any_of": {
+          "decision": [
+            "allowed_differences_approved",
+            "none"
+          ],
+          "decided_by": [
+            "Director",
+            "Billy"
+          ]
+        }
+      }
+    },
+    {
+      "id": "GOLD-06",
+      "title": "Golden parity verdict recorded against candidate fingerprint",
+      "kind": "manual_evidence",
+      "required": true,
+      "owner": "Devon",
+      "verifier": "Clara",
+      "timeout_seconds": 30,
+      "parameters": {
+        "blocker": "golden verdict evidence owed",
+        "evidence_required": "verdict bound to exact candidate fingerprint",
+        "evidence_path": "{evidence_root}/gold-06.json",
+        "candidate_fingerprint": "{candidate_fingerprint}",
+        "required_fields": {
+          "verdict": "string",
+          "identical": "integer",
+          "differing": "integer",
+          "only_in_staging": "integer",
+          "only_in_golden": "integer"
+        },
+        "allowed_evidence_labels": [
+          "director_decision",
+          "staging"
+        ],
+        "expected_values": {
+          "verdict": "pass"
+        }
+      }
+    }
+  ],
+  "note": "Denominator pinned at 6. Config comparison_rules/tolerances overrides are rejected; only a structured GOLD-05 Director decision record bound to the verified candidate fingerprint may supply allowed_differences/tolerances. GOLD-04 is runner-computed; absent trees = BLOCKED, never manual pass."
+}

@@ -1,0 +1,198 @@
+"""Envelope validation, manifest validation, prose-only rejection per packet 07."""
+from __future__ import annotations
+from typing import Any
+
+from .errors import InvalidError, BlockedError
+from .schemas import validate_contract, validate_file_record
+
+
+def build_contract(kind: str, project_id: str, from_seat: str, to_seat: str,
+                   owner: str, verifier: str, plain_director_view: str,
+                   machine_payload: dict[str, Any], contract_id: str,
+                   task_id: str | None = None,
+                   inputs: list[Any] | None = None, outputs: list[Any] | None = None,
+                   acceptance: list[str] | None = None,
+                   evidence_required: list[str] | None = None,
+                   unknowns: list[dict[str, Any]] | None = None,
+                   schema_version: str = "1.0", revision: int = 0) -> dict[str, Any]:
+    c = {
+        "schema_version": schema_version,
+        "contract_id": contract_id,
+        "kind": kind,
+        "project_id": project_id,
+        "task_id": task_id,
+        "from_seat": from_seat,
+        "to_seat": to_seat,
+        "owner": owner,
+        "verifier": verifier,
+        "plain_director_view": plain_director_view,
+        "machine_payload": machine_payload,
+        "inputs": inputs or [],
+        "outputs": outputs or [],
+        "acceptance": acceptance or [],
+        "evidence_required": evidence_required or [],
+        "unknowns": unknowns or [],
+        "revision": revision,
+    }
+    return validate_contract(c)
+
+
+PROSE_ONLY_MARKERS = (
+    "i have created the files",
+    "here is the code",
+    "see attached",
+    "attached is the full",
+    "below is the code",
+)
+
+
+def reject_prose_only(delivery_files: list[dict[str, Any]], text: str = "") -> None:
+    """Reject deliveries that are prose-only or missing files."""
+    if not delivery_files:
+        raise InvalidError("delivery rejected: no files (prose-only)", {"rule": "prose_only"})
+    for f in delivery_files:
+        validate_file_record(f)
+        if f["bytes"] == 0:
+            raise InvalidError(f"delivery rejected: empty file {f['path']}", {"path": f["path"]})
+    low = (text or "").lower()
+    if delivery_files and len(delivery_files) == 1 and delivery_files[0]["path"].endswith(".md"):
+        for marker in PROSE_ONLY_MARKERS:
+            if marker in low:
+                raise InvalidError("delivery rejected: prose-only delivery", {"rule": "prose_only"})
+
+
+def validate_manifest_matches(files: list[dict[str, Any]], manifest_files: list[dict[str, Any]]) -> None:
+    """1:1 manifest match: same paths, same bytes, same sha256."""
+    if len(files) != len(manifest_files):
+        raise InvalidError("manifest count mismatch", {"files": len(files), "manifest": len(manifest_files)})
+    a = {f["path"]: f for f in files}
+    b = {f["path"]: f for f in manifest_files}
+    if set(a) != set(b):
+        raise InvalidError("manifest path set mismatch",
+                           {"only_in_delivery": sorted(set(a) - set(b)),
+                            "only_in_manifest": sorted(set(b) - set(a))})
+    for p in a:
+        if a[p]["bytes"] != b[p]["bytes"]:
+            raise InvalidError(f"manifest bytes mismatch for {p}")
+        if a[p]["sha256"] != b[p]["sha256"]:
+            raise InvalidError(f"manifest sha256 mismatch for {p}")
+
+
+# ---- Seat deliverable contract (deterministic, machine-checkable) ----
+# Live dispatch 2026-12-17 accepted 11/15: the objective bounded each seat
+# to exactly one seats/<seat>.txt file (<=30 words, summary <=15 words),
+# but neither the seat system prompt nor the verifier prompt carried that
+# contract, so verifiers judged bounded contributions as if each seat owed
+# a full implementation (note-keeper.html, element ids, storage) and seats
+# returned artifact names / empty checks that contradicted their files.
+# The contract below is parsed only from explicit objective/deliverable
+# wording; when no explicit constraint is stated, no deterministic gate is
+# invented and the structured verifier verdict stands alone.
+
+import json as _json
+import re as _re
+
+_PLACEHOLDER_MARKERS = ("todo", "fixme", "placeholder", "lorem ipsum", "tbd")
+
+
+def parse_deliverable_contract(text: str, seat: str | None = None) -> dict[str, Any] | None:
+    """Extract explicit machine-checkable constraints from objective text.
+
+    Recognizes: "exactly one file", "path <template>.<ext>" where a
+    <...> segment means the seat's own lowercase name, "content is at
+    most N words", and "summary at most N words". Returns None when the
+    text states none of these (no invented contract)."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    contract: dict[str, Any] = {}
+    if _re.search(r"\bexactly one file\b", text, _re.I):
+        contract["file_count"] = 1
+    m = _re.search(r"\bpath\s+([A-Za-z0-9_./<> -]+?\.(?:txt|md|html|js|css|py|json))\b", text)
+    if m:
+        template = m.group(1).strip()
+        contract["path_template"] = template
+        if seat:
+            contract["path"] = _re.sub(r"<[^>]+>", seat.lower(), template)
+    m = _re.search(r"\bcontent is at most\s+(\d+)\s+words\b", text, _re.I)
+    if m:
+        contract["content_max_words"] = int(m.group(1))
+    m = _re.search(r"\bsummary at most\s+(\d+)\s+words\b", text, _re.I)
+    if m:
+        contract["summary_max_words"] = int(m.group(1))
+    return contract or None
+
+
+def validate_seat_artifact(content: Any, seat: str,
+                           contract: dict[str, Any] | None) -> list[str]:
+    """Deterministic acceptance errors for a seat artifact under an
+    explicit contract. Empty list = contract satisfied. This never
+    approves prose: it only rejects; acceptance still requires the
+    verifier seat's structured accepted verdict (proseApproved stays 0)."""
+    if not contract:
+        return []
+    errors: list[str] = []
+    data = None
+    if isinstance(content, str):
+        text = content.strip()
+        if text.startswith("```"):
+            text = text[3:].strip()
+            if text.endswith("```"):
+                text = text[:-3].strip()
+            nl = text.find("\n")
+            if nl != -1 and text[:nl].strip().lower() in ("json", ""):
+                text = text[nl + 1:]
+        try:
+            data = _json.loads(text)
+        except _json.JSONDecodeError:
+            data = None
+    if not isinstance(data, dict):
+        return ["artifact_not_json_object: return one JSON object with keys "
+                "artifact, files, checks, summary; no prose outside JSON"]
+    for key in ("artifact", "files", "checks", "summary"):
+        if key not in data:
+            errors.append(f"missing_key:{key}")
+    files = data.get("files")
+    if not isinstance(files, list) or not files:
+        errors.append("files_missing: files must be a non-empty list of {path, content}")
+        files = []
+    want_count = contract.get("file_count")
+    if want_count is not None and len(files) != want_count:
+        errors.append(f"file_count: contract requires exactly {want_count} file(s), got {len(files)}")
+    want_path = contract.get("path")
+    paths: list[str] = []
+    for f in files:
+        if not isinstance(f, dict) or not isinstance(f.get("path"), str) \
+                or not isinstance(f.get("content"), str):
+            errors.append("file_record_invalid: each file needs string path and content")
+            continue
+        paths.append(f["path"].strip())
+        if not f["content"].strip():
+            errors.append(f"file_content_empty:{f['path']}")
+        cap = contract.get("content_max_words")
+        if cap is not None and len(f["content"].split()) > cap:
+            errors.append(f"content_word_cap: {f['path']} has "
+                          f"{len(f['content'].split())} words, cap is {cap}")
+        low = f["content"].lower()
+        for marker in _PLACEHOLDER_MARKERS:
+            if _re.search(rf"\b{_re.escape(marker)}\b", low):
+                errors.append(f"placeholder_content:{marker} in {f['path']}")
+    if want_path is not None and paths and want_path not in paths:
+        errors.append(f"path_mismatch: contract path is {want_path}, got {paths}")
+    artifact = data.get("artifact")
+    if isinstance(artifact, str) and _re.search(r"\.[A-Za-z0-9]{1,8}$", artifact.strip()):
+        if artifact.strip() not in paths:
+            errors.append(f"artifact_name_mismatch: artifact names {artifact.strip()!r} "
+                          f"but files are {paths}; artifact must name the delivered file")
+    checks = data.get("checks")
+    if not isinstance(checks, list) or not checks:
+        errors.append("checks_empty: checks must be a non-empty list naming "
+                      "the verifications performed")
+    summary = data.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        errors.append("summary_missing: summary must be a non-empty string")
+    else:
+        cap = contract.get("summary_max_words")
+        if cap is not None and len(summary.split()) > cap:
+            errors.append(f"summary_word_cap: summary has {len(summary.split())} "
+                          f"words, cap is {cap}")
+    return errors

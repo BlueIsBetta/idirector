@@ -1,0 +1,1017 @@
+[
+  {
+    "id": "REG-01",
+    "title": "Regression suite module test_frontend_contract passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_frontend_contract"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-02",
+    "title": "Regression suite module test_config_schemas passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_config_schemas"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-03",
+    "title": "Regression suite module test_db_events passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_db_events"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-04",
+    "title": "Regression suite module test_dispatch_watchdog passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_dispatch_watchdog"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-05",
+    "title": "Regression suite module test_augmentation_contracts passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_augmentation_contracts"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-06",
+    "title": "Regression suite module test_bundles_checks_gates passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_bundles_checks_gates"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-07",
+    "title": "Regression suite module test_inventory_remint_rollback passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_inventory_remint_rollback"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-08",
+    "title": "Regression suite module test_memory_agentfs passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_memory_agentfs"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-09",
+    "title": "Regression suite module test_providers_connectors passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_providers_connectors"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-10",
+    "title": "Regression suite module test_team_dispatch passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_team_dispatch"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-11",
+    "title": "Regression suite module test_api_license passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_api_license"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-12",
+    "title": "Regression suite module test_provider_http passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_provider_http"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-13",
+    "title": "Regression suite module test_auth_checkout_bundle_fix passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_auth_checkout_bundle_fix"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-14",
+    "title": "Regression suite module test_hosting_gates_definitions passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 120,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_hosting_gates_definitions"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-15",
+    "title": "Contract anchor 'iDIRECTOR' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "iDIRECTOR"
+    }
+  },
+  {
+    "id": "REG-16",
+    "title": "Contract anchor 'id=\"tab-device\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"tab-device\""
+    }
+  },
+  {
+    "id": "REG-17",
+    "title": "Contract anchor 'id=\"team-leadership-grid\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"team-leadership-grid\""
+    }
+  },
+  {
+    "id": "REG-18",
+    "title": "Contract anchor 'id=\"auth-sign-in\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"auth-sign-in\""
+    }
+  },
+  {
+    "id": "REG-19",
+    "title": "Contract anchor 'id=\"checkout-start\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"checkout-start\""
+    }
+  },
+  {
+    "id": "REG-20",
+    "title": "Contract anchor 'id=\"bundle-download\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"bundle-download\""
+    }
+  },
+  {
+    "id": "REG-21",
+    "title": "Contract anchor 'id=\"bundle-open\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"bundle-open\""
+    }
+  },
+  {
+    "id": "REG-22",
+    "title": "Contract anchor 'id=\"license-activate\"' present in web/index.html",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/index.html",
+      "needle": "id=\"license-activate\""
+    }
+  },
+  {
+    "id": "REG-23",
+    "title": "Contract anchor 'avatarSvg' present in web/js/components.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/components.js",
+      "needle": "avatarSvg"
+    }
+  },
+  {
+    "id": "REG-24",
+    "title": "Contract anchor 'Director' present in web/js/components.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/components.js",
+      "needle": "Director"
+    }
+  },
+  {
+    "id": "REG-25",
+    "title": "Contract anchor 'Assistant' present in web/js/components.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/components.js",
+      "needle": "Assistant"
+    }
+  },
+  {
+    "id": "REG-26",
+    "title": "Contract anchor 'Operator' present in web/js/components.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/components.js",
+      "needle": "Operator"
+    }
+  },
+  {
+    "id": "REG-27",
+    "title": "Contract anchor 'seatCard' present in web/js/components.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/components.js",
+      "needle": "seatCard"
+    }
+  },
+  {
+    "id": "REG-28",
+    "title": "Contract anchor 'avatarPortrait' present in web/js/components.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/components.js",
+      "needle": "avatarPortrait"
+    }
+  },
+  {
+    "id": "REG-29",
+    "title": "Contract anchor '/api/auth/session' present in web/js/api.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "/api/auth/session"
+    }
+  },
+  {
+    "id": "REG-30",
+    "title": "Contract anchor 'X-CSRF-Token' present in web/js/api.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "X-CSRF-Token"
+    }
+  },
+  {
+    "id": "REG-31",
+    "title": "Contract anchor '/api/checkout/sessions' present in web/js/api.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "/api/checkout/sessions"
+    }
+  },
+  {
+    "id": "REG-32",
+    "title": "Contract anchor 'downloadBundle' present in web/js/api.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "downloadBundle"
+    }
+  },
+  {
+    "id": "REG-33",
+    "title": "Contract anchor '/open' present in web/js/api.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "/open"
+    }
+  },
+  {
+    "id": "REG-34",
+    "title": "Contract anchor 'sessionStorage' present in web/js/api.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/api.js",
+      "needle": "sessionStorage"
+    }
+  },
+  {
+    "id": "REG-35",
+    "title": "Contract anchor 'renderTeam' present in web/js/views.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/views.js",
+      "needle": "renderTeam"
+    }
+  },
+  {
+    "id": "REG-36",
+    "title": "Contract anchor 'renderChat' present in web/js/views.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/views.js",
+      "needle": "renderChat"
+    }
+  },
+  {
+    "id": "REG-37",
+    "title": "Contract anchor 'wireBundlePanel' present in web/js/views.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/views.js",
+      "needle": "wireBundlePanel"
+    }
+  },
+  {
+    "id": "REG-38",
+    "title": "Contract anchor 'avatarPortrait' present in web/js/views.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/views.js",
+      "needle": "avatarPortrait"
+    }
+  },
+  {
+    "id": "REG-39",
+    "title": "Contract anchor 'signIn' present in web/js/app.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/app.js",
+      "needle": "signIn"
+    }
+  },
+  {
+    "id": "REG-40",
+    "title": "Contract anchor 'startCheckout' present in web/js/app.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/app.js",
+      "needle": "startCheckout"
+    }
+  },
+  {
+    "id": "REG-41",
+    "title": "Contract anchor 'downloadBundle' present in web/js/app.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/app.js",
+      "needle": "downloadBundle"
+    }
+  },
+  {
+    "id": "REG-42",
+    "title": "Contract anchor 'openBundle' present in web/js/app.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/app.js",
+      "needle": "openBundle"
+    }
+  },
+  {
+    "id": "REG-43",
+    "title": "Contract anchor 'iDirectorRoster' present in web/js/app.js",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/web/js/app.js",
+      "needle": "iDirectorRoster"
+    }
+  },
+  {
+    "id": "REG-44",
+    "title": "Contract anchor 'IDIRECTOR_HOST' present in idirector/hosting.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/hosting.py",
+      "needle": "IDIRECTOR_HOST"
+    }
+  },
+  {
+    "id": "REG-45",
+    "title": "Contract anchor 'IDIRECTOR_DB_PATH' present in idirector/hosting.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/hosting.py",
+      "needle": "IDIRECTOR_DB_PATH"
+    }
+  },
+  {
+    "id": "REG-46",
+    "title": "Contract anchor 'backup_sqlite' present in idirector/hosting.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/hosting.py",
+      "needle": "backup_sqlite"
+    }
+  },
+  {
+    "id": "REG-47",
+    "title": "Contract anchor 'health_report' present in idirector/hosting.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/hosting.py",
+      "needle": "health_report"
+    }
+  },
+  {
+    "id": "REG-48",
+    "title": "Contract anchor 'TLS' present in idirector/hosting.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/hosting.py",
+      "needle": "TLS"
+    }
+  },
+  {
+    "id": "REG-49",
+    "title": "Contract anchor 'backup-db' present in idirector/cli.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/cli.py",
+      "needle": "backup-db"
+    }
+  },
+  {
+    "id": "REG-50",
+    "title": "Contract anchor 'health' present in idirector/cli.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/cli.py",
+      "needle": "health"
+    }
+  },
+  {
+    "id": "REG-51",
+    "title": "Contract anchor 'hosting' present in idirector/cli.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/cli.py",
+      "needle": "hosting"
+    }
+  },
+  {
+    "id": "REG-52",
+    "title": "Contract anchor 'manual_evidence' present in idirector/checks.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/checks.py",
+      "needle": "manual_evidence"
+    }
+  },
+  {
+    "id": "REG-53",
+    "title": "Contract anchor 'GATE_DENOMINATORS' present in idirector/checks.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/checks.py",
+      "needle": "GATE_DENOMINATORS"
+    }
+  },
+  {
+    "id": "REG-54",
+    "title": "Contract anchor 'load_gate_definitions' present in idirector/checks.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/checks.py",
+      "needle": "load_gate_definitions"
+    }
+  },
+  {
+    "id": "REG-55",
+    "title": "Contract anchor 'run_buy8' present in idirector/gates.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/gates.py",
+      "needle": "run_buy8"
+    }
+  },
+  {
+    "id": "REG-56",
+    "title": "Contract anchor 'run_l43' present in idirector/gates.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/gates.py",
+      "needle": "run_l43"
+    }
+  },
+  {
+    "id": "REG-57",
+    "title": "Contract anchor 'run_gate3' present in idirector/gates.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/gates.py",
+      "needle": "run_gate3"
+    }
+  },
+  {
+    "id": "REG-58",
+    "title": "Contract anchor 'run_golden_parity' present in idirector/gates.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/gates.py",
+      "needle": "run_golden_parity"
+    }
+  },
+  {
+    "id": "REG-59",
+    "title": "Contract anchor 'run_gate4_packet' present in idirector/gates.py",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/idirector/gates.py",
+      "needle": "run_gate4_packet"
+    }
+  },
+  {
+    "id": "REG-60",
+    "title": "Contract anchor 'BUY-04' present in gates/buy8.json",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/gates/buy8.json",
+      "needle": "BUY-04"
+    }
+  },
+  {
+    "id": "REG-61",
+    "title": "Contract anchor 'REG-01' present in gates/regression.json",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/gates/regression.json",
+      "needle": "REG-01"
+    }
+  },
+  {
+    "id": "REG-62",
+    "title": "Contract anchor 'iDIRECTOR' present in README.md",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/README.md",
+      "needle": "iDIRECTOR"
+    }
+  },
+  {
+    "id": "REG-63",
+    "title": "Contract anchor 'name = \"idirector\"' present in pyproject.toml",
+    "kind": "file_contains",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "path": "{candidate_path}/pyproject.toml",
+      "needle": "name = \"idirector\""
+    }
+  },
+  {
+    "id": "REG-64",
+    "title": "Regression module tests.test_api_dispatch_wiring passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_api_dispatch_wiring"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-65",
+    "title": "Regression module tests.test_blocker_fixes passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_blocker_fixes"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-66",
+    "title": "Regression module tests.test_four_slots passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_four_slots"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-67",
+    "title": "Regression module tests.test_seat_demo_repair passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_seat_demo_repair"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-68",
+    "title": "Regression module tests.test_demo_server_cap passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_demo_server_cap"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-69",
+    "title": "Regression module tests.test_stripe_test_mode_checkout passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_stripe_test_mode_checkout"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  },
+  {
+    "id": "REG-70",
+    "title": "Regression module tests.test_golden_parity passes",
+    "kind": "command",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 300,
+    "parameters": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "tests.test_golden_parity"
+      ],
+      "cwd": "{candidate_path}"
+    }
+  }
+]

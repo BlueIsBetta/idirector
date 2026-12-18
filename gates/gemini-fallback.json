@@ -1,0 +1,139 @@
+[
+  {
+    "id": "GEM-01",
+    "title": "Forced primary failure falls back to Gemini on staging",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "forced-fallback evidence owed",
+      "evidence_required": "staging run with primary forced to fail; Gemini answer recorded",
+      "evidence_path": "{evidence_root}/gem-01.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "seat": "string",
+        "primary_provider": "string",
+        "fallback_provider": "string",
+        "forced_failure_method": "string",
+        "fallback_answered": "boolean"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "live"
+      ],
+      "expected_values": {
+        "fallback_answered": true
+      }
+    }
+  },
+  {
+    "id": "GEM-02",
+    "title": "Fallback ledger names seat, model, reason, latency, result",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "fallback ledger evidence owed",
+      "evidence_required": "ledger rows for forced run",
+      "evidence_path": "{evidence_root}/gem-02.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "ledger_seat": "string",
+        "ledger_model": "string",
+        "ledger_reason": "string",
+        "latency_ms": "number",
+        "ledger_result": "string"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "live"
+      ]
+    }
+  },
+  {
+    "id": "GEM-03",
+    "title": "No secret values in fallback evidence",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "redaction evidence owed",
+      "evidence_required": "redaction scan result over fallback artifacts",
+      "evidence_path": "{evidence_root}/gem-03.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "redaction_scan_passed": "boolean",
+        "secret_hits": "integer",
+        "scanned_artifacts": "nonempty_list"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "live",
+        "bench"
+      ],
+      "expected_values": {
+        "redaction_scan_passed": true,
+        "secret_hits": 0
+      }
+    }
+  },
+  {
+    "id": "GEM-04",
+    "title": "Team completes work on fallback brain",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "fallback completion evidence owed",
+      "evidence_required": "completed task/review on Gemini fallback",
+      "evidence_path": "{evidence_root}/gem-04.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "task_id": "string",
+        "completed": "boolean",
+        "review_result": "string"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "live"
+      ],
+      "expected_values": {
+        "completed": true
+      }
+    }
+  },
+  {
+    "id": "GEM-05",
+    "title": "Primary restored after forced failure",
+    "kind": "manual_evidence",
+    "required": true,
+    "owner": "Devon",
+    "verifier": "Clara",
+    "timeout_seconds": 30,
+    "parameters": {
+      "blocker": "restore evidence owed",
+      "evidence_required": "post-test primary health record",
+      "evidence_path": "{evidence_root}/gem-05.json",
+      "candidate_fingerprint": "{candidate_fingerprint}",
+      "required_fields": {
+        "primary_restored": "boolean",
+        "primary_health": "string"
+      },
+      "allowed_evidence_labels": [
+        "staging",
+        "live"
+      ],
+      "expected_values": {
+        "primary_restored": true
+      }
+    }
+  }
+]

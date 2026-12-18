@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>iDIRECTOR</title>
+  <link rel="stylesheet" href="/web/css/app.css" />
+  <link rel="stylesheet" href="/web/css/theme.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">iD</span>
+      <span class="brand-name">iDIRECTOR</span>
+      <span id="director-label" class="director-label">Director</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button role="tab" id="tab-surface" data-view="surface" aria-selected="true">Surface</button>
+      <button role="tab" id="tab-office" data-view="office">Office</button>
+      <button role="tab" id="tab-chat" data-view="chat">Chat</button>
+      <button role="tab" id="tab-team" data-view="team">Team</button>
+      <button role="tab" id="tab-reviews" data-view="reviews">Reviews</button>
+      <button role="tab" id="tab-recurring" data-view="recurring">Recurring</button>
+      <button role="tab" id="tab-brain" data-view="brain">Brain</button>
+      <button role="tab" id="tab-memory" data-view="memory">Memory</button>
+      <button role="tab" id="tab-channels" data-view="channels">Channels</button>
+      <button role="tab" id="tab-activity" data-view="activity">Activity</button>
+      <button role="tab" id="tab-model" data-view="model">Model</button>
+      <button role="tab" id="tab-operator" data-view="operator">Operator</button>
+      <button role="tab" id="tab-project" data-view="project">Project</button>
+      <button role="tab" id="tab-decisions" data-view="decisions">Decisions</button>
+      <button role="tab" id="tab-settings" data-view="settings">Settings</button>
+      <button role="tab" id="tab-agentfs" data-view="agentfs">AgentFS</button>
+      <button role="tab" id="tab-device" data-view="device">Device</button>
+    </nav>
+  </header>
+
+  <div id="demo-banner" class="demo-banner" role="note">Demo preview — download and open need an active license.</div>
+
+  <main id="view-root" class="view-root" aria-live="polite"></main>
+
+  <div id="device-modal" class="modal" hidden aria-modal="true" role="dialog">
+    <div class="modal-inner">
+      <header class="modal-header">
+        <h2>Device views</h2>
+        <button id="device-modal-close" aria-label="Close">×</button>
+      </header>
+      <div class="device-buttons">
+        <button id="btn-view-computer">View computer</button>
+        <button id="btn-view-phone">View phone</button>
+      </div>
+      <div id="device-preview" class="device-preview" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- Surface / Home view -->
+  <template id="tpl-surface">
+    <section id="tab-surface-view" class="view">
+      <h1>Direct in plain words</h1>
+      <p class="hint">Describe what you want built. The Assistant will translate it, flag unknowns, and show you an engineering translation before anything is dispatched.</p>
+      <label for="surface-director-input">Your intent</label>
+      <textarea id="surface-director-input" rows="4" placeholder="Build me ..."></textarea>
+      <button id="surface-send" class="primary">Send to Assistant</button>
+      <p id="surface-demo-cap" class="muted"></p>
+      <div id="surface-translation" class="card" hidden></div>
+      <div id="surface-unknowns" class="card" hidden></div>
+      <div class="counts">
+        <span>Pending decisions: <strong id="home-pending-count">0</strong></span>
+        <span>Board: <strong id="home-board-counts">queued 0 / working 0 / blocked 0 / done 0</strong></span>
+      </div>
+      <div id="surface-last-update" class="muted"></div>
+      <div id="surface-next-decision" class="muted"></div>
+    </section>
+  </template>
+
+  <!-- Office / Dispatch -->
+  <template id="tpl-office">
+    <section id="tab-office-view" class="view">
+      <h1>Office / Dispatch</h1>
+      <div class="board">
+        <div class="col" id="col-queued"><h2>Queued</h2><ul></ul></div>
+        <div class="col" id="col-working"><h2>Working</h2><ul></ul></div>
+        <div class="col" id="col-blocked"><h2>Blocked</h2><ul></ul></div>
+        <div class="col" id="col-done"><h2>Done</h2><ul></ul></div>
+      </div>
+    </section>
+  </template>
+
+  <!-- Chat -->
+  <template id="tpl-chat">
+    <section id="tab-chat-view" class="view">
+      <h1>Chat</h1>
+      <div class="split">
+        <aside id="chat-teammate-list" class="list" aria-label="Teammates"></aside>
+        <section class="conversation">
+          <div id="chat-messages" class="messages" aria-live="polite"></div>
+          <label for="chat-input" class="sr-only">Message</label>
+          <textarea id="chat-input" rows="2" placeholder="Message a teammate..."></textarea>
+        </section>
+      </div>
+    </section>
+  </template>
+
+  <!-- Team -->
+  <template id="tpl-team">
+    <section id="tab-team-view" class="view">
+      <h1>Team</h1>
+      <h2>Director, Assistant, Operator</h2>
+      <div id="team-leadership-grid" class="grid"></div>
+      <h2>Builders</h2>
+      <div id="team-roster-grid" class="grid"></div>
+      <h2>Teammate brains</h2>
+      <ul id="teammate-brains-list" class="list"></ul>
+    </section>
+  </template>
+
+  <!-- Reviews -->
+  <template id="tpl-reviews">
+    <section id="tab-reviews-view" class="view">
+      <h1>Reviews</h1>
+      <p class="hint">Verdict / Works / Improve. Scores come only from actual passed/total evidence.</p>
+      <ul id="reviews-list" class="list"></ul>
+    </section>
+  </template>
+
+  <!-- Recurring -->
+  <template id="tpl-recurring">
+    <section id="tab-recurring-view" class="view">
+      <h1>Recurring</h1>
+      <ul id="recurring-list" class="list"></ul>
+    </section>
+  </template>
+
+  <!-- Brain -->
+  <template id="tpl-brain">
+    <section id="tab-brain-view" class="view">
+      <h1>Brain</h1>
+      <p class="hint">Provider and model status only. Secret values are never displayed.</p>
+      <label for="brain-provider-select">Provider</label>
+      <select id="brain-provider-select"></select>
+      <label for="brain-model-select">Model</label>
+      <select id="brain-model-select"></select>
+      <div id="brain-fallback-status" class="card"></div>
+    </section>
+  </template>
+
+  <!-- Memory -->
+  <template id="tpl-memory">
+    <section id="tab-memory-view" class="view">
+      <h1>Memory</h1>
+      <label for="shared-memory-textarea">Shared memory</label>
+      <textarea id="shared-memory-textarea" rows="6" placeholder="Paste shared memory text..."></textarea>
+      <div id="memory-unsaved" class="muted" hidden>Unsaved changes</div>
+      <div id="memory-conflict-panel" class="card" hidden></div>
+      <button id="memory-save" class="primary">Save document</button>
+      <h2>Packed context provenance</h2>
+      <div id="memory-packed-provenance" class="card"></div>
+    </section>
+  </template>
+
+  <!-- Channels -->
+  <template id="tpl-channels">
+    <section id="tab-channels-view" class="view">
+      <h1>Channels</h1>
+      <div class="split">
+        <aside id="channel-list" class="list"></aside>
+        <section class="conversation">
+          <div id="channel-messages" class="messages"></div>
+          <label for="channel-input" class="sr-only">Channel message</label>
+          <textarea id="channel-input" rows="2"></textarea>
+        </section>
+      </div>
+    </section>
+  </template>
+
+  <!-- Activity -->
+  <template id="tpl-activity">
+    <section id="tab-activity-view" class="view">
+      <h1>Activity</h1>
+      <ol id="activity-log-list" class="list"></ol>
+    </section>
+  </template>
+
+  <!-- Model -->
+  <template id="tpl-model">
+    <section id="tab-model-view" class="view">
+      <h1>Model</h1>
+      <div id="model-panel" class="card"></div>
+    </section>
+  </template>
+
+  <!-- Operator -->
+  <template id="tpl-operator">
+    <section id="tab-operator-view" class="view">
+      <h1>Operator</h1>
+      <label for="op-director-input">Director input</label>
+      <textarea id="op-director-input" rows="3"></textarea>
+      <h2>Translation log</h2>
+      <div id="op-translation-log" class="card"></div>
+      <h2>Report</h2>
+      <div id="op-report" class="card"></div>
+      <h2>Approval queue</h2>
+      <ul id="op-approval-queue" class="list"></ul>
+    </section>
+  </template>
+
+  <!-- Project -->
+  <template id="tpl-project">
+    <section id="tab-project-view" class="view">
+      <h1>Project</h1>
+      <label for="project-order-input">Project order</label>
+      <textarea id="project-order-input" rows="3"></textarea>
+      <div id="project-now" class="card"></div>
+      <h2>Delivered bundle</h2>
+      <label for="bundle-id-input">Bundle id</label>
+      <input id="bundle-id-input" type="text" autocomplete="off" />
+      <div class="row-buttons">
+        <button id="bundle-download" class="primary">Download</button>
+        <button id="bundle-open">Open</button>
+      </div>
+      <div id="bundle-result" class="card" aria-live="polite"></div>
+      <h2>Feed</h2>
+      <ul id="project-feed" class="list"></ul>
+    </section>
+  </template>
+
+  <!-- Decisions -->
+  <template id="tpl-decisions">
+    <section id="tab-decisions-view" class="view">
+      <h1>Decisions <span id="decisions-badge" class="badge">0</span></h1>
+      <ul id="decisions-list" class="list"></ul>
+    </section>
+  </template>
+
+  <!-- Settings -->
+  <template id="tpl-settings">
+    <section id="tab-settings-view" class="view">
+      <h1>Settings</h1>
+      <div id="settings-body" class="card"></div>
+      <h2>Director session</h2>
+      <p id="auth-status" class="hint"></p>
+      <label for="auth-bootstrap-input">Director bootstrap code</label>
+      <input id="auth-bootstrap-input" type="password" autocomplete="off" />
+      <div class="row-buttons">
+        <button id="auth-sign-in" class="primary">Sign in</button>
+        <button id="auth-sign-out">Sign out</button>
+      </div>
+      <h2>Checkout</h2>
+      <label for="checkout-email-input">Email for your license</label>
+      <input id="checkout-email-input" type="email" autocomplete="email" />
+      <button id="checkout-start" class="primary">Start checkout</button>
+      <div id="checkout-result" class="card" aria-live="polite"></div>
+      <h2>License</h2>
+      <p id="license-state" class="hint"></p>
+      <label for="license-key-input">License key</label>
+      <input id="license-key-input" type="text" autocomplete="off" />
+      <button id="license-activate" class="primary">Activate license</button>
+      <h2>Delivered bundle</h2>
+      <label for="bundle-id-input">Bundle id</label>
+      <input id="bundle-id-input" type="text" autocomplete="off" />
+      <div class="row-buttons">
+        <button id="bundle-download" class="primary">Download</button>
+        <button id="bundle-open">Open</button>
+      </div>
+      <div id="bundle-result" class="card" aria-live="polite"></div>
+    </section>
+  </template>
+
+  <!-- AgentFS -->
+  <template id="tpl-agentfs">
+    <section id="tab-agentfs-view" class="view">
+      <h1>AgentFS</h1>
+      <div id="agentfs-body" class="card"></div>
+    </section>
+  </template>
+
+  <!-- Device views -->
+  <template id="tpl-device">
+    <section id="tab-device-view" class="view">
+      <h1>Device</h1>
+      <p class="hint">Computer and phone preview of teammate work and delivered files.</p>
+      <button id="device-open-modal" class="primary">Open device views</button>
+    </section>
+  </template>
+
+  <script src="/web/js/api.js"></script>
+  <script src="/web/js/state.js"></script>
+  <script src="/web/js/components.js"></script>
+  <script src="/web/js/views.js"></script>
+  <script src="/web/js/app.js"></script>
+</body>
+</html>
