@@ -6,7 +6,7 @@
         var LICENSE_USAGE_LS_KEY = 'idirector-license-usage-v1';
         var LICENSE_CHECKOUT_URL = 'https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01';
         var LICENSE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        var LICENSE_DEMO_AGENTS = ['Finn', 'Maya', 'Riley'];
+        var LICENSE_DEMO_AGENTS = ['Finn', 'Maya', 'Devon'];
         var LICENSE_DEMO_PER_DAY = 5;
         var LICENSE_WATERMARK = 'Made with iDIRECTOR Demo';
 
@@ -128,8 +128,8 @@
             var m = document.getElementById('license-modal');
             if (m) m.classList.add('hidden');
         }
-        var LICENSE_MODAL_HTML = `<div id="license-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4"><div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl"><h3 class="text-sm font-bold text-white mb-1">Studio &amp; Command Edition</h3><p class="text-xs text-slate-400 mb-4">The full iDIRECTOR.</p><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3"><h4 class="text-xs font-bold text-slate-200 mb-2">Free demo</h4><ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside"><li>5 dispatches a day</li><li>Finn, Maya and Riley</li><li>Reviews view-only</li><li>Exports as .txt, demo watermark</li></ul></div><div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3"><h4 class="text-xs font-bold text-amber-300 mb-2">Studio &amp; Command</h4><ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"><li>Unlimited dispatches</li><li>Full team + team builder</li><li>Full reviews with approvals</li><li>Every export format, no watermark</li></ul></div></div><div class="flex items-center space-x-3"><a href="${LICENSE_CHECKOUT_URL}" target="_blank" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold">Continue to Secure Checkout</a><button onclick="closeLicenseModal(); switchTab('brain')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">I already have a key</button><button onclick="closeLicenseModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">Close</button></div><p class="text-[11px] text-slate-500 mt-3">Your license key is emailed to you automatically after checkout, from licenses@getidirector.com. Check spam/promotions if you don't see it in a few minutes.</p></div></div>`;
-        var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, Finn, Maya and Riley, reviews view-only, exports as .txt with a demo watermark. Studio &amp; Command: unlimited dispatches, the full team plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Honest part: no server checks the key — it is checked in this browser only, by format and checksum. Keys are emailed automatically after Stripe checkout. Keep that email — the same key can be re-entered if you switch browsers.</p><div class="flex space-x-2 mt-3"><input type="text" id="license-key-input" placeholder="IDR-XXXX-XXXX-XXXX-XXXX" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
+        var LICENSE_MODAL_HTML = `<div id="license-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4"><div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl"><h3 class="text-sm font-bold text-white mb-1">Studio &amp; Command Edition</h3><p class="text-xs text-slate-400 mb-4">The full iDIRECTOR.</p><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3"><h4 class="text-xs font-bold text-slate-200 mb-2">Free demo</h4><ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside"><li>5 dispatches a day</li><li>Finn, Maya and Devon</li><li>Reviews view-only</li><li>Exports as .txt, demo watermark</li></ul></div><div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3"><h4 class="text-xs font-bold text-amber-300 mb-2">Studio &amp; Command</h4><ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"><li>Unlimited dispatches</li><li>Full team + team builder</li><li>Full reviews with approvals</li><li>Every export format, no watermark</li></ul></div></div><div class="flex items-center space-x-3"><a href="${LICENSE_CHECKOUT_URL}" target="_blank" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold">Continue to Secure Checkout</a><button onclick="closeLicenseModal(); switchTab('brain')" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">I already have a key</button><button onclick="closeLicenseModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">Close</button></div><p class="text-[11px] text-slate-500 mt-3">Your license key is emailed to you automatically after checkout, from licenses@getidirector.com. Check spam/promotions if you don't see it in a few minutes.</p></div></div>`;
+        var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, Finn, Maya and Devon, reviews view-only, exports as .txt with a demo watermark. Studio &amp; Command: unlimited dispatches, the full team plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Honest part: no server checks the key — it is checked in this browser only, by format and checksum. Keys are emailed automatically after Stripe checkout. Keep that email — the same key can be re-entered if you switch browsers.</p><div class="flex space-x-2 mt-3"><input type="text" id="license-key-input" placeholder="IDR-XXXX-XXXX-XXXX-XXXX" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
         (function licenseInjectUI() {
             var btn = document.querySelector('button[onclick="openNewTaskModal()"]');
             if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDIRECTOR Studio</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
@@ -165,7 +165,7 @@
             }
             return _licSubmitNewTask();
         };
-        // Team Builder add form: in the demo only Riley may be added by hand.
+        // Team Builder add form: in the demo only Devon may be added by hand.
         // Operator hires (window.__pendingHire) are the owner path and pass.
         var _licSubmitNewTeammate = submitNewTeammate;
         submitNewTeammate = function () {
@@ -174,7 +174,7 @@
                 var nameEl = document.getElementById('new-team-name');
                 var name = nameEl ? (nameEl.value || '').trim() : '';
                 if (name && LICENSE_DEMO_AGENTS.indexOf(name) === -1) {
-                    alert('Free demo team is Finn, Maya and Riley — add Riley, or upgrade to the Studio & Command Edition to build the full team.');
+                    alert('Free demo team is Finn, Maya and Devon — add Devon, or upgrade to the Studio & Command Edition to build the full team.');
                     return;
                 }
             }
@@ -216,17 +216,24 @@
         var _licOpenDelivery = openDelivery;
         openDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!rev || !rev.content) {
+            if (!rev || !String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost.');
                 return;
             }
             if (licenseIsActive()) return _licOpenDelivery(id);
-            var html = licenseWatermarkHtml(rev.content);
-            var win = window.open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
-            if (!win) {
-                if (typeof window.showDeliveryPreview === 'function') window.showDeliveryPreview(rev.title || 'your build', html);
-                else alert('Open failed: the browser blocked the new tab. Allow popups for iDIRECTOR and try again.');
-            }
+            // Demo Open: always the in-page preview dialog, content
+            // escaped as text with the demo watermark visible. A blob
+            // tab showed nothing live Dec 17 and raw prose was read
+            // as HTML; neither happens here.
+            var __esc = function (t) { return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+            var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + __esc(rev.title || 'Delivery') + '</title></head>'
+                + '<body style="font-family:system-ui;background:#0b1d3a;color:#f2f6ff;padding:24px">'
+                + '<p style="color:#fbbf24;font-weight:700">' + __esc(LICENSE_WATERMARK) + '</p>'
+                + '<h1 style="font-size:18px">' + __esc(rev.title || 'Delivery') + '</h1>'
+                + '<pre style="white-space:pre-wrap;font:14px/1.6 system-ui">' + __esc(rev.content) + '</pre></body></html>';
+            if (typeof window.showDeliveryPreview === 'function') window.showDeliveryPreview(rev.title || 'your build', html);
+            else alert('Open failed: the preview could not be shown. Nothing was lost.');
+
         };
         window.iDirectorLicense = {
             validateKey: licenseValidateKey,

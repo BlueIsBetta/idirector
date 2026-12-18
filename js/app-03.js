@@ -2494,15 +2494,33 @@
             var order = task ? [task.originalOrder || '', task.title || '', task.brief || ''].join('\n') : '';
             var seat = (task && task.assignee) ? String(task.assignee).trim() : '';
             var expected = null;
-            var m = order.match(/(?:reply|respond|answer|return|output|say)\s+(?:with\s+)?(?:exactly|only)\s*[:\-]?\s*["'“]([^"'\n]{1,80})["'”]/i)
-                || order.match(/(?:reply|respond|answer|return|output|say)\s+with\s+exactly\s+this(?:\s+and\s+nothing\s+else)?\s*[:\-]\s*["'“`]?([^\n"'`]{1,80})/i)
-                || order.match(/exactly\s+this\s+and\s+nothing\s+else\s*[:\-]\s*["'“`]?([^\n"'`]{1,80})/i)
-                || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*["'“]?([^\n"']{1,80})/i);
-            if (m) expected = m[1].trim().replace(/["'”`]+$/, '').trim();
-            if (!expected && seat && /\bPASS\b/.test(order) && /(exactly|only|single line|one line|short reply)/i.test(order)) expected = 'PASS ' + seat;
+            var verb = '(?:reply|respond|answer|return|output|say)';
+            var m = order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*"([^"\\n]{1,200})"', 'i'))
+                || order.match(new RegExp(verb + "\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*'([^'\\n]{1,200})'", 'i'))
+                || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*[\u201c]([^\u201d\\n]{1,200})[\u201d]', 'i'))
+                || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)\\s*[:\\-]?\\s*`([^`\\n]{1,200})`', 'i'))
+                || order.match(new RegExp(verb + '\\s+(?:with\\s+)?(?:exactly|only)(?:\\s+this)?(?:\\s+and\\s+nothing\\s+else)?\\s*[:\\-]\\s*([^\\n]{1,200})', 'i'))
+                || order.match(new RegExp(verb + '\\s+(?:exactly|only)\\s+(\\S+)\\s+and\\s+nothing\\s+else', 'i'))
+                || order.match(/only\s+reply\s+(\S+)/i)
+                || order.match(/(?:answer|reply|respond)\s+with\s+the\s+single\s+word\s+(\S+)\s+only/i)
+                || order.match(/exact(?:ly)?\s+(?:reply|response|answer)\s*[:\-]\s*([^\n]{1,200})/i);
+            if (m) {
+                expected = m[1].trim().replace(/["'\u201d`]+$/, '').trim();
+                expected = expected.replace(/\s*\([^)]*\)\s*$/, '').trim();
+                var __dot = expected.indexOf('. ');
+                if (__dot > 0) expected = expected.slice(0, __dot).trim();
+                if (/^\S+\.$/.test(expected)) expected = expected.slice(0, -1);
+                if (expected.length >= 200) expected = null;
+            }
+            if (!expected && seat && (new RegExp('PASS\\s+(?:' + seat + '|your name|followed by)', 'i').test(order)
+                || /(?:reply|respond|answer)[^.\n]*(?:exactly|only)[^.\n]*\bPASS\b/i.test(order))) expected = 'PASS ' + seat;
             if (expected && seat) expected = expected.replace(/<name>|<seat>|your name/gi, seat);
             if (!expected) return { contract: null, exact: false };
             return { contract: expected, exact: String(content || '').trim() === expected };
+        }
+        function __proseStub(text) {
+            return /\bTODO\b|not implemented|placeholder (?:text|content)|stub implementation|lorem ipsum|coming soon/i.test(text)
+                || /^(.)\1{39,}$/.test(String(text || '').trim());
         }
         function operatorAutoRuleReview(review, task) {
             if (!review || review.status !== 'pending') return review;
@@ -2514,8 +2532,8 @@
             if ((planRole === 'spec' || planRole === 'qa') && !((task && task.requireBundle) || review.requireBundle)) {
                 var reportText = String(review.content || '').trim();
                 var __exactPlan = __exactReplyVerdict(task, reportText);
-                var reportOk = (__exactPlan.contract ? __exactPlan.exact : reportText.length >= 40) && !/i cannot produce|let me think|reasoning dump/i.test(reportText);
-                var reportChecks = [{ id: 'plan-report', label: 'Plan-role ' + planRole + ' report present and substantive', pass: reportOk, detail: reportOk ? '' : 'Report under 40 characters or deliberation text.' }];
+                var reportOk = (__exactPlan.contract ? __exactPlan.exact : (reportText.length >= 40 && !__proseStub(reportText))) && (__exactPlan.exact || !/i cannot produce|let me think|reasoning dump/i.test(reportText));
+                var reportChecks = [{ id: 'plan-report', label: 'Plan-role ' + planRole + ' report present and substantive', pass: reportOk, detail: reportOk ? '' : (__exactPlan.contract ? 'Reply does not match the exact contract in the order.' : 'Report under 40 characters, stub text, or deliberation text.') }];
                 review.verified = reportOk;
                 review.checkErrors = reportOk ? [] : ['Plan-role ' + planRole + ' report missing or deliberation text (HAS ERRORS).'];
                 review.status = reportOk ? 'approved' : 'rejected';
@@ -2540,14 +2558,16 @@
             var deliveryKind = (__requireBundle || __iDirectorBotReview || __iDirectorBuildReview || __directorCodeReview || __selfImproveReview || __selfPatchReview || __triageReview || __distillReview || __canaryReview || __flywheelReview || __policyReview || parseBundle(review.content || '') || isProseDelivery(review.content || '') || /<<<FILE/.test(review.content || ''))
                 ? 'bundle' : (review.deliveryKind || classifyDeliveryKind(review.content || '', task));
             review.deliveryKind = deliveryKind;
+            var __exactEarly = __exactReplyVerdict(task, String(review.content || '').trim());
+            if (__exactEarly.contract && !__requireBundle && !parseBundle(review.content || '') && !/<<<FILE/.test(review.content || '')) { deliveryKind = 'prose'; review.deliveryKind = 'prose'; }
             if (deliveryKind === 'prose' && !parseBundle(review.content || '') && !review.bundle) {
                 var proseText = String(review.content || '').trim();
                 var secretShaped = (typeof window.__idirectorContainsSecret === 'function') && window.__idirectorContainsSecret(proseText);
                 var __exactProse = __exactReplyVerdict(task, proseText);
-                var __presentOk = __exactProse.contract ? __exactProse.exact : proseText.length >= 40;
+                var __presentOk = __exactProse.contract ? __exactProse.exact : (proseText.length >= 40 && !__proseStub(proseText));
                 var proseChecks = [
                     { id: 'prose-present', label: __exactProse.contract ? 'Exact reply contract met' : 'Prose delivery present and substantive', pass: __presentOk, detail: __presentOk ? '' : (__exactProse.contract ? 'Reply does not match the exact contract in the order.' : 'Under 40 characters.') },
-                    { id: 'prose-no-deliberation', label: 'Not deliberation/refusal text', pass: !/i cannot produce|let me think|reasoning dump/i.test(proseText), detail: '' },
+                    { id: 'prose-no-deliberation', label: 'Not deliberation/refusal text', pass: __exactProse.exact || !/i cannot produce|let me think|reasoning dump/i.test(proseText), detail: '' },
                     { id: 'prose-no-secrets', label: 'No secret-shaped content', pass: !secretShaped, detail: secretShaped ? 'Secret-shaped string in prose — withheld from approval.' : '' }
                 ];
                 var proseOk = proseChecks.every(function (c) { return c.pass; });
@@ -3609,12 +3629,20 @@
         function getTeammateBrain(name) {
             var all = getTeammateBrains();
             var own = all[name] || { key: '', model: '' };
+            // Removed-provider own entry: clean it out, never render,
+            // count, or re-save its key under another provider.
+            if (own.provider === 'deepseek' || String(own.model || '').indexOf('deepseek/') === 0) {
+                all[name] = { key: '', model: '', provider: '' };
+                try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
+                return { key: '', model: '' };
+            }
             if (!own.key && window.BrainVault) own.key = BrainVault.key('BRAIN_API_KEY', name);
             return own;
         }
         function saveTeammateBrain(name, key, model) {
             var all = getTeammateBrains();
-            var m = model || DEFAULT_MODEL;
+            var m = (model && String(model).indexOf('deepseek/') !== 0) ? model : DEFAULT_MODEL;
+            if (model && String(model).indexOf('deepseek/') === 0) key = '';
             all[name] = { key: String(key || '').trim(), model: m, provider: providerForModel(m) };
             try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
         }
@@ -3666,22 +3694,20 @@
             var own = getTeammateBrain(name);
             var targets = [];
             var __push = function (t) {
-                if (t && t.key && !targets.some(function (x) { return x.provider === t.provider && x.model === t.model; })) targets.push(t);
+                if (t && t.key && !targets.some(function (x) { return x.provider === t.provider && x.model === t.model && x.key === t.key; })) targets.push(t);
             };
+            // Dispatch brain first (what a real dispatch would use),
+            // then the shared Gemini fallback slot, then the seat's
+            // own key if distinct. Each call pinned to one slot and
+            // the answer named, so no slot masks another. A dead own
+            // key must not read Rejected while dispatch works.
+            var __r = resolveBrainFor(name);
+            if (__r && __r.key) __push({ key: __r.key, model: __r.model, provider: __r.provider });
+            var __g = getBrainConfig();
+            if (__g.key) __push({ key: __g.key, model: __g.model || DEFAULT_MODEL, provider: 'gemini' });
             if (own.key && own.provider !== 'deepseek' && String(own.model || '').indexOf('deepseek/') !== 0) {
                 var prov = own.provider || providerForModel(own.model || '');
                 __push({ key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov });
-            } else {
-                // Test the brain dispatch would actually use first
-                // (shared NVIDIA seat model), then the shared Gemini
-                // fallback slot. Each call pinned to one slot so the
-                // answer names the provider that really answered.
-                // Live Dec 17: Gemini-slot-only test read Rejected
-                // while NVIDIA dispatch answered fine.
-                var __r = resolveBrainFor(name);
-                if (__r && __r.key) __push({ key: __r.key, model: __r.model, provider: __r.provider });
-                var __g = getBrainConfig();
-                if (__g.key) __push({ key: __g.key, model: __g.model || DEFAULT_MODEL, provider: 'gemini' });
             }
             if (!targets.length) return false;
             for (var __i = 0; __i < targets.length; __i++) {
@@ -4710,8 +4736,12 @@
         window.showDeliveryPreview = showDeliveryPreview;
         async function openDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (!rev || !rev.content) {
+            if (!rev || !String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost — download is still available when the team delivers files.');
+                return;
+            }
+            if (!parseBundle(rev.content) && /<<<BUNDLE|<<<FILE/.test(rev.content)) {
+                alert('Open failed: this bundle is malformed (its envelope does not parse), so it was not previewed as if complete. Nothing was lost.');
                 return;
             }
             if (!parseBundle(rev.content)) {

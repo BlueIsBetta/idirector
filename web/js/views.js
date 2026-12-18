@@ -631,9 +631,9 @@
       }
     };
     if (saved && saved.r) show(saved.r, saved.verb || "Open", true);
-    const needId = () => {
+    const needId = (verb) => {
       const message = "Paste the bundle id from your delivery first. Demo download and open need an active license.";
-      remember({ verb: "Open", r: { ok: false, error: { code: "bundle_id_required", message } } });
+      remember({ verb: verb || "Open", r: { ok: false, error: { code: "bundle_id_required", message } } });
       showFieldError(root, prefix + "-bundle-error", message);
       clear(out);
       out.appendChild(el("p", { class: "muted", text: message }));
@@ -641,7 +641,7 @@
     };
     const runAction = async (btn, verb, action) => {
       const id = input.value.trim();
-      if (!id) return needId();
+      if (!id) return needId(verb);
       S.state.bundleDraft = id;
       showFieldError(root, prefix + "-bundle-error", "");
       clear(out);

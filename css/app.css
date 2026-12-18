@@ -299,3 +299,13 @@
         @media (max-width:1023px) {
             .sx-stage-grid { grid-template-columns:minmax(0,1fr); }
         }
+
+        /* Dropdown verdict (Dec 17 game): native option list and
+           disabled selects were white-on-white in the root app; the
+           web fix now applies here too. Dark options, visible
+           selected text, full opacity. */
+        :root { color-scheme: dark; }
+        select { color:#fff; -webkit-text-fill-color:#fff; }
+        select option { background:#142E5C; color:#fff; }
+        select option:checked { background:#1D4ED8; color:#fff; }
+        select:disabled { opacity:1; color:#fff; -webkit-text-fill-color:#fff; }

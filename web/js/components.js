@@ -152,6 +152,9 @@
     if (error.code === "bundle_id_required" || msg === "bundle_id_required") {
       return "Paste the bundle id from your delivery first, then tap Open bundle.";
     }
+    if (/bundle rejected|tamper|manifest_sha256|fingerprint mismatch/i.test(msg)) {
+      return "That bundle did not pass its safety check, so it was not opened. Nothing was lost — ask the team to deliver it again.";
+    }
     if (/valid email|email.*required/i.test(msg)) {
       return "Enter a valid email — the address your license should be sent to.";
     }
