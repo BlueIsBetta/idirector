@@ -8,16 +8,10 @@
         var LICENSE_USAGE_LS_KEY = 'idirector-license-usage-v1';
         var LICENSE_CHECKOUT_URL = 'https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01';
         var LICENSE_VERIFY_URL = 'https://licenses.getidirector.com/verify';
-        var LICENSE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         var LICENSE_DEMO_AGENTS = ['Finn', 'Maya', 'Devon'];
         var LICENSE_DEMO_PER_DAY = 5;
         var LICENSE_WATERMARK = 'Made with iDIRECTOR Demo';
 
-        function licenseChecksum15(first15) {
-            var sum = 0;
-            for (var i = 0; i < first15.length; i++) sum += LICENSE_CHARSET.indexOf(first15.charAt(i));
-            return LICENSE_CHARSET.charAt(sum % LICENSE_CHARSET.length);
-        }
         function licenseIsLegacyKey(key) {
             return !!key && typeof key === 'string' &&
                 /^IDR-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}){3}$/.test(key.trim().toUpperCase());
@@ -31,11 +25,32 @@
         function licenseValidateKey(key) {
             return licenseIsSignedKey(key) || licenseIsLegacyKey(key);
         }
-        function licenseLegacyChecksumOk(key) {
-            var m = /^IDR-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})$/.exec(key.trim().toUpperCase());
-            if (!m) return false;
-            var chars = (m[1] + m[2] + m[3] + m[4]);
-            return licenseChecksum15(chars.slice(0, 15)) === chars.charAt(15);
+        // Local structure check for signed keys ONLY (no trust decision):
+        // a malformed IDIR1 key is refused here with its own message and
+        // never sent to the server, so it can never be misreported as
+        // "unreachable". Signature/product verdicts remain server-side.
+        function licenseSignedKeyProblem(key) {
+            var parts = key.trim().split('.');
+            if (parts.length !== 3 || parts[0] !== 'IDIR1') return 'malformed';
+            function dec(seg) {
+                if (!/^[A-Za-z0-9_-]+$/.test(seg) || seg.length % 4 === 1) throw new Error('b64');
+                var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+                var out = '', bits = 0, val = 0;
+                for (var i = 0; i < seg.length; i++) {
+                    val = (val << 6) | chars.indexOf(seg.charAt(i));
+                    bits += 6;
+                    if (bits >= 8) { bits -= 8; out += String.fromCharCode((val >> bits) & 255); }
+                }
+                return out;
+            }
+            var payload;
+            try { payload = JSON.parse(dec(parts[1])); } catch (e) { return 'malformed'; }
+            if (!payload || typeof payload !== 'object') return 'malformed';
+            if (typeof payload.p !== 'string' || typeof payload.e !== 'string') return 'malformed';
+            if (payload.p !== 'idirector' || payload.e !== 'studio-command') return 'wrong_product';
+            if (payload.term !== 'perpetual' || ('exp' in payload)) return 'malformed';
+            try { if (dec(parts[2]).length !== 32) return 'malformed'; } catch (e) { return 'malformed'; }
+            return null;
         }
         function licenseLoad() {
             try {
@@ -117,6 +132,9 @@
             } catch (e) {}
         }
         var LICENSE_ERROR_MESSAGES = {
+            malformed_signed: 'That key starts like an iDIRECTOR signed key, but part of it is missing or damaged, so we did not check it. Paste the whole key from your license email, exactly as it arrived, and press Activate again. Your key stays in the box.',
+            server_not_configured: 'We could not check your key just now — license checking is unavailable, so your key was not checked and has not been refused. Your key stays in the box — wait a few minutes and press Activate again. If this device was already Licensed, it stays Licensed.',
+            rate_limited: 'Too many license checks from this connection. Wait a few minutes and press Activate again — your key stays in the box and has not been refused.',
             malformed: 'That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.',
             tampered: 'That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.',
             wrong_product: 'That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.',
@@ -148,7 +166,13 @@
                 if (st) st.innerText = 'Paste your license key first — it arrived by email after checkout.';
                 return;
             }
-            if (!licenseValidateKey(key)) {
+            if (key.indexOf('IDIR1.') === 0) {
+                var problem = licenseSignedKeyProblem(key);
+                if (problem) {
+                    if (st) st.innerText = LICENSE_ERROR_MESSAGES[problem === 'malformed' ? 'malformed_signed' : problem];
+                    return; // malformed/wrong-product locally, input preserved, no network
+                }
+            } else if (!licenseIsLegacyKey(key)) {
                 if (st) st.innerText = LICENSE_ERROR_MESSAGES.malformed;
                 return; // input preserved
             }
@@ -163,23 +187,22 @@
                         licenseSaveAndShow(input, st, licenseIsLegacyKey(key) ? key.toUpperCase() : key, !!data.legacy);
                     } else if (data && data.code && LICENSE_ERROR_MESSAGES[data.code]) {
                         if (st) st.innerText = LICENSE_ERROR_MESSAGES[data.code];
-                    } else if (res.status === 404 || res.status >= 500) {
+                    } else if (res.status === 404 || res.status >= 500 || !data) {
+                        // Unreadable verdict = not checked, never tampered.
                         licenseVerifyUnreachable(input, st, key);
                     } else {
-                        if (st) st.innerText = (data && data.message) || LICENSE_ERROR_MESSAGES.tampered;
+                        if (st) st.innerText = data.message || LICENSE_ERROR_MESSAGES.tampered;
                     }
                 });
             }).catch(function () { licenseVerifyUnreachable(input, st, key); });
         }
         function licenseVerifyUnreachable(input, st, key) {
-            // Pre-migration safety: until the signed verifier is live, a
-            // legacy key that passes its checksum still activates exactly as
-            // before — no buyer lockout. Signed keys need the server verdict.
-            if (licenseIsLegacyKey(key) && licenseLegacyChecksumOk(key)) {
-                licenseSaveAndShow(input, st, key.toUpperCase(), true);
-                return;
-            }
-            if (st) st.innerText = LICENSE_ERROR_MESSAGES.unreachable; // input preserved
+            // Fail closed for NEW activation: no checksum or any other
+            // client-side fallback ever activates a key. Legacy IDR- keys
+            // activate only on exact issued-key server-record match.
+            // The key was NOT checked; input preserved. An already-stored
+            // Licensed state is untouched and stays Licensed offline.
+            if (st) st.innerText = LICENSE_ERROR_MESSAGES.unreachable;
         }
         function deactivateLicense() {
             try { localStorage.removeItem(LICENSE_LS_KEY); } catch (e) {}

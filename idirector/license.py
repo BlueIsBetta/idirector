@@ -49,6 +49,7 @@ def issue_license_key(secret: str | bytes, seed: str = "", order_ref: str = "",
     s = _secret_bytes(secret)
     if not s: raise BlockedError("license secret missing", field="license.secret")
     payload = {"p": "idirector", "e": "studio-command", "term": "perpetual",
+               "kid": os.environ.get("LICENSE_SIGNING_KID") or "k1",
                "iat": int(issued_at if issued_at is not None else time.time()),
                "ref": hashlib.sha256(str(order_ref or seed).encode()).hexdigest()[:16],
                "n": _b64url(secrets.token_bytes(9))}
@@ -75,14 +76,22 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
     m = LICENSE_RE.match(k)
     if not m:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
-    if s is None:
-        return {"ok": False, "code": "server_not_configured",
-                "message": "License verification is not available right now. Your key is still in the box; try again in a few minutes. This does not mean your key is invalid."}
+    # Structural classification first: a malformed signed key is
+    # malformed even when the server secret is absent — never
+    # misreported as server_not_configured/unreachable.
     try:
         payload = json.loads(_b64url_decode(m.group(1)))
         given = _b64url_decode(m.group(2))
     except Exception:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    if not isinstance(payload, dict) or len(given) != 32:
+        return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    if s is None:
+        return {"ok": False, "code": "server_not_configured",
+                "message": "License verification is not available right now. Your key is still in the box; try again in a few minutes. This does not mean your key is invalid."}
+    kid = payload.get("kid")
+    if kid is not None and kid != (os.environ.get("LICENSE_SIGNING_KID") or "k1"):
+        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     expected = hmac.new(s, f"IDIR1.{m.group(1)}".encode(), hashlib.sha256).digest()
     if not hmac.compare_digest(given, expected):
         return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
@@ -133,8 +142,20 @@ class LicenseService:
         # stays Licensed. Only a stored signed key that now fails signature
         # verification (tampered storage) drops to demo; legacy stored keys
         # from before migration keep working (preserve Licensed/Billy).
-        verdict = validate_license_key_detailed(st["license_key"], self._secret)
-        return verdict["ok"] or verdict["code"] in ("legacy", "server_not_configured")
+        # Stored Licensed is preserved shape-only: never re-verified
+        # against a possibly rotated/ephemeral secret, never downgraded
+        # offline. New activation remains fully server-verified.
+        key = st["license_key"].strip()
+        if LEGACY_RE.match(key.upper()):
+            return True
+        m = LICENSE_RE.match(key)
+        if not m:
+            return False
+        try:
+            payload = json.loads(_b64url_decode(m.group(1)))
+            return isinstance(payload, dict) and len(_b64url_decode(m.group(2))) == 32
+        except Exception:
+            return False
 
     @staticmethod
     def _utc_day(now: datetime | None = None) -> str:

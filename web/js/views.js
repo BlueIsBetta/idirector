@@ -812,6 +812,39 @@
     lic.type = "password";
     root.querySelector("#license-activate").onclick = async () => {
       if (!lic.value.trim()) { showFieldError(root, "license-error", "Paste your license key first — it arrived by email."); lic.focus(); return; }
+      // Local structure check only: a malformed signed key gets its own
+      // message here and is never sent onward, so it cannot come back
+      // misreported as unreachable. No client-side activation fallback.
+      const pastedKey = lic.value.trim();
+      if (pastedKey.startsWith("IDIR1.")) {
+        const parts = pastedKey.split(".");
+        let problem = null;
+        try {
+          const dec = (seg) => {
+            if (!/^[A-Za-z0-9_-]+$/.test(seg) || seg.length % 4 === 1) throw new Error("b64");
+            const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+            let out = "", bits = 0, val = 0;
+            for (const ch of seg) { val = (val << 6) | chars.indexOf(ch); bits += 6;
+              if (bits >= 8) { bits -= 8; out += String.fromCharCode((val >> bits) & 255); } }
+            return out;
+          };
+          if (parts.length !== 3) problem = "malformed";
+          else {
+            const payload = JSON.parse(dec(parts[1]));
+            if (!payload || typeof payload !== "object") problem = "malformed";
+            else if (typeof payload.p !== "string" || typeof payload.e !== "string") problem = "malformed";
+            else if (payload.p !== "idirector" || payload.e !== "studio-command") problem = "wrong_product";
+            else if (payload.term !== "perpetual" || ("exp" in payload)) problem = "malformed";
+            else if (dec(parts[2]).length !== 32) problem = "malformed";
+          }
+        } catch (e) { problem = "malformed"; }
+        if (problem) {
+          showFieldError(root, "license-error", problem === "wrong_product"
+            ? "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box."
+            : "That key starts like an iDIRECTOR signed key, but part of it is missing or damaged, so we did not check it. Paste the whole key from your license email, exactly as it arrived, and press Activate again. Your key stays in the box.");
+          lic.focus(); return;
+        }
+      }
       showFieldError(root, "license-error", "");
       let r;
       try {
@@ -825,6 +858,11 @@
       } else {
         const code = (r.error && r.error.code) || "";
         const messages = {
+          malformed_signed: "That key starts like an iDIRECTOR signed key, but part of it is missing or damaged, so we did not check it. Paste the whole key from your license email, exactly as it arrived, and press Activate again. Your key stays in the box.",
+          server_not_configured: "We could not check your key just now — license checking is unavailable, so your key was not checked and has not been refused. Your key stays in the box — wait a few minutes and press Activate again. If this device was already Licensed, it stays Licensed.",
+          rate_limited: "Too many license checks from this connection. Wait a few minutes and press Activate again — your key stays in the box and has not been refused.",
+          legacy_unknown: "We could not find that older key in our issued-key records. Paste it exactly as emailed, or email licenses@getidirector.com and we will reissue your key. Do not buy again.",
+          malformed: "That key does not look complete. Paste the whole key from your license email and try again — your key is still in the box.",
           tampered: "That key does not verify — it may have been copied incompletely or changed. Paste the complete key exactly as it arrived in your email and try again. Your key stays in the box.",
           wrong_product: "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
           wrong_edition: "That is a valid key, but for a different product or edition — not iDIRECTOR Studio & Command Edition. Check the key in your iDIRECTOR email and try again. Your key stays in the box.",
