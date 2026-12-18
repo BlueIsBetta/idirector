@@ -839,7 +839,9 @@
                 if (bytes.length !== asset.bytes) throw new Error('pinned asset ' + asset.path + ' byte count mismatch: expected ' + asset.bytes + ', got ' + bytes.length + '. Refusing to assemble with an unverified library.');
                 return sha256HexOfBytes(bytes).then(function (hex) {
                     if (hex !== asset.sha256) throw new Error('pinned asset ' + asset.path + ' SHA-256 mismatch: expected ' + asset.sha256 + ', got ' + hex + '. Refusing to assemble with an unverified library.');
-                    return { path: asset.path, content: new TextDecoder('utf-8', { fatal: true }).decode(bytes), mechanical: true };
+                    var rec = { path: asset.path, bytes: bytes, mechanical: true };
+                    try { rec.content = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { /* binary pinned asset: FileBytes only, no fatal text decode */ }
+                    return rec;
                 });
             }).catch(function (e) {
                 if (e && /pinned asset/.test(e.message || '')) throw e;
@@ -888,7 +890,7 @@
                 if (discardAlways[fl.path]) return false;
                 if (wantsThree && discardThree[fl.path]) return false;
                 return true;
-            }).map(function (fl) { return { path: fl.path, content: fl.content }; });
+            }).map(function (fl) { return fl.bytes instanceof Uint8Array ? { path: fl.path, bytes: fl.bytes, content: fl.content } : { path: fl.path, content: fl.content }; });
             if (!files.some(function (fl) { return fl.path === b.entry; })) {
                 return { ok: false, errors: ['Assembly failed: entry "' + b.entry + '" is not among the source files after mechanical replacement (a seat-supplied manifest.json or pinned-library file cannot be the entry).'], record: null };
             }
@@ -903,7 +905,7 @@
             var encoder = new TextEncoder();
             var recs = [];
             for (var fi = 0; fi < files.length; fi++) {
-                var fbytes = encoder.encode(files[fi].content);
+                var fbytes = files[fi].bytes instanceof Uint8Array ? files[fi].bytes : encoder.encode(files[fi].content);
                 recs.push({ path: files[fi].path, bytes: fbytes.length, sha256: await sha256HexOfBytes(fbytes, files[fi].content) });
             }
             recs.sort(function (x, y) { return x.path < y.path ? -1 : (x.path > y.path ? 1 : 0); });
@@ -3011,11 +3013,14 @@
             }
             return dir.join('/');
         }
-        function base64OfText(text) {
-            var bytes = new TextEncoder().encode(text), bin = '', CH = 32768;
+        function base64OfBytes(bytes) {
+            var bin = '', CH = 32768;
             for (var i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
             return btoa(bin);
         }
+        function base64OfText(text) { return base64OfBytes(new TextEncoder().encode(text)); }
+        function fileBytesOf(fl) { return fl.bytes instanceof Uint8Array ? fl.bytes : new TextEncoder().encode(fl.content); }
+        function fileTextOf(fl) { return typeof fl.content === 'string' ? fl.content : new TextDecoder('utf-8', { fatal: true }).decode(fl.bytes); }
         function buildSandboxEntryHtml(asm) {
             var byPath = {};
             asm.files.forEach(function (fl) { byPath[fl.path] = fl; });
@@ -3028,6 +3033,10 @@
                 if (/\.html?$/i.test(path)) return 'text/html';
                 if (/\.json$/i.test(path)) return 'application/json';
                 if (/\.svg$/i.test(path)) return 'image/svg+xml';
+                if (/\.png$/i.test(path)) return 'image/png';
+                if (/\.jpe?g$/i.test(path)) return 'image/jpeg';
+                if (/\.ico$/i.test(path)) return 'image/x-icon';
+                if (/\.wasm$/i.test(path)) return 'application/wasm';
                 return 'text/plain';
             }
             function rewriteImports(code, fromPath) {
@@ -3042,13 +3051,18 @@
                 if (inStack[path]) throw new Error('circular bundle import involving ' + path + ' cannot be inlined for the sandbox run');
                 inStack[path] = true;
                 var fl = byPath[path];
-                var content = /\.m?js$/i.test(path) ? rewriteImports(fl.content, path) : fl.content;
-                var url = 'data:' + mimeFor(path) + ';base64,' + base64OfText(content);
+                var url;
+                if (/\.(?:png|jpe?g|ico|wasm)$/i.test(path) && fl.bytes instanceof Uint8Array) {
+                    url = 'data:' + mimeFor(path) + ';base64,' + base64OfBytes(fl.bytes);
+                } else {
+                    var content = /\.m?js$/i.test(path) ? rewriteImports(fileTextOf(fl), path) : fileTextOf(fl);
+                    url = 'data:' + mimeFor(path) + ';base64,' + base64OfText(content);
+                }
                 inStack[path] = false;
                 memo[path] = url;
                 return url;
             }
-            var html = entryFile.content;
+            var html = fileTextOf(entryFile);
             html = html.replace(/\b(src|href)\s*=\s*(["'])([^"']+)\2/gi, function (whole, attr, quote, spec) {
                 var target = resolveBundleRef(asm.entry, spec);
                 if (!target) return whole;
@@ -3081,7 +3095,7 @@
             var chunks = [], central = [], offset = 0;
             entries.forEach(function (entry) {
                 var nameBytes = encoder.encode(entry.path);
-                var data = encoder.encode(entry.content);
+                var data = entry.bytes instanceof Uint8Array ? entry.bytes : encoder.encode(entry.content);
                 var crc = crc32(data);
                 var local = new DataView(new ArrayBuffer(30));
                 local.setUint32(0, 0x04034b50, true);

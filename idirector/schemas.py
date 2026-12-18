@@ -40,7 +40,7 @@ def validate_task(obj: dict[str, Any]) -> dict[str, Any]:
     return obj
 
 
-CONTRACT_KINDS = {"dispatch", "handoff", "checklist", "repair", "aggregation", "ledger", "review", "decision"}
+CONTRACT_KINDS = {"dispatch", "handoff", "checklist", "repair", "aggregation", "ledger", "review", "decision", "plan"}
 
 
 def validate_contract(obj: dict[str, Any]) -> dict[str, Any]:
@@ -67,6 +67,9 @@ def validate_delivery(obj: dict[str, Any]) -> dict[str, Any]:
     return obj
 
 
+FILE_KINDS = {"text", "text_part", "blob_ref", "blob_b64"}
+
+
 def validate_file_record(obj: dict[str, Any]) -> dict[str, Any]:
     keys = ["path", "bytes", "sha256", "owner", "status", "authorship"]
     _require(obj, keys, "file_record")
@@ -74,6 +77,29 @@ def validate_file_record(obj: dict[str, Any]) -> dict[str, Any]:
         raise InvalidError("file_record.bytes must be a non-negative int")
     if not isinstance(obj["sha256"], str) or len(obj["sha256"]) != 64:
         raise InvalidError("file_record.sha256 must be a 64-char hex digest")
+    if obj.get("kind") is not None and obj["kind"] not in FILE_KINDS:
+        raise InvalidError(f"file_record.kind must be one of {sorted(FILE_KINDS)}")
+    if obj.get("source") is not None and \
+            obj["source"] not in ("pinned", "generated", "vendored"):
+        raise InvalidError("file_record.source invalid")
+    return obj
+
+
+def validate_text_part(obj: dict[str, Any]) -> dict[str, Any]:
+    from .blobs import validate_text_part as _check
+    errors = _check(obj)
+    if errors:
+        raise InvalidError("text_part invalid: " + "; ".join(errors),
+                           {"errors": errors})
+    return obj
+
+
+def validate_blob_ref(obj: dict[str, Any]) -> dict[str, Any]:
+    from .blobs import validate_blob_ref as _check
+    errors = _check(obj)
+    if errors:
+        raise InvalidError("blob_ref invalid: " + "; ".join(errors),
+                           {"errors": errors})
     return obj
 
 

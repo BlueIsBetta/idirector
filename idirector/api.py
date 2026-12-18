@@ -35,6 +35,7 @@ from .contracts import build_contract
 from .checkout import (CheckoutService, checkout_missing_labels, make_adapter,
                        validate_checkout_request)
 from .promotion import PromotionMachine
+from .blobs import BlobRegistry, BlobStore, assemble_text_parts
 
 
 class AppContext:
@@ -87,6 +88,19 @@ class AppContext:
         # Artifact source trees written by dispatch, next to bundles.
         self.sources_root = sources_root or os.path.join(
             os.path.dirname(os.path.abspath(bundles_root)), "sources")
+        # Blob CAS + registry (pipeline organ): bytes live content-
+        # addressed beside the db; registry rows persist in db v2 and
+        # are rehydrated here. Resolution verifies sha/bytes/magic;
+        # an unknown ref is a named conflict, never a seat substitute.
+        self.blob_store = BlobStore(os.path.join(
+            os.path.dirname(os.path.abspath(db_path)), "blobs"))
+        self.blob_registry = BlobRegistry(self.blob_store)
+        for _entry in self.db.list_blob_registry():
+            self.blob_registry.register(
+                _entry["ref"], path=_entry["path"],
+                sha256=_entry["sha256"], size=_entry["bytes"],
+                media_type=_entry["media_type"], source=_entry["source"],
+                license=_entry["license"], url=_entry["url"])
         # Director bootstrap: operator/Billy-entered env only; absent => session minting blocked.
         self.director_bootstrap_code = director_bootstrap_code or os.environ.get("IDIRECTOR_DIRECTOR_BOOTSTRAP")
         # Checkout socket: adapter injected (tests), or built from the
@@ -253,6 +267,28 @@ def _write_artifacts_source(ctx: AppContext, project_id: str,
     owner_map: dict[str, str] = {}
     conflicts: list[dict[str, Any]] = []
     seen: dict[str, str] = {}
+    # Text chunking: assemble accepted text_part records across
+    # artifacts/rounds into whole files before writing; an incomplete
+    # part set is a named conflict and writes nothing for that path.
+    _parts: dict[str, list[dict[str, Any]]] = {}
+    _part_seat: dict[str, str] = {}
+    for _art in dispatch.get("artifacts", []):
+        if _art.get("verdict") != "accepted":
+            continue
+        for _f in _art.get("files") or []:
+            if _f.get("kind") == "text_part":
+                _rel = _safe_rel_path(_f.get("path"))
+                if _rel is not None:
+                    _parts.setdefault(_rel, []).append(_f)
+                    _part_seat[_rel] = str(_art.get("seat", "Operator"))
+    _assembled: dict[str, dict[str, Any]] = {}
+    for _rel, _records in sorted(_parts.items()):
+        try:
+            _assembled[_rel] = assemble_text_parts(_records)
+        except Exception as _exc:
+            conflicts.append({"seat": _part_seat.get(_rel), "path": _rel,
+                              "reason": "text_part_incomplete",
+                              "detail": str(_exc)})
     for art in dispatch.get("artifacts", []):
         if art.get("verdict") != "accepted":
             continue
@@ -268,7 +304,26 @@ def _write_artifacts_source(ctx: AppContext, project_id: str,
                 continue
             if rel == "manifest.json":
                 rel = f"{seat.lower()}/manifest.json"
-            if f.get("encoding") == "base64" or "content_b64" in f:
+            if f.get("kind") == "text_part":
+                whole = _assembled.pop(rel, None)
+                if whole is None:
+                    continue  # incomplete (conflict named) or already written
+                f = whole
+            if f.get("kind") == "blob_ref":
+                registry = getattr(ctx, "blob_registry", None)
+                if registry is None:
+                    conflicts.append({"seat": seat, "path": rel,
+                                      "reason": "blob_unresolved"})
+                    continue
+                try:
+                    data = registry.resolve_record(f)
+                except Exception as _exc:
+                    conflicts.append({"seat": seat, "path": rel,
+                                      "reason": "blob_unresolved",
+                                      "detail": str(_exc)})
+                    continue
+                content = None
+            elif f.get("encoding") == "base64" or "content_b64" in f:
                 raw_b64 = f.get("content_b64")
                 if f.get("encoding") != "base64" or not isinstance(raw_b64, str):
                     conflicts.append({"seat": seat, "path": rel,

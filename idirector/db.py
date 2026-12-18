@@ -9,12 +9,13 @@ from typing import Any, Iterator
 
 from .errors import InvalidError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 TABLES = [
     "projects", "tasks", "contracts", "deliveries", "delivery_files", "events",
     "decisions", "reviews", "memory_documents", "agent_files", "secret_references",
     "provider_ledger", "check_results", "gate_reports", "rollback_records", "license_state",
+    "blobs", "blob_registry", "artifact_parts",
 ]
 
 MIGRATION_SQL = """
@@ -221,6 +222,39 @@ CREATE TABLE IF NOT EXISTS license_state (
 );
 
 INSERT OR IGNORE INTO license_state (id, demo, director_label) VALUES (1, 1, 'Director');
+
+CREATE TABLE IF NOT EXISTS blobs (
+  sha256 TEXT PRIMARY KEY,
+  bytes INTEGER NOT NULL,
+  media_type TEXT,
+  source TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS blob_registry (
+  ref TEXT PRIMARY KEY,
+  path TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  media_type TEXT,
+  source TEXT NOT NULL,
+  license TEXT,
+  url TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS artifact_parts (
+  project_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  part_index INTEGER NOT NULL,
+  part_count INTEGER NOT NULL,
+  final INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  seat TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, path, part_index)
+);
 """
 
 
@@ -732,6 +766,81 @@ class Database:
         self.execute("UPDATE rollback_records SET restored_at = ? WHERE id = ?", (now_iso(), rid))
 
     # ---- license ----
+    # ---- pipeline organs: blob CAS registry + text parts ----
+    def put_blob_ref(self, sha256: str, size: int,
+                     media_type: str | None = None,
+                     source: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO blobs(sha256, bytes, media_type,"
+                " source, created_at) VALUES (?,?,?,?,?)",
+                (sha256, size, media_type, source, now_iso()))
+        return self.get_blob_ref(sha256)
+
+    def get_blob_ref(self, sha256: str) -> dict[str, Any] | None:
+        row = self.query_one("SELECT * FROM blobs WHERE sha256 = ?", (sha256,))
+        return dict(row) if row else None
+
+    def register_blob(self, ref: str, path: str, sha256: str, size: int,
+                      media_type: str | None = None, source: str = "pinned",
+                      license: str | None = None,
+                      url: str | None = None) -> dict[str, Any]:
+        with self._lock:
+            prior = self.query_one(
+                "SELECT * FROM blob_registry WHERE ref = ?", (ref,))
+            if prior and (prior["sha256"] != sha256 or prior["bytes"] != size
+                          or prior["path"] != path):
+                raise InvalidError(f"blob_registry_ref_conflict:{ref}")
+            self._conn.execute(
+                "INSERT OR IGNORE INTO blob_registry(ref, path, sha256,"
+                " bytes, media_type, source, license, url, created_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
+                (ref, path, sha256, size, media_type, source, license, url,
+                 now_iso()))
+        return self.get_blob_registry(ref)
+
+    def get_blob_registry(self, ref: str) -> dict[str, Any] | None:
+        row = self.query_one(
+            "SELECT * FROM blob_registry WHERE ref = ?", (ref,))
+        return dict(row) if row else None
+
+    def list_blob_registry(self) -> list[dict[str, Any]]:
+        return [dict(r) for r in self.query(
+            "SELECT * FROM blob_registry ORDER BY ref")]
+
+    def record_part(self, project_id: str, record: dict[str, Any],
+                    seat: str | None = None) -> dict[str, Any]:
+        part = record["part"]
+        with self._lock:
+            prior = self.query_one(
+                "SELECT * FROM artifact_parts WHERE project_id = ?"
+                " AND path = ? AND part_index = ?",
+                (project_id, record["path"], part["index"]))
+            if prior and prior["content"] != record["content"]:
+                raise InvalidError(
+                    f"text_part_duplicate_conflict:{record['path']}:"
+                    f"{part['index']}")
+            self._conn.execute(
+                "INSERT OR IGNORE INTO artifact_parts(project_id, path,"
+                " part_index, part_count, final, content, sha256, seat,"
+                " created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                (project_id, record["path"], part["index"], part["count"],
+                 1 if part["final"] else 0, record["content"],
+                 record.get("sha256") or "", seat, now_iso()))
+        return {"project_id": project_id, "path": record["path"],
+                "part": part, "recorded": True}
+
+    def list_parts(self, project_id: str,
+                   path: str) -> list[dict[str, Any]]:
+        rows = self.query(
+            "SELECT * FROM artifact_parts WHERE project_id = ? AND path = ?"
+            " ORDER BY part_index", (project_id, path))
+        return [{"path": r["path"], "kind": "text_part",
+                 "part": {"index": r["part_index"], "count": r["part_count"],
+                          "final": bool(r["final"])},
+                 "content": r["content"], "sha256": r["sha256"]}
+                for r in rows]
+
     def get_license_state(self) -> dict[str, Any]:
         row = self.query_one("SELECT * FROM license_state WHERE id = 1")
         return {"demo": bool(row["demo"]), "license_key": row["license_key"],

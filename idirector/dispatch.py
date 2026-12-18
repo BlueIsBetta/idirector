@@ -18,7 +18,10 @@ from .events import EventLog
 from .errors import InvalidError, BlockedError
 from .models import ProjectStatus, TaskStatus
 from .teams import require_owner_verifier, require_seat, builder_seats
-from .contracts import parse_deliverable_contract, validate_seat_artifact
+from .contracts import (finish_reason_error, parse_deliverable_contract,
+                        validate_seat_artifact)
+from .blobs import (BLOB_B64_MAX_BYTES, assemble_text_parts,
+                    validate_blob_ref, validate_text_part)
 from .reviews import parse_structured_review
 
 
@@ -318,6 +321,30 @@ class Dispatcher:
         for path, item in pairs:
             if not isinstance(path, str) or not path.strip():
                 continue
+            if item.get("kind") == "text_part":
+                if validate_text_part(item):
+                    continue
+                encoded = item["content"].encode("utf-8")
+                total += len(encoded)
+                if total > 25_000_000:
+                    break
+                files.append({
+                    "path": path.strip(), "kind": "text_part",
+                    "part": dict(item["part"]), "content": item["content"],
+                    "sha256": hashlib.sha256(encoded).hexdigest(),
+                    "bytes": len(encoded),
+                })
+                continue
+            if item.get("kind") == "blob_ref":
+                if validate_blob_ref(item):
+                    continue
+                blob = item["blob"]
+                files.append({
+                    "path": path.strip(), "kind": "blob_ref",
+                    "blob": dict(blob), "sha256": blob["sha256"],
+                    "bytes": blob["bytes"],
+                })
+                continue
             if item.get("encoding") == "base64" or "content_b64" in item:
                 raw_b64 = item.get("content_b64")
                 if item.get("encoding") != "base64" or not isinstance(raw_b64, str):
@@ -327,6 +354,9 @@ class Dispatcher:
                 except (binascii.Error, ValueError):
                     continue
                 if not decoded or len(decoded) > 5_000_000:
+                    continue
+                if item.get("kind") == "blob_b64" and \
+                        len(decoded) > BLOB_B64_MAX_BYTES:
                     continue
                 digest = hashlib.sha256(decoded).hexdigest()
                 if item.get("sha256") is not None and item.get("sha256") != digest:
@@ -338,6 +368,7 @@ class Dispatcher:
                     break
                 files.append({
                     "path": path.strip(), "encoding": "base64",
+                    "kind": item.get("kind") or "blob_b64",
                     "content_b64": base64.b64encode(decoded).decode("ascii"),
                     "sha256": digest, "bytes": len(decoded),
                 })
@@ -423,7 +454,9 @@ class Dispatcher:
                     "(list of {path, content}), checks (non-empty list naming "
                     "verifications performed), summary. artifact must not name "
                     "a file that is not in files. summary must claim only what "
-                    "the file contents support. Binary files use {path, encoding:\"base64\", content_b64, sha256, bytes} with strict base64. No prose outside JSON.")
+                    "the file contents support. Binary files use {path, encoding:\"base64\", content_b64, sha256, bytes} with strict base64. "
+                    "Files over 24,576 bytes use text_part records {path, kind:\"text_part\", part:{index,count,final}, content} (content <=24,576 UTF-8 bytes, contiguous parts, exactly one final). "
+                    "Pinned/generated/vendored assets use blob_ref records {path, kind:\"blob_ref\", blob:{sha256,bytes,media_type,source,ref}} -- reference only, never inline bytes. Binary png/jpg/jpeg/ico/wasm only. Paths are relative, no .. or duplicates. No secret keys in any file or summary. SVG carries no script, handlers, or external href. A truncated (finish_reason length) artifact is rejected deterministically. No prose outside JSON.")
         # State only the terms the parsed contract actually stated.
         # Inventing a path or file count the objective never ordered
         # prompts seats/verifiers against a spec that does not exist
@@ -471,7 +504,8 @@ class Dispatcher:
     def dispatch_rounds(self, project_id: str, rounds: list[dict[str, Any]],
                         router: Any, *, actor: str = "Operator",
                         shared_state_path: str | None = None,
-                        max_workers: int | None = None) -> dict[str, Any]:
+                        max_workers: int | None = None,
+                        max_output_tokens: int | None = None) -> dict[str, Any]:
         """Sequenced multi-round dispatch (self-build organ).
 
         Each round is {objective, seats?, deliverable?, ownership?,
@@ -498,6 +532,8 @@ class Dispatcher:
         conflicts: list[dict[str, Any]] = []
         superseded: list[dict[str, Any]] = []
         union_seats: set[str] = set()
+        part_records: dict[str, list[dict[str, Any]]] = {}
+        part_owner: dict[str, tuple[str, int]] = {}
         for idx, spec in enumerate(rounds, start=1):
             if not isinstance(spec, dict) or not str(spec.get("objective") or "").strip():
                 raise InvalidError(f"round {idx} requires a non-empty objective",
@@ -512,7 +548,9 @@ class Dispatcher:
                 project_id, str(spec["objective"]), router, actor=actor,
                 seats=spec.get("seats"),
                 deliverable=str(spec.get("deliverable") or "structured artifact"),
-                shared_state_path=state_path, max_workers=max_workers)
+                shared_state_path=state_path, max_workers=max_workers,
+                max_output_tokens=spec.get("max_output_tokens",
+                                           max_output_tokens))
             union_seats.update(result.get("seats") or [])
             for art in result.get("artifacts", []):
                 art = {**art, "round": idx}
@@ -529,6 +567,16 @@ class Dispatcher:
                         conflicts.append({"round": idx, "seat": seat,
                                           "path": path,
                                           "reason": "outside_ownership"})
+                        continue
+                    if f.get("kind") == "text_part":
+                        part_records.setdefault(path, []).append(f)
+                        part_owner[path] = (seat, idx)
+                        try:
+                            self.db.record_part(project_id, f, seat=seat)
+                        except Exception:
+                            conflicts.append({"round": idx, "seat": seat,
+                                              "path": path,
+                                              "reason": "text_part_duplicate_conflict"})
                         continue
                     prior = merged.get(path)
                     if prior and prior["sha256"] != f.get("sha256"):
@@ -557,6 +605,24 @@ class Dispatcher:
                 "aggregation": result.get("aggregation"),
                 "seat_failures": result.get("seat_failures"),
             })
+        for path, records in sorted(part_records.items()):
+            seat, idx = part_owner[path]
+            try:
+                assembled = assemble_text_parts(records)
+            except InvalidError as exc:
+                conflicts.append({"round": idx, "seat": seat, "path": path,
+                                  "reason": "text_part_incomplete",
+                                  "detail": str(exc)})
+                continue
+            prior = merged.get(path)
+            if prior and prior["sha256"] != assembled["sha256"]:
+                conflicts.append({"round": idx, "seat": seat, "path": path,
+                                  "reason": "path_collision"})
+                continue
+            merged[path] = {"sha256": assembled["sha256"],
+                            "bytes": assembled["bytes"], "seat": seat,
+                            "round": idx, "kind": "text",
+                            "parts": assembled["parts"]}
         accepted = sum(1 for a in all_artifacts if a.get("verdict") == "accepted")
         rounds_complete = all(
             (r.get("aggregation") or {}).get("complete") for r in round_results)
@@ -598,7 +664,8 @@ class Dispatcher:
                       actor: str = "Operator", seats: list[str] | None = None,
                       deliverable: str = "structured artifact",
                       shared_state_path: str | None = None,
-                      max_workers: int | None = None) -> dict[str, Any]:
+                      max_workers: int | None = None,
+                      max_output_tokens: int | None = None) -> dict[str, Any]:
         """Dispatch all named builder seats CONCURRENTLY (thread pool, one
         worker per seat by default) through the configured provider router.
         Tasks/contracts/claims are created first, then every seat runs in
@@ -643,6 +710,15 @@ class Dispatcher:
             else:
                 shared_state_path = os.path.join(
                     tempfile.gettempdir(), f"idirector-shared-state-{project_id}.json")
+        if max_output_tokens is not None and (
+                isinstance(max_output_tokens, bool)
+                or not isinstance(max_output_tokens, int)
+                or not 1 <= max_output_tokens <= 200_000):
+            raise InvalidError("max_output_tokens must be an int in 1..200000",
+                               {"field": "max_output_tokens"})
+        route_kwargs: dict[str, Any] = (
+            {"max_output_tokens": max_output_tokens}
+            if max_output_tokens is not None else {})
         shared = SharedTeamState(shared_state_path, project_id)
         # Setup phase (sequential): every task/contract/claim exists
         # before any seat starts, so the parallel phase is pure seat work
@@ -705,7 +781,8 @@ class Dispatcher:
             artifact = review = routed = rev_routed = None
             for attempt_no in (1, 2):  # initial + one bounded repair retry
                 try:
-                    routed = router.route(seat, prompt, system=system)
+                    routed = router.route(seat, prompt, system=system,
+                                          **route_kwargs)
                 except BlockedError as e:
                     self.events.record("team.blocked", actor, "task", t["id"],
                                        {"seat": seat, "missing": self._missing(e)})
@@ -732,56 +809,78 @@ class Dispatcher:
                     "fallback_used": routed.get("fallback_used", False),
                     "fallback_reason": routed.get("fallback_reason"),
                     "evidence_label": routed.get("evidence_label"),
+                    "finish_reason": routed.get("finish_reason"),
                     "attempt": attempt_no,
                     "proseApproved": 0,
                 }
                 deterministic_errors = validate_seat_artifact(
-                    content, seat, seat_contract)
+                    content, seat, seat_contract,
+                    finish_reason=routed.get("finish_reason"))
                 artifact["deterministic_errors"] = deterministic_errors
                 artifact["seat_contract"] = seat_contract
                 self.events.record("team.artifact", seat, "task", t["id"], artifact)
-                review_prompt = (
-                    "Review this artifact JSON against the objective and contract "
-                    "below, and only against them. Return a JSON object with keys: "
-                    "verdict (accepted|rejected), checks (list of "
-                    "{name, passed, detail}), reasons (list). "
-                    f"Objective: {objective}\nDeliverable: {deliverable}\n"
-                    + contract_block + "\n"
-                    "Judge only the stated contract: when the contract bounds the "
-                    "seat to one contribution file, that file IS the complete "
-                    "deliverable; do not require code, a page, element ids, UI, or "
-                    "storage unless the contract explicitly requires that file to "
-                    "contain them. Reject if the summary claims more than the file "
-                    "content supports, checks is empty, artifact names a file not "
-                    "in files, or content is placeholder/fragmentary. "
-                    f"Deterministic contract errors: {json.dumps(deterministic_errors)}. "
-                    "Artifact: " + content)
-                try:
-                    rev_routed = router.route(verifier, review_prompt, system="Return JSON only.")
-                except BlockedError as e:
-                    self.events.record("team.review_blocked", actor, "task", t["id"],
-                                       {"verifier": verifier, "missing": self._missing(e)})
-                    raise
-                review = self._parse_review(rev_routed.get("content"),
-                                            require_checks=seat_contract is not None)
-                if deterministic_errors and review.get("verdict") == "accepted":
-                    review = {**review, "verdict": "rejected",
-                              "reasons": list(review.get("reasons", []))
-                              + deterministic_errors}
-                review.update({
-                    "task_id": t["id"],
-                    "verifier": verifier,
-                    "provider": rev_routed.get("provider"),
-                    "model": rev_routed.get("model"),
-                    "primary_model": rev_routed.get("primary_model"),
-                    "secondary_model": rev_routed.get("secondary_model"),
-                    "fallback_used": rev_routed.get("fallback_used", False),
-                    "fallback_reason": rev_routed.get("fallback_reason"),
-                    "evidence_label": rev_routed.get("evidence_label"),
-                    "attempt": attempt_no,
-                    "proseApproved": 0,
-                })
-                self.events.record("team.review", verifier, "task", t["id"], review)
+                rev_routed = None
+                if deterministic_errors:
+                    # Deterministic fail (incl. truncated finish_reason)
+                    # is never verifier-judged and spends no verifier call.
+                    review = {"verdict": "rejected", "checks": [],
+                              "reasons": list(deterministic_errors),
+                              "structured": False, "proseApproved": 0,
+                              "deterministic": True, "task_id": t["id"],
+                              "verifier": verifier, "attempt": attempt_no}
+                    self.events.record("team.review", verifier, "task",
+                                       t["id"], review)
+                else:
+                    review_prompt = (
+                        "Review this artifact JSON against the objective and contract "
+                        "below, and only against them. Return a JSON object with keys: "
+                        "verdict (accepted|rejected), checks (list of "
+                        "{name, passed, detail}), reasons (list). "
+                        f"Objective: {objective}\nDeliverable: {deliverable}\n"
+                        + contract_block + "\n"
+                        "Judge only the stated contract: when the contract bounds the "
+                        "seat to one contribution file, that file IS the complete "
+                        "deliverable; do not require code, a page, element ids, UI, or "
+                        "storage unless the contract explicitly requires that file to "
+                        "contain them. Reject if the summary claims more than the file "
+                        "content supports, checks is empty, artifact names a file not "
+                        "in files, or content is placeholder/fragmentary. "
+                        f"Deterministic contract errors: {json.dumps(deterministic_errors)}. "
+                        "Artifact: " + content)
+                    try:
+                        rev_routed = router.route(verifier, review_prompt, system="Return JSON only.")
+                    except BlockedError as e:
+                        self.events.record("team.review_blocked", actor, "task", t["id"],
+                                           {"verifier": verifier, "missing": self._missing(e)})
+                        raise
+                    review = self._parse_review(rev_routed.get("content"),
+                                                require_checks=seat_contract is not None)
+                    if deterministic_errors and review.get("verdict") == "accepted":
+                        review = {**review, "verdict": "rejected",
+                                  "reasons": list(review.get("reasons", []))
+                                  + deterministic_errors}
+                    review.update({
+                        "task_id": t["id"],
+                        "verifier": verifier,
+                        "provider": rev_routed.get("provider"),
+                        "model": rev_routed.get("model"),
+                        "primary_model": rev_routed.get("primary_model"),
+                        "secondary_model": rev_routed.get("secondary_model"),
+                        "fallback_used": rev_routed.get("fallback_used", False),
+                        "fallback_reason": rev_routed.get("fallback_reason"),
+                        "evidence_label": rev_routed.get("evidence_label"),
+                        "attempt": attempt_no,
+                        "proseApproved": 0,
+                    })
+                    rev_finish_err = finish_reason_error(
+                        (rev_routed or {}).get("finish_reason"))
+                    if rev_finish_err:
+                        review = {**review, "verdict": "rejected",
+                                  "structured": False,
+                                  "reasons": list(review.get("reasons", []))
+                                  + [f"verifier_{rev_finish_err}"]}
+                    self.events.record("team.review", verifier, "task",
+                                       t["id"], review)
                 attempts.append({
                     "attempt": attempt_no,
                     "verdict": review.get("verdict"),
@@ -789,6 +888,8 @@ class Dispatcher:
                     "checks": review.get("checks", []),
                     "reasons": review.get("reasons", []),
                     "artifact_sha256": artifact["content_sha256"],
+                    "finish_reason": routed.get("finish_reason"),
+                    "verifier_called": rev_routed is not None,
                     "deterministic_errors": deterministic_errors,
                     "proseApproved": 0,
                 })
@@ -799,13 +900,14 @@ class Dispatcher:
                     "fallback_reason": routed.get("fallback_reason"), "latency_ms": routed.get("latency_ms"),
                     "result": "ok" if attempt_no == 1 else "repair", "label": routed.get("evidence_label"),
                 })
-                ledger_rows.append({
-                    "seat": verifier, "provider": rev_routed.get("provider"), "model": rev_routed.get("model"),
-                    "primary_model": rev_routed.get("primary_model"),
-                    "secondary_model": rev_routed.get("secondary_model"),
-                    "fallback_reason": rev_routed.get("fallback_reason"), "latency_ms": rev_routed.get("latency_ms"),
-                    "result": "review", "label": rev_routed.get("evidence_label"),
-                })
+                if rev_routed is not None:
+                    ledger_rows.append({
+                        "seat": verifier, "provider": rev_routed.get("provider"), "model": rev_routed.get("model"),
+                        "primary_model": rev_routed.get("primary_model"),
+                        "secondary_model": rev_routed.get("secondary_model"),
+                        "fallback_reason": rev_routed.get("fallback_reason"), "latency_ms": rev_routed.get("latency_ms"),
+                        "result": "review", "label": rev_routed.get("evidence_label"),
+                    })
                 if review.get("verdict") == "accepted" or attempt_no == 2:
                     break
                 # Owning-seat repair: same seat, reviewer feedback verbatim.
@@ -815,12 +917,16 @@ class Dispatcher:
                 self.events.record("team.repair_requested", actor, "task", t["id"],
                                    {"seat": seat, "verifier": verifier,
                                     "feedback": feedback, "proseApproved": 0})
+                split_note = (" Your output was TRUNCATED: split or shrink "
+                              "the deliverable so the whole JSON fits."
+                              if any(e.startswith("truncated:")
+                                     for e in deterministic_errors) else "")
                 prompt = (f"REPAIR: your previous artifact for this objective was REJECTED "
                           f"by verifier {verifier}. Objective: {objective}\n"
                           f"Reviewer feedback (checks/reasons): {feedback}\n"
                           f"Previous artifact: {content}\n"
                           + contract_block + " "
-                          "Fix every named reason; change nothing the contract "
+                          "Fix every named reason;" + split_note + " change nothing the contract "
                           "does not require. No prose outside JSON.")
             self.complete(t["id"], claimed["lease_id"], output={
                 "artifact_sha256": artifact["content_sha256"],
@@ -852,12 +958,13 @@ class Dispatcher:
                 "artifact_sha256": artifact["content_sha256"],
                 "content_len": artifact["content_len"],
                 "files": artifact["files"],
-                "review_provider": rev_routed.get("provider"),
-                "review_model": rev_routed.get("model"),
-                "review_primary_model": rev_routed.get("primary_model"),
-                "review_secondary_model": rev_routed.get("secondary_model"),
-                "review_latency_ms": rev_routed.get("latency_ms"),
-                "review_evidence_label": rev_routed.get("evidence_label"),
+                "finish_reason": routed.get("finish_reason"),
+                "review_provider": (rev_routed or {}).get("provider"),
+                "review_model": (rev_routed or {}).get("model"),
+                "review_primary_model": (rev_routed or {}).get("primary_model"),
+                "review_secondary_model": (rev_routed or {}).get("secondary_model"),
+                "review_latency_ms": (rev_routed or {}).get("latency_ms"),
+                "review_evidence_label": (rev_routed or {}).get("evidence_label"),
             }
             final_artifact = {
                 **artifact,

@@ -7,6 +7,8 @@ import hashlib as _hashlib
 
 from .errors import InvalidError, BlockedError
 from .schemas import validate_contract, validate_file_record
+from .blobs import (BLOB_B64_MAX_BYTES, validate_blob_bytes,
+                    validate_blob_ref, validate_text_part)
 
 
 def build_contract(kind: str, project_id: str, from_seat: str, to_seat: str,
@@ -101,6 +103,67 @@ import re as _re
 
 _PLACEHOLDER_MARKERS = ("todo", "fixme", "placeholder", "lorem ipsum", "tbd")
 
+# Zoe/Devon pipeline organ: finish_reason + security/QA contracts.
+# A truncated or provider-blocked generation is a deterministic reject,
+# never verifier-judged (design: finish_reason=="length" => truncated,
+# repair = split/shrink). Unknown finish reasons fail closed.
+_OK_FINISH_REASONS = {"", "stop", "end_turn", "stop_sequence"}
+_TRUNCATED_FINISH_REASONS = {"length", "max_tokens", "max_output_tokens",
+                             "max_completion_tokens"}
+_BLOCKED_FINISH_REASONS = {"content_filter", "safety", "recitation",
+                           "blocklist", "prohibited_content", "spii"}
+
+
+def finish_reason_error(finish_reason: Any) -> str | None:
+    """Deterministic error for a non-clean finish, else None.
+
+    None (provider/fixture reported none) is clean for back-compat;
+    OpenAI "length" and Gemini "MAX_TOKENS" both mean truncated."""
+    if finish_reason is None:
+        return None
+    norm = str(finish_reason).strip().lower()
+    if norm in _OK_FINISH_REASONS:
+        return None
+    if norm in _TRUNCATED_FINISH_REASONS:
+        return (f"truncated:finish_reason={norm} output was cut off; "
+                "split or shrink the deliverable, never submit a fragment")
+    if norm in _BLOCKED_FINISH_REASONS:
+        return f"finish_blocked:finish_reason={norm} provider blocked the output"
+    return f"finish_reason_unknown:{norm} unrecognized finish reason fails closed"
+
+
+# Secret shapes that must never ride inside a seat artifact. The error
+# names the path only, never the matched value.
+_SECRET_PATTERNS = (
+    _re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
+    _re.compile(r"\bnvapi-[A-Za-z0-9_-]{20,}\b"),
+    _re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b"),
+    _re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    _re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    _re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    _re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    _re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+)
+
+
+def _secret_in(text: str) -> bool:
+    return any(p.search(text) for p in _SECRET_PATTERNS)
+
+
+def _path_unsafe(path: str) -> bool:
+    if path != path.strip() or "\\" in path or path.startswith("/"):
+        return True
+    if _re.match(r"^[A-Za-z]:", path):
+        return True
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+        return True
+    return any(seg in ("", ".", "..") for seg in path.split("/"))
+
+
+_SVG_UNSAFE = _re.compile(
+    r"<\s*script\b|<\s*foreignObject\b|\bon\w+\s*=|javascript\s*:"
+    r"|(?:xlink:)?href\s*=\s*[\"']\s*(?:https?:)?//", _re.I)
+
 
 def parse_deliverable_contract(text: str, seat: str | None = None) -> dict[str, Any] | None:
     """Extract explicit machine-checkable constraints from objective text.
@@ -130,7 +193,8 @@ def parse_deliverable_contract(text: str, seat: str | None = None) -> dict[str, 
 
 
 def validate_seat_artifact(content: Any, seat: str,
-                           contract: dict[str, Any] | None) -> list[str]:
+                           contract: dict[str, Any] | None,
+                           finish_reason: Any = None) -> list[str]:
     """Deterministic acceptance errors for a seat artifact. Empty list =
     satisfied. The baseline always applies, contract or not: a JSON
     object with artifact/files/checks/summary, a non-empty files list of
@@ -141,6 +205,9 @@ def validate_seat_artifact(content: Any, seat: str,
     contract terms (count/path/word caps) are checked on top. This only
     rejects; acceptance still requires the verifier seat's structured
     accepted verdict (proseApproved stays 0)."""
+    finish_err = finish_reason_error(finish_reason)
+    if finish_err:
+        return [finish_err]
     contract = contract or {}
     errors: list[str] = []
     data = None
@@ -176,7 +243,27 @@ def validate_seat_artifact(content: Any, seat: str,
         if not isinstance(f, dict) or not isinstance(f.get("path"), str):
             errors.append("file_record_invalid: each file needs string path and content")
             continue
-        paths.append(f["path"].strip())
+        _kind = f.get("kind")
+        if _path_unsafe(f["path"]):
+            errors.append(f"path_unsafe:{f['path']}")
+        # text_part records legitimately share one path (chunked file);
+        # every other kind must be unique, casefold included.
+        if _kind != "text_part":
+            if f["path"].strip() in paths or \
+                    any(p.casefold() == f["path"].strip().casefold() for p in paths):
+                errors.append(f"path_duplicate:{f['path']}")
+            paths.append(f["path"].strip())
+        elif f["path"].strip() not in paths:
+            paths.append(f["path"].strip())
+        if _kind == "text_part":
+            errors.extend(validate_text_part(f))
+            continue
+        if _kind == "blob_ref":
+            errors.extend(validate_blob_ref(f))
+            continue
+        if _kind not in (None, "text", "blob_b64"):
+            errors.append(f"file_kind_unknown:{f['path']}:{_kind}")
+            continue
         if f.get("encoding") == "base64" or "content_b64" in f:
             # Binary organ: {path, encoding:"base64", content_b64,
             # sha256?, bytes?}. Strict decode, size cap, and declared
@@ -194,6 +281,13 @@ def validate_seat_artifact(content: Any, seat: str,
                 errors.append(f"file_content_empty:{f['path']}")
             if len(decoded) > 5_000_000:
                 errors.append(f"binary_too_large:{f['path']}")
+            if _kind == "blob_b64" and len(decoded) > BLOB_B64_MAX_BYTES:
+                errors.append(f"blob_b64_too_large:{f['path']}")
+            errors.extend(validate_blob_bytes(
+                f["path"], decoded, f.get("media_type")))
+            if f.get("bytes") is None or f.get("sha256") is None:
+                errors.append(f"binary_record_invalid:{f['path']} "
+                              "sha256 and bytes are required")
             if f.get("bytes") is not None and f.get("bytes") != len(decoded):
                 errors.append(f"binary_bytes_mismatch:{f['path']}")
             if f.get("sha256") is not None and f.get("sha256") != _hashlib.sha256(decoded).hexdigest():
@@ -206,6 +300,9 @@ def validate_seat_artifact(content: Any, seat: str,
                 errors.append(f"binary_magic_mismatch:{f['path']}")
             if _ext in (".exe", ".dll", ".so", ".dylib"):
                 errors.append(f"binary_native_refused:{f['path']}")
+            elif _ext not in _magic:
+                errors.append(f"binary_extension_refused:{f['path']} "
+                              "binary allowlist is png/jpg/jpeg/ico/wasm")
             continue
         if not isinstance(f.get("content"), str):
             errors.append("file_record_invalid: each file needs string path and content")
@@ -220,6 +317,11 @@ def validate_seat_artifact(content: Any, seat: str,
         for marker in _PLACEHOLDER_MARKERS:
             if _re.search(rf"\b{_re.escape(marker)}\b", low):
                 errors.append(f"placeholder_content:{marker} in {f['path']}")
+        if _secret_in(f["content"]):
+            errors.append(f"secret_in_artifact:{f['path']}")
+        if f["path"].strip().lower().endswith(".svg") and _SVG_UNSAFE.search(f["content"]):
+            errors.append(f"svg_unsafe:{f['path']} script/handlers/external "
+                          "href are refused")
     if want_path is not None and paths and want_path not in paths:
         errors.append(f"path_mismatch: contract path is {want_path}, got {paths}")
     artifact = data.get("artifact")
@@ -240,7 +342,18 @@ def validate_seat_artifact(content: Any, seat: str,
              for c in checks):
         errors.append("checks_invalid: each check must name a verification "
                       "performed (non-empty string or {name, ...})")
+    else:
+        for c in checks:
+            if isinstance(c, dict) and "passed" in c:
+                if c["passed"] is False:
+                    errors.append(f"checks_failed:{c['name'].strip()} seat "
+                                  "reports a failing check")
+                elif c["passed"] is not True:
+                    errors.append(f"checks_invalid:{c['name'].strip()} passed "
+                                  "must be exactly true or false")
     summary = data.get("summary")
+    if isinstance(summary, str) and _secret_in(summary):
+        errors.append("secret_in_artifact:summary")
     if not isinstance(summary, str) or not summary.strip():
         errors.append("summary_missing: summary must be a non-empty string")
     else:

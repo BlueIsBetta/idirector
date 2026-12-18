@@ -172,12 +172,15 @@ class BrainProvider:
         return content, finish_reason, (str(model_echo) if model_echo else None)
 
     def _build_request(self, prompt: str, system: str | None, model: str,
-                       key: str) -> tuple[str, dict[str, str], dict[str, Any]]:
+                       key: str, max_output_tokens: int | None = None
+                       ) -> tuple[str, dict[str, str], dict[str, Any]]:
         """OpenAI-compatible chat shape. Gemini native overrides this."""
         payload: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
         }
+        if max_output_tokens is not None:
+            payload["max_tokens"] = max_output_tokens
         if system:
             payload["messages"].insert(0, {"role": "system", "content": system})
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
@@ -228,10 +231,21 @@ class BrainProvider:
 
     def send(self, prompt: str, *, system: str | None = None,
              model_override: str | None = None, **kwargs: Any) -> dict[str, Any]:
+        max_output_tokens = kwargs.pop("max_output_tokens", None)
+        if max_output_tokens is not None and (
+                isinstance(max_output_tokens, bool)
+                or not isinstance(max_output_tokens, int)
+                or not 1 <= max_output_tokens <= 200_000):
+            raise ProviderError(
+                f"provider {self.name} max_output_tokens must be an int "
+                "in 1..200000", self.name, code="invalid_max_output_tokens",
+                retryable=False)
         self.require_configured(model_override=model_override)
         key = self.secrets.get_value(self.env_var)
         model = model_override or self.model
-        url, headers, payload = self._build_request(prompt, system, str(model), key)
+        url, headers, payload = self._build_request(
+            prompt, system, str(model), key,
+            max_output_tokens=max_output_tokens)
         t0 = time.time()
         last_error: ProviderError | None = None
         for attempt in range(self.max_retries + 1):
@@ -295,12 +309,16 @@ class GeminiProvider(BrainProvider):
         return f"{ep}/models/{quoted}:generateContent"
 
     def _build_request(self, prompt: str, system: str | None, model: str,
-                       key: str) -> tuple[str, dict[str, str], dict[str, Any]]:
+                       key: str, max_output_tokens: int | None = None
+                       ) -> tuple[str, dict[str, str], dict[str, Any]]:
         if not self._is_native():
-            return super()._build_request(prompt, system, model, key)
+            return super()._build_request(prompt, system, model, key,
+                                          max_output_tokens=max_output_tokens)
         payload: dict[str, Any] = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         }
+        if max_output_tokens is not None:
+            payload["generationConfig"] = {"maxOutputTokens": max_output_tokens}
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
         headers = {"Content-Type": "application/json", "x-goog-api-key": key}
