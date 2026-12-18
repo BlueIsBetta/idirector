@@ -56,6 +56,7 @@
     if ((resp.status === 401 || resp.status === 403) && !isPublic) {
       saveSession(null);
     }
+    if (data && data.error && !data.error.status) data.error.status = resp.status;
     return data;
   }
 

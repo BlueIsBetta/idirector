@@ -213,7 +213,7 @@ class TestDemoAndViews(unittest.TestCase):
         self.assertIn("demo-banner", app)
         for root, _dirs, files in os.walk(WEB):
             for fn in files:
-                if fn.endswith(".test.js"):
+                if fn.endswith(".test.js") or not fn.endswith((".html", ".css", ".js")):
                     continue
                 with open(os.path.join(root, fn), encoding="utf-8") as f:
                     content = f.read()

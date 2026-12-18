@@ -89,10 +89,41 @@
       + `</svg>`;
   }
 
+  // Real Pixar portraits for the hero cast (golden assets, relative paths).
+  const PIXAR_PORTRAIT = {
+    Director: "/web/assets/avatar-director-pixar-v3.jpg",
+    Assistant: "/web/assets/avatar-assistant-pixar-v3.jpg",
+    Operator: "/web/assets/avatar-operator-pixar-v3.jpg",
+    Maya: "/web/assets/avatar-maya-pixar-v3.jpg",
+    Finn: "/web/assets/avatar-finn-pixar-v3.jpg",
+    Devon: "/web/assets/avatar-devon-pixar-v3.jpg",
+  };
+
   function avatarPortrait(name, sizeClass) {
     const wrap = el("span", { class: "avatar-portrait " + (sizeClass || "avatar-md") });
-    wrap.innerHTML = avatarSvg(name);
+    const src = PIXAR_PORTRAIT[name];
+    if (src) {
+      const img = el("img", { src, alt: (name || "Director") + ", your iDIRECTOR teammate", loading: "lazy" });
+      img.onerror = () => { wrap.innerHTML = avatarSvg(name); };
+      wrap.appendChild(img);
+    } else {
+      wrap.innerHTML = avatarSvg(name);
+    }
     return wrap;
+  }
+
+  // Name above the head, never over the face.
+  function nameplate(name) {
+    return el("span", { class: "nameplate", text: name || "Director" });
+  }
+
+  function emptyState(name, message) {
+    const src = PIXAR_PORTRAIT[name] || PIXAR_PORTRAIT.Assistant;
+    return el("li", { class: "empty-state" }, [
+      nameplate(name),
+      el("img", { src, alt: (name || "Assistant") + ", your iDIRECTOR teammate", loading: "lazy" }),
+      el("p", { text: message }),
+    ]);
   }
 
   function statusBadge(status) {
@@ -100,15 +131,24 @@
     return el("span", { class: cls, text: String(status || "UNRUN") });
   }
 
+  function plainError(error) {
+    if (!error) return "";
+    const status = error.status || (error.details && error.details.status);
+    if (error.code === "network") return "The studio backend is not answering. Your work is safe — check the connection and try again.";
+    if (status === 405) return "Checkout is not open on this address yet. The license path opens once the studio backend is hosted — nothing was charged.";
+    if (status === 401 || status === 403) return "Sign in as Director first (Settings), then try again.";
+    if (status === 404) return "That was not found. Check the id and try again.";
+    if (status === 409) return error.message || "That step is blocked until its configuration is filled inside iDIRECTOR.";
+    return error.message || "Something stopped that step. Nothing was charged or lost.";
+  }
+
   function errorCard(error) {
     if (!error) return null;
-    const code = error.code || "error";
-    const msg = error.message || "";
     const details = error.details ? JSON.stringify(error.details, null, 2) : "";
-    return el("div", { class: "card", style: "border-color: var(--warn);" }, [
-      el("strong", { text: `Error (${code}): ` }),
-      el("span", { text: msg }),
-      details ? el("pre", { text: details }) : null,
+    return el("div", { class: "card", role: "alert" }, [
+      el("strong", { text: "Stopped: " }),
+      el("span", { text: plainError(error) }),
+      details ? el("pre", { class: "terminal", text: details }) : null,
     ]);
   }
 
@@ -127,9 +167,12 @@
 
   function decisionItem(d) {
     const li = el("li", {}, [
-      el("strong", { text: d.title }),
+      el("div", { class: "verdict-line" }, [
+        avatarPortrait("Director", "avatar-sm"),
+        el("strong", { text: d.title }),
+        statusBadge(d.status),
+      ]),
       el("div", { class: "muted", text: d.description || "" }),
-      el("div", { class: "muted", text: `status: ${d.status}` }),
     ]);
     if (d.status === "pending") {
       const approveBtn = el("button", { class: "primary", text: "Approve",
@@ -142,20 +185,33 @@
   }
 
   function reviewItem(r) {
+    const pct = r.total ? Math.round((100 * r.passed) / r.total) : 0;
+    const verdict = String(r.verdict || "").toLowerCase();
+    const label = verdict.includes("approv") || verdict === "pass" ? "PASS"
+      : verdict.includes("reject") || verdict === "fail" ? "FAIL" : "BLOCKED";
     return el("li", {}, [
-      el("strong", { text: `${r.verdict} ` }),
-      el("span", { class: "muted", text: `score ${r.score.toFixed(2)} (${r.passed}/${r.total}) by ${r.verifier}` }),
+      el("div", { class: "verdict-line" }, [
+        avatarPortrait("Devon", "avatar-sm"),
+        el("strong", { text: "Devon graded: " }),
+        statusBadge(label),
+        el("span", { class: "score-chip", text: pct + " / 100" }),
+        el("span", { class: "muted", text: `${r.passed} of ${r.total} checks passed, verified by ${r.verifier}` }),
+      ]),
+      r.works ? el("div", {}, [el("strong", { text: "Works: " }), el("span", { text: r.works })]) : null,
+      r.improve ? el("div", {}, [el("strong", { text: "Improve: " }), el("span", { text: r.improve })]) : null,
     ]);
   }
 
   function seatCard(s) {
     return el("div", { class: "seat" }, [
+      nameplate(s.name),
       avatarPortrait(s.name, "avatar-lg"),
       el("div", { class: "name", text: s.name }),
       el("div", { class: "role", text: s.role }),
       el("div", { class: "skills", text: (s.skills || []).join(", ") }),
+      s.brain ? el("div", { class: "brain-label", text: "Brain: " + s.brain }) : null,
     ]);
   }
 
-  window.iDirectorComponents = { el, clear, statusBadge, errorCard, taskList, decisionItem, reviewItem, seatCard, avatarSvg, avatarPortrait, AVATAR_STYLE, LEADERSHIP };
+  window.iDirectorComponents = { el, clear, statusBadge, errorCard, plainError, taskList, decisionItem, reviewItem, seatCard, avatarSvg, avatarPortrait, nameplate, emptyState, PIXAR_PORTRAIT, AVATAR_STYLE, LEADERSHIP };
 })();

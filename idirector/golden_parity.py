@@ -432,7 +432,7 @@ def check_license_gates(w):
 def _web_texts():
     out = {}
     for p in sorted(WEB_ROOT.rglob("*")):
-        if p.is_file() and ".test." not in p.name:
+        if p.is_file() and ".test." not in p.name and p.suffix in (".html", ".css", ".js"):
             out[p.relative_to(WEB_ROOT).as_posix()] = p.read_text(
                 encoding="utf-8", errors="replace")
     return out

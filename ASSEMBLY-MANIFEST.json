@@ -1,14 +1,14 @@
 {
-  "authorship": "Everest/tool staging repairs (not team proof); base DeepSeek-authored under Jewel spec",
+  "authorship": "DeepSeek base under Jewel spec; Everest/tool Pixar UI every page + live-defect repairs; golden Pixar assets exact-match from production",
   "generated": "2026-12-17",
-  "tree": "idirector-unblocked-2026-12-17/merged/app",
-  "total_files_in_tree": 77,
-  "listed_files": 76,
+  "tree": "idirector-pixar-ui-2026-12-17/app",
+  "total_files_in_tree": 85,
+  "listed_files": 84,
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 745212,
-  "note": "1:1 accounting: listed_files + excluded_self == total_files_in_tree; no .pyc",
+  "total_bytes_listed": 1307974,
+  "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
       "path": "README-FIX-1-PROVIDER-DISPATCH.md",
@@ -152,8 +152,8 @@
     },
     {
       "path": "idirector/golden_parity.py",
-      "bytes": 36022,
-      "sha256": "6102090f0e516b36f999c26686910e77596cb1af94807d58951810a64fdd4e33"
+      "bytes": 36063,
+      "sha256": "27a6c19ec5c270f2501af50e6880c7b8aeabe60073ef657a7559dded2924928b"
     },
     {
       "path": "idirector/hosting.py",
@@ -332,8 +332,8 @@
     },
     {
       "path": "tests/test_seat_demo_repair.py",
-      "bytes": 10065,
-      "sha256": "1560386837c4ba4f79f906e09cfedc32f17a5a361ba94e6b87a391abc6b5ee12"
+      "bytes": 10110,
+      "sha256": "c899ed46286b5793f515b8092b76515003d20a4fba977a2649fe0290a91a13e5"
     },
     {
       "path": "tests/test_stripe_test_mode_checkout.py",
@@ -346,29 +346,69 @@
       "sha256": "05caaf4ab8e38701c490ee79db0564afd0a35bc61e989698757e4d701c354352"
     },
     {
+      "path": "web/assets/avatar-assistant-pixar-v3.jpg",
+      "bytes": 59476,
+      "sha256": "7a87dcc6479698da45dc5920cf2b5f9606d1c7b533fd819d972e19d8b64b2b02"
+    },
+    {
+      "path": "web/assets/avatar-devon-pixar-v3.jpg",
+      "bytes": 61637,
+      "sha256": "e846c87b59356cafbb6071fe141af01b999ac241e89be65322ac858b49e7851c"
+    },
+    {
+      "path": "web/assets/avatar-director-pixar-v3.jpg",
+      "bytes": 57317,
+      "sha256": "feec22fe92776bca60da38c9109404d6e11dd710bd67afb2d5d6813874c8d04c"
+    },
+    {
+      "path": "web/assets/avatar-finn-pixar-v3.jpg",
+      "bytes": 59594,
+      "sha256": "92ee63bb9e5110d32cef165bccc058ee87ccc311d4a2385e709d0632522fc59c"
+    },
+    {
+      "path": "web/assets/avatar-maya-pixar-v3.jpg",
+      "bytes": 68555,
+      "sha256": "9c61fbc740defcdd55e17415d02358df8a5c1eda16b8664512a472a3f472e958"
+    },
+    {
+      "path": "web/assets/avatar-operator-pixar-v3.jpg",
+      "bytes": 56631,
+      "sha256": "4e9361750c39db7a55e3bd6ddb237f7bf6423ca00b07c4bd98b25b6086e968f1"
+    },
+    {
+      "path": "web/assets/favicon-192.png",
+      "bytes": 20513,
+      "sha256": "945619932f0e5c704763e6946ffa481f96ce05491ee9fbe93a2cd59f0a908784"
+    },
+    {
+      "path": "web/assets/office-team.jpg",
+      "bytes": 143205,
+      "sha256": "ae5c499272a85a69dda9c958e26e96b881ad6979c443302adf3c427ffecac8a7"
+    },
+    {
       "path": "web/css/app.css",
-      "bytes": 7911,
-      "sha256": "f82536ea7b89425f9038bb7d3ac3ea0d0b823b500aa70a8d749dbefa4f9ca785"
+      "bytes": 18037,
+      "sha256": "f5e01ec8355a008889eab7529315f2a692704353d285d25acb551a8804c27276"
     },
     {
       "path": "web/css/theme.css",
-      "bytes": 2004,
-      "sha256": "bb48b92689eebdc5da42b51e6f86b344d255011eb4161b78391353b45433b0c9"
+      "bytes": 962,
+      "sha256": "be8cf1d3d717db6b7d10098a75e4d400ba473537c4f062420be20330f43ee6c7"
     },
     {
       "path": "web/index.html",
-      "bytes": 11652,
-      "sha256": "adc5403d05de46acd308845756064f0581f1d668ad78d0867036843c468323b2"
+      "bytes": 22262,
+      "sha256": "67f1df29ef3f31655148d2dbc5185939e8f7fe582b82ef273b9a6e769375173a"
     },
     {
       "path": "web/js/api.js",
-      "bytes": 6711,
-      "sha256": "4de791d941275a4e24712d2fac54157c2d078dde844d83000052a4f830e314d4"
+      "bytes": 6794,
+      "sha256": "624c6e66dc28884e351421fdb7a96c0de67c65c4013041d8fd2b572fa77d4c10"
     },
     {
       "path": "web/js/app.js",
-      "bytes": 7305,
-      "sha256": "f3eece6a11f0896febfbbbba519679ef0e599bedc724ed48d2eec0c5b43af0d6"
+      "bytes": 8563,
+      "sha256": "5381ba471e2219db07322447c4cbb51ca6e7fd098436c98776c9da419af3c06b"
     },
     {
       "path": "web/js/app.test.js",
@@ -377,8 +417,8 @@
     },
     {
       "path": "web/js/components.js",
-      "bytes": 9197,
-      "sha256": "99e4bc3854e30b993ca2c2d89e223a7ae80d8be9e296dec3c269500e3cc509cb"
+      "bytes": 12090,
+      "sha256": "987578ecd6eb80afd717d0c70881c8541013d18a382393a100dad4ee9604b394"
     },
     {
       "path": "web/js/state.js",
@@ -387,8 +427,8 @@
     },
     {
       "path": "web/js/views.js",
-      "bytes": 15764,
-      "sha256": "84f0b29575ceaae9f97cdd15c7a9d91a1bd6d25f53d0e86b17cccc2ed4c6dbe9"
+      "bytes": 27584,
+      "sha256": "66866b1ea969f96bb424c6feae7f076b7c9ad52ee2bff52b84156fc608c454b3"
     }
   ]
 }

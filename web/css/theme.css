@@ -1,66 +1,20 @@
-/* iDIRECTOR Pixar-style theme layer; decorative only, no logic. */
-
+/* iDIRECTOR Pixar theme layer — decorative polish over app.css. No logic. */
 :root {
-  --theme-shadow: 0 2px 10px rgba(0,0,0,0.35);
-  --theme-glow: 0 0 0 1px rgba(78,161,255,0.25), 0 0 20px rgba(78,161,255,0.12);
-  --theme-avatar-ring: linear-gradient(135deg, #4ea1ff, #7be0c1, #ffb454);
+  --theme-shadow: 0 14px 34px rgba(2,10,30,0.35);
+  --theme-ring: linear-gradient(135deg, #2E9BFF, #8DB4FF, #FFB454);
 }
-
-body {
-  background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(78,161,255,0.08), transparent 60%),
-    radial-gradient(900px 500px at 110% 10%, rgba(123,224,193,0.06), transparent 60%),
-    var(--bg);
-}
-
-.brand-mark { box-shadow: var(--theme-shadow); }
-
-.topbar { box-shadow: var(--theme-shadow); }
-
-.card, .list li, .grid .seat, .board .col {
-  box-shadow: var(--theme-shadow);
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-.card:hover, .grid .seat:hover { transform: translateY(-1px); box-shadow: var(--theme-glow); }
-
-/* Avatar ring treatment for seat cards */
-.grid .seat {
-  position: relative;
-  overflow: hidden;
-}
+.card, .list li, .grid .seat, .board .col { transition: transform .18s ease, box-shadow .18s ease; }
+.grid .seat { position: relative; }
 .grid .seat::before {
-  content: "";
-  position: absolute; inset: 0;
-  border-radius: inherit;
-  padding: 1px;
-  background: var(--theme-avatar-ring);
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
+  background: var(--theme-ring);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-          mask-composite: exclude;
-  opacity: 0.35;
-  pointer-events: none;
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0.55; pointer-events: none;
 }
-
-button.primary {
-  box-shadow: 0 2px 10px rgba(78,161,255,0.35);
-}
-button.primary:hover { box-shadow: 0 4px 16px rgba(78,161,255,0.45); }
-
-/* Status pills */
-.status-PASS, .status-pass { font-weight: 700; }
-.status-FAIL, .status-fail { font-weight: 700; }
-.status-BLOCKED, .status-blocked, .status-held { font-weight: 700; }
-
-/* Motion respect */
+button.primary { box-shadow: 0 10px 24px rgba(47,107,255,0.45); }
+.status-PASS, .status-pass, .status-FAIL, .status-fail,
+.status-BLOCKED, .status-blocked, .status-held { font-weight: 900; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
-}
-
-/* Phone preview frame */
-.device-preview.phone {
-  max-width: 320px; margin: 0 auto; aspect-ratio: 9 / 16;
-  border: 8px solid #2a3038; border-radius: 24px; overflow: hidden;
-}
-.device-preview.computer {
-  border: 2px solid #2a3038; border-radius: 6px; min-height: 160px;
 }

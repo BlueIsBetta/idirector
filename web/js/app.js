@@ -7,21 +7,21 @@
 
   // Roster is the same 15 builders + Director/Assistant/Operator per packet 01.
   window.iDirectorRoster = [
-    { name: "Elias", role: "software engineer", skills: ["architecture", "backend", "integration", "exact-match patching"] },
-    { name: "Clara", role: "software engineer", skills: ["frontend", "state", "contracts", "regression repair"] },
-    { name: "Marcus", role: "software engineer", skills: ["backend", "APIs", "persistence", "deployment preparation"] },
-    { name: "Finn", role: "software engineer", skills: ["coding", "build systems", "bundle generation", "never audio"] },
-    { name: "Soren", role: "software engineer", skills: ["systems", "concurrency", "runtime", "performance"] },
-    { name: "Priya", role: "data analyst", skills: ["data models", "metrics", "evidence analysis", "dataset validation"] },
-    { name: "Owen", role: "researcher", skills: ["primary-source research", "competitor capability evidence", "unknowns"] },
-    { name: "Tessa", role: "content and technical writer", skills: ["plain-English documentation", "release notes", "Director-facing explanations"] },
-    { name: "Maya", role: "product manager", skills: ["specification", "acceptance criteria", "sequencing", "scope control"] },
-    { name: "Zoe", role: "security lead", skills: ["threat modeling", "secret hygiene", "approval edges", "sandbox policy"] },
-    { name: "Devon", role: "QA engineer", skills: ["test design", "regression", "negative proof", "evidence verification"] },
-    { name: "Ivy", role: "designer", skills: ["UX flows", "visual system", "accessibility"] },
-    { name: "Leo", role: "designer", skills: ["interaction design", "responsive layout", "motion"] },
-    { name: "Aria", role: "designer", skills: ["cinematic UI", "avatars", "visual polish"] },
-    { name: "Nova", role: "designer", skills: ["3D/design systems", "visual QA", "asset consistency"] },
+    { name: "Elias", role: "software engineer", skills: ["architecture", "backend", "integration", "exact-match patching"], brain: "Qwen chain + Gemini fallback" },
+    { name: "Clara", role: "software engineer", skills: ["frontend", "state", "contracts", "regression repair"], brain: "Nano Omni chain + Gemini fallback" },
+    { name: "Marcus", role: "software engineer", skills: ["backend", "APIs", "persistence", "deployment preparation"], brain: "Ultra chain + Gemini fallback" },
+    { name: "Finn", role: "software engineer", skills: ["coding", "build systems", "bundle generation", "never audio"], brain: "Qwen chain + Gemini fallback" },
+    { name: "Soren", role: "software engineer", skills: ["systems", "concurrency", "runtime", "performance"], brain: "Qwen chain + Gemini fallback" },
+    { name: "Priya", role: "data analyst", skills: ["data models", "metrics", "evidence analysis", "dataset validation"], brain: "Lightning chain + Gemini fallback" },
+    { name: "Owen", role: "researcher", skills: ["primary-source research", "competitor capability evidence", "unknowns"], brain: "Ultra chain + Gemini fallback" },
+    { name: "Tessa", role: "content and technical writer", skills: ["plain-English documentation", "release notes", "Director-facing explanations"], brain: "Minimax chain + Gemini fallback" },
+    { name: "Maya", role: "product manager", skills: ["specification", "acceptance criteria", "sequencing", "scope control"], brain: "Lightning chain + Gemini fallback" },
+    { name: "Zoe", role: "security lead", skills: ["threat modeling", "secret hygiene", "approval edges", "sandbox policy"], brain: "Ultra chain + Gemini fallback" },
+    { name: "Devon", role: "QA engineer", skills: ["test design", "regression", "negative proof", "evidence verification"], brain: "Laguna chain + Gemini fallback" },
+    { name: "Ivy", role: "designer", skills: ["UX flows", "visual system", "accessibility"], brain: "Nano Omni chain + Gemini fallback" },
+    { name: "Leo", role: "designer", skills: ["interaction design", "responsive layout", "motion"], brain: "Super VL chain + Gemini fallback" },
+    { name: "Aria", role: "designer", skills: ["cinematic UI", "avatars", "visual polish"], brain: "Super VL chain + Gemini fallback" },
+    { name: "Nova", role: "designer", skills: ["3D/design systems", "visual QA", "asset consistency"], brain: "Minimax chain + Gemini fallback" },
   ];
 
   window.iDirectorLeadership = window.iDirectorComponents.LEADERSHIP;
@@ -98,9 +98,10 @@
       const preview = document.getElementById("device-preview");
       clear(preview);
       preview.className = "device-preview " + kind;
-      preview.textContent = kind === "phone"
-        ? "Phone preview: same app, responsive. No Director data or keys in demo."
-        : "Computer preview: same app, wide layout. Delivered files appear here.";
+      preview.appendChild(el("img", { src: "/web/assets/office-team.jpg", alt: "Your iDIRECTOR team at their computers in the studio office" }));
+      preview.appendChild(el("p", { text: kind === "phone"
+        ? "Phone preview: the same studio, responsive. No Director data or keys in demo."
+        : "Computer preview: the same studio, wide layout. Delivered files appear here." }));
     },
   };
 
@@ -135,8 +136,18 @@
     if (btnP) btnP.onclick = () => window.iDirectorActions.openDeviceView("phone");
   }
 
+  async function checkBackend() {
+    const banner = document.getElementById("backend-banner");
+    if (!banner) return;
+    const r = await api.health();
+    if (r.ok) { banner.hidden = true; return; }
+    banner.hidden = false;
+    banner.textContent = "Studio backend is not answering on this address yet — the team, dispatch, checkout, and license need the hosted iDIRECTOR backend. Nothing is charged and no work is lost.";
+  }
+
   async function boot() {
     wireTabs();
+    checkBackend();
     wireDeviceModal();
     const initial = S.restoreView();
     document.querySelectorAll(".tabs button").forEach(b => {

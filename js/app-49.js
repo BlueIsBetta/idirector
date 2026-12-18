@@ -17,7 +17,7 @@
     var licensed = false;
     try { licensed = !!(window.iDirectorLicense && iDirectorLicense.isActive()); } catch (e) {}
     var pill = document.getElementById('sx-mode-pill');
-    if (pill) pill.textContent = licensed ? 'Licensed \u00b7 Studio & Command' : 'No-Setup Visitor Mode';
+    if (pill) pill.textContent = licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo';
     if (keyPresent()) { var nk = document.getElementById('surface-nokey'); if (nk) nk.remove(); }
     return { licensed: licensed, keyPresent: keyPresent() };
   }
