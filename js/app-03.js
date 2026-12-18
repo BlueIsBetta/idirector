@@ -5300,7 +5300,7 @@
                 var __secretFile = (asm.files || []).find(function (f) {
                     return /(^|\/)\.env$/.test(f.path || '') ||
                         (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(f.content || '')) ||
-                        /\bIDR(?:-[A-Z0-9]{4}){4}\b/.test(f.content || '');
+                        /\bIDR(?:-[A-Z0-9]{4}){4}\b/.test(f.content || '') || /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/.test(f.content || '');
                 });
                 if (__secretFile) throw new Error(__secretFile.path + ' looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
                 if (rev.contribution) asm.manifest.contribution = rev.contribution;

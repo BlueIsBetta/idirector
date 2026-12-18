@@ -40,7 +40,7 @@
     var SECRET_PATTERNS = [
         /sk-[A-Za-z0-9_-]{16,}/, /nvapi-[A-Za-z0-9_-]{10,}/, /AIza[A-Za-z0-9_-]{20,}/,
         /gh[pousr]_[A-Za-z0-9]{20,}/, /xox[baprs]-[A-Za-z0-9-]{10,}/,
-        /\bIDR(?:-[A-Z0-9]{4}){4}\b/, /\bIDIR-[A-Za-z0-9._-]{12,}/,
+        /\bIDR(?:-[A-Z0-9]{4}){4}\b/, /\bIDIR-[A-Za-z0-9._-]{12,}/, /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/,
         /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /Bearer\s+[A-Za-z0-9._-]{20,}/,
         /\b(api[_-]?key|password|secret|token)\s*[:=]\s*['"]?[A-Za-z0-9._-]{12,}/i
     ];

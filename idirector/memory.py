@@ -80,7 +80,7 @@ class MemoryService:
             lm = LongMemory()
             by_source = {}
             for d in docs:
-                source = f"{d['title']}.md"
+                source = f"{d['title']}-{d['id']}.md"
                 by_source[source] = d
                 lm.add_document(source, d["title"] + "\n" + d["content"])
             lm.build()

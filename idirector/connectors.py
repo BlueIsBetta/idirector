@@ -33,6 +33,8 @@ class HTTPConnector(Connector):
             raise BlockedError("connectors.http.base_url missing", field="connectors.http.base_url")
         if not url.startswith(("http://", "https://")):
             raise InvalidError("HTTP connector url must be absolute", {"url": url})
+        if url != base and not url.startswith(base.rstrip("/") + "/"):
+            raise UnsafeError("HTTP connector url outside configured base_url", {"url": url})
         t = timeout or cfg.get("timeout_seconds")
         if not t:
             raise BlockedError("connectors.http.timeout_seconds missing", field="connectors.http.timeout_seconds")
@@ -60,6 +62,9 @@ class CommandConnector(Connector):
         prefix = cfg.get("allowed_argv_prefix")
         if not prefix:
             raise BlockedError("connectors.command.allowed_argv_prefix missing", field="connectors.command.allowed_argv_prefix")
+        if not isinstance(prefix, (list, tuple)) or not all(isinstance(p, str) for p in prefix) \
+                or not all(isinstance(a, str) for a in argv):
+            raise UnsafeError("command connector argv and allowed_argv_prefix must be strings")
         if argv[0] not in prefix:
             raise UnsafeError("command not in allowed_argv_prefix", {"argv0": argv[0]})
         t = timeout or 30.0

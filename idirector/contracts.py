@@ -65,6 +65,10 @@ def validate_manifest_matches(files: list[dict[str, Any]], manifest_files: list[
     """1:1 manifest match: same paths, same bytes, same sha256."""
     if len(files) != len(manifest_files):
         raise InvalidError("manifest count mismatch", {"files": len(files), "manifest": len(manifest_files)})
+    if len({f["path"] for f in files}) != len(files):
+        raise InvalidError("manifest duplicate path in delivery")
+    if len({f["path"] for f in manifest_files}) != len(manifest_files):
+        raise InvalidError("manifest duplicate path in manifest")
     a = {f["path"]: f for f in files}
     b = {f["path"]: f for f in manifest_files}
     if set(a) != set(b):

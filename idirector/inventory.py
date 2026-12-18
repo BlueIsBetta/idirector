@@ -18,7 +18,10 @@ def _sha256_file(path: str) -> str:
 
 
 def _safe_member(name: str) -> str:
-    if name.startswith("/") or ".." in name.split("/"):
+    parts = name.split("/") if isinstance(name, str) else []
+    if not parts or name.startswith("/") or "\\" in name \
+            or any(p in ("", ".", "..") for p in parts) \
+            or (len(parts[0]) >= 2 and parts[0][1] == ":"):
         raise UnsafeError(f"unsafe archive member: {name}", {"member": name})
     return name
 

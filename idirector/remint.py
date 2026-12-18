@@ -88,6 +88,8 @@ def load_manifest(path: str) -> dict[str, Any]:
 def require_match(manifest: dict[str, Any], expected_fingerprint: str | None) -> None:
     if not expected_fingerprint:
         raise BlockedError("expected fingerprint missing", field="config.regression.candidate_fingerprint")
-    actual = manifest.get("fingerprint") or fingerprint(manifest)
+    if manifest.get("file_count", len(manifest["files"])) != len(manifest["files"]):
+        raise InvalidError("manifest file_count mismatch")
+    actual = fingerprint(manifest)
     if actual != expected_fingerprint:
         raise InvalidError("fingerprint mismatch", {"expected": expected_fingerprint, "actual": actual})

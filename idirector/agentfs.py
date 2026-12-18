@@ -8,7 +8,7 @@ from .db import Database
 from .errors import InvalidError, UnsafeError
 from .teams import require_seat
 
-FORBIDDEN_PATH_RE = re.compile(r"(^/|\.\.|\\|^~|^[A-Za-z]://)")
+FORBIDDEN_PATH_RE = re.compile(r"(^/|\.\.|\\|^~|^[A-Za-z][A-Za-z0-9+.-]*://|^[A-Za-z]:)")
 
 
 def validate_relative_path(path: str) -> str:
