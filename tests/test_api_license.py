@@ -197,7 +197,11 @@ class TestCheckoutFailClosedNaming(unittest.TestCase):
                     self.assertEqual(body["error"]["details"]["missing"],
                                      _EXPECTED_MISSING)
                     for label in _EXPECTED_MISSING:
-                        self.assertIn(label, body["error"]["message"])
+                        self.assertNotIn(label, body["error"]["message"])
+                    self.assertEqual(
+                        body["error"]["message"],
+                        "Checkout is not open yet — it is not configured "
+                        "inside iDIRECTOR yet. Nothing was charged.")
             finally:
                 srv.close()
 
