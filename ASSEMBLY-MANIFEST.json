@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12212914,
+  "total_bytes_listed": 12212923,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -477,8 +477,8 @@
     },
     {
       "path": "idirector/golden_parity.py",
-      "bytes": 36063,
-      "sha256": "27a6c19ec5c270f2501af50e6880c7b8aeabe60073ef657a7559dded2924928b"
+      "bytes": 36072,
+      "sha256": "ad7e07bf4e5cec0c272eebc8a67f6d541d7850e0ed45a079987fc9c44274c420"
     },
     {
       "path": "idirector/hosting.py",

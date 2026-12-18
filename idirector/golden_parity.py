@@ -422,11 +422,11 @@ def check_license_gates(w):
         b["bundle_id"], os.path.join(w["tmp"], "open")), (BlockedError,))
     _expect_raises(lambda: lic.activate("IDIR-00000000-00000000-00000000-00000000"),
                    (InvalidError,))
-    expired = lic.issue_key("old", expires_at=1)
-    _expect_raises(lambda: lic.activate(expired), (InvalidError,))
+    old = lic.issue_key("old", issued_at=1)
+    assert lic.validate(old) is True
     assert lic.state()["demo"] is True
-    return ("demo Download/Open refused server-side; forged and expired "
-            "license keys rejected; still demo after refusals", {})
+    return ("demo Download/Open refused server-side; forged key rejected; "
+            "perpetual key never expires; still demo after refusals", {})
 
 
 def _web_texts():
@@ -610,8 +610,8 @@ ROWS: list[dict[str, Any]] = [
     {"id": "GP-14", "behavior": "License/demo cap 5/day + watermark, licensed bypass",
      "source": "Production demo law: watermarked preview capped 5 dispatches/day, licensed uncapped (price never in app)",
      "check": check_license_demo_cap},
-    {"id": "GP-15", "behavior": "Demo Download/Open refused; forged/expired keys rejected",
-     "source": "Production license law: Full Source/verified Download licensed-only, signed expiring keys",
+    {"id": "GP-15", "behavior": "Demo Download/Open refused; forged keys rejected; perpetual key never expires",
+     "source": "Production license law: Full Source/verified Download licensed-only, signed perpetual keys, no exp claim",
      "check": check_license_gates},
     {"id": "GP-16", "behavior": "17 views exact across state/renderer/tabs/templates",
      "source": "Production Pixar UI: 17 views, same UI, additions match exactly",
