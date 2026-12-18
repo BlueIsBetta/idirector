@@ -115,7 +115,7 @@
     else if (st.brain === 'unverified') { operator = 'Operator \u00b7 Key saved \u2014 not verified'; voice = 'NOT VERIFIED'; cue = 'NOT VERIFIED'; }
     else { operator = 'Operator \u00b7 Offline \u2014 add a brain key'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
     var opPill = document.getElementById('sx-operator-pill');
-    if (opPill) opPill.innerHTML = '<span class="sx-dot"></span>' + operator;
+    if (opPill) opPill.innerHTML = '<span class="sx-dot ' + (st.working.length || brainLive ? 'is-active' : st.brain === 'fallback' ? 'is-fallback' : st.brain === 'unverified' ? 'is-unverified' : st.brain === 'checking' ? 'is-checking' : 'is-offline') + '"></span>' + operator;
     set('sx-voice-label', voice);
     set('sx-cue-label', 'CUE 01 \u00b7 ' + cue);
     set('sx-cue-clock', st.working.length ? elapsedText(st.startedAt) : '\u2014');

@@ -3785,12 +3785,13 @@
                 const stored = localStorage.getItem(BRAIN_LS_KEY);
                 if (stored) cfg = JSON.parse(stored);
             } catch (e) {}
-            if (!cfg) cfg = { key: '', model: appState.defaultModel || DEFAULT_MODEL };
-            if (cfg.provider && ['gemini', 'metamuse', 'nvidia'].indexOf(cfg.provider) === -1) {
+            if (!cfg) cfg = { key: '', model: appState.defaultModel || DEFAULT_MODEL, provider: 'nvidia', providerExplicit: false };
+            if (!cfg.provider) cfg.provider = 'nvidia';
+            if (['gemini', 'metamuse', 'nvidia'].indexOf(cfg.provider) === -1) {
                 // Removed provider saved by an older build: normalize
                 // onto the shared chain, drop its saved key, never
                 // reinterpret that key for another provider.
-                cfg.provider = 'gemini';
+                cfg.provider = 'nvidia'; cfg.providerExplicit = false;
                 try { localStorage.removeItem('idirector-deepseek-v1'); } catch (e) {}
                 try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify(cfg)); } catch (e) {}
             }
@@ -3867,11 +3868,11 @@
         }
         function activeBrainKey() {
             var cfg = getBrainConfig();
-            if ((cfg.provider || 'gemini') === 'metamuse') {
+            if ((cfg.provider || 'nvidia') === 'metamuse') {
                 var mm = getMetaMuseConfig();
                 return { provider: 'metamuse', key: mm.key, model: mm.model || METAMUSE_DEFAULT_MODEL };
             }
-            if ((cfg.provider || 'gemini') === 'nvidia') {
+            if ((cfg.provider || 'nvidia') === 'nvidia') {
                 var nv = getNvidiaConfig();
                 return { provider: 'nvidia', key: nv.key, model: nv.model || NVIDIA_DEFAULT_MODEL };
             }
@@ -3884,12 +3885,12 @@
         // do is pick the best free brain it already knows for the work,
         // and name the exact steps to get a key when one is missing.
         const FREE_BRAINS = [
+            { provider: 'nvidia', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'NVIDIA free (build.nvidia.com)', bestFor: 'big open models and extra capacity', cost: 'free', how: 'build.nvidia.com → sign in → API keys → generate a key → paste → Test' },
             { provider: 'gemini', model: 'gemini-3.5-flash-lite', label: 'Gemini free (AI Studio)', bestFor: 'chat, reasoning, research', cost: 'free', how: 'AI Studio (aistudio.google.com) → Create API key → paste → Test' },
             { provider: 'metamuse', model: 'muse-spark-1.3', label: 'Meta Muse (dev.meta.ai)', bestFor: 'quality work when its key is saved — not a cost saver', cost: 'key free to create; calls billed per token by Meta, no free allowance advertised', how: 'dev.meta.ai → Model API dashboard → API keys → Create API key → paste → Test' },
-            { provider: 'nvidia', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'NVIDIA free (build.nvidia.com)', bestFor: 'big open models and extra capacity', cost: 'free', how: 'build.nvidia.com → sign in → API keys → generate a key → paste → Test' }
         ];
         function bestFreeBrainFor(type) {
-            return type === 'build' ? FREE_BRAINS.find(function (b) { return b.provider === 'nvidia'; }) : FREE_BRAINS[0];
+            return FREE_BRAINS.find(function (b) { return b.provider === 'nvidia'; }) || FREE_BRAINS[0];
         }
         function freeBrainsText() {
             return FREE_BRAINS.map(function (b) { return '- ' + b.label + ', ' + b.cost + ', best for ' + b.bestFor + '. Get a key: ' + b.how; }).join('\n');
@@ -4036,8 +4037,8 @@
             return false;
         }
         function teammateModelOptions(selected) {
-            var opts = [['gemini-3.5-flash-lite', 'Gemini backup (free)'], ['muse-spark-1.3', 'Meta own-key brain (optional, paid per use)']]
-                .concat(NVIDIA_MODELS.map(function (m, i) { return [m, 'NVIDIA brain — option ' + (i + 1) + ' (free)']; }));
+            var opts = NVIDIA_MODELS.map(function (m, i) { return [m, 'NVIDIA brain — option ' + (i + 1) + ' (free)']; })
+                .concat([['gemini-3.5-flash-lite', 'Gemini backup (free)'], ['muse-spark-1.3', 'Meta Muse — optional, paid per use (last resort)']]);
             return opts.map(function (o) {
                 return '<option value="' + esc(o[0]) + '"' + (selected === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
             }).join('');
@@ -4062,7 +4063,7 @@
                 + '<div class="text-[11px] text-slate-400 mt-1">Assistant runs its assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
                 + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                 + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-assistant" value="' + esc(own.key || '') + '" placeholder="Paste Assistant\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
-                + '<select id="tm-model-assistant" aria-label="Assistant own-key model (last leg only)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
+                + '<select id="tm-model-assistant" aria-label="Assistant own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                 + teammateModelOptions(own.model || m.model) + '</select>'
                 + '<button onclick="saveAssistantBrainFromRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                 + '<button onclick="testAssistantBrainFromRow()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
@@ -4082,7 +4083,7 @@
                     + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' runs the assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
                     + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" value="' + esc(own.key || '') + '" placeholder="Paste ' + esc(m.name) + '\'s free key" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
-                    + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key model (last leg only)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
+                    + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                     + '<button onclick="testTeammateBrainFromRow(' + i + ')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
@@ -4145,9 +4146,15 @@
             // not the Gemini default-model slot.
             if (headerEl) headerEl.innerText = getNvidiaConfig().key ? 'NVIDIA brain' : (brain.key ? 'Gemini backup' : 'Team brain');
             if (statusEl) statusEl.innerText = brain.key ? 'Gemini backup key saved in this browser.' : 'No key saved in this browser yet.';
-            const provider = (brain.provider && brain.provider !== 'deepseek') ? brain.provider : 'gemini';
+            const provider = (brain.provider && brain.provider !== 'deepseek') ? brain.provider : 'nvidia';
             const provEl = document.getElementById('brain-provider-select');
             if (provEl) provEl.value = provider;
+            const prefNote = document.getElementById('preferred-brain-note');
+            if (prefNote) prefNote.innerText = provider === 'gemini'
+                ? 'Gemini backup is your saved choice and was kept. NVIDIA brain is still tried first; Gemini is used if NVIDIA does not answer. NVIDIA brain is the recommended default — switch anytime.'
+                : provider === 'metamuse'
+                ? 'Meta Muse is your saved choice and was kept as an own-key last resort, paid per use. NVIDIA brain is tried first, then the Gemini backup. NVIDIA brain is the recommended default — switch anytime.'
+                : 'NVIDIA brain is recommended and tried first. Each seat runs its assigned NVIDIA brain, then its backup NVIDIA brain, then the Gemini backup, then an own key last. Meta is an own-key last resort only, never part of the shared chain. The app says which brain answered.';
             const mm = getMetaMuseConfig();
             const mmKeyEl = document.getElementById('metamuse-api-key');
             if (mmKeyEl) mmKeyEl.value = mm.key || '';
@@ -4172,7 +4179,7 @@
             var g = getBrainConfig();
             var mm = getMetaMuseConfig();
             var nv = getNvidiaConfig();
-            var line = 'Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved') + ' · NVIDIA key: ' + (nv.key ? 'saved' : 'not saved');
+            var line = 'NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved');
             if (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) line += ' · Last brain that answered: ' + brainDisplayName(lastWorkingBrain);
             el.innerText = line;
             try { if (window.__updateBrainBadge) __updateBrainBadge(); } catch (e) {}
@@ -4181,7 +4188,7 @@
         function saveApiKey() {
             const key = document.getElementById('brain-api-key').value.trim();
             const model = document.getElementById('brain-model-select').value || DEFAULT_MODEL;
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: key, model: model, provider: getBrainConfig().provider || 'gemini' })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: key, model: model, provider: getBrainConfig().provider || 'nvidia', providerExplicit: !!getBrainConfig().providerExplicit })); } catch (e) {}
             appState.apiKey = key;
             appState.defaultModel = model;
             const statusEl = document.getElementById('brain-status-line');
@@ -4194,7 +4201,7 @@
 
         function clearApiKey() {
             const model = document.getElementById('brain-model-select').value || appState.defaultModel || DEFAULT_MODEL;
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', model: model, provider: getBrainConfig().provider || 'gemini' })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', model: model, provider: getBrainConfig().provider || 'nvidia', providerExplicit: !!getBrainConfig().providerExplicit })); } catch (e) {}
             document.getElementById('brain-api-key').value = '';
             appState.apiKey = '';
             appState.defaultModel = model;
@@ -4235,7 +4242,7 @@
             if (!/^gemini-[\w.-]+$/i.test(modelVal || '')) modelVal = DEFAULT_MODEL;
             appState.defaultModel = modelVal;
             const brain = getBrainConfig();
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || 'gemini' })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || 'nvidia', providerExplicit: !!brain.providerExplicit })); } catch (e) {}
             document.getElementById('header-model-display').innerText = 'Gemini backup';
             const statusEl = document.getElementById('brain-status-line');
             if (statusEl && brain.key) statusEl.innerText = 'Gemini backup key saved in this browser.';
@@ -4245,11 +4252,11 @@
         // Brain provider switch
         function setBrainProvider(provider) {
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
-            if (provider === 'deepseek') provider = 'gemini';
+            if (['gemini', 'metamuse', 'nvidia'].indexOf(provider) === -1) provider = 'nvidia';
             var brain = getBrainConfig();
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: brain.model || DEFAULT_MODEL, provider: provider })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: brain.model || DEFAULT_MODEL, provider: provider, providerExplicit: true })); } catch (e) {}
             loadBrainConfig();
-            logActivity('Brain provider switched to ' + (provider === 'metamuse' ? 'Meta Muse (muse-spark-1.3)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini')) + '.' + ((provider !== 'nvidia' && getNvidiaConfig().key) ? ' A saved NVIDIA key still routes the team NVIDIA-first, with Gemini as the overall fallback.' : ''), 'info');
+            logActivity('Brain provider switched to ' + (provider === 'metamuse' ? 'Meta Muse — optional, paid per use (last resort)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini')) + '.' + ((provider !== 'nvidia' && getNvidiaConfig().key) ? ' A saved NVIDIA key still routes the team NVIDIA-first, with Gemini as the overall fallback.' : ''), 'info');
         }
         // ---------- Brain fallback (round 24) ----------
         // The Director's words: "i want it to run on the key that works
@@ -4287,7 +4294,7 @@
         async function brainGenerate(prompt, brainOverride) {
             window.__brainLastActivityAt = Date.now();
             var seat = (brainOverride && brainOverride.seat) || '';
-            var seatProvider = (brainOverride && brainOverride.provider) ? brainOverride.provider : (getBrainConfig().provider || 'gemini');
+            var seatProvider = (brainOverride && brainOverride.provider) ? brainOverride.provider : (getBrainConfig().provider || 'nvidia');
             if (seatProvider === 'deepseek') {
                 seatProvider = 'gemini';
                 if (brainOverride) brainOverride = Object.assign({}, brainOverride, { key: '', provider: 'gemini' });

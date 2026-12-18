@@ -102,7 +102,12 @@
         .sx-model { display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:9999px;
             background:rgba(27,44,51,.85); border:1px solid rgba(72,69,80,.7); font-size:11px;
             font-family:'Spline Sans Mono',monospace; color:#CAC4D1; }
-        .sx-dot { width:8px; height:8px; border-radius:9999px; background:#34D399; animation:sxPulse 1.6s infinite; }
+        .sx-dot { width:8px; height:8px; border-radius:9999px; background:#94A3B8; flex:none; }
+        .sx-dot.is-active { background:#34D399; animation:sxPulse 1.6s infinite; }
+        .sx-dot.is-fallback { background:#F59E0B; }
+        .sx-dot.is-unverified { background:#FACC15; }
+        .sx-dot.is-checking { background:#94A3B8; }
+        .sx-dot.is-offline { background:#EF4444; }
         @keyframes sxPulse { 0%,100%{opacity:1} 50%{opacity:.35} }
         #license-upgrade-btn { display:inline-flex; align-items:center; gap:7px; padding:8px 16px;
             border-radius:9999px; font-size:13px; font-weight:700; color:#2B1700;

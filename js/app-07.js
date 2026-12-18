@@ -556,6 +556,14 @@
         else { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Brain Offline — Check Keys' + when; }
         el.innerHTML = '<span class="inline-block w-2 h-2 rounded-full ' + dot + '"></span> ' + label;
         el.className = 'text-[11px] font-medium ' + cls;
+        var headerDot = document.getElementById('header-brain-dot');
+        if (headerDot) {
+            var dotState = s.state === 'active' ? 'is-active' : s.state === 'fallback' ? 'is-fallback' : s.state === 'unverified' ? 'is-unverified' : s.state === 'checking' ? 'is-checking' : 'is-offline';
+            headerDot.className = 'sx-dot ' + dotState;
+            headerDot.setAttribute('data-brain-state', s.state);
+            headerDot.setAttribute('aria-label', label);
+            headerDot.setAttribute('title', label);
+        }
     }
     window.__updateBrainBadge = __updateBrainBadge;
     function renderLiveViews() {
