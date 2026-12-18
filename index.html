@@ -416,10 +416,11 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-medium text-slate-300 mb-1.5">API Key (Google Gemini / OpenAI / Anthropic)</label>
+                        <label class="block text-xs font-medium text-slate-300 mb-1.5">API Key (Google Gemini — overall fallback)</label>
                         <div class="flex space-x-2">
                             <input type="password" id="brain-api-key" placeholder="AIzaSy..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
                             <button onclick="saveApiKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Save Key</button>
+                            <button onclick="testGeminiKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Test</button>
                             <button onclick="clearApiKey()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Clear Key</button>
                         </div>
                         <p class="text-[11px] text-slate-500 mt-1">Note: Clearing the key preserves the selected model.</p>
@@ -1174,7 +1175,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=dd22aba4a4"></script>
+<script src="js/app-03.js?v=5b1ef4c4c1"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the

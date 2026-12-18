@@ -4155,6 +4155,25 @@
             renderBrainFallbackStatus();
         }
 
+        async function testGeminiKey() {
+            const statusEl = document.getElementById('brain-status-line');
+            if (!savedBrainKeyFor('gemini')) { if (statusEl) statusEl.innerText = 'No key saved yet'; return; }
+            if (statusEl) { statusEl.innerText = 'Testing…'; }
+            try {
+                // Exact Gemini slot only: one tiny direct call, no
+                // NVIDIA/Meta fallback can mask a dead Gemini key.
+                await geminiGenerate('Reply with the single word ok.', savedBrainKeyFor('gemini'));
+                // No badge record: proving the fallback must not
+                // replace NVIDIA Active as the last-answered brain.
+                if (statusEl) statusEl.innerText = 'Works — key accepted · model: ' + (getBrainConfig().model || DEFAULT_MODEL);
+                logActivity('Gemini key test: works.', 'success');
+                renderBrainFallbackStatus();
+            } catch (e) {
+                if (statusEl) statusEl.innerText = 'Rejected — check the key';
+                logActivity('Gemini key test: rejected.', 'error');
+            }
+        }
+
         function updateDefaultModel(modelVal) {
             if (!/^gemini-[\w.-]+$/i.test(modelVal || '')) modelVal = DEFAULT_MODEL;
             appState.defaultModel = modelVal;
