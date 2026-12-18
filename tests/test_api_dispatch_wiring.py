@@ -302,7 +302,7 @@ def _team_transport(url, headers, body, timeout):
                                "acceptance_draft": ["works"]},
             "unknowns": []})
     elif "Review this artifact" in text:
-        content = json.dumps({"verdict": "accepted", "checks": ["structured"],
+        content = json.dumps({"verdict": "accepted", "checks": [{"name": "structured", "passed": True}],
                               "reasons": []})
     else:
         m = re.search(r"You are seat (\w+)", text)
@@ -445,7 +445,7 @@ class TestApiDispatch(ApiBase):
                 if seat == "Assistant":
                     raise BlockedError("no assistant brain", field="providers")
                 if "Review this artifact" in prompt:
-                    content = json.dumps({"verdict": "accepted", "checks": [],
+                    content = json.dumps({"verdict": "accepted", "checks": [{"name": "structured", "passed": True}],
                                           "reasons": []})
                 else:
                     content = json.dumps({
@@ -485,7 +485,7 @@ class TestAggregationRefusal(unittest.TestCase):
                         if "Review this artifact" in prompt:
                             # Accept Elias's artifact only: 1 accepted < 2.
                             verdict = "accepted" if "elias.txt" in prompt else "rejected"
-                            content = json.dumps({"verdict": verdict, "checks": [],
+                            content = json.dumps({"verdict": verdict, "checks": [{"name": "structured", "passed": verdict == "accepted"}],
                                                   "reasons": []})
                         else:
                             content = json.dumps({

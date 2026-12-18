@@ -35,7 +35,7 @@ class FixtureRouter:
             ok = "FIXED" in prompt
             content = json.dumps({
                 "verdict": "accepted" if ok else "rejected",
-                "checks": ["structured"],
+                "checks": [{"name": "structured", "passed": ok}],
                 "reasons": [] if ok else ["missing_fixed_marker"]})
         elif prompt.startswith("REPAIR:"):
             assert "missing_fixed_marker" in prompt  # reviewer feedback fed back

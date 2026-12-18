@@ -161,7 +161,7 @@ class FakeRouter:
     def route(self, seat, prompt, system=None):
         self.calls += 1
         if "Review this artifact" in prompt:
-            content = json.dumps({"verdict": "accepted", "checks": [], "reasons": []})
+            content = json.dumps({"verdict": "accepted", "checks": [{"name": "structured", "passed": True}], "reasons": []})
         elif seat == "Assistant":
             content = json.dumps({"augmented_spec": {"goal": "fixture"}, "unknowns": []})
         else:

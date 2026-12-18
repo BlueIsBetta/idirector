@@ -40,7 +40,7 @@ def _transport(url, headers, body, timeout):
     messages = payload.get("messages", [])
     text = "\n".join(str(m.get("content", "")) for m in messages)
     if "Review this artifact" in text:
-        content = json.dumps({"verdict": "accepted", "checks": ["structured"], "reasons": []})
+        content = json.dumps({"verdict": "accepted", "checks": [{"name": "structured", "passed": True}], "reasons": []})
     else:
         content = json.dumps({"artifact": {"seat": "fixture"}, "checks": ["built"], "summary": "fixture artifact"})
     return {"status": 200, "body": json.dumps({
@@ -177,7 +177,7 @@ class SleepRouter:
                 ok = ("FIXED" in prompt) if self.repair else True
                 content = json.dumps({
                     "verdict": "accepted" if ok else "rejected",
-                    "checks": ["structured"],
+                    "checks": [{"name": "structured", "passed": ok}],
                     "reasons": [] if ok else ["missing_fixed_marker"]})
             else:
                 time.sleep(self.artifact_sleep)

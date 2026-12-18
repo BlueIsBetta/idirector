@@ -42,11 +42,14 @@ class ReviewService:
 def parse_structured_review(content, require_checks: bool = False) -> dict[str, Any]:
     """Structured verifier review only; prose never approves.
 
-    Acceptance requires a JSON object and verdict accepted, and no check
-    object with passed=false (a verdict contradicting its own checks is
-    rejected, not approved). When require_checks is set (an explicit seat
-    contract is in force), acceptance also requires a non-empty checks
-    list; legacy generic objectives keep their prior acceptance shape."""
+    Acceptance requires a JSON object, verdict accepted, and a non-empty
+    checks list where every check is an object with a non-empty string
+    name and passed exactly True (the {name, passed, detail} shape the
+    verifier prompt orders). String checks, missing/bogus passed values
+    ("false", "true", 1, null), unnamed checks, duplicate check names,
+    and empty checks all reject an "accepted" verdict: acceptance must
+    name the verifications that passed, never infer them. require_checks
+    is kept for call-site compatibility; checks are always required."""
     import json as _json
     rejected = lambda reason: {"verdict": "rejected", "checks": [],
                                "reasons": [reason], "structured": False,
@@ -76,14 +79,25 @@ def parse_structured_review(content, require_checks: bool = False) -> dict[str, 
         verdict = "rejected"
         reasons = reasons or ["verdict_missing_or_invalid"]
     if verdict == "accepted":
-        if require_checks and not checks:
+        if not checks:
             verdict = "rejected"
             reasons = reasons + ["accepted_without_checks: acceptance requires "
                                  "a non-empty checks list"]
-        failed = [c for c in checks if isinstance(c, dict) and c.get("passed") is False]
-        if failed:
+        bogus = [c for c in checks
+                 if not isinstance(c, dict)
+                 or not isinstance(c.get("name"), str)
+                 or not c["name"].strip()
+                 or c.get("passed") is not True]
+        if bogus:
             verdict = "rejected"
-            reasons = reasons + ["accepted_with_failed_checks: verdict contradicts "
-                                 "its own failed check(s)"]
+            reasons = reasons + ["accepted_with_bogus_checks: every check must "
+                                 "be {name, passed: true}; string checks and "
+                                 "missing/non-boolean passed never approve"]
+        names = [c["name"].strip() for c in checks
+                 if isinstance(c, dict) and isinstance(c.get("name"), str)]
+        if len(names) != len(set(names)):
+            verdict = "rejected"
+            reasons = reasons + ["accepted_with_duplicate_checks: check names "
+                                 "must be distinct, never double-counted"]
     return {"verdict": verdict, "checks": checks, "reasons": reasons,
             "structured": True, "proseApproved": 0}

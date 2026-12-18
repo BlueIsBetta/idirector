@@ -1,13 +1,13 @@
 {
-  "authorship": "Finn/Zoe security exact-match patch (reviews hunk excluded after regression), Devon/Clara QA, Maya/Owen retrieval; diagnostics, not live team proof",
+  "authorship": "iDIRECTOR by Billy Fouts",
   "generated": "2026-12-18",
-  "tree": "BlueIsBetta/idirector main",
+  "tree": "getidirector.com",
   "total_files_in_tree": 216,
   "listed_files": 215,
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12175276,
+  "total_bytes_listed": 12177464,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -532,8 +532,8 @@
     },
     {
       "path": "idirector/reviews.py",
-      "bytes": 4127,
-      "sha256": "ca87746e1402f6e7fd596c359128272f208340982698ee775d5a492c4b209e67"
+      "bytes": 4902,
+      "sha256": "0dac84e87e7ec184cd32bbd69b430f3ac8f978e69d250db1b5cd0734f531f2fc"
     },
     {
       "path": "idirector/rollback.py",
@@ -872,8 +872,8 @@
     },
     {
       "path": "tests/test_api_dispatch_wiring.py",
-      "bytes": 24962,
-      "sha256": "ee22d82d872a4ecfe551aabeb7078254c769e67317782eb82cfce7c1f0b353c9"
+      "bytes": 25081,
+      "sha256": "7e1654b88135dd7f35c4fef820a9837f4e01c7f17859ff4d97a324e34699afd7"
     },
     {
       "path": "tests/test_api_license.py",
@@ -892,8 +892,8 @@
     },
     {
       "path": "tests/test_blocker_fixes.py",
-      "bytes": 11487,
-      "sha256": "7e9f6b53e4853d7d9f9692b70f58cad3482fa91599819019cfef988f50bc0690"
+      "bytes": 11511,
+      "sha256": "c861eafc77303c1d665b3a154667f995a09fdfc643314e42a268d0d335e33468"
     },
     {
       "path": "tests/test_bundles_checks_gates.py",
@@ -912,8 +912,8 @@
     },
     {
       "path": "tests/test_demo_server_cap.py",
-      "bytes": 13864,
-      "sha256": "e3b022232eeba8613bb56f1323100cd1c2d6999ae2734d62376c0eac27660da9"
+      "bytes": 13902,
+      "sha256": "4094755b2a6ab56c0cfb4cd34bcd6595bebaf22b74592a3391bf9ed7f902b7c0"
     },
     {
       "path": "tests/test_dispatch_watchdog.py",
@@ -967,8 +967,8 @@
     },
     {
       "path": "tests/test_seat_demo_repair.py",
-      "bytes": 10110,
-      "sha256": "c899ed46286b5793f515b8092b76515003d20a4fba977a2649fe0290a91a13e5"
+      "bytes": 11292,
+      "sha256": "24dd30145e2207e852ab47230761b35faff51ee1e69ae6c0dd8c336cf7ae57aa"
     },
     {
       "path": "tests/test_stripe_test_mode_checkout.py",
@@ -977,8 +977,8 @@
     },
     {
       "path": "tests/test_team_dispatch.py",
-      "bytes": 20645,
-      "sha256": "05caaf4ab8e38701c490ee79db0564afd0a35bc61e989698757e4d701c354352"
+      "bytes": 20695,
+      "sha256": "bcc269be1ac477da9cb448b61dec5f799ff991695f0caf8e2aa5a6ea97998467"
     },
     {
       "path": "ui-theme.css",

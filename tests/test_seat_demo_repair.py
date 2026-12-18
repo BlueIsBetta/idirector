@@ -123,6 +123,29 @@ class TestStructuredReview(unittest.TestCase):
             require_checks=True)
         self.assertEqual(r["verdict"], "rejected")
 
+    def test_bogus_string_checks_never_approve(self):
+        # Maya/Devon defect 1: string checks and bogus passed values
+        # ("false"/"true"/1/missing/null), empty/duplicate/unnamed
+        # checks all reject an accepted verdict.
+        for checks in ([{"name": "x", "passed": "false"}],
+                       [{"name": "x", "passed": "true"}],
+                       [{"name": "x", "passed": 1}],
+                       [{"name": "x"}],
+                       [{"name": "x", "passed": None}],
+                       ["structured"], [], [42],
+                       [{"passed": True}],
+                       [{"name": "x", "passed": True},
+                        {"name": "x", "passed": True}]):
+            r = parse_structured_review(json.dumps(
+                {"verdict": "accepted", "checks": checks, "reasons": []}))
+            self.assertEqual(r["verdict"], "rejected", checks)
+            self.assertEqual(r["proseApproved"], 0)
+        r = parse_structured_review(json.dumps(
+            {"verdict": "accepted",
+             "checks": [{"name": "path exact", "passed": True}],
+             "reasons": []}))
+        self.assertEqual(r["verdict"], "accepted")
+
     def test_accepted_with_failed_check_rejected(self):
         r = parse_structured_review(json.dumps(
             {"verdict": "accepted",
