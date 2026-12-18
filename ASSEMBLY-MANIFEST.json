@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12181828,
+  "total_bytes_listed": 12185546,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -457,8 +457,8 @@
     },
     {
       "path": "idirector/dispatch.py",
-      "bytes": 41852,
-      "sha256": "186d1d89fd2415680b99a58596f0d7e7afc8cee039488860ac58c87fdf19979a"
+      "bytes": 43112,
+      "sha256": "b1beae41fc65bfbb01429f713763e9077cb470bf00e988367a372782c266df24"
     },
     {
       "path": "idirector/errors.py",
@@ -512,8 +512,8 @@
     },
     {
       "path": "idirector/parallel_evidence.py",
-      "bytes": 4929,
-      "sha256": "d64ebb35fb5fa4b751ddb32ef8ff9401fce1638f77ac28203e7c762bd9de2a31"
+      "bytes": 5413,
+      "sha256": "671be18e1d54758322c6c118fddbe7c917ebedea8c5d6e8e24d4902f28486fa0"
     },
     {
       "path": "idirector/promotion.py",
@@ -977,8 +977,8 @@
     },
     {
       "path": "tests/test_team_dispatch.py",
-      "bytes": 20695,
-      "sha256": "bcc269be1ac477da9cb448b61dec5f799ff991695f0caf8e2aa5a6ea97998467"
+      "bytes": 22669,
+      "sha256": "fb280c2c0106ef1853a56027ddd3ef01a44abbdc8a0e0f077e57062dfe4c5545"
     },
     {
       "path": "ui-theme.css",

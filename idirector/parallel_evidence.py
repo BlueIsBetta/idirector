@@ -69,6 +69,15 @@ def emit_l43_evidence(dispatch: dict[str, Any], evidence_root: str, *,
         raise BlockedError("dispatch result carries no parallel_records; "
                            "no parallel run to emit evidence from",
                            field="parallel_records")
+    if dispatch.get("dispatch_scope") == "subset" or \
+            dispatch.get("is_full_team_dispatch") is False or \
+            len(records) != 15:
+        raise BlockedError(
+            "subset dispatch cannot emit L43 evidence: L43 requires all "
+            f"15 builder seats, this run dispatched {len(records)}",
+            field="dispatch_scope",
+            dispatch_scope=dispatch.get("dispatch_scope"),
+            seats_dispatched=len(records), builder_seats_total=15)
     os.makedirs(evidence_root, exist_ok=True)
     written: list[dict[str, Any]] = []
     for rec in records:

@@ -428,3 +428,44 @@ class TestL43EvidenceEmission(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSubsetLabellingMayaDevon(unittest.TestCase):
+    """Defect 3: subset dispatch labelled subset, never dispatch-15,
+    and cannot emit L43 evidence."""
+
+    def _run(self, tmp, seats=None):
+        from idirector.parallel_evidence import emit_l43_evidence  # noqa: F401
+        db = Database(os.path.join(tmp, "t.db"))
+        self.addCleanup(db.close)
+        d = Dispatcher(db, EventLog(db))
+        p = d.create_project("T", "build")
+        d.augment(p["id"], lambda intent, project_id=None:
+                  {"augmented_spec": {}, "unknowns": []})
+        d.approve_intent(p["id"])
+        return d.dispatch_team(p["id"], "build", SleepRouter(0.01),
+                               seats=seats)
+
+    def test_subset_labelled_and_no_l43_evidence(self):
+        from idirector.parallel_evidence import emit_l43_evidence
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._run(tmp, seats=["Elias", "Clara"])
+            self.assertEqual(out["dispatch_scope"], "subset")
+            self.assertFalse(out["is_full_team_dispatch"])
+            self.assertEqual(out["builder_seats_total"], 15)
+            self.assertEqual(out["seats_dispatched"], 2)
+            self.assertEqual(len(out["missing_builder_seats"]), 13)
+            self.assertEqual(out["aggregation"]["dispatch_scope"], "subset")
+            for r in out["results"]:
+                self.assertEqual(r["dispatch_scope"], "subset")
+            with self.assertRaises(BlockedError):
+                emit_l43_evidence(out, os.path.join(tmp, "ev"),
+                                  candidate_fingerprint="0" * 64,
+                                  recorded_by="bench")
+
+    def test_full_team_labelled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._run(tmp)
+            self.assertEqual(out["dispatch_scope"], "full_team")
+            self.assertTrue(out["is_full_team_dispatch"])
+            self.assertEqual(out["missing_builder_seats"], [])

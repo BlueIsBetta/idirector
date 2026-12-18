@@ -477,6 +477,12 @@ class Dispatcher:
                 "team dispatch seats must be builder seats "
                 "(Director/Assistant/Operator never build)",
                 {"field": "seats", "seats": non_builders})
+        # Scope truth: a subset run is labelled subset everywhere it is
+        # reported and never counts as dispatch-15 / full-team proof.
+        all_builders = builder_seats()
+        is_full_team = set(team) == set(all_builders)
+        dispatch_scope = "full_team" if is_full_team else "subset"
+        missing_builder_seats = [s for s in all_builders if s not in team]
         for i, seat in enumerate(team):
             verifier = team[(i + 1) % len(team)]
             if verifier == seat:
@@ -775,6 +781,8 @@ class Dispatcher:
             rec = by_member[outcome["seat"]]
             outcome["result"].update({
                 "mode": "parallel_team",
+                "dispatch_scope": dispatch_scope,
+                "is_full_team_dispatch": is_full_team,
                 "started_at": rec["started_at"],
                 "finished_at": rec["finished_at"],
                 "overlapping_seats": rec["overlapping_seats"],
@@ -787,6 +795,10 @@ class Dispatcher:
                 seat_failures.append(outcome["failure"])
         self.events.record("team.parallel_run", actor, "project", project_id, {
             "mode": "parallel_team", "seats": team,
+            "dispatch_scope": dispatch_scope,
+            "is_full_team_dispatch": is_full_team,
+            "builder_seats_total": len(all_builders),
+            "missing_builder_seats": missing_builder_seats,
             "peak_concurrent": concurrency["peak"],
             "shared_state_path": shared.path,
             "seat_failures": seat_failures, "proseApproved": 0,
@@ -800,6 +812,11 @@ class Dispatcher:
         # accepted (named AggregationRefusedError), proseApproved 0.
         try:
             aggregation = self._aggregate(project_id, artifacts, actor=actor)
+            aggregation = {**aggregation,
+                           "dispatch_scope": dispatch_scope,
+                           "is_full_team_dispatch": is_full_team,
+                           "builder_seats_total": len(all_builders),
+                           "missing_builder_seats": missing_builder_seats}
         except AggregationRefusedError as exc:
             exc.details.update({
                 "seat_failures": seat_failures,
@@ -813,6 +830,11 @@ class Dispatcher:
             "project_id": project_id,
             "objective": objective,
             "mode": "parallel_team",
+            "dispatch_scope": dispatch_scope,
+            "is_full_team_dispatch": is_full_team,
+            "builder_seats_total": len(all_builders),
+            "seats_dispatched": len(team),
+            "missing_builder_seats": missing_builder_seats,
             "seats": [r["seat"] for r in results],
             "results": results,
             "artifacts": artifacts,
