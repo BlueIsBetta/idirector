@@ -166,16 +166,17 @@ class TestProviderHTTP(unittest.TestCase):
         self.assertEqual(calls["n"], 3)
 
     def test_config_switching_without_code_change(self):
-        cfg = _cfg(chain=["gemini", "deepseek"])
+        cfg = _cfg(chain=["gemini"])
         transports = {
             "gemini": lambda *a: _ok_body("g"),
-            "deepseek": lambda *a: _ok_body("d"),
+            "nvidia_primary": lambda *a: _ok_body("n"),
         }
         router = self._router(cfg, transports)
         self.assertEqual(router.route("Elias", "x")["provider"], "gemini")
-        cfg2 = _cfg(chain=["deepseek", "gemini"])
+        cfg2 = _cfg(chain=["gemini", "nvidia_primary"])
         router2 = self._router(cfg2, transports)
-        self.assertEqual(router2.route("Elias", "x")["provider"], "deepseek")
+        self.assertEqual(router2.route("Elias", "x")["provider"],
+                         "nvidia_primary")
 
     def test_per_seat_chain_switching(self):
         cfg = _cfg(chain=["deepseek"])
