@@ -4805,9 +4805,9 @@
                 frame.srcdoc = html;
                 win.document.body.appendChild(frame);
             } catch (e) {
-                const msg = 'Open failed: ' + (e && e.message ? e.message : e);
-                if (win) { try { win.document.open(); win.document.write('<!DOCTYPE html><html><body><pre>' + esc(msg) + '</pre></body></html>'); win.document.close(); } catch (_) {} }
-                alert(msg);
+                const msg = 'Open failed: ' + (e && e.message ? e.message : e) + ' Nothing was lost — Download ZIP is still available.';
+                if (win) { try { win.document.open(); win.document.write('<!DOCTYPE html><html><body style="font-family:system-ui;background:#0b1d3a;color:#f2f6ff;padding:24px"><h1>Open failed</h1><p>' + esc(msg) + '</p></body></html>'); win.document.close(); } catch (_) {} }
+                else showDeliveryPreview(rev.title || 'your build', '<!DOCTYPE html><html><body style="font-family:system-ui;background:#0b1d3a;color:#f2f6ff;padding:24px"><h1>Open failed</h1><p>' + esc(msg) + '</p></body></html>');
             }
         }
 

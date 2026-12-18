@@ -226,11 +226,24 @@
             // tab showed nothing live Dec 17 and raw prose was read
             // as HTML; neither happens here.
             var __esc = function (t) { return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+            // Bundle delivery: show the build's files plainly,
+            // never the raw envelope markers as if they were it.
+            var __bundle = (typeof window.parseBundle === 'function') ? window.parseBundle(rev.content) : null;
+            var __body;
+            if (__bundle) {
+                __body = '<p>Your team built <strong>' + __esc(__bundle.project) + '</strong> (' + __esc(__bundle.language) + '). ' + __bundle.files.length + ' file' + (__bundle.files.length === 1 ? '' : 's') + ' inside:</p>'
+                    + '<ul>' + __bundle.files.map(function (fl) { return '<li>' + __esc(fl.path) + (fl.path === __bundle.entry ? ' — start here' : '') + '</li>'; }).join('') + '</ul>'
+                    + '<p>Demo preview: download the watermarked copy, or upgrade to open and download the full build.</p>';
+            } else if (/<<<BUNDLE|<<<FILE/.test(rev.content)) {
+                __body = '<p>Open stopped: this bundle is malformed (its envelope does not parse), so it was not previewed as if complete. Nothing was lost.</p>';
+            } else {
+                __body = '<pre style="white-space:pre-wrap;font:14px/1.6 system-ui">' + __esc(rev.content) + '</pre>';
+            }
             var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + __esc(rev.title || 'Delivery') + '</title></head>'
                 + '<body style="font-family:system-ui;background:#0b1d3a;color:#f2f6ff;padding:24px">'
                 + '<p style="color:#fbbf24;font-weight:700">' + __esc(LICENSE_WATERMARK) + '</p>'
                 + '<h1 style="font-size:18px">' + __esc(rev.title || 'Delivery') + '</h1>'
-                + '<pre style="white-space:pre-wrap;font:14px/1.6 system-ui">' + __esc(rev.content) + '</pre></body></html>';
+                + __body + '</body></html>';
             if (typeof window.showDeliveryPreview === 'function') window.showDeliveryPreview(rev.title || 'your build', html);
             else alert('Open failed: the preview could not be shown. Nothing was lost.');
 
