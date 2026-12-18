@@ -104,7 +104,7 @@ class MemoryService:
                 packed.append({"doc_id": d["id"], "title": d["title"],
                                "snippet": snippet, "score": round(item["score"], 6),
                                "overlap": 0, "provenance": d["provenance"],
-                               "citation": f"[{c['source']}@{c['offset']}]"})
+                               "citation": f"[{d['title']}.md@{c['offset']}]"})
                 used += est
             if packed:
                 return {"items": packed,

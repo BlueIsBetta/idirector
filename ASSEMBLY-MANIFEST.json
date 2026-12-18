@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12212923,
+  "total_bytes_listed": 12212925,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -502,8 +502,8 @@
     },
     {
       "path": "idirector/memory.py",
-      "bytes": 8284,
-      "sha256": "f91dcbf27314db7169b093ed883dcdbfee8d92775f3ee78f992191b6fee2b409"
+      "bytes": 8286,
+      "sha256": "8acdebc2b0314975435dbf21859f205710b2e499acc347ff5b526a5739380ed0"
     },
     {
       "path": "idirector/models.py",
