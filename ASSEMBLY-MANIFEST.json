@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12230759,
+  "total_bytes_listed": 12233031,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -562,8 +562,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 101648,
-      "sha256": "feb65b223b54ebfc371907cd62b17ce4f1c8a9b1129bb3fc4fce1a36b89d1c1a"
+      "bytes": 101652,
+      "sha256": "3679845ac6cb6cd7e41b4b414837459326170527584386e571f06e279d260825"
     },
     {
       "path": "js/app-01.js",
@@ -602,8 +602,8 @@
     },
     {
       "path": "js/app-08.js",
-      "bytes": 29624,
-      "sha256": "b466417acdd2b633194ccf9b052b24e2a2da3affda37fd38a68f578e6458aac5"
+      "bytes": 30988,
+      "sha256": "32bdec17ebacf4b68eab8c277435e731d5f781ab057e18842f7a918b0b01cd4d"
     },
     {
       "path": "js/app-09.js",
@@ -927,8 +927,8 @@
     },
     {
       "path": "tests/test_frontend_contract.py",
-      "bytes": 5181,
-      "sha256": "112e8673f40a90c9f294383209bb46a96c28c465cafa54d6aaea7d1f6c7e6bcc"
+      "bytes": 6085,
+      "sha256": "047d2f42640c6a367cd6db93639a93c1a13faf83f76ffd16456485025ff245f1"
     },
     {
       "path": "tests/test_golden_parity.py",

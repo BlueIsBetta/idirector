@@ -101,6 +101,22 @@ class TestFrontendContract(unittest.TestCase):
         app = read("js/app.js")
         self.assertIn('"Director"', app)
 
+    def test_root_license_entry_anchor_contract(self):
+        repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(repo, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(repo, "js", "app-08.js"), encoding="utf-8") as f:
+            app = f.read()
+        self.assertEqual(html.count('id="tab-brain"'), 1)
+        self.assertEqual(html.count('id="brain-key-help"'), 1)
+        self.assertIn("getElementById('brain-key-help')", app)
+        self.assertIn("querySelector('#tab-brain .space-y-5')", app)
+        self.assertIn('id="license-section"', app)
+        self.assertIn('id="license-key-input"', app)
+        self.assertIn('onclick="goToLicenseEntry()"', app)
+        self.assertIn("window.goToLicenseEntry = goToLicenseEntry", app)
+        self.assertIn("coLink.classList.toggle('hidden', active)", app)
+
     def test_nav_deeplink_scroll_board_decisions(self):
         css = read("css/app.css")
         self.assertIn("overflow-x:auto", css)
