@@ -2,12 +2,12 @@
   "authorship": "iDIRECTOR by Billy Fouts",
   "generated": "2026-12-18",
   "tree": "getidirector.com",
-  "total_files_in_tree": 243,
-  "listed_files": 242,
+  "total_files_in_tree": 223,
+  "listed_files": 222,
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12762374,
+  "total_bytes_listed": 12371414,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -389,91 +389,6 @@
       "path": "idirector/__main__.py",
       "bytes": 60,
       "sha256": "772087eebf3a3bd370e75e84dfc1a6d20423712603779edd84b19104fa028bbb"
-    },
-    {
-      "path": "idirector/__pycache__/__init__.cpython-312.pyc",
-      "bytes": 382,
-      "sha256": "4e9b8488455215a3fc2ce5f2582d2a04f3bbe23f53e8be0a587b263a7f7f6ce8"
-    },
-    {
-      "path": "idirector/__pycache__/api.cpython-312.pyc",
-      "bytes": 53342,
-      "sha256": "2265959da620a7e93855078c07fe09f0bafcba8a8df04ab55457a2c83764f978"
-    },
-    {
-      "path": "idirector/__pycache__/blobs.cpython-312.pyc",
-      "bytes": 23116,
-      "sha256": "31a4a04b048fbb5165513ab3183647f0278855981fa6b56cd233f0ad20203995"
-    },
-    {
-      "path": "idirector/__pycache__/bundles.cpython-312.pyc",
-      "bytes": 17053,
-      "sha256": "1ba8e967427ef926d8d148f5e24ce796b64a49f6f1810dda2626ec3dc7dcc36b"
-    },
-    {
-      "path": "idirector/__pycache__/connectors.cpython-312.pyc",
-      "bytes": 28830,
-      "sha256": "b856fe93bc8581e755ea6c9dd4b46a1dabcdf16f5ed8a7df05c303ccc9a1d840"
-    },
-    {
-      "path": "idirector/__pycache__/contracts.cpython-312.pyc",
-      "bytes": 22039,
-      "sha256": "5f1be124b79058c45e4a5299c430e3842d35ea8176fa103950e4cbc1130c6cd2"
-    },
-    {
-      "path": "idirector/__pycache__/db.cpython-312.pyc",
-      "bytes": 48472,
-      "sha256": "9cbfd08320f3024a6ce705ed79424bd532a6f8bf4243c9c9b7cc7e350d933c48"
-    },
-    {
-      "path": "idirector/__pycache__/decisions.cpython-312.pyc",
-      "bytes": 4034,
-      "sha256": "3af09cc300fcb874b08e519b18c33f1de5628d94a034b1748a6a384173704278"
-    },
-    {
-      "path": "idirector/__pycache__/dispatch.cpython-312.pyc",
-      "bytes": 62464,
-      "sha256": "e4f6ffe252012e7fbd86ec3a19b659c8fe0cea0bfe08fe61813a2123109d97e8"
-    },
-    {
-      "path": "idirector/__pycache__/errors.cpython-312.pyc",
-      "bytes": 2361,
-      "sha256": "7f4e77d89ccfa16ff920f5d2fa73b0355ce9f58041ff42c68c6060fe7ac60536"
-    },
-    {
-      "path": "idirector/__pycache__/events.cpython-312.pyc",
-      "bytes": 2168,
-      "sha256": "a182d60c0ed47f54f7fe196cf301951588ee7039e937cc65e35eb5aa0fb0985b"
-    },
-    {
-      "path": "idirector/__pycache__/models.cpython-312.pyc",
-      "bytes": 9698,
-      "sha256": "34b1dc8b089d086a86b98f8b0c38739c8f7585a4b1c39cee4b60c1b6b916958a"
-    },
-    {
-      "path": "idirector/__pycache__/plan.cpython-312.pyc",
-      "bytes": 20652,
-      "sha256": "2ef9a041425b38d93c2ac1a8d4c13ecbcb9469779272bba18a4b580acc0552fe"
-    },
-    {
-      "path": "idirector/__pycache__/providers.cpython-312.pyc",
-      "bytes": 42603,
-      "sha256": "316242ffc7c9f831740853321c30abe36291e6039af98a73bcc423963291bba6"
-    },
-    {
-      "path": "idirector/__pycache__/reviews.cpython-312.pyc",
-      "bytes": 6346,
-      "sha256": "a49382bc8ff6b0fc51d4481937c89a929dfb45ba7f61942ef9e0d7749619ea30"
-    },
-    {
-      "path": "idirector/__pycache__/schemas.cpython-312.pyc",
-      "bytes": 7713,
-      "sha256": "e801f82fc437d950092e1a44106351cce569af75fda6cfb1aaca918bbc901b61"
-    },
-    {
-      "path": "idirector/__pycache__/teams.cpython-312.pyc",
-      "bytes": 4536,
-      "sha256": "a7845ecab9931c8319c8744255bb5ba465b1feac5f0edf711ebdb41d58efc962"
     },
     {
       "path": "idirector/agentfs.py",
@@ -969,21 +884,6 @@
       "path": "stats.js",
       "bytes": 3295,
       "sha256": "582d0e6d82ce9a9413494f9806888149e23fb5b025def435198998028a700121"
-    },
-    {
-      "path": "tests/__pycache__/test_finish_reason_security_qa.cpython-312.pyc",
-      "bytes": 8704,
-      "sha256": "bfc892a7376caa5122a5275d01c5594176ef9befe1088d97ee2598ae47245bd4"
-    },
-    {
-      "path": "tests/__pycache__/test_pipeline_organs.cpython-312.pyc",
-      "bytes": 16463,
-      "sha256": "2dbd41798780edd621b732e3071fcdce9862341b6790f3f74d685814620db788"
-    },
-    {
-      "path": "tests/__pycache__/test_plan_validator.cpython-312.pyc",
-      "bytes": 9984,
-      "sha256": "fe7a2d2b3ba8320630c52d4696278927fbec078b8f402afed9451a79b32ae416"
     },
     {
       "path": "tests/test_api_dispatch_wiring.py",
