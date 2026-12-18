@@ -2,12 +2,12 @@
   "authorship": "iDIRECTOR by Billy Fouts",
   "generated": "2026-12-18",
   "tree": "getidirector.com",
-  "total_files_in_tree": 223,
-  "listed_files": 222,
+  "total_files_in_tree": 224,
+  "listed_files": 223,
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12371414,
+  "total_bytes_listed": 12389632,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -397,8 +397,8 @@
     },
     {
       "path": "idirector/api.py",
-      "bytes": 43557,
-      "sha256": "b5565150f134534f049566d519abc4d1cf27f5127e661d4279480fede25d5da3"
+      "bytes": 44890,
+      "sha256": "bd72044af0492c3fb0e885017da04bb4939adb806211d1455f21eb5357ea2705"
     },
     {
       "path": "idirector/augmentation.py",
@@ -422,8 +422,8 @@
     },
     {
       "path": "idirector/checkout.py",
-      "bytes": 26976,
-      "sha256": "ba4a9937f902e4cd1758b523d5f4514d4e70e60c78979b2b55071988694ae019"
+      "bytes": 32145,
+      "sha256": "3eaf1dc0b9265ab7934f6f6bfa2fdb067f050900eff4eef498bd0b415c8cc927"
     },
     {
       "path": "idirector/checks.py",
@@ -437,8 +437,8 @@
     },
     {
       "path": "idirector/config.py",
-      "bytes": 8582,
-      "sha256": "636a9be19e6b60b2e9c3db42f95d8fbda3cf43bad3846f5821937da7bde4ab9c"
+      "bytes": 8737,
+      "sha256": "36d22189e3d496a558340ceecc40aff01511d19572508873446875ce559506a9"
     },
     {
       "path": "idirector/connectors.py",
@@ -497,8 +497,13 @@
     },
     {
       "path": "idirector/license.py",
-      "bytes": 17886,
-      "sha256": "0805f752ba4ff6d4caf8f41095e775b30ce273e29a0b172ec92143ad82fdf8e3"
+      "bytes": 20047,
+      "sha256": "2bfc5c34feeb6293fbf7253ab82996ee0b8fe77eb4f3d6725fecca188b58263f"
+    },
+    {
+      "path": "idirector/license_email.py",
+      "bytes": 4482,
+      "sha256": "5c5a963e0883f91b42a32735a91361228b58bea3c73d68a8d22141a311792286"
     },
     {
       "path": "idirector/long_memory.py",
@@ -892,8 +897,8 @@
     },
     {
       "path": "tests/test_api_license.py",
-      "bytes": 14362,
-      "sha256": "6e93e9f1810a6abdcdb542a87bf581c16a46aacd3092823e5df119d94b698ce0"
+      "bytes": 14491,
+      "sha256": "fdb5731277cc6f79b45fb2a6c920302c88a1192a1a50aa967eb29fba81594cfc"
     },
     {
       "path": "tests/test_augmentation_contracts.py",
@@ -902,13 +907,13 @@
     },
     {
       "path": "tests/test_auth_checkout_bundle_fix.py",
-      "bytes": 12849,
-      "sha256": "87c2fc270372a59a724af00fcd93eb23d15f363ad4b0d3b9d4254c4bbf385565"
+      "bytes": 12886,
+      "sha256": "a3a3a903c7b517e74f9a5dd8a465360529d122ad5ce87725d8e58e94b8cc5e64"
     },
     {
       "path": "tests/test_blocker_fixes.py",
-      "bytes": 13051,
-      "sha256": "41e4e02314d9a7f43f2ea6800b3cfc871192bd10bd79d72b37b1d3c400b3dc12"
+      "bytes": 13131,
+      "sha256": "2e3fb2e66d94db9a418c6ac97b1caf980d321abcaa3e63a1b3929e9b3cbeca0c"
     },
     {
       "path": "tests/test_bundles_checks_gates.py",
@@ -942,8 +947,8 @@
     },
     {
       "path": "tests/test_four_slots.py",
-      "bytes": 12626,
-      "sha256": "538dac752d8ce1dbf31511e0ad64575db0b4277fce6cf92c58ec74fecbcd864a"
+      "bytes": 12682,
+      "sha256": "d17ad32380e280db8a39ca9ae56b65a1fd1b1815977b9701d2e3ea7d43d4a36e"
     },
     {
       "path": "tests/test_frontend_contract.py",
@@ -1007,8 +1012,8 @@
     },
     {
       "path": "tests/test_stripe_test_mode_checkout.py",
-      "bytes": 17518,
-      "sha256": "044fd1b39593db4fdc6484d3104e4ee3c0114ed60e812085720ded8bf853a319"
+      "bytes": 22134,
+      "sha256": "5ab3ff2453f24d467c34ffbd782346ca1c0acabb128db3518078e62111533c14"
     },
     {
       "path": "tests/test_team_dispatch.py",

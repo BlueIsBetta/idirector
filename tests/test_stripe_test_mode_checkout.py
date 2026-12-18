@@ -41,7 +41,8 @@ def ok_transport(calls, payload=None, status=200):
         data = payload if payload is not None else {
             "id": "cs_test_fixture123", "object": "checkout.session",
             "url": "https://checkout.stripe.com/c/pay/cs_test_fixture123",
-            "status": "open", "payment_status": "unpaid", "livemode": False}
+            "status": "open", "payment_status": "unpaid", "livemode": False,
+            "amount_total": 1499, "currency": "usd"}
         return {"status": status,
                 "body": data if isinstance(data, str) else json.dumps(data)}
     return transport
@@ -142,6 +143,7 @@ class TestCreateSessionBenchTransport(EnvIsolated):
             "url": "https://checkout.stripe.com/c/pay/cs_test_fixture123",
             "status": "open", "payment_status": "unpaid",
             "provider": "stripe", "livemode": False,
+            "amount_total": 1499, "currency": "usd",
             "email": "b@example.com", "idempotent_replay": False})
         self.assertEqual(len(calls), 1)
         call = calls[0]
@@ -215,7 +217,7 @@ class TestCreateSessionBenchTransport(EnvIsolated):
         base = {"id": "cs_test_fixture123",
                 "url": "https://checkout.stripe.com/c/pay/x",
                 "status": "open", "payment_status": "unpaid",
-                "livemode": False}
+                "livemode": False, "amount_total": 1499, "currency": "usd"}
         cases = [(dict(base, livemode=True), "not_test_mode"),
                  (dict(base, id="cs_live_fixture"), "not_test_mode"),
                  ({k: v for k, v in base.items() if k != "livemode"},
@@ -243,6 +245,7 @@ class TestWebhookAndSwap(EnvIsolated):
                 "id": "evt_fixture", "type": "checkout.session.completed",
                 "data": {"object": {"id": "cs_test_fixture123",
                                     "payment_status": "paid",
+                                    "amount_total": 1499, "currency": "usd",
                                     "customer_email": "b@example.com"}}}).encode()
             sig = sign_webhook_payload(FIXTURE["webhook_secret"], raw)
             out1 = svc.handle_webhook(raw, sig)
@@ -352,3 +355,82 @@ class TestApiWiring(EnvIsolated):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPriceAssertionAndLicenseEmail(EnvIsolated):
+    def test_wrong_amount_or_currency_session_refused(self):
+        for payload in ({"amount_total": 100, "currency": "usd"},
+                        {"amount_total": 1499, "currency": "eur"},
+                        {"currency": "usd"}, {"amount_total": 1499}):
+            data = {"id": "cs_test_fixture123",
+                    "url": "https://checkout.stripe.com/c/pay/x",
+                    "status": "open", "payment_status": "unpaid",
+                    "livemode": False, **payload}
+            adapter = StripeTestModeAdapter(
+                transport=ok_transport([], payload=data), **FIXTURE)
+            with self.assertRaises(FailError) as cm:
+                adapter.create_session("b@example.com", "k1")
+            self.assertEqual(cm.exception.details["code"],
+                             "price_amount_mismatch")
+            self.assertFalse(cm.exception.details["retryable"])
+
+    def test_paid_webhook_wrong_amount_issues_no_license(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(os.path.join(tmp, "t.db"))
+            lic = LicenseService(db, EventLog(db), secret="fixture-license")
+            svc = CheckoutService(
+                StripeTestModeAdapter(transport=ok_transport([]), **FIXTURE),
+                lic, store_path=os.path.join(tmp, "idem.sqlite3"))
+            raw = json.dumps({
+                "id": "evt_wrong", "type": "checkout.session.completed",
+                "data": {"object": {"id": "cs_test_fixture123",
+                                    "payment_status": "paid",
+                                    "amount_total": 100, "currency": "usd",
+                                    "customer_email": "b@example.com"}}}).encode()
+            sig = sign_webhook_payload(FIXTURE["webhook_secret"], raw)
+            with self.assertRaises(InvalidError) as cm:
+                svc.handle_webhook(raw, sig)
+            self.assertEqual(cm.exception.details["code"],
+                             "price_amount_mismatch")
+            db.close()
+
+    def test_license_email_sent_once_and_failure_retries(self):
+        from idirector.license_email import ResendLicenseMailer
+        calls = []
+        state = {"fail": True}
+        def mail_transport(url, headers, body, timeout):
+            calls.append((url, headers, json.loads(body)))
+            return {"status": 500 if state["fail"] else 200, "body": "{}"}
+        mailer = ResendLicenseMailer("re_fixture",
+                                     transport=mail_transport)
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Database(os.path.join(tmp, "t.db"))
+            lic = LicenseService(db, EventLog(db), secret="fixture-license")
+            svc = CheckoutService(
+                StripeTestModeAdapter(transport=ok_transport([]), **FIXTURE),
+                lic, store_path=os.path.join(tmp, "idem.sqlite3"),
+                license_mailer=mailer)
+            raw = json.dumps({
+                "id": "evt_mail", "type": "checkout.session.completed",
+                "data": {"object": {"id": "cs_test_fixture123",
+                                    "payment_status": "paid",
+                                    "amount_total": 1499, "currency": "usd",
+                                    "customer_email": "b@example.com"}}}).encode()
+            sig = sign_webhook_payload(FIXTURE["webhook_secret"], raw)
+            out1 = svc.handle_webhook(raw, sig)
+            self.assertTrue(out1["license_issued"])
+            self.assertEqual(out1["license_email_status"], "failed")
+            state["fail"] = False
+            out2 = svc.handle_webhook(raw, sig)  # redelivery retries email
+            self.assertTrue(out2["duplicate"])
+            self.assertEqual(out2["license_email_status"], "sent")
+            out3 = svc.handle_webhook(raw, sig)  # never sends twice
+            self.assertEqual(out3["license_email_status"], "sent")
+            self.assertEqual(len(calls), 2)
+            url, headers, payload = calls[-1]
+            self.assertEqual(url, "https://api.resend.com/emails")
+            self.assertIn("licenses@getidirector.com", payload["from"])
+            self.assertEqual(payload["to"], ["b@example.com"])
+            self.assertIn(out1["license_key"], payload["text"])
+            self.assertNotIn("re_fixture", json.dumps(out2))
+            db.close()

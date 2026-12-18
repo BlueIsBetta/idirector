@@ -20,7 +20,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 repo = sys.argv[1]
 sys.path.insert(0, repo)
 from idirector.connectors import (  # noqa: E402
-    BrowserConnector, CommandConnector, DaemonConnector, HTTPConnector)
+    BrowserConnector, CommandConnector, DaemonConnector, HTTPConnector,
+    approval_target)
 import idirector.connectors as connectors_mod  # noqa: E402
 from idirector.errors import BlockedError, FailError, InvalidError, UnsafeError  # noqa: E402
 
@@ -81,12 +82,38 @@ def serve():
     return srv, srv.server_address[1]
 
 
-DECISIONS = {"dec-ok": {"status": "approved"}}
-
-
 class Decisions:
+    """Kind/target-bound, single-use approval store (current product schema).
+
+    A record is {status: approved, kind, target: approval_target(...)} and
+    consume_decision atomically burns it exactly once for that kind+target
+    sha. Legacy {status: approved} records fail closed in the product --
+    that is the stale-schema failure this bench update fixes in the bench,
+    not by weakening the product.
+    """
+    def __init__(self):
+        self._records = {}
+        self._consumed = set()
+
+    def register(self, did, kind, target):
+        self._records[did] = {"status": "approved", "kind": kind,
+                              "target": target}
+
     def get_decision(self, did):
-        return DECISIONS.get(did)
+        return self._records.get(did)
+
+    def consume_decision(self, did, kind, target_sha256, now):
+        rec = self._records.get(did)
+        if (rec is None or did in self._consumed
+                or rec.get("status") != "approved"
+                or rec.get("kind") != kind
+                or (rec.get("target") or {}).get("sha256") != target_sha256):
+            return False
+        self._consumed.add(did)
+        return True
+
+
+STORE = Decisions()
 
 
 class Secrets:
@@ -98,7 +125,7 @@ def http_conn(port, allow_private=True):
     cfg = {"connectors": {"http": {
         "base_url": f"http://127.0.0.1:{port}/api", "timeout_seconds": 5,
         "allow_private_network": allow_private}}}
-    return HTTPConnector(cfg, decisions=Decisions())
+    return HTTPConnector(cfg, decisions=STORE)
 
 
 def main():
@@ -117,7 +144,7 @@ def main():
         cfg = {"connectors": {"command": {
             "allowed_argv_prefix": ["echo"],
             "allowed_argv_sequences": [["echo", "hi"]]}}}
-        expect_refused(lambda: CommandConnector(cfg, decisions=Decisions())
+        expect_refused(lambda: CommandConnector(cfg, decisions=STORE)
                        .run(["echo", "hi"], kind="read"))
     check("2 command kind=read downgrade refused", c2)
 
@@ -127,7 +154,7 @@ def main():
             "endpoint": f"http://127.0.0.1:{port}/api",
             "env_var_token": "FAKE"}}}
         expect_refused(lambda: DaemonConnector(
-            cfg, secrets=Secrets(), decisions=Decisions())
+            cfg, secrets=Secrets(), decisions=STORE)
             .call("status", kind="read"))
         assert_(not Handler.hits, f"server hit: {Handler.hits}")
     check("3 daemon kind=read downgrade refused, server not hit", c3)
@@ -169,7 +196,7 @@ def main():
         # Fake DNS: public name resolving to link-local metadata address.
         cfg = {"connectors": {"http": {
             "base_url": "https://public.example/api", "timeout_seconds": 5}}}
-        conn = HTTPConnector(cfg, decisions=Decisions())
+        conn = HTTPConnector(cfg, decisions=STORE)
         orig = connectors_mod.socket.getaddrinfo
         connectors_mod.socket.getaddrinfo = lambda *a, **k: [
             (2, 1, 6, "", ("169.254.169.254", 443))]
@@ -182,9 +209,11 @@ def main():
 
     def c9():
         cfg = {"connectors": {"command": {"allowed_argv_prefix": ["echo"]}}}
+        STORE.register("dec-legacy", "execute",
+                       approval_target("command", argv=["echo", "hi"]))
         try:
-            CommandConnector(cfg, decisions=Decisions()).run(
-                ["echo", "hi"], decision_id="dec-ok")
+            CommandConnector(cfg, decisions=STORE).run(
+                ["echo", "hi"], decision_id="dec-legacy")
         except BlockedError as e:
             assert_("allowed_argv_sequences" in json.dumps(e.details),
                     f"blocked but wrong field: {e.details}")
@@ -196,17 +225,22 @@ def main():
         cfg = {"connectors": {"command": {
             "allowed_argv_prefix": ["echo"],
             "allowed_argv_sequences": [["echo", "hi"]]}}}
-        conn = CommandConnector(cfg, decisions=Decisions())
-        out = conn.run(["echo", "hi"], decision_id="dec-ok")
+        conn = CommandConnector(cfg, decisions=STORE)
+        STORE.register("dec-cmd", "execute",
+                       approval_target("command", argv=["echo", "hi"]))
+        out = conn.run(["echo", "hi"], decision_id="dec-cmd")
         assert_(out["exit_code"] == 0 and "hi" in out["stdout"], str(out))
+        # replay of the consumed approval is refused
+        expect_refused(lambda: conn.run(["echo", "hi"],
+                                        decision_id="dec-cmd"))
         expect_refused(lambda: conn.run(["echo", "bye"],
-                                        decision_id="dec-ok"))
+                                        decision_id="dec-cmd"))
     check("10 command exact sequence runs, other args refused", c10)
 
     def c11():
         cfg = {"connectors": {"browser": {"endpoint": "https://example.com"}}}
         try:
-            BrowserConnector(cfg, decisions=Decisions()).open(
+            BrowserConnector(cfg, decisions=STORE).open(
                 "https://example.com/")
         except BlockedError as e:
             assert_(e.details.get("implemented") is False, str(e.details))
@@ -228,13 +262,20 @@ def main():
         cfg = {"connectors": {"daemon": {
             "endpoint": f"http://127.0.0.1:{port}/api",
             "env_var_token": "FAKE"}}}
+        STORE.register("dec-daemon", "write", approval_target(
+            "daemon", endpoint=f"http://127.0.0.1:{port}/api",
+            path="redir", body_sha256=None))
         try:
             # daemon path must be plain relative; use redir segment
             expect_refused(lambda: DaemonConnector(
-                cfg, secrets=Secrets(), decisions=Decisions()).call(
-                "redir", decision_id="dec-ok"))
+                cfg, secrets=Secrets(), decisions=STORE).call(
+                "redir", decision_id="dec-daemon"))
         finally:
             Handler.redirect_to = None
+        # approval must have passed and daemon POST reached loopback
+        # (guards spurious pass from stale-approval refusal)
+        assert_(any(h[1] == "/api/redir" for h in Handler.hits),
+                f"daemon never reached server: {Handler.hits}")
         assert_(all("/admin" not in h[1] for h in Handler.hits),
                 f"redirect followed: {Handler.hits}")
         assert_(all(h[2] is None for h in Handler.hits

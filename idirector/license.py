@@ -24,6 +24,7 @@ LEGACY_RE = re.compile(r"^IDR-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}(-[ABCDEFGHJK
 # therefore rejected as an extra field, as before.
 _PAYLOAD_FIELDS = frozenset({"p", "e", "term", "kid", "iat", "ref", "n"})
 _REF_RE = re.compile(r"^[0-9a-f]{16}$")          # sha256(order_ref)[:16]
+_KID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")   # same kid charset as Worker
 _NONCE_RE = re.compile(r"^[A-Za-z0-9_-]{12}$")   # base64url(9 random bytes), unpadded
 _FUTURE_IAT_SKEW_SECONDS = 300                   # issuer/verifier clock skew only
 
@@ -37,8 +38,7 @@ def _strict_payload_schema_ok(payload: dict[str, Any], now_i: int) -> bool:
     if not all(isinstance(payload[f], str) for f in ("p", "e", "term")):
         return False
     kid = payload["kid"]
-    if (not isinstance(kid, str) or not 1 <= len(kid) <= 64
-            or any(ord(c) <= 32 or ord(c) == 127 for c in kid)):
+    if not isinstance(kid, str) or not _KID_RE.match(kid):
         return False
     iat = payload["iat"]
     # type(...) is int, not isinstance: bool is an int subclass.
@@ -78,6 +78,14 @@ def _secret_bytes(secret: str | bytes | None) -> bytes | None:
     if secret is None: return None
     return secret.encode() if isinstance(secret, str) else secret
 
+def canonical_payload_bytes(payload: dict[str, Any]) -> bytes:
+    """THE canonical payload JSON, byte-identical in Worker and Python:
+    sorted keys, compact separators, ensure-ascii escaping. The Worker
+    must emit and require exactly these bytes (its pre-patch
+    JSON.stringify insertion order p,e,term,kid,iat,ref,n made every
+    Worker-issued key read "tampered" here)."""
+    return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
+
 def issue_license_key(secret: str | bytes, seed: str = "", order_ref: str = "",
                       issued_at: int | None = None) -> str:
     s = _secret_bytes(secret)
@@ -87,7 +95,7 @@ def issue_license_key(secret: str | bytes, seed: str = "", order_ref: str = "",
                "iat": int(issued_at if issued_at is not None else time.time()),
                "ref": hashlib.sha256(str(order_ref or seed).encode()).hexdigest()[:16],
                "n": _b64url(secrets.token_bytes(9))}
-    body = _b64url(json.dumps(payload, separators=(",", ":"), sort_keys=True).encode())
+    body = _b64url(canonical_payload_bytes(payload))
     sig = hmac.new(s, f"IDIR1.{body}".encode(), hashlib.sha256).digest()
     return f"IDIR1.{body}.{_b64url(sig)}"
 
@@ -114,17 +122,22 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
     # Structural classification first: a malformed signed key is
     # malformed even when the server secret is absent — never
     # misreported as server_not_configured/unreachable.
+    if len(m.group(1)) % 4 == 1 or len(m.group(2)) % 4 == 1:
+        return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
     try:
         payload_bytes = _b64url_decode(m.group(1))
-        payload = json.loads(payload_bytes)
+        # UTF-8 fatal, exactly like the Worker's TextDecoder: json.loads
+        # on raw bytes would otherwise sniff UTF-16/32 and diverge.
+        payload = json.loads(payload_bytes.decode("utf-8"))
         given = _b64url_decode(m.group(2))
     except Exception:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
     # Canonical base64url only: a 32-byte signature encodes to 43 chars
     # whose last char carries 2 unused bits, so non-canonical variants
     # decode to identical bytes and must not verify as a different key.
+    # Encoding defects are "malformed" in both verifiers (Worker parity).
     if _b64url(payload_bytes) != m.group(1) or _b64url(given) != m.group(2):
-        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
+        return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
     if not isinstance(payload, dict) or len(given) != 32:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
     # Strict schema + canonical payload JSON, classified tampered like
@@ -136,8 +149,8 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
     # Runs before the secret check, same as the structural checks
     # above, so verdicts do not depend on server configuration.
     now_i = int(time.time()) if now is None else int(now)
-    canonical = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode()
-    if canonical != payload_bytes or not _strict_payload_schema_ok(payload, now_i):
+    if (canonical_payload_bytes(payload) != payload_bytes
+            or not _strict_payload_schema_ok(payload, now_i)):
         return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     kid = payload.get("kid")
     if kid is not None and kid == os.environ.get("LICENSE_SIGNING_KID_PREV") and prev_secret:
@@ -195,24 +208,41 @@ class LicenseService:
         st = self.db.get_license_state()
         if st["demo"] or not st["license_key"]:
             return False
-        # Offline Licensed is never downgraded: an already-activated device
-        # stays Licensed. Only a stored signed key that now fails signature
-        # verification (tampered storage) drops to demo; legacy stored keys
-        # from before migration keep working (preserve Licensed/Billy).
-        # Stored Licensed is preserved shape-only: never re-verified
-        # against a possibly rotated/ephemeral secret, never downgraded
-        # offline. New activation remains fully server-verified.
+        # Offline Licensed is never downgraded for a stored SIGNED key:
+        # it is preserved without re-verifying the signature against a
+        # possibly rotated secret, but it must still be a strict
+        # canonical-schema Studio & Command perpetual payload with a
+        # canonical 32-byte signature segment. A correctly-shaped forged
+        # signed key remains the named offline-preserve ceiling.
+        # A stored LEGACY key is NEVER licensed by shape: this backend
+        # has no issued-key records, so any IDR-XXXX-... string (fake
+        # ones included) would otherwise grant uncapped dispatch and
+        # Download. Legacy verifies only against exact issued records
+        # on the license-delivery Worker, which emails the signed
+        # replacement; that signed key is what activates here. Stored
+        # legacy therefore reads demo + stored_legacy_needs_reactivation
+        # (see state()) until the replacement is activated -- fail
+        # closed, never a checksum/shape bypass.
         key = st["license_key"].strip()
         if LEGACY_RE.match(key.upper()):
-            return True
+            return False
         m = LICENSE_RE.match(key)
-        if not m:
+        if not m or len(m.group(1)) % 4 == 1 or len(m.group(2)) != 43:
             return False
         try:
-            payload = json.loads(_b64url_decode(m.group(1)))
-            return isinstance(payload, dict) and len(_b64url_decode(m.group(2))) == 32
+            payload_bytes = _b64url_decode(m.group(1))
+            payload = json.loads(payload_bytes.decode("utf-8"))
+            given = _b64url_decode(m.group(2))
         except Exception:
             return False
+        return (isinstance(payload, dict)
+                and _b64url(payload_bytes) == m.group(1)
+                and _b64url(given) == m.group(2) and len(given) == 32
+                and canonical_payload_bytes(payload) == payload_bytes
+                and _strict_payload_schema_ok(payload, int(time.time()))
+                and payload.get("p") == "idirector"
+                and payload.get("e") == "studio-command"
+                and payload.get("term") == "perpetual")
 
     @staticmethod
     def _utc_day(now: datetime | None = None) -> str:
@@ -273,6 +303,11 @@ class LicenseService:
                 # Generic Director always; never a personal name.
                 "director_label": "Director", "activated_at": st["activated_at"],
                 "has_key": bool(st["license_key"]), "price_labels_present": False,
+                # Honest surfacing, not silent demo: a stored legacy key
+                # needs the Worker-verified signed replacement activated.
+                "stored_legacy_needs_reactivation": bool(
+                    st["license_key"]
+                    and LEGACY_RE.match(st["license_key"].strip().upper())),
                 "demo_watermark": not licensed,
                 "watermark_label": None if licensed else DEMO_WATERMARK_LABEL,
                 "demo_cap": self.demo_cap_status()}

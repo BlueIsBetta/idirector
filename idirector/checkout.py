@@ -32,6 +32,12 @@ STRIPE_WEBHOOK_SECRET_ENV = "IDIRECTOR_STRIPE_WEBHOOK_SECRET"
 LICENSE_SECRET_ENV = "IDIRECTOR_LICENSE_SECRET"
 STRIPE_API_BASE = "https://api.stripe.com"
 STRIPE_CHECKOUT_SESSIONS_URL = STRIPE_API_BASE + "/v1/checkout/sessions"
+# The one buyer price: $14.99 one time. The price_id is opaque, so its
+# amount/currency are asserted on every session Stripe returns and on
+# every paid webhook before a license is issued; mode="payment" (below)
+# is what makes a recurring price unusable for this checkout.
+EXPECTED_AMOUNT_CENTS = 1499
+EXPECTED_CURRENCY = "usd"
 
 class CheckoutAdapter(Protocol):
     name: str
@@ -87,6 +93,9 @@ class _Base:
         data = (obj.get("data") or {}).get("object") or obj
         return {"event_id": obj.get("id"), "type": obj.get("type"),
                 "session_id": data.get("id"), "payment_status": data.get("payment_status"),
+                "amount_total": data.get("amount_total"),
+                "currency": data.get("currency"),
+                "livemode": data.get("livemode"),
                 "email": data.get("customer_email") or (data.get("customer_details") or {}).get("email")}
 
 def sign_webhook_payload(secret: str | bytes, raw_body: bytes, timestamp: int | None = None) -> str:
@@ -325,6 +334,18 @@ class StripeTestModeAdapter(StripeShapedAdapter):
             # A live-mode (or unlabelled) session is never handed out.
             raise self._fail("Checkout was refused before any charge, so nothing was charged.",
                              code="not_test_mode", status=int(status), retryable=False)
+        if (data.get("amount_total") != EXPECTED_AMOUNT_CENTS
+                or data.get("currency") != EXPECTED_CURRENCY):
+            # Opaque price_id pointed at the wrong amount/currency (or
+            # Stripe omitted them): never hand out that checkout URL.
+            # The session is unpaid, so refusing charges nothing.
+            raise self._fail("Checkout was refused before any charge, so nothing was charged.",
+                             code="price_amount_mismatch", status=int(status),
+                             retryable=False,
+                             expected_amount_cents=EXPECTED_AMOUNT_CENTS,
+                             expected_currency=EXPECTED_CURRENCY,
+                             actual_amount_cents=data.get("amount_total"),
+                             actual_currency=data.get("currency"))
         parsed = urllib.parse.urlparse(url) if isinstance(url, str) else None
         if not parsed or parsed.scheme != "https" or parsed.hostname != "checkout.stripe.com":
             raise self._fail("Checkout did not return a secure payment page, so nothing was charged. Try again in a moment.",
@@ -334,6 +355,8 @@ class StripeTestModeAdapter(StripeShapedAdapter):
                 "status": data.get("status") or "open",
                 "payment_status": data.get("payment_status") or "unpaid",
                 "provider": self.name, "livemode": False,
+                "amount_total": EXPECTED_AMOUNT_CENTS,
+                "currency": EXPECTED_CURRENCY,
                 "email": email, "idempotent_replay": False}
         self._by_idem[idempotency_key] = sess
         return dict(sess)
@@ -402,8 +425,12 @@ class CheckoutService:
     store_path is given, so a restart replay returns the same license
     and never double-issues. Without store_path: in-memory (tests)."""
     def __init__(self, adapter: CheckoutAdapter, license_service, events=None,
-                 store_path: str | None = None) -> None:
+                 store_path: str | None = None, license_mailer=None) -> None:
         self.adapter, self.license, self.events = adapter, license_service, events
+        # In-tree license-email sender socket (idirector/license_email.py);
+        # None = not configured, reported honestly, never claimed sent.
+        self.license_mailer = license_mailer
+        self._emailed_sessions: set[str] = set()
         self.store_path = store_path
         self._seen_events: dict[str, dict[str, Any]] = {}
         self._issued_sessions: dict[str, str] = {}
@@ -418,6 +445,8 @@ class CheckoutService:
                              "(session_id TEXT PRIMARY KEY, license_key TEXT NOT NULL)")
                 conn.execute("CREATE TABLE IF NOT EXISTS checkout_created_sessions "
                              "(idempotency_key TEXT PRIMARY KEY, result_json TEXT NOT NULL)")
+                conn.execute("CREATE TABLE IF NOT EXISTS checkout_license_emails "
+                             "(session_id TEXT PRIMARY KEY, status TEXT NOT NULL)")
                 for eid, raw in conn.execute(
                         "SELECT event_id, result_json FROM checkout_seen_events"):
                     try:
@@ -433,6 +462,10 @@ class CheckoutService:
                         self._created_sessions[ikey] = json.loads(raw)
                     except (ValueError, TypeError):
                         continue
+                for sid, status in conn.execute(
+                        "SELECT session_id, status FROM checkout_license_emails"):
+                    if status == "sent":
+                        self._emailed_sessions.add(sid)
     def _persist(self) -> None:
         if not self.store_path:
             return
@@ -449,6 +482,10 @@ class CheckoutService:
                 "INSERT OR REPLACE INTO checkout_created_sessions(idempotency_key, result_json) "
                 "VALUES (?, ?)",
                 [(k, json.dumps(v)) for k, v in self._created_sessions.items()])
+            conn.executemany(
+                "INSERT OR REPLACE INTO checkout_license_emails(session_id, status) "
+                "VALUES (?, 'sent')",
+                [(sid,) for sid in self._emailed_sessions])
     def create_session(self, email: str, idempotency_key: str) -> dict[str, Any]:
         _check_email_idem(email, idempotency_key)
         email = email.strip()
@@ -462,10 +499,42 @@ class CheckoutService:
         self._created_sessions[idempotency_key] = dict(sess)
         self._persist()
         return sess
+    def _send_license_email(self, session_id, email, key, result):
+        """Send the issued key once per session; failure stays retryable
+        on webhook redelivery and never un-issues the license."""
+        if session_id in self._emailed_sessions:
+            result.update(license_email_sent=True,
+                          license_email_status="sent")
+            return
+        if self.license_mailer is None:
+            result.update(license_email_sent=False,
+                          license_email_status="not_configured")
+            return
+        try:
+            self.license_mailer.send_license_email(
+                email=email, license_key=key, session_id=session_id)
+        except Exception:
+            result.update(license_email_sent=False,
+                          license_email_status="failed")
+            return
+        self._emailed_sessions.add(session_id)
+        result.update(license_email_sent=True, license_email_status="sent")
+        if self.events:
+            self.events.record("checkout.license_emailed", "Checkout",
+                               "checkout", str(session_id), {})
     def handle_webhook(self, raw_body: bytes, signature_header: str | None) -> dict[str, Any]:
         ev = self.adapter.verify_webhook(raw_body, signature_header)
         if ev["event_id"] in self._seen_events:
-            return dict(self._seen_events[ev["event_id"]], duplicate=True)
+            prior = dict(self._seen_events[ev["event_id"]], duplicate=True)
+            if (prior.get("license_issued") and prior.get("license_key")
+                    and prior.get("email") and prior.get("session_id")):
+                # Redelivery is the retry path for a failed email send.
+                self._send_license_email(prior["session_id"], prior["email"],
+                                         prior["license_key"], prior)
+                self._seen_events[ev["event_id"]] = {
+                    k: v for k, v in prior.items() if k != "duplicate"}
+                self._persist()
+            return prior
         result: dict[str, Any] = {"received": True, "duplicate": False, "event_id": ev["event_id"],
                                   "type": ev["type"], "license_issued": False}
         paid = ev["type"] == "checkout.session.completed" and ev["payment_status"] == "paid"
@@ -475,6 +544,20 @@ class CheckoutService:
             # redelivery can still succeed.
             raise InvalidError("paid checkout event missing session_id/email",
                                {"field": "data.object"})
+        if paid and (ev.get("amount_total") != EXPECTED_AMOUNT_CENTS
+                     or ev.get("currency") != EXPECTED_CURRENCY):
+            # Paid, but not the $14.99 one-time price (wrong price_id,
+            # discount to another total, or missing fields): no license.
+            # Not recorded as seen, so a corrected event can still issue.
+            raise InvalidError(
+                "paid checkout event amount/currency is not the "
+                "one-time license price; no license issued",
+                {"field": "data.object.amount_total",
+                 "code": "price_amount_mismatch",
+                 "expected_amount_cents": EXPECTED_AMOUNT_CENTS,
+                 "expected_currency": EXPECTED_CURRENCY,
+                 "actual_amount_cents": ev.get("amount_total"),
+                 "actual_currency": ev.get("currency")})
         if paid:
             if ev["session_id"] in self._issued_sessions:
                 result.update(license_issued=True, license_key=self._issued_sessions[ev["session_id"]], duplicate_session=True)
@@ -485,6 +568,11 @@ class CheckoutService:
                 if self.events:
                     self.events.record("checkout.license_issued", "Checkout", "checkout",
                                        str(ev["session_id"]), {"event_id": ev["event_id"]})
+            result.update(session_id=ev["session_id"], email=ev.get("email"),
+                          amount_total=ev.get("amount_total"),
+                          currency=ev.get("currency"))
+            self._send_license_email(ev["session_id"], ev.get("email"),
+                                     result["license_key"], result)
         self._seen_events[ev["event_id"]] = dict(result)
         self._persist()
         return result

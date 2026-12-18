@@ -34,6 +34,7 @@ from .teams import builder_seats
 from .contracts import build_contract
 from .checkout import (CheckoutService, checkout_missing_labels, make_adapter,
                        validate_checkout_request)
+from .license_email import LicenseEmailError, ResendLicenseMailer
 from .promotion import PromotionMachine
 from .blobs import BlobRegistry, BlobStore, assemble_text_parts
 
@@ -44,7 +45,7 @@ class AppContext:
                  checkout_adapter=None, license_secret=None,
                  director_bootstrap_code=None,
                  brain_router=None, provider_transports=None,
-                 checkout_transport=None,
+                 checkout_transport=None, license_mailer=None,
                  sources_root: str | None = None) -> None:
         self.config_path = config_path
         self.web_root = web_root
@@ -115,10 +116,12 @@ class AppContext:
         self.checkout_missing_labels: list[str] = []
         _checkout_store = os.path.join(
             os.path.dirname(os.path.abspath(db_path)), "checkout-idempotency.sqlite3")
+        self.license_email_configured = license_mailer is not None
         if checkout_adapter is not None:
             self.checkout_provider = getattr(checkout_adapter, "name", "injected")
             self.checkout = CheckoutService(checkout_adapter, self.license, self.events,
-                                            store_path=_checkout_store)
+                                            store_path=_checkout_store,
+                                            license_mailer=license_mailer)
         elif self.config:
             _co = self.config.get("checkout") or {}
             self.checkout_provider = _co.get("provider", "stripe")
@@ -153,9 +156,23 @@ class AppContext:
                     self.checkout_missing_labels = list(
                         e.details.get("missing") or [self.checkout_blocked_reason])
                 else:
+                    _mailer = license_mailer
+                    if _mailer is None:
+                        _resend_env = (_co.get("resend_api_key_env")
+                                       or "IDIRECTOR_RESEND_API_KEY")
+                        try:
+                            _mailer = ResendLicenseMailer(
+                                os.environ.get(_resend_env),
+                                sender=_co.get("license_email_from")
+                                or "iDIRECTOR <licenses@getidirector.com>")
+                        except LicenseEmailError:
+                            # Honest status, never a sent claim; the
+                            # missing label is named in slot_status.
+                            _mailer = None
+                    self.license_email_configured = _mailer is not None
                     self.checkout = CheckoutService(
                         _adapter, self.license, self.events,
-                        store_path=_checkout_store)
+                        store_path=_checkout_store, license_mailer=_mailer)
         _fp = ((self.config.get("regression") or {}).get("candidate_fingerprint") if self.config else None)
         self.promotion = PromotionMachine(_fp if isinstance(_fp, str) and len(_fp) == 64 else "0" * 64)
 
@@ -169,6 +186,11 @@ class AppContext:
         out["checkout_blocked_reason"] = None if self.checkout is not None else self.checkout_blocked_reason
         out["checkout_missing_labels"] = (
             [] if self.checkout is not None else list(self.checkout_missing_labels))
+        out["license_email_configured"] = bool(
+            getattr(self, "license_email_configured", False))
+        out["license_email_missing_labels"] = (
+            [] if out["license_email_configured"]
+            else ["env.IDIRECTOR_RESEND_API_KEY"])
         out["license"] = self.license.slot_status()
         return out
 

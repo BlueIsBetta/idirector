@@ -248,6 +248,8 @@ class TestLocalStagingChain(unittest.TestCase):
                     raw = json.dumps({
                         "id": eid, "type": "checkout.session.completed",
                         "data": {"object": {"id": sid, "payment_status": pay,
+                                            "amount_total": 1499,
+                                            "currency": "usd",
                                             "customer_email": "b@example.test"}}}).encode()
                     return srv.json("POST", "/api/checkout/webhook", raw=raw,
                                     headers={"Stripe-Signature":

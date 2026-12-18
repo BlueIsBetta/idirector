@@ -157,6 +157,8 @@ def default_config() -> dict[str, Any]:
                      "license_secret_env": "IDIRECTOR_LICENSE_SECRET",
                      "secret_key_env": "IDIRECTOR_STRIPE_SECRET_KEY",
                      "price_id_env": "IDIRECTOR_STRIPE_PRICE_ID",
+                     "resend_api_key_env": "IDIRECTOR_RESEND_API_KEY",
+                     "license_email_from": "iDIRECTOR <licenses@getidirector.com>",
                      "success_url": None,
                      "cancel_url": None},
         "redaction": [],
