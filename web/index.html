@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0B1D3A" />
   <title>iDIRECTOR — Studio &amp; Command Edition</title>
   <meta name="description" content="DIRECT THE TEAM. BUILD THE THING. Direct a named AI team in plain words and keep real downloadable work. getidirector.com" />
   <link rel="icon" type="image/png" href="/web/assets/favicon-192.png" />
@@ -16,7 +18,7 @@
       <span><span class="brand-name">iDIRECTOR</span><span class="brand-sub">Studio &amp; Command Edition</span></span>
       <span id="director-label" class="director-label">Director</span>
     </div>
-    <nav class="tabs" role="tablist" aria-label="Views">
+    <nav class="tabs" role="tablist" aria-label="Views — scroll sideways for every page">
       <button role="tab" id="tab-surface" data-view="surface" aria-selected="true">Studio</button>
       <button role="tab" id="tab-office" data-view="office">Office</button>
       <button role="tab" id="tab-chat" data-view="chat">Chat</button>
@@ -78,8 +80,10 @@
       </div>
       <div id="surface-translation" class="card" hidden></div>
       <div id="surface-unknowns" class="card" hidden></div>
-      <span id="home-pending-count" class="sr-only">0</span>
-      <div class="counts" id="home-board-counts" aria-label="Board counts"></div>
+      <div class="counts">
+        <span>Pending decisions: <strong id="home-pending-count">0</strong></span>
+        <span>Board: <strong id="home-board-counts">queued 0 / working 0 / blocked 0 / done 0</strong></span>
+      </div>
       <div id="surface-last-update" class="muted"></div>
       <div id="surface-next-decision" class="muted"></div>
       <div class="pixar-approval">
@@ -93,12 +97,11 @@
   <template id="tpl-office">
     <section id="tab-office-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Operator</span><img class="hero-face" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Office / Dispatch</h1><p>The Operator runs the floor — every task queued, working, blocked, or done where you can see it.</p></div></div>
-      <div class="counts board-summary" id="board-summary" aria-label="Board counts"></div>
       <div class="board">
-        <div class="col" id="col-queued"><h2><img class="col-hero" src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya" /><span class="col-label">Queued</span></h2><ul></ul></div>
-        <div class="col" id="col-working"><h2><img class="col-hero" src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn" /><span class="col-label">Working</span></h2><ul></ul></div>
-        <div class="col" id="col-blocked"><h2><img class="col-hero" src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon" /><span class="col-label">Blocked</span></h2><ul></ul></div>
-        <div class="col" id="col-done"><h2><img class="col-hero" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator" /><span class="col-label">Done</span></h2><ul></ul></div>
+        <div class="col" id="col-queued"><h2><img src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya" /><span>Queued<span class="col-owner">Maya lines it up</span></span></h2><ul></ul></div>
+        <div class="col" id="col-working"><h2><img src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn" /><span>Working<span class="col-owner">Finn builds it</span></span></h2><ul></ul></div>
+        <div class="col" id="col-blocked"><h2><img src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon" /><span>Blocked<span class="col-owner">Devon names the blocker</span></span></h2><ul></ul></div>
+        <div class="col" id="col-done"><h2><img src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator" /><span>Done<span class="col-owner">Operator brings proof</span></span></h2><ul></ul></div>
       </div>
     </section>
   </template>
@@ -127,7 +130,7 @@
       <h2>The fifteen builders</h2>
       <div id="team-roster-grid" class="grid"></div>
       <h2>Teammate brains</h2>
-      <ul id="teammate-brains-list" class="list seat-brain-grid"></ul>
+      <ul id="teammate-brains-list" class="list"></ul>
     </section>
   </template>
 
@@ -152,20 +155,20 @@
       <div class="card">
         <h2>Provider chain</h2>
         <p class="hint">NVIDIA primary, NVIDIA secondary, Gemini overall fallback, your own key last. Status by name only — secret values are never displayed.</p>
-        <label for="brain-provider-select">Provider chain (set inside iDIRECTOR)</label>
+        <label for="brain-provider-select">Provider</label>
         <select id="brain-provider-select"></select>
-        <label for="brain-model-select">Models in the chain</label>
+        <label for="brain-model-select">Model</label>
         <select id="brain-model-select"></select>
         <div id="brain-fallback-status" class="card"></div>
       </div>
       <h2>Seat brains</h2>
-      <ul id="brain-seat-list" class="list seat-brain-grid"></ul>
+      <ul id="brain-seat-list" class="list"></ul>
     </section>
   </template>
 
   <template id="tpl-memory">
     <section id="tab-memory-view" class="view">
-      <div class="view-hero"><div class="hero-person"><span class="nameplate">Assistant</span><img class="hero-face" src="/web/assets/avatar-assistant-pixar-v3.jpg" alt="Assistant, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Memory</h1><p>What the team remembers between builds, packed with its sources kept.</p></div></div>
+      <div class="view-hero"><div class="hero-person"><span class="nameplate">Assistant</span><img class="hero-face" src="/web/assets/avatar-assistant-pixar-v3.jpg" alt="Assistant, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Memory</h1><p>What the team remembers between builds, packed and provenanced.</p></div></div>
       <div class="card">
         <label for="shared-memory-textarea">Shared memory</label>
         <textarea id="shared-memory-textarea" rows="6" placeholder="What should the whole team remember? Your shop hours, your style, your rules..."></textarea>
@@ -198,7 +201,6 @@
   <template id="tpl-activity">
     <section id="tab-activity-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Operator</span><img class="hero-face" src="/web/assets/avatar-operator-pixar-v3.jpg" alt="Operator, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Activity</h1><p>Every move the team makes, in order, on the record.</p></div></div>
-      <div class="counts board-summary" id="activity-summary" aria-label="Activity counts"></div>
       <ol id="activity-log-list" class="list"></ol>
     </section>
   </template>
@@ -207,8 +209,9 @@
     <section id="tab-model-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Finn</span><img class="hero-face" src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Model</h1><p>Which brain each teammate thinks with, seat by seat.</p></div></div>
       <div id="model-panel" class="card"></div>
+      <div class="hero-cast hero-cast--small"><figure><span class="nameplate">Maya</span><img src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya, your iDIRECTOR teammate" /><span class="roleplate">Product</span></figure><figure><span class="nameplate">Finn</span><img src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn, your iDIRECTOR teammate" /><span class="roleplate">Engineer</span></figure><figure><span class="nameplate">Devon</span><img src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon, your iDIRECTOR teammate" /><span class="roleplate">QA</span></figure></div>
       <h2>Every seat, its brain</h2>
-      <ul id="model-seat-list" class="list seat-brain-grid"></ul>
+      <ul id="model-seat-list" class="list"></ul>
     </section>
   </template>
 
@@ -242,14 +245,14 @@
       </div>
       <h2>Delivered bundle</h2>
       <div class="card">
-        <label for="project-bundle-id-input">Bundle id</label>
-        <input id="project-bundle-id-input" type="text" autocomplete="off" placeholder="Paste the bundle id from your delivery" />
-        <p id="project-bundle-error" class="field-error" role="alert"></p>
+        <label for="bundle-id-input">Bundle id</label>
+        <input id="bundle-id-input" type="text" autocomplete="off" placeholder="Paste the bundle id from your delivery" />
+        <p id="bundle-error" class="field-error" role="alert"></p>
         <div class="row-buttons">
-          <button id="project-bundle-download" class="primary">Download ZIP</button>
-          <button id="project-bundle-open" class="primary">Open bundle</button>
+          <button id="bundle-download" class="primary">Download ZIP</button>
+          <button id="bundle-open">Open bundle</button>
         </div>
-        <div id="project-bundle-result" class="card" aria-live="polite"></div>
+        <div id="bundle-result" class="card" aria-live="polite"></div>
       </div>
       <h2>Feed</h2>
       <ul id="project-feed" class="list"></ul>
@@ -265,6 +268,7 @@
         <span class="badge" id="decisions-badge" aria-label="Pending decisions">0 pending</span>
       </div>
       <ul id="decisions-list" class="list decisions-list"></ul>
+      <div class="hero-cast hero-cast--small"><figure><span class="nameplate">Maya</span><img src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya, your iDIRECTOR teammate" /><span class="roleplate">Product</span></figure><figure><span class="nameplate">Finn</span><img src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn, your iDIRECTOR teammate" /><span class="roleplate">Engineer</span></figure><figure><span class="nameplate">Devon</span><img src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon, your iDIRECTOR teammate" /><span class="roleplate">QA</span></figure></div>
     </section>
   </template>
 
@@ -272,6 +276,8 @@
     <section id="tab-settings-view" class="view">
       <div class="view-hero"><div class="hero-person"><span class="nameplate">Director</span><img class="hero-face" src="/web/assets/avatar-director-pixar-v3.jpg" alt="Director, your iDIRECTOR teammate" /></div><div class="hero-copy"><h1>Settings</h1><p>Your session, your license, your checkout — inside iDIRECTOR.</p></div></div>
       <div id="settings-body" class="card"></div>
+      <div class="hero-cast hero-cast--small"><figure><span class="nameplate">Maya</span><img src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya, your iDIRECTOR teammate" /><span class="roleplate">Product</span></figure><figure><span class="nameplate">Finn</span><img src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn, your iDIRECTOR teammate" /><span class="roleplate">Engineer</span></figure><figure><span class="nameplate">Devon</span><img src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon, your iDIRECTOR teammate" /><span class="roleplate">QA</span></figure></div>
+      <div class="settings-grid">
       <div class="card">
         <h2>Director session</h2>
         <p id="auth-status" class="hint"></p>
@@ -307,9 +313,10 @@
         <p id="settings-bundle-error" class="field-error" role="alert"></p>
         <div class="row-buttons">
           <button id="settings-bundle-download" class="primary">Download ZIP</button>
-          <button id="settings-bundle-open" class="primary">Open bundle</button>
+          <button id="settings-bundle-open">Open bundle</button>
         </div>
         <div id="settings-bundle-result" class="card" aria-live="polite"></div>
+      </div>
       </div>
     </section>
   </template>
@@ -322,6 +329,7 @@
         <select id="agentfs-seat-select"></select>
       </div>
       <div id="agentfs-body" class="card"></div>
+      <div class="hero-cast hero-cast--small"><figure><span class="nameplate">Maya</span><img src="/web/assets/avatar-maya-pixar-v3.jpg" alt="Maya, your iDIRECTOR teammate" /><span class="roleplate">Product</span></figure><figure><span class="nameplate">Finn</span><img src="/web/assets/avatar-finn-pixar-v3.jpg" alt="Finn, your iDIRECTOR teammate" /><span class="roleplate">Engineer</span></figure><figure><span class="nameplate">Devon</span><img src="/web/assets/avatar-devon-pixar-v3.jpg" alt="Devon, your iDIRECTOR teammate" /><span class="roleplate">QA</span></figure></div>
     </section>
   </template>
 
