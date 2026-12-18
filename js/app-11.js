@@ -117,21 +117,39 @@
 
     function persistFile(k, content) {
         cache[k] = content;
+        // Fallback records carry updatedAt exactly like main-store records,
+        // so the next main-store boot can reconcile by recency instead of
+        // ignoring backup-storage writes (split-brain) or letting a stale
+        // backup copy overwrite a newer main-store file.
+        var rec = { key: k, content: content, bytes: content.length, updatedAt: new Date().toISOString() };
         if (backend === 'indexeddb') {
-            return idb('files', 'readwrite', function (s) {
-                s.put({ key: k, content: content, bytes: content.length, updatedAt: new Date().toISOString() });
-            }).catch(function () { backend = 'localstorage'; return persistFile(k, content); });
+            return idb('files', 'readwrite', function (s) { s.put(rec); })
+                .catch(function () { backend = 'localstorage'; return persistFile(k, content); });
         }
-        var d = lsLoad(); d.files[k] = content; lsSave(d);
+        var d = lsLoad(); d.files[k] = rec; lsSave(d);
         return Promise.resolve();
     }
     function persistSecretMeta(k, rec) {
-        secretMeta[k] = { names: rec.names.slice(), updatedAt: rec.updatedAt };
+        // Ciphertext NEVER falls back to backup storage: the vault key
+        // lives only in the main store, so a fallback ciphertext record
+        // would be invisible on the next main-store boot (split-brain)
+        // or undecryptable under any later key. Fail loud instead; the
+        // caller reports not-saved and nothing is half-stored. Names-only
+        // placeholders (no ciphertext) may still use backup storage.
+        if (rec.ct && backend !== 'indexeddb') {
+            storageError = plainStorageError();
+            return Promise.reject(new Error(storageError));
+        }
         if (backend === 'indexeddb') {
             return idb('secrets', 'readwrite', function (s) { s.put(rec); })
-                .catch(function () { backend = 'localstorage'; return persistSecretMeta(k, rec); });
+                .then(function () { secretMeta[k] = { names: rec.names.slice(), updatedAt: rec.updatedAt }; })
+                .catch(function () {
+                    if (rec.ct) { storageError = plainStorageError(); throw new Error(storageError); }
+                    backend = 'localstorage'; return persistSecretMeta(k, rec);
+                });
         }
         var d = lsLoad(); d.secrets[k] = rec; lsSave(d);
+        secretMeta[k] = { names: rec.names.slice(), updatedAt: rec.updatedAt };
         return Promise.resolve();
     }
 
@@ -147,7 +165,10 @@
                 await idb('keys', 'readwrite', function (s) { s.put({ id: 'master', key: k }); });
                 return k;
             }
-            return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+            // Backup storage has nowhere durable to keep a vault key. A
+            // fresh ephemeral key per load would encrypt secrets that no
+            // later load can ever open, so refuse instead of faking it.
+            throw new Error('The secret vault needs the main browser store, which is unavailable right now, so no secret was saved or opened. Nothing was changed; try again once site storage is allowed.');
         })();
         return masterKeyPromise;
     }
@@ -174,10 +195,21 @@
     async function setSecret(seat, path, name, value) {
         if (!isSecretPath(path)) throw new Error('secrets only live in .env paths');
         if (!/^[A-Z][A-Z0-9_]*$/.test(name)) throw new Error('secret name must be UPPER_SNAKE');
+        if (backend !== 'indexeddb') {
+            throw new Error('The secret vault needs the main browser store, which is unavailable right now, so that secret was not saved and nothing already saved was changed. Allow site storage, then have the Operator issue it again.');
+        }
         var k = key(seat, path);
         var rec = await getSecretRecord(k);
         var obj = {};
-        if (rec && rec.ct) { try { obj = await decryptJson(rec); } catch (e) { obj = {}; } }
+        if (rec && rec.ct) {
+            try { obj = await decryptJson(rec); }
+            catch (e) {
+                // Never wipe: replacing an unopenable record would erase
+                // every other secret in this file. Keep it untouched and
+                // say so; re-issue is a deliberate Operator decision.
+                throw new Error('That saved secret file could not be opened in this browser, so nothing was changed or erased. The Operator needs to re-issue those secrets deliberately.');
+            }
+        }
         if (value) obj[name] = String(value); else delete obj[name];
         var enc = await encryptJson(obj);
         var next = { key: k, names: Object.keys(obj).sort(), iv: enc.iv, ct: enc.ct, updatedAt: new Date().toISOString() };
@@ -194,7 +226,9 @@
         if (!isSecretPath(path)) throw new Error('secrets only live in .env paths');
         var rec = await getSecretRecord(key(seat, path));
         if (!rec || !rec.ct) return '';
-        var obj = await decryptJson(rec);
+        var obj;
+        try { obj = await decryptJson(rec); }
+        catch (e) { throw new Error('That saved secret could not be opened in this browser, so it was not used and nothing was changed.'); }
         return obj[name] || '';
     }
     function secretNames(seat, path) {
@@ -388,17 +422,81 @@
         } catch (e) {}
         return seats.map(function (m) { return m.name; });
     }
+    function lsFileRecord(v) {
+        // Pre-reconcile fallback stored bare content strings (no timestamp).
+        if (typeof v === 'string') return { content: v, updatedAt: '' };
+        return v && typeof v.content === 'string' ? v : null;
+    }
     async function init() {
         try {
             var files = await idbAll('files');
-            files.forEach(function (r) { cache[r.key] = r.content; });
+            var mainFiles = {};
+            files.forEach(function (r) { cache[r.key] = r.content; mainFiles[r.key] = r; });
             var secs = await idbAll('secrets');
-            secs.forEach(function (r) { secretMeta[r.key] = { names: r.names || [], updatedAt: r.updatedAt }; });
+            var mainSecs = {};
+            secs.forEach(function (r) {
+                secretMeta[r.key] = { names: r.names || [], updatedAt: r.updatedAt };
+                mainSecs[r.key] = r;
+            });
             backend = 'indexeddb';
+            // Reconcile backup-storage writes from a session where the
+            // main store failed. Without this those files are invisible
+            // on every main-store boot (split-brain) and seeding can
+            // write defaults over them. Newer record wins; an
+            // unreconciled backup record wins a timestamp tie because
+            // reconciled records are removed below. Legacy bare-string
+            // records have no timestamp: they load when the main store
+            // has no copy, and lose to any timestamped main-store copy.
+            // Backup secret records WITH ciphertext are left untouched:
+            // they were encrypted under a key this store does not hold
+            // and cannot be opened here; names-only placeholders merge.
+            try {
+                var d = lsLoad();
+                var dirty = false;
+                var fileKeys = Object.keys(d.files || {});
+                for (var i = 0; i < fileKeys.length; i++) {
+                    var fk = fileKeys[i];
+                    var frec = lsFileRecord(d.files[fk]);
+                    if (!frec || isSecretPath(fk.slice(fk.indexOf('/') + 1))) continue;
+                    var main = mainFiles[fk];
+                    if (!main || (frec.updatedAt || '') >= (main.updatedAt || '')) {
+                        var merged = { key: fk, content: frec.content,
+                            bytes: frec.content.length,
+                            updatedAt: frec.updatedAt || new Date().toISOString() };
+                        try {
+                            await idb('files', 'readwrite', function (s) { s.put(merged); });
+                            cache[fk] = frec.content;
+                            delete d.files[fk]; dirty = true;
+                        } catch (e2) { cache[fk] = frec.content; /* keep backup copy, retry next boot */ }
+                    } else {
+                        delete d.files[fk]; dirty = true; // stale backup copy, main store is newer
+                    }
+                }
+                var secKeys = Object.keys(d.secrets || {});
+                for (var j = 0; j < secKeys.length; j++) {
+                    var sk = secKeys[j];
+                    var srec = d.secrets[sk];
+                    if (!srec || srec.ct) continue; // ciphertext: cannot open here, leave untouched
+                    var mainSec = mainSecs[sk];
+                    if (!mainSec || (srec.updatedAt || '') >= (mainSec.updatedAt || '')) {
+                        try {
+                            await idb('secrets', 'readwrite', function (s) { s.put(srec); });
+                            secretMeta[sk] = { names: srec.names || [], updatedAt: srec.updatedAt };
+                            delete d.secrets[sk]; dirty = true;
+                        } catch (e3) { /* keep backup placeholder, retry next boot */ }
+                    } else {
+                        delete d.secrets[sk]; dirty = true;
+                    }
+                }
+                if (dirty) { try { lsSave(d); } catch (e4) {} }
+            } catch (e5) { /* reconcile is best-effort; main store already loaded */ }
         } catch (e) {
             backend = 'localstorage';
             var d = lsLoad();
-            Object.keys(d.files || {}).forEach(function (k) { cache[k] = d.files[k]; });
+            Object.keys(d.files || {}).forEach(function (k) {
+                var rec = lsFileRecord(d.files[k]);
+                if (rec) cache[k] = rec.content;
+            });
             Object.keys(d.secrets || {}).forEach(function (k) {
                 secretMeta[k] = { names: d.secrets[k].names || [], updatedAt: d.secrets[k].updatedAt };
             });
