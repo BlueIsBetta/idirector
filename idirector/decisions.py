@@ -16,13 +16,26 @@ class DecisionService:
 
     def enqueue(self, title: str, description: str,
                 project_id: str | None = None, task_id: str | None = None,
-                evidence: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                evidence: list[dict[str, Any]] | None = None,
+                kind: str | None = None,
+                target: dict[str, Any] | None = None,
+                expires_at: float | None = None) -> dict[str, Any]:
         if not title or not title.strip():
             raise InvalidError("decision title required", {"field": "title"})
+        # Risky execution approvals must name kind + exact target at
+        # enqueue time; the connector refuses unbound approvals.
+        if kind is not None and target is None:
+            raise InvalidError(
+                "approval kind requires an exact target binding",
+                {"field": "target", "kind": kind})
         did = f"dec-{uuid.uuid4().hex[:12]}"
-        d = self.db.create_decision(did, title.strip(), description, project_id, task_id, evidence)
+        d = self.db.create_decision(
+            did, title.strip(), description, project_id, task_id, evidence,
+            kind=kind, target=target, expires_at=expires_at)
         self.events.record("decision.enqueued", "Operator", "decision", did,
-                           {"title": title, "project_id": project_id})
+                           {"title": title, "project_id": project_id,
+                            "kind": kind,
+                            "target_sha256": (target or {}).get("sha256")})
         return d
 
     def approve(self, did: str, actor: str = "Director") -> dict[str, Any]:

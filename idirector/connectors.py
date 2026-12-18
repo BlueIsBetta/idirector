@@ -18,7 +18,9 @@ endpoint configured it still returns BLOCKED labelled
 ``implemented: False`` rather than faking a browser.
 """
 from __future__ import annotations
+import hashlib
 import ipaddress
+import json
 import math
 import os
 import socket
@@ -45,6 +47,41 @@ def _effective_kind(caller_kind, intrinsic):
     if intrinsic in RISKY_KINDS and caller_kind == "read":
         return intrinsic
     return caller_kind
+
+def approval_target(connector: str, **fields: Any) -> dict[str, Any]:
+    """Canonical exact-target binding for a risky connector action.
+
+    The decision record must carry this exact object (kind is checked
+    separately); sha256 is over the canonical JSON of connector+fields
+    so an approval for one URL/argv/body/amount cannot replay onto
+    another. Body bytes are hashed, never stored in the target.
+    """
+    target = {"connector": connector, **fields}
+    canonical = json.dumps(target, sort_keys=True, separators=(",", ":"),
+                           default=str)
+    target["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return target
+
+
+def _body_sha256(body: Any) -> str | None:
+    if body is None:
+        return None
+    return hashlib.sha256(json.dumps(
+        body, sort_keys=True, separators=(",", ":"), default=str
+    ).encode("utf-8")).hexdigest()
+
+
+def _canonical_target(target: Any) -> str | None:
+    if isinstance(target, str):
+        try:
+            target = json.loads(target)
+        except ValueError:
+            return None
+    if not isinstance(target, dict) or not target:
+        return None
+    return json.dumps(target, sort_keys=True, separators=(",", ":"),
+                      default=str)
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -111,7 +148,8 @@ class Connector:
         self.decisions = decisions
         self._consumed_decisions = set()
 
-    def require_approval(self, decision_id: str | None, kind: str) -> None:
+    def require_approval(self, decision_id: str | None, kind: str,
+                         target: dict[str, Any] | None = None) -> None:
         if not isinstance(kind, str) or kind not in KNOWN_KINDS:
             raise InvalidError(
                 f"unknown connector action kind: {kind!r}",
@@ -138,8 +176,18 @@ class Connector:
         status = record.get("status") if isinstance(record, dict) else None
         if isinstance(record, dict) and status == "approved":
             bound_kind = record.get("kind") or record.get("action_kind")
-            if bound_kind is not None and bound_kind != kind:
+            if bound_kind != kind:
                 raise UnsafeError(f"decision {decision_id} approved kind {bound_kind!r}, not {kind!r}", {"kind": kind, "field": "decision_id", "decision_id": decision_id})
+            # Target binding: an approval is for one exact target
+            # (URL/argv/body/amount), never a kind-wide pass. Legacy
+            # records without a target fail closed for risky kinds.
+            if _canonical_target(record.get("target")) is None or \
+                    _canonical_target(record.get("target")) != _canonical_target(target):
+                raise UnsafeError(
+                    f"decision {decision_id} is not bound to this exact target",
+                    {"kind": kind, "field": "target",
+                     "decision_id": decision_id,
+                     "target_sha256": (target or {}).get("sha256")})
             exp = record.get("expires_at")
             if exp is not None:
                 import time as _time
@@ -178,7 +226,9 @@ class HTTPConnector(Connector):
         t = _clamp_timeout(timeout, cfg.get("timeout_seconds"), "connectors.http.timeout_seconds")
         _check_host_public(parsed_base.hostname, cfg.get("allow_private_network") is True, "connectors.http.base_url")
         self.require_approval(
-            decision_id, _effective_kind(kind, "read" if method in ("GET", "HEAD", "OPTIONS") else "write"))
+            decision_id, _effective_kind(kind, "read" if method in ("GET", "HEAD", "OPTIONS") else "write"),
+            target=approval_target("http", method=method, url=url,
+                                   body_sha256=_body_sha256(body)))
         data = None
         headers = {}
         if body is not None:
@@ -215,7 +265,9 @@ class CommandConnector(Connector):
             raise BlockedError("connectors.command.allowed_argv_sequences missing: argv[0]-only allowlisting does not confine arguments", field="connectors.command.allowed_argv_sequences")
         if not isinstance(sequences, (list, tuple)) or not any(isinstance(s, (list, tuple)) and s and all(isinstance(x, str) for x in s) and argv[:len(s)] == list(s) and len(argv) == len(s) for s in sequences):
             raise UnsafeError("command argv is not an allowed exact sequence", {"argv0": argv[0]})
-        self.require_approval(decision_id, _effective_kind(kind, "execute"))
+        self.require_approval(
+            decision_id, _effective_kind(kind, "execute"),
+            target=approval_target("command", argv=list(argv)))
         t = _clamp_timeout(timeout, 30.0, "timeout")
         try:
             proc = subprocess.run(argv, capture_output=True, text=True, timeout=t, shell=False, stdin=subprocess.DEVNULL, env={"PATH": os.environ.get("PATH", "/usr/bin:/bin")})
@@ -240,7 +292,9 @@ class BrowserConnector(Connector):
                                {"field": "connectors.browser.endpoint"})
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):
             raise InvalidError("browser connector url must be http(s)", {"url": url})
-        self.require_approval(decision_id, _effective_kind(kind, "read"))
+        self.require_approval(
+            decision_id, _effective_kind(kind, "read"),
+            target=approval_target("browser", url=url))
         raise BlockedError(
             "browser connector is not implemented in this build: the socket is "
             "present but no browser automation organ is wired to the configured "
@@ -306,7 +360,10 @@ class DaemonConnector(Connector):
                 "endpoint; configure an https endpoint",
                 {"field": "connectors.daemon.endpoint"})
         rel = _daemon_path(path)
-        self.require_approval(decision_id, _effective_kind(kind, "write"))
+        self.require_approval(
+            decision_id, _effective_kind(kind, "write"),
+            target=approval_target("daemon", endpoint=endpoint, path=rel,
+                                   body_sha256=_body_sha256(body)))
         if self.secrets is None:
             raise BlockedError("secret manager not configured", field="secrets")
         token = self.secrets.get_value(env_var)

@@ -3782,7 +3782,38 @@
 
         window.switchTab = switchTab;
         window.__switchTabStub = false;
-        // Brain Settings Actions (persisted to localStorage, key idirector-brain-v1)
+        // Brain Settings Actions: keys vault-first via BrainVault.set;
+        // localStorage holds metadata only ({key:'', keyInVault:name}).
+        function rawStoredKey(lsKey) {
+            try { var raw = JSON.parse(localStorage.getItem(lsKey) || 'null');
+                return (raw && raw.key) ? String(raw.key) : ''; } catch (e) { return ''; }
+        }
+        function preservedPlaintextKey(lsKey, vaultName, seat) {
+            // Pre-migration plaintext is the only copy until vaulting
+            // verifies; preserve it verbatim rather than deleting it,
+            // but never copy a vault-sourced key back to plaintext.
+            var raw = rawStoredKey(lsKey);
+            if (!raw) return '';
+            var vaulted = window.BrainVault ? BrainVault.key(vaultName, seat) : '';
+            return raw === vaulted ? '' : raw;
+        }
+        async function vaultSaveKey(vaultName, seat, typed, lsKey) {
+            var key = String(typed || '').trim();
+            if (!key) key = rawStoredKey(lsKey);
+            if (!key) return { stored: 'none', durable: false, key: '' };
+            if (window.BrainVault && BrainVault.key(vaultName, seat) === key) {
+                return { stored: 'vault', durable: true, key: key };
+            }
+            if (!window.BrainVault || !BrainVault.set) throw new Error('vault-unavailable');
+            var result = await BrainVault.set(vaultName, seat, key);
+            result.key = key;
+            return result;
+        }
+        function vaultStatusSuffix(result) {
+            return result && result.stored === 'session'
+                ? ' Saved for this session only — paste it again after a refresh.'
+                : '';
+        }
         function getBrainConfig() {
             var cfg = null;
             try {
@@ -3796,7 +3827,7 @@
                 // reinterpret that key for another provider.
                 cfg.provider = 'nvidia'; cfg.providerExplicit = false;
                 try { localStorage.removeItem('idirector-deepseek-v1'); } catch (e) {}
-                try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify(cfg)); } catch (e) {}
+                try { var __meta = Object.assign({}, cfg); __meta.key = preservedPlaintextKey(BRAIN_LS_KEY, 'GEMINI_API_KEY', 'Operator'); if (!__meta.key) __meta.keyInVault = 'GEMINI_API_KEY'; localStorage.setItem(BRAIN_LS_KEY, JSON.stringify(__meta)); } catch (e) {}
             }
             // A non-Gemini model name in the Gemini slot (old
             // Default Model options) kills the fallback: the
@@ -3946,6 +3977,7 @@
             // count, or re-save its key under another provider.
             if (own.provider === 'deepseek' || String(own.model || '').indexOf('deepseek/') === 0) {
                 all[name] = { key: '', model: '', provider: '' };
+                try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('BRAIN_API_KEY', name); } catch (e) {}
                 try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
                 return { key: '', model: '' };
             }
@@ -3953,14 +3985,27 @@
             if (!own.key && window.BrainVault) own.key = BrainVault.key('BRAIN_API_KEY', name);
             return own;
         }
-        function saveTeammateBrain(name, key, model) {
+        async function saveTeammateBrain(name, key, model) {
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             var all = getTeammateBrains();
             var m = (model && String(model).indexOf('deepseek/') !== 0 && DEAD_NVIDIA_MODELS.indexOf(model) === -1) ? model : DEFAULT_MODEL;
             if (model && String(model).indexOf('deepseek/') === 0) key = '';
-            if (!String(key || '').trim()) key = (all[name] && all[name].key) || ''; // empty Save keeps saved key; vault-only key stays vault-only
-            all[name] = { key: String(key || '').trim(), model: m, provider: providerForModel(m) };
+            var typed = String(key || '').trim();
+            var existingRaw = (all[name] && all[name].key) || '';
+            var result = { stored: 'none', durable: false };
+            if (typed || existingRaw) {
+                result = await vaultSaveKey('BRAIN_API_KEY', name, typed || existingRaw, TEAMMATE_BRAINS_LS_KEY);
+            }
+            all[name] = { key: '', keyInVault: 'BRAIN_API_KEY', model: m, provider: providerForModel(m) };
             try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
+            return result;
+        }
+        async function clearTeammateBrain(name) {
+            if (window.BrainVault && BrainVault.clear) await BrainVault.clear('BRAIN_API_KEY', name);
+            var all = getTeammateBrains();
+            if (all[name]) { all[name].key = ''; delete all[name].keyInVault; }
+            try { localStorage.setItem(TEAMMATE_BRAINS_LS_KEY, JSON.stringify(all)); } catch (e) {}
+            renderTeammateBrains();
         }
         function teammateKeyStatus(name) {
             if (getTeammateBrain(name).key) return 'own';
@@ -4074,6 +4119,7 @@
                 + '<select id="tm-model-assistant" aria-label="Assistant own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                 + teammateModelOptions(own.model || m.model) + '</select>'
                 + '<button onclick="saveAssistantBrainFromRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
+                + '<button onclick="clearTeammateBrain(\'Assistant\')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Clear</button>'
                 + '<button onclick="testAssistantBrainFromRow()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
         }
         function renderTeammateBrains() {
@@ -4094,16 +4140,21 @@
                     + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
+                    + '<button onclick="clearTeammateBrain(appState.teammates[' + i + '].name)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Clear</button>'
                     + '<button onclick="testTeammateBrainFromRow(' + i + ')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Test</button></div></div>';
             });
             list.innerHTML = assistantBrainRow() + rows.join('');
         }
-        function saveAssistantBrainFromRow() {
+        async function saveAssistantBrainFromRow() {
             var keyEl = document.getElementById('tm-key-assistant');
             var modelEl = document.getElementById('tm-model-assistant');
-            saveTeammateBrain('Assistant', keyEl ? keyEl.value : '', modelEl ? modelEl.value : '');
-            logActivity('Assistant\'s own key saved.', 'success');
-            renderTeammateBrains();
+            try {
+                var result = await saveTeammateBrain('Assistant', keyEl ? keyEl.value : '', modelEl ? modelEl.value : '');
+                logActivity('Assistant\'s own key saved.' + vaultStatusSuffix(result), 'success');
+                renderTeammateBrains();
+            } catch (e) {
+                logActivity('Assistant\'s key was not saved — the secure vault is unavailable. Your typed key stays in the box.', 'error');
+            }
         }
         async function testAssistantBrainFromRow() {
             var statusEl = document.getElementById('tm-status-assistant');
@@ -4115,14 +4166,18 @@
             }
             logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
         }
-        function saveTeammateBrainFromRow(i) {
+        async function saveTeammateBrainFromRow(i) {
             var m = appState.teammates[i];
             if (!m) return;
             var keyEl = document.getElementById('tm-key-' + i);
             var modelEl = document.getElementById('tm-model-' + i);
-            saveTeammateBrain(m.name, keyEl ? keyEl.value : '', modelEl ? modelEl.value : '');
-            logActivity(m.name + '\'s own key saved.', 'success');
-            renderTeammateBrains();
+            try {
+                var result = await saveTeammateBrain(m.name, keyEl ? keyEl.value : '', modelEl ? modelEl.value : '');
+                logActivity(m.name + '\'s own key saved.' + vaultStatusSuffix(result), 'success');
+                renderTeammateBrains();
+            } catch (e) {
+                logActivity(m.name + '\'s key was not saved — the secure vault is unavailable. Your typed key stays in the box.', 'error');
+            }
         }
         async function testTeammateBrainFromRow(i) {
             var m = appState.teammates[i];
@@ -4193,22 +4248,31 @@
             try { if (window.__updateBrainBadge) __updateBrainBadge(); } catch (e) {}
         }
 
-        function saveApiKey() {
-            const key = document.getElementById('brain-api-key').value.trim() || getBrainConfig().key || '';
+        async function saveApiKey() {
+            const typed = document.getElementById('brain-api-key').value.trim();
             const model = document.getElementById('brain-model-select').value || DEFAULT_MODEL;
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: key, model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
+            const statusEl = document.getElementById('brain-status-line');
+            let result;
+            try {
+                result = await vaultSaveKey('GEMINI_API_KEY', 'Operator', typed, BRAIN_LS_KEY);
+            } catch (e) {
+                if (statusEl) statusEl.innerText = 'Key not saved — the secure vault is unavailable. Your typed key stays in the box.';
+                logActivity('Gemini key was not saved: secure vault unavailable.', 'error');
+                return;
+            }
+            const key = result.key || getBrainConfig().key || '';
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', keyInVault: 'GEMINI_API_KEY', model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
             appState.apiKey = key;
             appState.defaultModel = model;
-            const statusEl = document.getElementById('brain-status-line');
-            if (statusEl) statusEl.innerText = key ? 'Gemini backup key saved in this browser.' : 'No key saved in this browser yet.';
+            if (statusEl) statusEl.innerText = key ? ('Gemini backup key saved in this browser.' + vaultStatusSuffix(result)) : 'No key saved in this browser yet.';
             logActivity('Gemini brain configuration saved successfully.', 'success');
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             alert('API Key saved successfully!');
             renderBrainFallbackStatus();
         }
 
-        function clearApiKey() {
-            try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('GEMINI_API_KEY', 'Operator'); } catch (e) {}
+        async function clearApiKey() {
+            try { if (window.BrainVault && BrainVault.clear) await BrainVault.clear('GEMINI_API_KEY', 'Operator'); } catch (e) {}
             const model = document.getElementById('brain-model-select').value || appState.defaultModel || DEFAULT_MODEL;
             try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: '', model: model, provider: getBrainConfig().provider || undefined, providerExplicit: getBrainConfig().providerExplicit ? true : undefined })); } catch (e) {}
             document.getElementById('brain-api-key').value = '';
@@ -4251,7 +4315,7 @@
             if (!/^gemini-[\w.-]+$/i.test(modelVal || '')) modelVal = DEFAULT_MODEL;
             appState.defaultModel = modelVal;
             const brain = getBrainConfig();
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: modelVal, provider: brain.provider || undefined, providerExplicit: brain.providerExplicit ? true : undefined })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: preservedPlaintextKey(BRAIN_LS_KEY, 'GEMINI_API_KEY', 'Operator'), keyInVault: 'GEMINI_API_KEY', model: modelVal, provider: brain.provider || undefined, providerExplicit: brain.providerExplicit ? true : undefined })); } catch (e) {}
             try { loadBrainConfig(); } catch (e) {}
             const statusEl = document.getElementById('brain-status-line');
             if (statusEl && brain.key) statusEl.innerText = 'Gemini backup key saved in this browser.';
@@ -4263,7 +4327,7 @@
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             if (['gemini', 'metamuse', 'nvidia'].indexOf(provider) === -1) provider = 'nvidia';
             var brain = getBrainConfig();
-            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: brain.key || '', model: brain.model || DEFAULT_MODEL, provider: provider, providerExplicit: true })); } catch (e) {}
+            try { localStorage.setItem(BRAIN_LS_KEY, JSON.stringify({ key: preservedPlaintextKey(BRAIN_LS_KEY, 'GEMINI_API_KEY', 'Operator'), keyInVault: 'GEMINI_API_KEY', model: brain.model || DEFAULT_MODEL, provider: provider, providerExplicit: true })); } catch (e) {}
             loadBrainConfig();
             logActivity('Brain provider switched to ' + (provider === 'metamuse' ? 'Meta Muse — optional, paid per use (last resort)' : (provider === 'nvidia' ? 'NVIDIA (free via build.nvidia.com)' : 'Gemini')) + '.' + ((provider !== 'nvidia' && getNvidiaConfig().key) ? ' A saved NVIDIA key still routes the team NVIDIA-first, with Gemini as the overall fallback.' : ''), 'info');
         }
@@ -4420,19 +4484,28 @@
         }
 
         // Meta Muse provider actions (round 23)
-        function saveMetaMuseKey() {
+        async function saveMetaMuseKey() {
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             const mm = getMetaMuseConfig();
-            const key = document.getElementById('metamuse-api-key').value.trim() || mm.key || '';
-            try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: key, model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
+            const typed = document.getElementById('metamuse-api-key').value.trim();
             const statusEl = document.getElementById('metamuse-status-line');
-            if (statusEl) statusEl.innerText = key ? 'Meta own-key saved in this browser (last resort only).' : 'No Meta Muse key saved in this browser yet.';
+            let result;
+            try {
+                result = await vaultSaveKey('METAMUSE_API_KEY', 'Operator', typed, METAMUSE_LS_KEY);
+            } catch (e) {
+                if (statusEl) statusEl.innerText = 'Key not saved — the secure vault is unavailable. Your typed key stays in the box.';
+                logActivity('Meta Muse key was not saved: secure vault unavailable.', 'error');
+                return;
+            }
+            const key = result.key || mm.key || '';
+            try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: '', keyInVault: 'METAMUSE_API_KEY', model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
+            if (statusEl) statusEl.innerText = key ? ('Meta own-key saved in this browser (last resort only).' + vaultStatusSuffix(result)) : 'No Meta Muse key saved in this browser yet.';
             logActivity('Meta Muse brain configuration saved successfully.', 'success');
             alert('Meta Muse key saved successfully!');
             renderBrainFallbackStatus();
         }
-        function clearMetaMuseKey() {
-            try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('METAMUSE_API_KEY', 'Operator'); } catch (e) {}
+        async function clearMetaMuseKey() {
+            try { if (window.BrainVault && BrainVault.clear) await BrainVault.clear('METAMUSE_API_KEY', 'Operator'); } catch (e) {}
             const mm = getMetaMuseConfig();
             try { localStorage.setItem(METAMUSE_LS_KEY, JSON.stringify({ key: '', model: mm.model || METAMUSE_DEFAULT_MODEL })); } catch (e) {}
             document.getElementById('metamuse-api-key').value = '';
@@ -4486,19 +4559,28 @@
         }
 
         // NVIDIA provider actions (round 25)
-        function saveNvidiaKey() {
+        async function saveNvidiaKey() {
             try { localStorage.removeItem('idirector-brain-status-v1'); } catch (e) {}
             const nv = getNvidiaConfig();
-            const key = document.getElementById('nvidia-api-key').value.trim() || nv.key || '';
-            try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: key, model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
+            const typed = document.getElementById('nvidia-api-key').value.trim();
             const statusEl = document.getElementById('nvidia-status-line');
-            if (statusEl) statusEl.innerText = key ? 'NVIDIA key saved in this browser.' : 'No NVIDIA key saved in this browser yet.';
+            let result;
+            try {
+                result = await vaultSaveKey('NVIDIA_API_KEY', 'Operator', typed, NVIDIA_LS_KEY);
+            } catch (e) {
+                if (statusEl) statusEl.innerText = 'Key not saved — the secure vault is unavailable. Your typed key stays in the box.';
+                logActivity('NVIDIA key was not saved: secure vault unavailable.', 'error');
+                return;
+            }
+            const key = result.key || nv.key || '';
+            try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: '', keyInVault: 'NVIDIA_API_KEY', model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
+            if (statusEl) statusEl.innerText = key ? ('NVIDIA key saved in this browser.' + vaultStatusSuffix(result)) : 'No NVIDIA key saved in this browser yet.';
             logActivity('NVIDIA brain configuration saved successfully.', 'success');
             alert('NVIDIA key saved successfully!');
             renderBrainFallbackStatus();
         }
-        function clearNvidiaKey() {
-            try { if (window.BrainVault && BrainVault.clear) BrainVault.clear('NVIDIA_API_KEY', 'Operator'); } catch (e) {}
+        async function clearNvidiaKey() {
+            try { if (window.BrainVault && BrainVault.clear) await BrainVault.clear('NVIDIA_API_KEY', 'Operator'); } catch (e) {}
             const nv = getNvidiaConfig();
             try { localStorage.setItem(NVIDIA_LS_KEY, JSON.stringify({ key: '', model: nv.model || NVIDIA_DEFAULT_MODEL })); } catch (e) {}
             document.getElementById('nvidia-api-key').value = '';

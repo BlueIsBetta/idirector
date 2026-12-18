@@ -1,6 +1,9 @@
 """Envelope validation, manifest validation, prose-only rejection per packet 07."""
 from __future__ import annotations
 from typing import Any
+import base64 as _b64
+import binascii as _binascii
+import hashlib as _hashlib
 
 from .errors import InvalidError, BlockedError
 from .schemas import validate_contract, validate_file_record
@@ -170,11 +173,43 @@ def validate_seat_artifact(content: Any, seat: str,
     want_path = contract.get("path")
     paths: list[str] = []
     for f in files:
-        if not isinstance(f, dict) or not isinstance(f.get("path"), str) \
-                or not isinstance(f.get("content"), str):
+        if not isinstance(f, dict) or not isinstance(f.get("path"), str):
             errors.append("file_record_invalid: each file needs string path and content")
             continue
         paths.append(f["path"].strip())
+        if f.get("encoding") == "base64" or "content_b64" in f:
+            # Binary organ: {path, encoding:"base64", content_b64,
+            # sha256?, bytes?}. Strict decode, size cap, and declared
+            # hash/bytes must match the decoded bytes exactly.
+            raw_b64 = f.get("content_b64")
+            if f.get("encoding") != "base64" or not isinstance(raw_b64, str) or not raw_b64.strip():
+                errors.append(f"binary_record_invalid:{f['path']}")
+                continue
+            try:
+                decoded = _b64.b64decode(raw_b64.strip(), validate=True)
+            except (_binascii.Error, ValueError):
+                errors.append(f"binary_base64_invalid:{f['path']}")
+                continue
+            if not decoded:
+                errors.append(f"file_content_empty:{f['path']}")
+            if len(decoded) > 5_000_000:
+                errors.append(f"binary_too_large:{f['path']}")
+            if f.get("bytes") is not None and f.get("bytes") != len(decoded):
+                errors.append(f"binary_bytes_mismatch:{f['path']}")
+            if f.get("sha256") is not None and f.get("sha256") != _hashlib.sha256(decoded).hexdigest():
+                errors.append(f"binary_sha256_mismatch:{f['path']}")
+            _magic = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8",
+                      ".jpeg": b"\xff\xd8", ".ico": b"\x00\x00\x01\x00",
+                      ".wasm": b"\x00asm"}
+            _ext = "." + f["path"].rsplit(".", 1)[-1].lower() if "." in f["path"] else ""
+            if _ext in _magic and not decoded.startswith(_magic[_ext]):
+                errors.append(f"binary_magic_mismatch:{f['path']}")
+            if _ext in (".exe", ".dll", ".so", ".dylib"):
+                errors.append(f"binary_native_refused:{f['path']}")
+            continue
+        if not isinstance(f.get("content"), str):
+            errors.append("file_record_invalid: each file needs string path and content")
+            continue
         if not f["content"].strip():
             errors.append(f"file_content_empty:{f['path']}")
         cap = contract.get("content_max_words")

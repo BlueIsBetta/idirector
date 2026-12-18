@@ -111,6 +111,9 @@ CREATE TABLE IF NOT EXISTS decisions (
   description TEXT NOT NULL,
   evidence TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'pending',
+  kind TEXT,
+  target TEXT,
+  expires_at REAL,
   created_at TEXT NOT NULL,
   decided_at TEXT,
   decided_by TEXT,
@@ -236,6 +239,13 @@ class Database:
     def _migrate(self) -> None:
         with self._lock:
             self._conn.executescript(MIGRATION_SQL)
+            _cols = {r[1] for r in self._conn.execute(
+                "PRAGMA table_info(decisions)")}
+            for _col, _decl in (("kind", "TEXT"), ("target", "TEXT"),
+                                ("expires_at", "REAL")):
+                if _col not in _cols:
+                    self._conn.execute(
+                        f"ALTER TABLE decisions ADD COLUMN {_col} {_decl}")
             cur = self._conn.execute("SELECT version FROM schema_version")
             row = cur.fetchone()
             if row is None:
@@ -456,39 +466,56 @@ class Database:
     # ---- decisions ----
     def create_decision(self, did: str, title: str, description: str,
                         project_id: str | None = None, task_id: str | None = None,
-                        evidence: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                        evidence: list[dict[str, Any]] | None = None,
+                        kind: str | None = None,
+                        target: dict[str, Any] | None = None,
+                        expires_at: float | None = None) -> dict[str, Any]:
         ts = now_iso()
         with self.transaction() as c:
             c.execute(
-                "INSERT INTO decisions (id,project_id,task_id,title,description,evidence,status,created_at,revision) "
-                "VALUES (?,?,?,?,?,?,?,?,?)",
-                (did, project_id, task_id, title, description, json.dumps(evidence or []), "pending", ts, 0),
+                "INSERT INTO decisions (id,project_id,task_id,title,description,evidence,status,kind,target,expires_at,created_at,revision) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (did, project_id, task_id, title, description,
+                 json.dumps(evidence or []), "pending", kind,
+                 json.dumps(target, sort_keys=True) if target is not None else None,
+                 expires_at, ts, 0),
             )
         return self.get_decision(did)
+
+    @staticmethod
+    def _decision_row(row: Any) -> dict[str, Any]:
+        target = None
+        raw_target = row["target"] if "target" in row.keys() else None
+        if raw_target:
+            try:
+                target = json.loads(raw_target)
+            except (TypeError, ValueError):
+                target = None
+        return {"id": row["id"], "project_id": row["project_id"],
+                "task_id": row["task_id"], "title": row["title"],
+                "description": row["description"],
+                "evidence": json.loads(row["evidence"]),
+                "status": row["status"],
+                "kind": row["kind"] if "kind" in row.keys() else None,
+                "target": target,
+                "expires_at": row["expires_at"] if "expires_at" in row.keys() else None,
+                "created_at": row["created_at"],
+                "decided_at": row["decided_at"],
+                "decided_by": row["decided_by"],
+                "revision": row["revision"]}
 
     def get_decision(self, did: str) -> dict[str, Any]:
         row = self.query_one("SELECT * FROM decisions WHERE id = ?", (did,))
         if row is None:
             raise InvalidError(f"decision not found: {did}")
-        return {"id": row["id"], "project_id": row["project_id"], "task_id": row["task_id"],
-                "title": row["title"], "description": row["description"],
-                "evidence": json.loads(row["evidence"]), "status": row["status"],
-                "created_at": row["created_at"], "decided_at": row["decided_at"],
-                "decided_by": row["decided_by"], "revision": row["revision"]}
+        return self._decision_row(row)
 
     def list_decisions(self, status: str | None = None) -> list[dict[str, Any]]:
         if status:
             rows = self.query("SELECT * FROM decisions WHERE status = ? ORDER BY created_at DESC", (status,))
         else:
             rows = self.query("SELECT * FROM decisions ORDER BY created_at DESC")
-        out = []
-        for r in rows:
-            out.append({"id": r["id"], "project_id": r["project_id"], "task_id": r["task_id"],
-                        "title": r["title"], "description": r["description"],
-                        "evidence": json.loads(r["evidence"]), "status": r["status"],
-                        "created_at": r["created_at"], "decided_at": r["decided_at"],
-                        "decided_by": r["decided_by"], "revision": r["revision"]})
-        return out
+        return [self._decision_row(r) for r in rows]
 
     def decide(self, did: str, actor: str, decision: str) -> dict[str, Any]:
         if decision not in ("approved", "denied"):

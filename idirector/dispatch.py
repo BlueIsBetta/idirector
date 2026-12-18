@@ -1,5 +1,7 @@
 """Project/task lifecycle, queue, claims/leases/heartbeats, parallel team execution orchestration per packet 07."""
 from __future__ import annotations
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -306,18 +308,47 @@ class Dispatcher:
         if isinstance(raw, list):
             for item in raw:
                 if isinstance(item, dict):
-                    pairs.append((item.get("path"), item.get("content")))
+                    pairs.append((item.get("path"), item))
         elif isinstance(raw, dict):
-            pairs.extend(raw.items())
+            pairs.extend((k, {"path": k, "content": v}) for k, v in raw.items())
         elif isinstance(data.get("path"), str) and isinstance(data.get("content"), str):
-            pairs.append((data["path"], data["content"]))
+            pairs.append((data["path"], data))
         files: list[dict[str, Any]] = []
-        for path, file_content in pairs:
+        total = 0
+        for path, item in pairs:
             if not isinstance(path, str) or not path.strip():
                 continue
+            if item.get("encoding") == "base64" or "content_b64" in item:
+                raw_b64 = item.get("content_b64")
+                if item.get("encoding") != "base64" or not isinstance(raw_b64, str):
+                    continue
+                try:
+                    decoded = base64.b64decode(raw_b64.strip(), validate=True)
+                except (binascii.Error, ValueError):
+                    continue
+                if not decoded or len(decoded) > 5_000_000:
+                    continue
+                digest = hashlib.sha256(decoded).hexdigest()
+                if item.get("sha256") is not None and item.get("sha256") != digest:
+                    continue
+                if item.get("bytes") is not None and item.get("bytes") != len(decoded):
+                    continue
+                total += len(decoded)
+                if total > 25_000_000:
+                    break
+                files.append({
+                    "path": path.strip(), "encoding": "base64",
+                    "content_b64": base64.b64encode(decoded).decode("ascii"),
+                    "sha256": digest, "bytes": len(decoded),
+                })
+                continue
+            file_content = item.get("content")
             if not isinstance(file_content, str):
                 continue
             encoded = file_content.encode("utf-8")
+            total += len(encoded)
+            if total > 25_000_000:
+                break
             files.append({
                 "path": path.strip(),
                 "content": file_content,
@@ -392,7 +423,7 @@ class Dispatcher:
                     "(list of {path, content}), checks (non-empty list naming "
                     "verifications performed), summary. artifact must not name "
                     "a file that is not in files. summary must claim only what "
-                    "the file contents support. No prose outside JSON.")
+                    "the file contents support. Binary files use {path, encoding:\"base64\", content_b64, sha256, bytes} with strict base64. No prose outside JSON.")
         # State only the terms the parsed contract actually stated.
         # Inventing a path or file count the objective never ordered
         # prompts seats/verifiers against a spec that does not exist
@@ -436,6 +467,132 @@ class Dispatcher:
                          "contents support.")
         lines.append("checks must be a non-empty list. No prose outside JSON.")
         return " ".join(lines)
+
+    def dispatch_rounds(self, project_id: str, rounds: list[dict[str, Any]],
+                        router: Any, *, actor: str = "Operator",
+                        shared_state_path: str | None = None,
+                        max_workers: int | None = None) -> dict[str, Any]:
+        """Sequenced multi-round dispatch (self-build organ).
+
+        Each round is {objective, seats?, deliverable?, ownership?,
+        supersedes?}: rounds run in order, each a full dispatch_team
+        (parallel seats, verifier, one repair retry, aggregation).
+        ownership maps seat -> allowed path prefixes; an accepted file
+        outside its seat's prefixes is a named conflict, never merged
+        silently. Merged files are tracked path -> sha/seat/round; a
+        later round delivering different bytes at a merged path is a
+        conflict unless that round declares supersedes=True, in which
+        case the replacement is recorded. complete only when every
+        round's aggregation is complete and there are no conflicts.
+        A subset union is labelled subset, never full-team proof.
+        """
+        if actor != "Operator":
+            raise InvalidError("only Operator dispatches the team",
+                               {"field": "actor", "actor": actor})
+        if not isinstance(rounds, list) or not (1 <= len(rounds) <= 12):
+            raise InvalidError("rounds must be a list of 1..12 round objects",
+                               {"field": "rounds"})
+        round_results: list[dict[str, Any]] = []
+        all_artifacts: list[dict[str, Any]] = []
+        merged: dict[str, dict[str, Any]] = {}
+        conflicts: list[dict[str, Any]] = []
+        superseded: list[dict[str, Any]] = []
+        union_seats: set[str] = set()
+        for idx, spec in enumerate(rounds, start=1):
+            if not isinstance(spec, dict) or not str(spec.get("objective") or "").strip():
+                raise InvalidError(f"round {idx} requires a non-empty objective",
+                                   {"field": "rounds", "round": idx})
+            ownership = spec.get("ownership") or {}
+            if not isinstance(ownership, dict):
+                raise InvalidError(f"round {idx} ownership must be an object",
+                                   {"field": "rounds.ownership", "round": idx})
+            state_path = (f"{shared_state_path}.round{idx}"
+                          if shared_state_path else None)
+            result = self.dispatch_team(
+                project_id, str(spec["objective"]), router, actor=actor,
+                seats=spec.get("seats"),
+                deliverable=str(spec.get("deliverable") or "structured artifact"),
+                shared_state_path=state_path, max_workers=max_workers)
+            union_seats.update(result.get("seats") or [])
+            for art in result.get("artifacts", []):
+                art = {**art, "round": idx}
+                all_artifacts.append(art)
+                if art.get("verdict") != "accepted":
+                    continue
+                seat = str(art.get("seat"))
+                prefixes = ownership.get(seat)
+                for f in art.get("files", []):
+                    path = str(f.get("path") or "")
+                    if prefixes is not None and not any(
+                            path == pre or path.startswith(str(pre).rstrip("/") + "/")
+                            for pre in prefixes):
+                        conflicts.append({"round": idx, "seat": seat,
+                                          "path": path,
+                                          "reason": "outside_ownership"})
+                        continue
+                    prior = merged.get(path)
+                    if prior and prior["sha256"] != f.get("sha256"):
+                        if spec.get("supersedes") is True:
+                            superseded.append({"path": path,
+                                               "from_round": prior["round"],
+                                               "to_round": idx,
+                                               "seat": seat})
+                            merged[path] = {"sha256": f.get("sha256"),
+                                            "bytes": f.get("bytes"),
+                                            "seat": seat, "round": idx}
+                        else:
+                            conflicts.append({"round": idx, "seat": seat,
+                                              "path": path,
+                                              "reason": "path_collision",
+                                              "prior_round": prior["round"]})
+                        continue
+                    merged[path] = {"sha256": f.get("sha256"),
+                                    "bytes": f.get("bytes"),
+                                    "seat": seat, "round": idx}
+            round_results.append({
+                "round": idx,
+                "objective": str(spec["objective"]),
+                "seats": result.get("seats"),
+                "dispatch_scope": result.get("dispatch_scope"),
+                "aggregation": result.get("aggregation"),
+                "seat_failures": result.get("seat_failures"),
+            })
+        accepted = sum(1 for a in all_artifacts if a.get("verdict") == "accepted")
+        rounds_complete = all(
+            (r.get("aggregation") or {}).get("complete") for r in round_results)
+        complete = bool(round_results) and rounds_complete and not conflicts
+        all_builders = builder_seats()
+        is_full = union_seats == set(all_builders)
+        aggregation = {
+            "actor": actor, "project_id": project_id,
+            "accepted_count": accepted,
+            "rejected_count": len(all_artifacts) - accepted,
+            "total": len(all_artifacts),
+            "accepted_fraction": f"{accepted}/{len(all_artifacts)}",
+            "complete": complete,
+            "incomplete_seats": sorted({str(a.get("seat")) for a in all_artifacts
+                                        if a.get("verdict") != "accepted"}),
+            "rounds": len(round_results),
+            "conflicts": conflicts, "superseded": superseded,
+            "proseApproved": 0,
+        }
+        self.events.record("operator.multi_round", actor, "project",
+                           project_id, aggregation)
+        return {
+            "project_id": project_id, "mode": "multi_round_team",
+            "dispatch_scope": "multi_round_full_team" if is_full else "multi_round_subset",
+            "is_full_team_dispatch": is_full,
+            "builder_seats_total": len(all_builders),
+            "seats_dispatched": len(union_seats),
+            "seats": sorted(union_seats),
+            "missing_builder_seats": [s for s in all_builders
+                                      if s not in union_seats],
+            "rounds": round_results, "artifacts": all_artifacts,
+            "merged_files": merged, "conflicts": conflicts,
+            "superseded": superseded, "complete": complete,
+            "aggregation": aggregation, "proseApproved": 0,
+        }
+
 
     def dispatch_team(self, project_id: str, objective: str, router: Any, *,
                       actor: str = "Operator", seats: list[str] | None = None,

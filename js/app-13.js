@@ -93,6 +93,15 @@
         { ls: 'idirector-nvidia-v1', name: 'NVIDIA_API_KEY', seat: 'Operator' }
     ];
     var vaultCache = {}; // name/seat -> value, memory only
+    var vaultQueue = Promise.resolve();
+    var sessionDirty = {}; // names saved/cleared this session win boot races
+    function queueVault(fn) {
+        var run = vaultQueue.then(fn, fn);
+        vaultQueue = run.then(function () {}, function () {});
+        return run;
+    }
+    var VAULT_NAMES = { GEMINI_API_KEY: 1, NVIDIA_API_KEY: 1,
+        METAMUSE_API_KEY: 1, BRAIN_API_KEY: 1 };
     var migrationReport = { migrated: [], keptPlaintext: [], at: null };
     async function migrateLegacyBrainKeys() {
         if (!window.AgentFS || !AgentFS.brainVaultRead) return migrationReport;
@@ -101,7 +110,7 @@
         for (var i = 0; i < LEGACY.length; i++) {
             var item = LEGACY[i], raw = null, parsed = null;
             try { raw = localStorage.getItem(item.ls); parsed = raw ? JSON.parse(raw) : null; } catch (e) {}
-            if (!parsed || !parsed.key) continue;
+            if (!parsed || !parsed.key || sessionDirty[item.name]) continue;
             try {
                 await AgentFS.setSecret(item.seat, 'connectors/brain.env', item.name, parsed.key);
                 var back = await AgentFS.brainVaultRead(item.seat, 'connectors/brain.env', item.name);
@@ -127,7 +136,8 @@
             if (tb) {
                 var changed = false;
                 for (var seat in tb) {
-                    if (!tb[seat] || !tb[seat].key) continue;
+                  try {
+                    if (!tb[seat] || !tb[seat].key || sessionDirty[seat + ':BRAIN_API_KEY']) continue;
                     var nm = 'BRAIN_API_KEY';
                     await AgentFS.setSecret(seat, 'connectors/brain.env', nm, tb[seat].key);
                     var back2 = await AgentFS.brainVaultRead(seat, 'connectors/brain.env', nm);
@@ -135,6 +145,9 @@
                     vaultCache[seat + ':' + nm] = tb[seat].key;
                     if (durable) { delete tb[seat].key; tb[seat].keyInVault = nm; changed = true; }
                     migrationReport.migrated.push(seat + ':' + nm);
+                  } catch (e3) {
+                    migrationReport.keptPlaintext.push(seat + ':BRAIN_API_KEY (' + redactText(e3.message) + ')');
+                  }
                 }
                 if (changed) localStorage.setItem('idirector-teammate-brains-v1', JSON.stringify(tb));
             }
@@ -153,6 +166,7 @@
         if (!window.AgentFS || !AgentFS.brainVaultRead) return;
         await AgentFS.ready;
         for (var i = 0; i < LEGACY.length; i++) {
+            if (sessionDirty[LEGACY[i].name]) continue;
             try {
                 var v = await AgentFS.brainVaultRead(LEGACY[i].seat, 'connectors/brain.env', LEGACY[i].name);
                 if (v) vaultCache[LEGACY[i].name] = v;
@@ -161,21 +175,55 @@
         try {
             var seats = AgentFS.seats();
             for (var s = 0; s < seats.length; s++) {
+                if (sessionDirty[seats[s] + ':BRAIN_API_KEY']) continue;
                 var v2 = await AgentFS.brainVaultRead(seats[s], 'connectors/brain.env', 'BRAIN_API_KEY');
                 if (v2) vaultCache[seats[s] + ':BRAIN_API_KEY'] = v2;
             }
         } catch (e) {}
     }
+    function cacheSlot(name, seat) {
+        return (seat && name === 'BRAIN_API_KEY') ? seat + ':' + name : name;
+    }
+    async function setVaultKey(name, seat, value) {
+        // Save-time vaulting organ: verified ciphertext on the durable
+        // backend, session-memory-only (labelled) otherwise. Never
+        // writes plaintext localStorage, never fakes a save.
+        if (!VAULT_NAMES[name]) throw new Error('vault name not allowed');
+        value = String(value || '').trim();
+        if (!value) throw new Error('vault value empty');
+        return queueVault(async function () {
+            if (!window.AgentFS || !AgentFS.setSecret || !AgentFS.brainVaultRead) {
+                throw new Error('vault-unavailable');
+            }
+            await AgentFS.ready;
+            var durable = AgentFS.backend() === 'indexeddb';
+            if (durable) {
+                await AgentFS.setSecret(seat || 'Operator', 'connectors/brain.env', name, value);
+                var back = await AgentFS.brainVaultRead(seat || 'Operator', 'connectors/brain.env', name);
+                if (back !== value) throw new Error('vault round-trip mismatch');
+            }
+            vaultCache[cacheSlot(name, seat)] = value;
+            sessionDirty[cacheSlot(name, seat)] = true;
+            return { stored: durable ? 'vault' : 'session', durable: durable };
+        });
+    }
     async function clearVaultKey(name, seat) {
-        delete vaultCache[name];
-        if (seat) delete vaultCache[seat + ':' + name];
-        if (!window.AgentFS || !AgentFS.setSecret) return false;
-        await AgentFS.ready;
-        await AgentFS.setSecret(seat || 'Operator', 'connectors/brain.env', name, '');
-        return true;
+        return queueVault(async function () {
+            if (window.AgentFS && AgentFS.setSecret && AgentFS.brainVaultRead) {
+                await AgentFS.ready;
+                if (AgentFS.backend() === 'indexeddb') {
+                    await AgentFS.setSecret(seat || 'Operator', 'connectors/brain.env', name, '');
+                    var back = await AgentFS.brainVaultRead(seat || 'Operator', 'connectors/brain.env', name);
+                    if (back) throw new Error('vault clear not verified');
+                }
+            }
+            delete vaultCache[cacheSlot(name, seat)];
+            sessionDirty[cacheSlot(name, seat)] = true;
+            return true;
+        });
     }
     window.BrainVault = { migrate: migrateLegacyBrainKeys, load: loadVaultKeys, key: vaultKey,
-        clear: clearVaultKey,
+        set: setVaultKey, clear: clearVaultKey,
         report: function () { return migrationReport; } };
 
     // ---------- calendar scheduler runner ----------

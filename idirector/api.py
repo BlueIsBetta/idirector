@@ -1,5 +1,7 @@
 """JSON HTTP API and static serving per packet 07. Envelope: ok/data/error."""
 from __future__ import annotations
+import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -266,10 +268,33 @@ def _write_artifacts_source(ctx: AppContext, project_id: str,
                 continue
             if rel == "manifest.json":
                 rel = f"{seat.lower()}/manifest.json"
-            content = f.get("content")
-            if not isinstance(content, str):
+            if f.get("encoding") == "base64" or "content_b64" in f:
+                raw_b64 = f.get("content_b64")
+                if f.get("encoding") != "base64" or not isinstance(raw_b64, str):
+                    conflicts.append({"seat": seat, "path": rel,
+                                      "reason": "binary_record_invalid"})
+                    continue
+                try:
+                    data = base64.b64decode(raw_b64.strip(), validate=True)
+                except (binascii.Error, ValueError):
+                    conflicts.append({"seat": seat, "path": rel,
+                                      "reason": "binary_base64_invalid"})
+                    continue
+                if not data or len(data) > 5_000_000:
+                    conflicts.append({"seat": seat, "path": rel,
+                                      "reason": "binary_size_invalid"})
+                    continue
+                content = None
+            else:
+                content = f.get("content")
+                if not isinstance(content, str):
+                    continue
+                data = content.encode("utf-8")
+            sha = hashlib.sha256(data).hexdigest()
+            if f.get("sha256") is not None and f.get("sha256") != sha:
+                conflicts.append({"seat": seat, "path": rel,
+                                  "reason": "sha256_mismatch"})
                 continue
-            sha = hashlib.sha256(content.encode("utf-8")).hexdigest()
             if rel in seen and seen[rel] != sha:
                 conflicts.append({"seat": seat, "path": rel, "reason": "path_collision"})
                 rel = f"{seat.lower()}/{rel}"
@@ -279,12 +304,13 @@ def _write_artifacts_source(ctx: AppContext, project_id: str,
                 continue
             dest = os.path.join(source_dir, *rel.split("/"))
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with open(dest, "w", encoding="utf-8") as fh:
-                fh.write(content)
+            with open(dest, "wb") as fh:
+                fh.write(data)
             seen[rel] = sha
             owner_map[rel] = seat
             written.append({"path": rel, "seat": seat, "sha256": sha,
-                            "bytes": len(content.encode("utf-8"))})
+                            "bytes": len(data),
+                            "encoding": f.get("encoding") or "utf-8"})
     aggregation_doc = {
         "aggregation": dispatch.get("aggregation"),
         "augmentation": augmentation_info,
@@ -321,7 +347,14 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
     # brain/team work so a refused demo dispatch spends nothing.
     # Licensed dispatch is uncapped. Config/provider refusal above
     # happens first and does not consume a demo slot.
-    demo_cap = ctx.license.reserve_demo_dispatch(pid)
+    rounds = body.get("rounds")
+    if rounds is not None and (not isinstance(rounds, list)
+                               or not (1 <= len(rounds) <= 12)):
+        raise InvalidError("rounds must be a list of 1..12 round objects",
+                           {"field": "rounds"})
+    demo_cap = None
+    for _ in range(len(rounds) if rounds else 1):
+        demo_cap = ctx.license.reserve_demo_dispatch(pid)
     augmentation = _assistant_augmentation(ctx, project)
     ctx.dispatcher.augment(
         pid,
@@ -334,10 +367,16 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
     objective = body.get("objective") or (
         f"{project['director_intent']}\nAugmented spec: "
         + json.dumps(augmentation["augmented_spec"], sort_keys=True)[:4000])
-    dispatch = ctx.dispatcher.dispatch_team(
-        pid, str(objective), ctx.router, actor="Operator", seats=builder_seats(),
-        shared_state_path=((ctx.config.get("l43") or {}).get("shared_state_path")
-                           if isinstance(ctx.config.get("l43"), dict) else None))
+    shared_path = ((ctx.config.get("l43") or {}).get("shared_state_path")
+                   if isinstance(ctx.config.get("l43"), dict) else None)
+    if rounds:
+        dispatch = ctx.dispatcher.dispatch_rounds(
+            pid, rounds, ctx.router, actor="Operator",
+            shared_state_path=shared_path)
+    else:
+        dispatch = ctx.dispatcher.dispatch_team(
+            pid, str(objective), ctx.router, actor="Operator",
+            seats=builder_seats(), shared_state_path=shared_path)
     source_dir, written, owner_map, conflicts = _write_artifacts_source(
         ctx, pid, dispatch, augmentation["info"])
     created = ctx.bundles.create_bundle(
@@ -346,9 +385,14 @@ def _dispatch_project(ctx: AppContext, pid: str, body: dict[str, Any]) -> dict[s
     # (e.g. 2/15 accepted) keeps its bundle for inspection/repair but
     # the project stays in repair, never bundle_ready.
     aggregation = dispatch.get("aggregation") or {}
-    complete = bool(aggregation.get("complete")) and \
-        aggregation.get("accepted_count") == len(builder_seats()) and \
-        aggregation.get("total") == len(builder_seats())
+    if rounds:
+        complete = bool(dispatch.get("complete")) and \
+            bool(dispatch.get("is_full_team_dispatch")) and \
+            not dispatch.get("conflicts")
+    else:
+        complete = bool(aggregation.get("complete")) and \
+            aggregation.get("accepted_count") == len(builder_seats()) and \
+            aggregation.get("total") == len(builder_seats())
     fresh = ctx.db.get_project(pid)
     updated = ctx.db.update_project(
         pid, fresh["revision"],
