@@ -92,7 +92,15 @@
             ]
         };
         function skillsForRole(role) { return (ROLE_SKILLS[role] || []).slice(); }
-        function skillsForTeammate(mate) { if (mate && mate.skills && mate.skills.length) return mate.skills; return skillsForRole(mate ? mate.role : ''); }
+        function skillsForTeammate(mate) {
+            var master = skillsForRole(mate ? mate.role : '');
+            var saved = (mate && mate.skills) || [];
+            if (!master.length) return saved;
+            var seen = {}, out = [];
+            master.forEach(function (sk) { seen[sk.name] = 1; out.push(sk); });
+            saved.forEach(function (sk) { var n = (sk && sk.name) || sk; if (n && !seen[n]) { seen[n] = 1; out.push(typeof sk === 'string' ? { name: sk, desc: '', instructions: '' } : sk); } });
+            return out;
+        }
         function skillByName(role, name) { return skillsForRole(role).find(function (s) { return s.name === name; }) || null; }
         function skillsChips(mate) {
             var sk = skillsForTeammate(mate);
@@ -179,7 +187,7 @@
             try { examples = (typeof appState !== 'undefined' && appState.modelData && appState.modelData.examples) || []; } catch (e) {}
             var ok = 0, n = 0;
             examples.forEach(function (e) {
-                if (!e || e.skill !== skillName) return;
+                if (!e || e.skill !== skillName || e.reward === null) return;
                 if (e.seat ? e.seat === (mate && mate.name) : e.role === (mate && mate.role)) {
                     n++; if (e.ok) ok++;
                 }
@@ -3521,6 +3529,7 @@
             var d = modelData();
             var ok = 0, n = 0;
             d.examples.forEach(function (e) {
+                if (!e || e.reward === null) return;
                 var seatMatch = seat ? (e.seat ? e.seat === seat : e.role === role) : e.role === role;
                 var skillMatch = skill ? e.skill === skill : true;
                 if (seatMatch && skillMatch && e.type === type) { n++; if (e.ok) ok++; }
@@ -3568,7 +3577,14 @@
         }
         function modelRecord(task, mate, ok, attempts) {
             var d = modelData();
-            d.examples.push({ task: task.title, seat: mate ? mate.name : '', role: mate ? mate.role : '', type: dispatchTypeFor(task.title || ''), skill: task.skill || '', brief: task.brief || '', ok: !!ok, reward: ok ? 1 : -1, retries: attempts || 0, time: new Date().toLocaleString() });
+            var review = null;
+            try { review = (appState.reviews || []).filter(function (r) { return r.taskId === task.id; }).pop() || null; } catch (e) {}
+            var reward = null, reviewStatus = review ? review.status : '';
+            if (review && review.status === 'approved' && review.verified === true) reward = 1;
+            else if (review && (review.status === 'rejected' || review.verified === false)) reward = -1;
+            else if (!review) reward = ok ? 1 : -1;
+            if (reward !== null && attempts) reward -= Math.min(0.3, 0.1 * attempts);
+            d.examples.push({ task: task.title, seat: mate ? mate.name : '', role: mate ? mate.role : '', type: dispatchTypeFor(task.title || ''), skill: task.skill || '', brief: String(task.brief || '').slice(0, 500), ok: reward === null ? !!ok : reward > 0, reward: reward, reviewStatus: reviewStatus, verified: review ? review.verified === true : !!ok, retries: attempts || 0, time: new Date().toISOString() });
             if (d.examples.length > 200) d.examples = d.examples.slice(-200);
             modelTrain();
         }
@@ -3581,6 +3597,16 @@
                 if ((p >= 0.5) === !!e.ok) right++;
             });
             return right / d.examples.length;
+        }
+        function modelRoute(order) {
+            var type = dispatchTypeFor(order || '');
+            return (appState.teammates || []).filter(function (m) { return m.name !== 'Operator' && m.name !== 'Assistant'; })
+                .map(function (m) {
+                    var skill = (typeof routeMasterSkill === 'function') ? routeMasterSkill(m, order || '', '') : '';
+                    var rew = (typeof seatSkillReward === 'function' && skill) ? seatSkillReward(m, skill) : { n: 0, bonus: 0 };
+                    var score = routerScore(m.role, type, m.name, skill || null) + (skill ? 0.25 : 0) + rew.bonus * 0.1;
+                    return { seat: m.name, role: m.role, skill: skill, n: rew.n, score: Math.round(score * 1000) / 1000 };
+                }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
         }
         function modelGuidance(order) {
             var d = modelData();
@@ -3626,7 +3652,7 @@
                     rows += '<div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 mb-1"><span class="text-xs text-white">' + esc(role) + ' - ' + type + '</span><span class="text-xs text-indigo-300 font-mono">' + Math.round(routerScore(role, type) * 100) + '% clean (' + n + ')</span></div>';
                 });
             });
-            el.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl mb-4"><h3 class="text-xs font-bold text-white mb-2">Training examples</h3><p class="text-xs text-slate-300">' + d.examples.length + ' dispatches recorded' + (acc === null ? '' : ' - Accuracy on past work: ' + Math.round(acc * 100) + '%') + '</p><p class="text-xs text-slate-300 mt-2">Prediction for the next build: ' + Math.round(pred * 100) + '% chance it runs clean.</p></div>'
+            el.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl mb-4"><h3 class="text-xs font-bold text-white mb-2">Training examples</h3><p class="text-xs text-slate-300">' + d.examples.length + ' dispatches recorded' + (acc === null ? '' : ' - Fit on past work (training): ' + Math.round(acc * 100) + '%') + '</p><p class="text-xs text-slate-300 mt-2">Prediction for the next build: ' + Math.round(pred * 100) + '% chance it runs clean.</p></div>'
                 + '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl mb-4"><h3 class="text-xs font-bold text-white mb-2">Who runs clean</h3>' + (rows || '<p class="text-xs text-slate-500">No examples yet - run a dispatch and the scores appear here.</p>') + '</div>'
                 + '<div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl"><h3 class="text-xs font-bold text-white mb-2">What it learned</h3><p class="text-xs text-slate-300">' + esc(modelLesson()) + '</p><button onclick="modelTrain(); renderModelTab();" class="mt-3 bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Retrain now</button></div>';
         }
@@ -3637,6 +3663,7 @@
             train: modelTrain,
             accuracy: modelAccuracy,
             guidance: modelGuidance,
+            route: modelRoute,
             lesson: modelLesson,
             data: modelData
         };
