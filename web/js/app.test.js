@@ -130,7 +130,8 @@ test("auth session, checkout, bundle download/open wired with CSRF", () => {
   for (const id of ["tab-device", "team-leadership-grid", "auth-bootstrap-input",
                     "auth-sign-in", "checkout-email-input", "checkout-start",
                     "license-key-input", "license-activate",
-                    "bundle-id-input", "bundle-download", "bundle-open"]) {
+                    "project-bundle-id-input", "project-bundle-download", "project-bundle-open",
+                    "settings-bundle-id-input", "settings-bundle-download", "settings-bundle-open"]) {
     assert.ok(html.includes(`id="${id}"`), `missing id: ${id}`);
   }
   assert.ok(html.includes('data-view="device"'), "device view must be reachable by tab");

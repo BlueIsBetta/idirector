@@ -26,6 +26,9 @@
     chatMessages: {},
     currentTeammate: null,
     selectedSeat: null,
+    agentfsSeat: "Devon",
+    currentBundleId: null,
+    providersConfigured: null,
     gateReports: {},
     lastError: null,
   };

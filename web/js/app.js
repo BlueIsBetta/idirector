@@ -7,64 +7,78 @@
 
   // Roster is the same 15 builders + Director/Assistant/Operator per packet 01.
   window.iDirectorRoster = [
-    { name: "Elias", role: "software engineer", skills: ["architecture", "backend", "integration", "exact-match patching"], brain: "Qwen chain + Gemini fallback" },
-    { name: "Clara", role: "software engineer", skills: ["frontend", "state", "contracts", "regression repair"], brain: "Nano Omni chain + Gemini fallback" },
-    { name: "Marcus", role: "software engineer", skills: ["backend", "APIs", "persistence", "deployment preparation"], brain: "Ultra chain + Gemini fallback" },
-    { name: "Finn", role: "software engineer", skills: ["coding", "build systems", "bundle generation", "never audio"], brain: "Qwen chain + Gemini fallback" },
-    { name: "Soren", role: "software engineer", skills: ["systems", "concurrency", "runtime", "performance"], brain: "Qwen chain + Gemini fallback" },
-    { name: "Priya", role: "data analyst", skills: ["data models", "metrics", "evidence analysis", "dataset validation"], brain: "Lightning chain + Gemini fallback" },
-    { name: "Owen", role: "researcher", skills: ["primary-source research", "competitor capability evidence", "unknowns"], brain: "Ultra chain + Gemini fallback" },
-    { name: "Tessa", role: "content and technical writer", skills: ["plain-English documentation", "release notes", "Director-facing explanations"], brain: "Minimax chain + Gemini fallback" },
-    { name: "Maya", role: "product manager", skills: ["specification", "acceptance criteria", "sequencing", "scope control"], brain: "Lightning chain + Gemini fallback" },
-    { name: "Zoe", role: "security lead", skills: ["threat modeling", "secret hygiene", "approval edges", "sandbox policy"], brain: "Ultra chain + Gemini fallback" },
-    { name: "Devon", role: "QA engineer", skills: ["test design", "regression", "negative proof", "evidence verification"], brain: "Laguna chain + Gemini fallback" },
-    { name: "Ivy", role: "designer", skills: ["UX flows", "visual system", "accessibility"], brain: "Nano Omni chain + Gemini fallback" },
-    { name: "Leo", role: "designer", skills: ["interaction design", "responsive layout", "motion"], brain: "Super VL chain + Gemini fallback" },
-    { name: "Aria", role: "designer", skills: ["cinematic UI", "avatars", "visual polish"], brain: "Super VL chain + Gemini fallback" },
-    { name: "Nova", role: "designer", skills: ["3D/design systems", "visual QA", "asset consistency"], brain: "Minimax chain + Gemini fallback" },
+    { name: "Elias", role: "software engineer", skills: ["architecture", "backend", "integration", "exact-match patching"], brain: "Laguna, then Qwen, then Gemini" },
+    { name: "Clara", role: "software engineer", skills: ["frontend", "state", "contracts", "regression repair"], brain: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini" },
+    { name: "Marcus", role: "software engineer", skills: ["backend", "APIs", "persistence", "deployment preparation"], brain: "Nemotron Ultra, then Qwen, then Gemini" },
+    { name: "Finn", role: "software engineer", skills: ["coding", "build systems", "bundle generation", "never audio"], brain: "Qwen, then Laguna, then Gemini" },
+    { name: "Soren", role: "software engineer", skills: ["systems", "concurrency", "runtime", "performance"], brain: "Qwen, then Nemotron 3.5 Super VL, then Gemini" },
+    { name: "Priya", role: "data analyst", skills: ["data models", "metrics", "evidence analysis", "dataset validation"], brain: "Nemotron Lightning, then Nemotron Ultra, then Gemini" },
+    { name: "Owen", role: "researcher", skills: ["primary-source research", "competitor capability evidence", "unknowns"], brain: "Nemotron Ultra, then Nemotron Lightning, then Gemini" },
+    { name: "Tessa", role: "content and technical writer", skills: ["plain-English documentation", "release notes", "Director-facing explanations"], brain: "Minimax, then Nemotron Lightning, then Gemini" },
+    { name: "Maya", role: "product manager", skills: ["specification", "acceptance criteria", "sequencing", "scope control"], brain: "Nemotron Lightning, then Nemotron 3.5 Super VL, then Gemini" },
+    { name: "Zoe", role: "security lead", skills: ["threat modeling", "secret hygiene", "approval edges", "sandbox policy"], brain: "Nemotron Ultra, then Nemotron 3.5 Super VL, then Gemini" },
+    { name: "Devon", role: "QA engineer", skills: ["test design", "regression", "negative proof", "evidence verification"], brain: "Laguna, then Qwen, then Gemini" },
+    { name: "Ivy", role: "designer", skills: ["UX flows", "visual system", "accessibility"], brain: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini" },
+    { name: "Leo", role: "designer", skills: ["interaction design", "responsive layout", "motion"], brain: "Nemotron 3.5 Super VL, then Nemotron Bolt, then Gemini" },
+    { name: "Aria", role: "designer", skills: ["cinematic UI", "avatars", "visual polish"], brain: "Nemotron 3.5 Super VL, then Nemotron Nano Omni, then Gemini" },
+    { name: "Nova", role: "designer", skills: ["3D/design systems", "visual QA", "asset consistency"], brain: "Minimax, then Nemotron Nano Omni, then Gemini" },
   ];
 
   window.iDirectorLeadership = window.iDirectorComponents.LEADERSHIP;
 
+  let lastStateHash = "";
+  function userIsTyping() {
+    const a = document.activeElement;
+    const rootEl = document.getElementById("view-root");
+    return !!(a && rootEl && rootEl.contains(a) &&
+      ["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName));
+  }
   window.iDirectorActions = {
-    async refreshState() {
+    async refreshState(force) {
       if (!api.hasSession()) {
-        S.set({ signedIn: false, lastError: null, tasks: [], decisions: [], reviews: [], events: [] });
-        window.iDirectorViews.render(document.getElementById("view-root"), S.get().view);
+        S.set({ signedIn: false, tasks: [], decisions: [], reviews: [], events: [] });
         updateDirectorLabel();
         return;
       }
       const st = await api.state();
       if (!st.ok) { S.set({ signedIn: api.hasSession(), lastError: st.error }); return; }
-      S.set({ signedIn: true });
-      S.set({
+      const ev = await api.events();
+      const patch = {
+        signedIn: true,
         projects: st.data.projects || [],
         tasks: st.data.tasks || [],
         decisions: st.data.decisions || [],
         reviews: st.data.reviews || [],
         license: st.data.license || { demo: true, director_label: "Director" },
-        lastError: null,
-      });
-      const ev = await api.events();
-      if (ev.ok) S.set({ events: Array.isArray(ev.data) ? ev.data : (ev.data && Array.isArray(ev.data.events) ? ev.data.events : []) });
-      window.iDirectorViews.render(document.getElementById("view-root"), S.get().view);
+        providersConfigured: st.data.providers_configured || null,
+        events: ev.ok ? (Array.isArray(ev.data) ? ev.data : (ev.data && Array.isArray(ev.data.events) ? ev.data.events : [])) : S.get().events,
+      };
+      const hash = JSON.stringify(patch);
+      S.set(patch);
       updateDirectorLabel();
+      // Poll must never wipe typing, focus, or a seat/bundle selection:
+      // re-render only when server data actually changed and the
+      // Director is not mid-edit. Explicit actions pass force=true.
+      if ((force || hash !== lastStateHash) && !userIsTyping()) {
+        window.iDirectorViews.render(document.getElementById("view-root"), S.get().view);
+      }
+      lastStateHash = hash;
     },
     async approveDecision(id) {
       const r = await api.approveDecision(id);
       if (!r.ok) S.set({ lastError: r.error });
-      window.iDirectorActions.refreshState();
+      await window.iDirectorActions.refreshState(true);
     },
     async denyDecision(id) {
       const r = await api.denyDecision(id);
       if (!r.ok) S.set({ lastError: r.error });
-      window.iDirectorActions.refreshState();
+      await window.iDirectorActions.refreshState(true);
     },
     async signIn(bootstrapCode) {
       const r = await api.createSession(bootstrapCode);
       if (!r.ok) { S.set({ signedIn: false, lastError: r.error }); return r; }
       S.set({ signedIn: true, lastError: null });
-      await window.iDirectorActions.refreshState();
+      await window.iDirectorActions.refreshState(true);
       return r;
     },
     signOut() {
@@ -81,17 +95,17 @@
     async activateLicense(key) {
       const r = await api.activateLicense(key);
       if (!r.ok) S.set({ lastError: r.error });
-      else await window.iDirectorActions.refreshState();
+      else await window.iDirectorActions.refreshState(true);
       return r;
     },
     async downloadBundle(id) {
       const r = await api.downloadBundle(id);
-      S.set({ bundleResult: r.ok ? r.data : null, lastError: r.ok ? null : r.error });
+      S.set({ bundleResult: r.ok ? r.data : null, currentBundleId: id, lastError: r.ok ? null : r.error });
       return r;
     },
     async openBundle(id) {
       const r = await api.openBundle(id);
-      S.set({ bundleResult: r.ok ? r.data : null, lastError: r.ok ? null : r.error });
+      S.set({ bundleResult: r.ok ? r.data : null, currentBundleId: id, lastError: r.ok ? null : r.error });
       return r;
     },
     async openDeviceView(kind) {
@@ -149,7 +163,11 @@
     wireTabs();
     checkBackend();
     wireDeviceModal();
-    const initial = S.restoreView();
+    let initial = S.restoreView();
+    try {
+      const asked = new URLSearchParams(location.search).get("view");
+      if (asked && S.viewNames.includes(asked)) { initial = asked; S.setView(asked); }
+    } catch (e) {}
     document.querySelectorAll(".tabs button").forEach(b => {
       b.setAttribute("aria-selected", b.getAttribute("data-view") === initial ? "true" : "false");
     });

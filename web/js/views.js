@@ -36,7 +36,7 @@
     if (typeof v === "boolean") return v ? "yes" : "no";
     return String(v);
   }
-  const HIDDEN_KEYS = /^(id|.*_id|sha256|hash|token|secret|key|created_at|updated_at)$/i;
+  const HIDDEN_KEYS = /^(id|.*_id|.*sha256|.*hash|fingerprint|token|secret|key|created_at|updated_at)$/i;
   function prettyJson(node, data) {
     // Plain English only: summary + readable rows. Raw JSON / IDs / hashes
     // never render on a buyer page.
@@ -62,8 +62,8 @@
   }
   // Seat brain labels: human names, never secret values.
   const SEAT_BRAINS = {
-    Director: "You decide", Assistant: "Nemotron 3.5 Super VL, then Lightning, then Gemini",
-    Operator: "Nemotron 3.5 Super VL, then Ultra, then Gemini",
+    Director: "You decide", Assistant: "Nemotron 3.5 Super VL, then Nemotron Lightning, then Gemini",
+    Operator: "Nemotron 3.5 Super VL, then Nemotron Ultra, then Gemini",
     Finn: "Qwen, then Laguna, then Gemini", Elias: "Laguna, then Qwen, then Gemini",
     Clara: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini",
     Marcus: "Nemotron Ultra, then Qwen, then Gemini", Soren: "Qwen, then Nemotron 3.5 Super VL, then Gemini",
@@ -71,9 +71,21 @@
     Zoe: "Nemotron Ultra, then Nemotron 3.5 Super VL, then Gemini", Devon: "Laguna, then Qwen, then Gemini",
     Ivy: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini",
     Leo: "Nemotron 3.5 Super VL, then Nemotron Bolt, then Gemini", Aria: "Nemotron 3.5 Super VL, then Nemotron Nano Omni, then Gemini",
-    Nova: "Minimax, then Nano Omni, then Gemini", Priya: "Nemotron Lightning, then Nemotron Ultra, then Gemini",
+    Nova: "Minimax, then Nemotron Nano Omni, then Gemini", Priya: "Nemotron Lightning, then Nemotron Ultra, then Gemini",
     Owen: "Nemotron Ultra, then Nemotron Lightning, then Gemini", Tessa: "Minimax, then Nemotron Lightning, then Gemini",
   };
+  function brainChain(name) {
+    const chain = SEAT_BRAINS[name];
+    if (!chain || name === "Director") {
+      return el("div", { class: "brain-chain" }, [
+        el("span", { class: "brain-step", text: "You decide — no brain key needed" })]);
+    }
+    const labels = ["Primary", "Secondary", "Fallback", "Optional"];
+    const steps = chain.split(", then ").concat(["your own key (optional, last)"]);
+    return el("div", { class: "brain-chain" }, steps.map((s, i) =>
+      el("span", { class: "brain-step" }, [
+        el("b", { text: labels[i] || "Then" }), el("span", { text: s })])));
+  }
   function seatBrainRows() {
     const everyone = (window.iDirectorLeadership || []).concat(window.iDirectorRoster || []);
     return everyone.map(seat => el("li", {}, [
@@ -82,8 +94,12 @@
         el("strong", { text: seat.name }),
         el("span", { class: "muted", text: seat.role }),
       ]),
-      el("div", { class: "muted", text: "Brain: " + (SEAT_BRAINS[seat.name] || "NVIDIA primary, NVIDIA secondary, Gemini fallback") }),
+      brainChain(seat.name),
     ]));
+  }
+  function goToView(view) {
+    const tab = document.getElementById("tab-" + view);
+    if (tab) tab.click();
   }
 
   function bucketOf(status) {
@@ -335,8 +351,21 @@
     };
     fillModels();
     providerSel.disabled = true; modelSel.disabled = true;
-    status.textContent = "Chain: NVIDIA primary, then NVIDIA secondary, then Gemini catches every seat, then your own key. Keys live inside iDIRECTOR; values are never displayed.";
-    providerSel.onchange = fillModels;
+    providerSel.setAttribute("aria-label", "Provider chain (display only)");
+    modelSel.setAttribute("aria-label", "Models in the chain (display only)");
+    clear(status);
+    const pc = st.providersConfigured;
+    const pcText = pc && typeof pc === "object"
+      ? Object.entries(pc).map(([k, v]) => k + ": " + (v ? "configured" : "not configured")).join(" · ")
+      : "Provider status shows here once the studio backend answers.";
+    status.appendChild(el("strong", { text: "Shared chain, a brain per seat. " }));
+    status.appendChild(el("span", { text: "Keys live inside iDIRECTOR; values are never displayed. " + pcText }));
+    status.appendChild(el("div", { class: "chain-steps" }, [
+      el("span", { class: "brain-step" }, [el("b", { text: "1" }), el("span", { text: "NVIDIA primary (seat brain)" })]),
+      el("span", { class: "brain-step" }, [el("b", { text: "2" }), el("span", { text: "NVIDIA secondary" })]),
+      el("span", { class: "brain-step" }, [el("b", { text: "3" }), el("span", { text: "Gemini catches every seat" })]),
+      el("span", { class: "brain-step" }, [el("b", { text: "4" }), el("span", { text: "Your own key (optional, last)" })]),
+    ]));
     const seatList = root.querySelector("#brain-seat-list");
     if (seatList) for (const row of seatBrainRows()) seatList.appendChild(row);
   }
@@ -391,16 +420,25 @@
         ])]));
       }
     }
+    const connected = channels.filter(c => c && c.connected);
     const msgs = root.querySelector("#channel-messages");
     clear(msgs);
-    msgs.appendChild(emptyState("Maya", channels.length
+    msgs.appendChild(emptyState("Maya", connected.length
       ? "Pick a connected channel and its messages land here."
       : "No channels connected yet. The team only talks outside when you connect one — nothing is sent anywhere until then."));
     const input = root.querySelector("#channel-input");
     const send = root.querySelector("#channel-send");
-    if (send) send.onclick = () => {
+    if (!connected.length) {
+      input.disabled = true;
+      input.placeholder = "Connect a channel first — then messages can be sent from here.";
+      send.disabled = true;
+      send.textContent = "Connect a channel first";
+      const go = el("button", { class: "primary go-settings", text: "Open Settings" });
+      go.onclick = () => goToView("settings");
+      msgs.appendChild(go);
+    } else if (send) send.onclick = () => {
       if (!input.value.trim()) { showFieldError(root, "channel-error", "Write the channel message first."); input.focus(); return; }
-      showFieldError(root, "channel-error", "No channel is connected yet, so nothing was sent.");
+      showFieldError(root, "channel-error", "Channel sending opens with the hosted backend — nothing was sent.");
     };
   }
 
@@ -451,6 +489,12 @@
     clear(panel);
     panel.appendChild(el("strong", { text: "One shared chain, a brain per seat. " }));
     panel.appendChild(el("span", { text: "Assistant and Operator think with Nemotron 3.5 Super VL. Every builder has a role-matched NVIDIA primary and secondary. Gemini catches any seat when NVIDIA fails. Your own key is optional and last. Secret values are never rendered." }));
+    panel.appendChild(el("div", { class: "chain-steps" }, [
+      el("span", { class: "brain-step" }, [el("b", { text: "Primary" }), el("span", { text: "Seat brain (NVIDIA)" })]),
+      el("span", { class: "brain-step" }, [el("b", { text: "Secondary" }), el("span", { text: "Seat backup (NVIDIA)" })]),
+      el("span", { class: "brain-step" }, [el("b", { text: "Fallback" }), el("span", { text: "Gemini, every seat" })]),
+      el("span", { class: "brain-step" }, [el("b", { text: "Optional" }), el("span", { text: "Your own key, last" })]),
+    ]));
     const list = root.querySelector("#model-seat-list");
     if (list) for (const row of seatBrainRows()) list.appendChild(row);
   }
@@ -521,62 +565,87 @@
       S.set({ currentProjectId: created.data.id });
       window.iDirectorActions.refreshState();
     };
-    wireBundlePanel(root);
+    wireBundlePanel(root, "project");
   }
 
-  function wireBundlePanel(root) {
-    const input = root.querySelector("#bundle-id-input");
-    const dl = root.querySelector("#bundle-download");
-    const op = root.querySelector("#bundle-open");
-    const out = root.querySelector("#bundle-result");
+  function wireBundlePanel(root, prefix) {
+    const input = root.querySelector("#" + prefix + "-bundle-id-input");
+    const dl = root.querySelector("#" + prefix + "-bundle-download");
+    const op = root.querySelector("#" + prefix + "-bundle-open");
+    const out = root.querySelector("#" + prefix + "-bundle-result");
     if (!input || !dl || !op) return;
     const st = S.get();
     if (st.currentBundleId) input.value = st.currentBundleId;
     const show = (r, verb) => {
       clear(out);
       if (r.ok) {
+        const run = (r.data && r.data.run) || {};
+        const ran = verb !== "Open" || run.ran === true;
         out.appendChild(el("div", { class: "verdict-line" }, [
           avatarPortrait("Finn", "avatar-sm"),
-          el("strong", { text: verb + " worked. " }),
-          statusBadge("PASS"),
+          el("strong", { text: verb + (ran ? " worked. " : " extracted your build. ") }),
+          statusBadge(ran ? "PASS" : "BLOCKED"),
         ]));
-        prettyJson(out, r.data);
+        if (verb === "Open" && run.url && /^https?:\/\//.test(run.url)) {
+          const link = el("a", { href: run.url, class: "primary open-build-link",
+            text: "Open your build", target: "_blank", rel: "noopener" });
+          out.appendChild(el("div", { class: "row-buttons", style: "margin-top:10px;" }, [link]));
+        } else if (verb === "Open") {
+          out.appendChild(el("p", { class: "muted",
+            text: "Extracted only — this bundle has no running preview to open. Download the ZIP to keep the files." }));
+        }
+        const detail = el("div", {});
+        prettyJson(detail, r.data);
+        out.appendChild(detail);
       } else {
-        showFieldError(root, "bundle-error", plainError(r.error));
-        out.appendChild(errorCard(r.error));
+        showFieldError(root, prefix + "-bundle-error", plainError(r.error));
       }
     };
     const needId = () => {
-      showFieldError(root, "bundle-error", "Paste the bundle id from your delivery first. Demo download and open need an active license.");
+      showFieldError(root, prefix + "-bundle-error", "Paste the bundle id from your delivery first. Demo download and open need an active license.");
       input.focus();
     };
     dl.onclick = async () => {
       if (!input.value.trim()) return needId();
-      showFieldError(root, "bundle-error", "");
+      showFieldError(root, prefix + "-bundle-error", "");
       dl.disabled = true;
       show(await window.iDirectorActions.downloadBundle(input.value.trim()), "Download");
       dl.disabled = false;
     };
     op.onclick = async () => {
       if (!input.value.trim()) return needId();
-      showFieldError(root, "bundle-error", "");
+      showFieldError(root, prefix + "-bundle-error", "");
       op.disabled = true;
       show(await window.iDirectorActions.openBundle(input.value.trim()), "Open");
       op.disabled = false;
     };
+    input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); op.click(); } };
   }
 
   function renderDecisions(root) {
     mount(root, "tpl-decisions");
     const st = S.get();
-    const pending = (st.decisions || []).filter(d => d.status === "pending");
+    const all = st.decisions || [];
+    const pending = all.filter(d => d.status === "pending");
+    const decided = all.filter(d => d.status !== "pending");
     root.querySelector("#decisions-badge").textContent = String(pending.length);
     const list = root.querySelector("#decisions-list");
-    if (!pending.length) {
-      list.appendChild(emptyState("Director", "No pending decisions. When the team needs your OK, it waits here in the Approval Chair."));
+    if (!st.signedIn) {
+      list.appendChild(emptyState("Director",
+        "Sign in as Director to see decisions waiting in the Approval Chair. Nothing ships without your OK."));
+      const go = el("button", { class: "primary go-settings", text: "Open Settings to sign in" });
+      go.onclick = () => goToView("settings");
+      list.appendChild(el("li", { class: "empty-state" }, [go]));
       return;
     }
+    if (!pending.length) {
+      list.appendChild(emptyState("Director", "No pending decisions. When the team needs your OK, it waits here in the Approval Chair."));
+    }
     for (const d of pending) list.appendChild(decisionItem(d));
+    if (decided.length) {
+      list.appendChild(el("li", {}, [el("strong", { text: "Decided" })]));
+      for (const d of decided.slice(-20).reverse()) list.appendChild(decisionItem(d));
+    }
   }
 
   function renderSettings(root) {
@@ -632,46 +701,75 @@
     };
     const licState = root.querySelector("#license-state");
     licState.textContent = st.license && !st.license.demo ? "License active." : "Demo: download and open need an active license.";
-    wireBundlePanel(root);
+    wireBundlePanel(root, "settings");
   }
 
   function renderAgentFS(root) {
     mount(root, "tpl-agentfs");
     const body = root.querySelector("#agentfs-body");
-    const seats = (window.iDirectorLeadership || []).concat(window.iDirectorRoster || []).map(s => s.name);
+    const seats = (window.iDirectorLeadership || []).concat(window.iDirectorRoster || [])
+      .map(s => s.name).filter(n => n !== "Director");
     const sel = root.querySelector("#agentfs-seat-select") || el("select", {});
     for (const s of seats) sel.appendChild(el("option", { value: s, text: s }));
-    sel.value = "Devon";
+    sel.value = seats.includes(S.get().agentfsSeat) ? S.get().agentfsSeat : "Devon";
+    let requestToken = 0;
     const load = async () => {
+      const token = ++requestToken;
+      const seat = sel.value;
+      S.set({ agentfsSeat: seat });
       clear(body);
       body.appendChild(el("div", { class: "verdict-line" }, [
-        avatarPortrait(sel.value, "avatar-md"),
-        el("strong", { text: sel.value + "'s files" }),
+        avatarPortrait(seat, "avatar-md"),
+        el("strong", { text: seat + "'s files" }),
+        el("span", { class: "muted", text: SEAT_BRAINS[seat] || "" }),
       ]));
       if (!api.hasSession || !api.hasSession()) {
-        body.appendChild(el("p", { class: "muted", text: "Sign in as Director (Settings) to see teammate files." }));
+        body.appendChild(el("p", { class: "muted",
+          text: "Sign in as Director to see teammate files. Each teammate keeps their own files, seat by seat." }));
+        const go = el("button", { class: "primary go-settings", text: "Open Settings to sign in" });
+        go.onclick = () => goToView("settings");
+        body.appendChild(go);
         return;
       }
-      const r = await api.agentfs(sel.value);
-      if (r.ok) {
-        const files = (r.data && (r.data.files || r.data.entries)) || [];
-        if (Array.isArray(files) && !files.length) {
-          body.appendChild(el("p", { class: "muted", text: sel.value + " has no files yet. Delivered work lands here." }));
-        } else if (Array.isArray(files)) {
-          for (const f of files) {
-            const name = typeof f === "string" ? f : (f.name || f.path || "file");
-            const size = (f && typeof f === "object" && f.size) ? Math.max(1, Math.round(f.size / 1024)) + " KB" : "";
-            body.appendChild(el("div", { class: "file-row" }, [
-              el("strong", { text: String(name).split("/").pop() }),
-              el("span", { class: "fsize", text: size }),
-            ]));
-          }
-        } else {
-          body.appendChild(el("p", { class: "muted", text: "Files are recorded for " + sel.value + "." }));
-        }
-      } else {
-        body.appendChild(errorCard(r.error));
+      body.appendChild(el("p", { class: "muted", text: "Loading " + seat + "'s files…" }));
+      const r = await api.agentfs(seat);
+      if (token !== requestToken) return; // stale response, newer seat chosen
+      clear(body);
+      body.appendChild(el("div", { class: "verdict-line" }, [
+        avatarPortrait(seat, "avatar-md"),
+        el("strong", { text: seat + "'s files" }),
+      ]));
+      if (!r.ok) { body.appendChild(errorCard(r.error)); return; }
+      const files = (r.data && (r.data.files || r.data.entries)) || [];
+      if (!Array.isArray(files) || !files.length) {
+        const ul = el("ul", { class: "list" });
+        ul.appendChild(emptyState(seat, seat + " has no files yet. Delivered work lands here."));
+        body.appendChild(ul);
+        return;
       }
+      body.appendChild(el("p", { class: "muted", text: files.length + " file(s). Tap a file to preview it." }));
+      const preview = el("div", { class: "card file-preview", hidden: true });
+      for (const f of files) {
+        const isObj = f && typeof f === "object";
+        const path = isObj ? (f.path || f.name || "file") : String(f);
+        const content = isObj && typeof f.content === "string" ? f.content : "";
+        const bytes = isObj && f.size ? f.size : content.length;
+        const size = bytes ? Math.max(1, Math.round(bytes / 1024)) + " KB" : "";
+        const row = el("button", { class: "file-row file-open" }, [
+          el("strong", { text: path }),
+          el("span", { class: "fsize", text: size }),
+        ]);
+        row.onclick = () => {
+          clear(preview);
+          preview.hidden = false;
+          preview.appendChild(el("strong", { text: path }));
+          preview.appendChild(el("pre", { class: "terminal",
+            text: content ? content.slice(0, 20000) : "No preview text for this file." }));
+          preview.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        };
+        body.appendChild(row);
+      }
+      body.appendChild(preview);
     };
     sel.onchange = load;
     load();

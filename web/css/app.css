@@ -187,3 +187,104 @@ html{scroll-padding-top:76px}
 .board .col li{overflow-wrap:anywhere}
 .board .col li .owner-line{flex-wrap:wrap}
 .seat-brain-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+
+/* ===== Fix3: narrow column / black void / sticky portrait / responsive ===== */
+html,body{overflow-x:clip}
+body{background:radial-gradient(1200px 620px at 6% -10%,rgba(46,155,255,.34),transparent 62%),radial-gradient(1000px 560px at 106% 2%,rgba(255,180,84,.16),transparent 58%),radial-gradient(900px 700px at 50% 115%,rgba(47,107,255,.20),transparent 65%),linear-gradient(180deg,#12315F 0%,#0B1D3A 420px,#0D2347 100%);background-attachment:fixed}
+.view-root,.footer-note{max-width:1440px;width:100%}
+.demo-banner,.backend-banner{max-width:1400px;width:calc(100% - 40px)}
+.view-root{padding:22px clamp(12px,2.5vw,36px) 34px}
+.footer-note{padding-bottom:26px}
+/* Never an invisible/black void while entrance animation runs */
+@keyframes pixarRise{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:none}}
+.view,.pixar-hero,.hero-cast figure,.pixar-approval,.list li,.grid .seat,.board .col li,.messages .msg,.demo-banner{animation-duration:.28s;animation-delay:0s!important}
+/* Sticky header: compact on desktop, portrait never sticks over content on phones */
+.topbar{gap:12px;padding:8px 16px}
+.brand{flex:none;min-width:0}
+.brand-avatar{width:42px;height:42px;flex:none}
+.tabs{flex:1 1 auto;min-width:0;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:2px}
+.tabs button{flex:none;white-space:nowrap}
+@media(max-width:900px){
+  .topbar{position:static;max-height:none;flex-wrap:wrap;padding:10px 12px 8px}
+  .brand-avatar{width:36px;height:36px}
+  .brand-name{font-size:20px}
+  .brand-sub{display:none}
+  .tabs{order:3;flex-basis:100%;margin-left:0}
+  html{scroll-padding-top:12px}
+}
+/* Hero cast: nameplate above portrait, all six always on screen */
+.hero-cast{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;justify-items:center;margin-top:-18px;padding:0 10px}
+.hero-cast figure{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;width:100%}
+.hero-cast .nameplate{order:-1;display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero-cast img{width:clamp(54px,7vw,92px);height:clamp(54px,7vw,92px)}
+.hero-cast .roleplate{margin-top:0}
+@media(max-width:640px){.hero-cast{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:-10px}.hero-cast img{width:64px;height:64px}}
+/* Wider working column, no squeezed rails */
+.split{grid-template-columns:minmax(250px,330px) minmax(0,1fr)}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr))}
+.board{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:860px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.board{grid-template-columns:minmax(0,1fr)}}
+.counts .stat{min-width:0;flex:1 1 118px}
+.card input[type="email"],.card input[type="password"],.card input[type="text"]{max-width:760px}
+#agentfs-seat-select{max-width:760px}
+/* Empty states fill their card instead of floating in a void */
+.list li.empty-state,.empty-state{max-width:none;width:100%;margin:0;list-style:none}
+.messages{min-height:0}
+.messages li{list-style:none}
+.messages .empty-state{padding:18px 14px}
+#decisions-list,#reviews-list,#recurring-list{min-height:0}
+.pixar-approval{min-height:104px}
+/* Seat brains: readable chain steps */
+.seat-brain-grid{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
+.brain-chain{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.brain-step{background:var(--mist);color:var(--navy);border:1px solid var(--mist-2);border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800}
+.brain-step b{color:var(--accent-deep);text-transform:uppercase;letter-spacing:.05em;font-size:10px;margin-right:5px}
+.chain-steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.chain-steps .brain-step{font-size:13px;padding:7px 14px}
+/* Channels */
+.channel-row .muted{margin-left:auto}
+#channel-list li{padding:12px 14px}
+.conversation{min-width:0}
+/* Bundle Open/Download: equal, obvious actions */
+.row-buttons button{flex:1 1 180px}
+[id$="-bundle-open"]{background:var(--navy);color:#fff;border:2px solid var(--navy)}
+[id$="-bundle-open"]:hover{background:var(--navy-3)}
+[id$="-bundle-result"]:not(:empty){display:block;margin-top:12px}
+/* Files */
+#agentfs-body{min-height:190px}
+.file-row{flex-wrap:wrap}
+.go-settings{margin-top:12px}
+/* View hero stays a banner on phones, not a tall portrait column */
+@media(max-width:860px){
+  .view-hero{flex-direction:row;text-align:left;padding:14px 16px;gap:14px}
+  .view-hero img.hero-face{width:72px;height:72px}
+  .view-hero .hero-copy{min-width:0}
+  .view-hero .hero-copy p{margin:0;font-size:14px}
+  .view h1{font-size:clamp(24px,7vw,34px)}
+  .pixar-approval{flex-direction:row;text-align:left;flex-wrap:wrap}
+  .pixar-approval button{margin-left:auto}
+}
+@media(max-width:520px){
+  .view-root{padding:14px 10px 30px}
+  .demo-banner,.backend-banner{width:calc(100% - 20px);border-radius:18px}
+  .card{padding:16px 14px}
+  .record-rows .rrow{flex-direction:column;gap:0}
+  .record-rows .rkey{min-width:0}
+  .activity-row .when{margin-left:0}
+  .row-buttons button{flex-basis:100%}
+  button.primary{align-self:stretch;text-align:center}
+}
+
+.open-build-link{display:inline-block;background:var(--accent-deep);color:#fff;border-radius:999px;padding:13px 28px;font-family:var(--display);font-weight:900;text-decoration:none}
+.decision-evidence{margin-top:8px;background:var(--mist);border-radius:14px;padding:10px 14px;font-size:14px}
+.file-open{width:100%;text-align:left;background:transparent;color:var(--ink);border:none;border-bottom:1px solid var(--mist);border-radius:0;cursor:pointer}
+.file-preview{margin-top:12px;box-shadow:none;border:1px solid var(--mist)}
+[id$="-bundle-result"]:empty,#checkout-result:empty{display:none}
+.tabs button{transition:transform .16s ease}
+@media(max-width:900px){
+  .pixar-approval{flex-wrap:nowrap;align-items:center}
+  .pixar-approval img{width:64px;height:64px}
+  .pixar-approval .badge{margin-left:auto;align-self:flex-start}
+}

@@ -53,8 +53,8 @@
   };
   const LEADERSHIP = [
     { name: "Director", role: "Directs the team in plain words", skills: ["intent", "decisions", "approval"], brain: "You decide" },
-    { name: "Assistant", role: "Translates intent and flags unknowns", skills: ["translation", "clarifying", "plain English"], brain: "Nemotron 3.5 Super VL, then Lightning, then Gemini" },
-    { name: "Operator", role: "Distributes work and aggregates proof", skills: ["dispatch", "aggregation", "gates"], brain: "Nemotron 3.5 Super VL, then Ultra, then Gemini" },
+    { name: "Assistant", role: "Translates intent and flags unknowns", skills: ["translation", "clarifying", "plain English"], brain: "Nemotron 3.5 Super VL, then Nemotron Lightning, then Gemini" },
+    { name: "Operator", role: "Distributes work and aggregates proof", skills: ["dispatch", "aggregation", "gates"], brain: "Nemotron 3.5 Super VL, then Nemotron Ultra, then Gemini" },
   ];
 
   function escapeXml(v) {
@@ -176,17 +176,47 @@
     const li = el("li", {}, [
       el("div", { class: "verdict-line" }, [
         avatarPortrait("Director", "avatar-sm"),
-        el("strong", { text: d.title }),
+        el("strong", { text: d.title || "Decision" }),
         statusBadge(d.status),
       ]),
       el("div", { class: "muted", text: d.description || "" }),
     ]);
+    // Evidence on screen before the Director approves — never blind.
+    const ev = d.evidence;
+    const evText = typeof ev === "string" ? ev
+      : ev && typeof ev === "object"
+        ? [ev.verdict, ev.score != null ? "score " + ev.score + "/100" : "",
+           ev.works ? "Works: " + ev.works : "", ev.improve ? "Improve: " + ev.improve : "",
+           ev.summary || ""].filter(Boolean).join(" · ")
+        : "";
+    if (evText) li.appendChild(el("div", { class: "decision-evidence" }, [
+      el("strong", { text: "Evidence: " }), el("span", { text: evText }),
+    ]));
+    const when = d.created_at ? new Date(d.created_at) : null;
+    if (when && !isNaN(when)) li.appendChild(el("div", { class: "muted",
+      text: "Waiting since " + when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) }));
     if (d.status === "pending") {
-      const approveBtn = el("button", { class: "primary", text: "Approve",
-        onclick: () => window.iDirectorActions.approveDecision(d.id) });
-      const denyBtn = el("button", { text: "Deny",
-        onclick: () => window.iDirectorActions.denyDecision(d.id) });
-      li.appendChild(el("div", { style: "display:flex; gap:6px; margin-top:6px;" }, [approveBtn, denyBtn]));
+      const note = el("p", { class: "field-error", role: "alert" });
+      const approveBtn = el("button", { class: "primary", text: "Approve" });
+      const denyBtn = el("button", { text: "Deny" });
+      const act = async (label) => {
+        approveBtn.disabled = true; denyBtn.disabled = true;
+        approveBtn.textContent = label === "Approve" ? "Working…" : "Approve";
+        denyBtn.textContent = label === "Deny" ? "Working…" : "Deny";
+        await (label === "Approve" ? window.iDirectorActions.approveDecision(d.id)
+          : window.iDirectorActions.denyDecision(d.id));
+        const err = window.iDirectorState.get().lastError;
+        if (err) {
+          note.textContent = plainError(err);
+          note.classList.add("show");
+          approveBtn.disabled = false; denyBtn.disabled = false;
+          approveBtn.textContent = "Approve"; denyBtn.textContent = "Deny";
+        }
+      };
+      approveBtn.onclick = () => act("Approve");
+      denyBtn.onclick = () => act("Deny");
+      li.appendChild(el("div", { class: "row-buttons", style: "margin-top:10px;" }, [approveBtn, denyBtn]));
+      li.appendChild(note);
     }
     return li;
   }
