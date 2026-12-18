@@ -10,7 +10,7 @@
   // when backend checkout is unavailable, after the backend was tried
   // first — a working backend session always stays primary.
   const CHECKOUT_FALLBACK_URL = "https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01";
-  const CHECKOUT_FALLBACK_VERDICT = "Checkout could not open inside this page, so nothing was charged here. Continue on Stripe's secure page instead — use the same email there, and your license key is emailed to you after checkout.";
+  const CHECKOUT_FALLBACK_VERDICT = "Checkout could not open inside this page, so nothing was charged here. Continue on Stripe's secure page instead — $14.99 one time, perpetual license, no subscription. Use the same email there, and your license key is emailed automatically from licenses@getidirector.com after checkout.";
   // Backend checkout unavailable: static hosting answers the POST with
   // its own non-envelope page, the backend is unreachable, or checkout
   // is not configured inside iDIRECTOR yet. Validation and generic
@@ -378,9 +378,14 @@
     modelSel.setAttribute("aria-label", "Models in the chain (display only)");
     clear(status);
     const pc = st.providersConfigured;
-    const pcText = pc && typeof pc === "object"
-      ? Object.entries(pc).map(([k, v]) => k + ": " + (v ? "configured" : "not configured")).join(" · ")
-      : "Provider status shows here once the studio backend answers.";
+    const pcLabels = { nvidia: "NVIDIA brain", gemini: "Gemini backup", own_key: "Your own key (optional, last)" };
+    const pcParts = pc && typeof pc === "object"
+      ? Object.keys(pcLabels).filter((k) => k in pc)
+          .map((k) => pcLabels[k] + ": " + (pc[k] ? "ready" : "not set up yet"))
+      : [];
+    const pcText = pcParts.length
+      ? pcParts.join(" · ") + "."
+      : "Brain status shows here once the studio backend answers.";
     status.appendChild(el("strong", { text: "Shared chain, a brain per seat. " }));
     status.appendChild(el("span", { text: "Keys live inside iDIRECTOR; values are never displayed. " + pcText }));
     status.appendChild(el("div", { class: "chain-steps" }, [

@@ -50,14 +50,25 @@ test("index.html exists and has required ids", () => {
   }
 });
 
-test("no price labels in buyer-facing web assets", () => {
+test("checkout disclosure carries $14.99 perpetual terms; no other price labels", () => {
   const files = buyerAssets();
   assert.ok(files.length > 0, "no buyer-facing web assets scanned");
+  const disclosure = "$14.99 — one time.</strong> Perpetual license: no expiry, no subscription";
+  let disclosures = 0;
   for (const f of files) {
-    const content = fs.readFileSync(f, "utf8");
-    assert.ok(!/\$\s?\d/.test(content), `price label in ${f}`);
-    assert.ok(!content.includes("14.99"), `price label in ${f}`);
+    let content = fs.readFileSync(f, "utf8");
+    if (content.includes(disclosure)) disclosures += 1;
+    content = content.split(disclosure).join("");
+    content = content.split("$14.99 one time, perpetual license, no subscription").join("");
+    assert.ok(!/\$\s?\d/.test(content), `price label outside checkout disclosure in ${f}`);
+    assert.ok(!content.includes("14.99"), `price label outside checkout disclosure in ${f}`);
   }
+  assert.ok(disclosures >= 1, "web-shell checkout $14.99 perpetual disclosure missing");
+  const views = read("js/views.js");
+  assert.ok(views.includes("licenses@getidirector.com after checkout"), "fallback verdict license email disclosure missing");
+  assert.ok(views.includes('nvidia: "NVIDIA brain"'), "plain NVIDIA fallback label missing");
+  assert.ok(views.includes('gemini: "Gemini backup"'), "plain Gemini fallback label missing");
+  assert.ok(!views.includes('k + ": "'), "raw provider key rendered in fallback status");
 });
 
 test("api.js exposes fetch envelope and all api paths", () => {

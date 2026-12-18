@@ -11,7 +11,7 @@
     "bench/",
     "__pycache__/"
   ],
-  "total_bytes_listed": 12609151,
+  "total_bytes_listed": 12610641,
   "note": "Manifest lists in-scope files only: it excludes itself, bench/, and __pycache__/. total_files_in_tree counts listed files plus this manifest, not every file in the git tree. Tree fingerprint (idirector/checks.py) is SHA-256 over sorted relpath + NUL + sha256hex + LF for every file except __pycache__/ and *.pyc, including bench/ and this manifest.",
   "files": [
     {
@@ -1121,8 +1121,8 @@
     },
     {
       "path": "web/index.html",
-      "bytes": 23470,
-      "sha256": "18c84ba72fdce42fdb453d363cbf6a6ddf5c1d92d5750479afab193fdcfd5ccc"
+      "bytes": 23708,
+      "sha256": "7bde75a33025170dd28cdd583779afc2738348833f59b9ef161adc2924b5f129"
     },
     {
       "path": "web/js/api.js",
@@ -1136,8 +1136,8 @@
     },
     {
       "path": "web/js/app.test.js",
-      "bytes": 8661,
-      "sha256": "7249fd99ba4e35e1c4fd8741bba358353b1657b68d3b8a999e6bcfaca4155893"
+      "bytes": 9599,
+      "sha256": "d2e7bba89db970eb47739882f7e28c98d68f28420744a35c5a3bac23f812622e"
     },
     {
       "path": "web/js/components.js",
@@ -1151,8 +1151,8 @@
     },
     {
       "path": "web/js/views.js",
-      "bytes": 54928,
-      "sha256": "89002144a1338ff8834adc040d8b2b4f5d533182b7fa0e828678182a0967de23"
+      "bytes": 55242,
+      "sha256": "2fe0cb5d326cf1e3919763f9feb81fed8969a32a1f6d2468ca5b99c5966d6688"
     },
     {
       "path": "worker/nvidia-relay.js",
