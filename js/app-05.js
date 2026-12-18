@@ -789,7 +789,7 @@
             opLog('Assistant augmented the order; Operator dispatching all 15 seats.');
             window.__lastLandingChain = { order: order, augmented: String(augmented), seats: [], at: Date.now() };
             var created = [];
-            OP_ALL_SEATS.forEach(function (seat) {
+            Object.keys(LANDING_SEAT_BRIEFS).forEach(function (seat) {
                 var spec = LANDING_SEAT_BRIEFS[seat];
                 var task = window.iDirector.createDispatch(seat + ' landing: ' + String(order).slice(0, 55),
                     'Your seat part of a premium landing page build. ' + spec[1] + '\nReply under 1200 characters, concrete and usable by the aggregation builder. No invented business facts; unknowns stay labeled unknown. No code bundle from you in this step.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 1500),
