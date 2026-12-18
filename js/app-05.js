@@ -2,6 +2,17 @@
         // ---------- (1) State persistence ----------
         var APP_STATE_KEY = 'idirector-app-state-v1';
         var SEED_TEAMMATES = JSON.parse(JSON.stringify(appState.teammates));
+        // Canonical chain order: Assistant, Operator, then the 15 builders in seed order.
+        function normalizeTeammateOrder() {
+            var rank = {};
+            (SEED_TEAMMATES || []).forEach(function (m, i) { if (m && m.name && rank[m.name] === undefined) rank[m.name] = i; });
+            appState.teammates = (appState.teammates || []).map(function (m, i) { return { m: m, i: i }; })
+                .sort(function (a, b) {
+                    var ra = (a.m && rank[a.m.name] !== undefined) ? rank[a.m.name] : 999;
+                    var rb = (b.m && rank[b.m.name] !== undefined) ? rank[b.m.name] : 999;
+                    return (ra - rb) || (a.i - b.i);
+                }).map(function (x) { return x.m; });
+        }
         function saveAppState() {
             try { mergeSavedState();
                 localStorage.setItem(APP_STATE_KEY, JSON.stringify({
@@ -90,6 +101,7 @@
                         }
                     });
                 }
+                if (Array.isArray(saved.teammates)) normalizeTeammateOrder();
                 if (Array.isArray(saved.activity) && saved.activity.length > appState.activity.length) appState.activity = saved.activity;
                 if (saved.modelData && Array.isArray(saved.modelData.examples) && saved.modelData.examples.length > (appState.modelData ? appState.modelData.examples.length : 0)) appState.modelData = saved.modelData;
                 if (Array.isArray(saved.recurring)) {
@@ -162,6 +174,7 @@
                         else if (m.model) __savedSeat.model = m.model; // Dec 16 brain table wins over stale saved model
                     });
                 } catch (e) {}
+                normalizeTeammateOrder();
                 if (Array.isArray(saved.reviews)) appState.reviews = saved.reviews;
                 if (Array.isArray(saved.recurring)) appState.recurring = saved.recurring;
                 if (Array.isArray(saved.channels)) appState.channels = saved.channels;

@@ -148,7 +148,7 @@
         .sx-wave i:nth-child(5){height:7px;animation-delay:.48s}
         @keyframes sxWave { 0%,100%{transform:scaleY(.55)} 50%{transform:scaleY(1)} }
         /* avatar trio */
-        .sx-trio { position:relative; z-index:2; display:grid; grid-template-columns:1fr 1.25fr 1fr;
+        .sx-trio { position:relative; z-index:2; display:grid; grid-template-columns:1fr 1fr 1.25fr;
             gap:16px; align-items:end; padding:8px 0 2px; }
         .sx-person { display:flex; flex-direction:column; align-items:center; text-align:center; gap:10px; }
         .sx-orb-wrap { position:relative; display:flex; align-items:center; justify-content:center; }

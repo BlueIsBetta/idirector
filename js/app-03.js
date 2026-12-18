@@ -287,8 +287,10 @@
             else mouthSvg = '<ellipse class="av-mouth" cx="18" cy="19" rx="1.6" ry="1.2" fill="#1e1b4b"/>';
             return '<svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="18" fill="' + bg + '"/><g class="av-face">' + hairSvg + '<circle cx="18" cy="15" r="6" fill="' + skin + '"/><g class="av-eyes">' + eyesSvg + '</g>' + mouthSvg + '<path d="M6 32c0-6 6-8 12-8s12 2 12 8" fill="' + shirt + '"/></g></svg>';
         }
-        var PIXAR_AVATARS = { Director:'director', Assistant:'assistant', Operator:'operator', Maya:'maya', Finn:'finn', Devon:'devon', Elias:'elias', Clara:'clara', Marcus:'marcus', Soren:'soren', Zoe:'zoe', Ivy:'ivy', Leo:'leo', Aria:'aria', Nova:'nova', Priya:'priya', Owen:'owen', Tessa:'tessa' };
-        function avatarFor(mate) { var n = mate ? mate.name : 'Teammate'; if (PIXAR_AVATARS[n]) return '<img src="assets/avatar-' + PIXAR_AVATARS[n] + '-pixar-v3.jpg" alt="' + n + '" class="w-full h-full object-cover" loading="lazy" />'; return (mate && mate.avatarSvg) || generateAvatarSVG(n); }
+        var PIXAR_AVATARS = { Director:'director-pixar-v3', Assistant:'assistant-pixar-v3', Operator:'operator-pixar-v3', Maya:'maya-pixar-v3', Finn:'finn-pixar-v3', Devon:'devon-pixar-v3', Elias:'elias-pixar-v4', Clara:'clara-pixar-v4', Marcus:'marcus-pixar-v4', Soren:'soren-pixar-v4', Zoe:'zoe-pixar-v4', Ivy:'ivy-pixar-v4', Leo:'leo-pixar-v4', Aria:'aria-pixar-v4', Nova:'nova-pixar-v4', Priya:'priya-pixar-v4', Owen:'owen-pixar-v4', Tessa:'tessa-pixar-v4' };
+        function avatarFor(mate) { var n = mate ? mate.name : 'Teammate'; if (PIXAR_AVATARS[n]) return '<img src="assets/avatar-' + PIXAR_AVATARS[n] + '.jpg" alt="' + n + '" class="w-full h-full object-cover" loading="lazy" />'; return (mate && mate.avatarSvg) || generateAvatarSVG(n); }
+        // Chain order everywhere a roster renders: Assistant, then Operator, then builders (Director heads Home trio).
+        function chainOrderedTeammates() { var rank = { Assistant: 0, Operator: 1 }; return (appState.teammates || []).map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { var ra = (a.m.name in rank) ? rank[a.m.name] : 2, rb = (b.m.name in rank) ? rank[b.m.name] : 2; return (ra - rb) || (a.i - b.i); }).map(function (x) { return x.m; }); }
         var talkingTeammate = null;
         function avatarMoodClass(name) {
             // Talking wins over working: a reply is a momentary event and
@@ -4783,7 +4785,7 @@
         function renderTeamRosterInto(grid) {
             if (!grid) return;
             grid.innerHTML = '';
-            appState.teammates.forEach(member => {
+            chainOrderedTeammates().forEach(member => {
                 const card = document.createElement('div');
                 card.className = 'bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl flex items-center space-x-4';
                 card.innerHTML = `
@@ -5265,7 +5267,7 @@
             const list = document.getElementById('chat-teammate-list');
             if (!list) return;
             list.innerHTML = '';
-            appState.teammates.forEach(m => {
+            chainOrderedTeammates().forEach(m => {
                 const btn = document.createElement('button');
                 btn.className = 'w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-all flex items-center space-x-2 ' + (activeChatTeammate === m.name ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200');
                 btn.innerHTML = '<span class="w-8 h-8 rounded-full overflow-hidden shrink-0 bg-slate-950 border border-slate-700 flex items-center justify-center ' + avatarMoodClass(m.name) + '">' + avatarFor(m) + '</span><span><span class="block font-bold">' + esc(m.name) + '</span><span class="block text-[10px] opacity-70">' + esc(m.role) + '</span></span>';

@@ -7,14 +7,11 @@
 
   // Roster is the same 15 builders + Director/Assistant/Operator per packet 01.
   window.iDirectorRoster = [
+    { name: "Finn", role: "software engineer", skills: ["coding", "build systems", "bundle generation", "never audio"], brain: "Qwen, then Laguna, then Gemini" },
     { name: "Elias", role: "software engineer", skills: ["architecture", "backend", "integration", "exact-match patching"], brain: "Laguna, then Qwen, then Gemini" },
     { name: "Clara", role: "software engineer", skills: ["frontend", "state", "contracts", "regression repair"], brain: "Nemotron Nano Omni, then Nemotron 3.5 Super VL, then Gemini" },
     { name: "Marcus", role: "software engineer", skills: ["backend", "APIs", "persistence", "deployment preparation"], brain: "Nemotron Ultra, then Qwen, then Gemini" },
-    { name: "Finn", role: "software engineer", skills: ["coding", "build systems", "bundle generation", "never audio"], brain: "Qwen, then Laguna, then Gemini" },
     { name: "Soren", role: "software engineer", skills: ["systems", "concurrency", "runtime", "performance"], brain: "Qwen, then Nemotron 3.5 Super VL, then Gemini" },
-    { name: "Priya", role: "data analyst", skills: ["data models", "metrics", "evidence analysis", "dataset validation"], brain: "Nemotron Lightning, then Nemotron Ultra, then Gemini" },
-    { name: "Owen", role: "researcher", skills: ["primary-source research", "competitor capability evidence", "unknowns"], brain: "Nemotron Ultra, then Nemotron Lightning, then Gemini" },
-    { name: "Tessa", role: "content and technical writer", skills: ["plain-English documentation", "release notes", "Director-facing explanations"], brain: "Minimax, then Nemotron Lightning, then Gemini" },
     { name: "Maya", role: "product manager", skills: ["specification", "acceptance criteria", "sequencing", "scope control"], brain: "Nemotron Lightning, then Nemotron 3.5 Super VL, then Gemini" },
     { name: "Zoe", role: "security lead", skills: ["threat modeling", "secret hygiene", "approval edges", "sandbox policy"], brain: "Nemotron Ultra, then Nemotron 3.5 Super VL, then Gemini" },
     { name: "Devon", role: "QA engineer", skills: ["test design", "regression", "negative proof", "evidence verification"], brain: "Laguna, then Qwen, then Gemini" },
@@ -22,6 +19,9 @@
     { name: "Leo", role: "designer", skills: ["interaction design", "responsive layout", "motion"], brain: "Nemotron 3.5 Super VL, then Nemotron Bolt, then Gemini" },
     { name: "Aria", role: "designer", skills: ["cinematic UI", "avatars", "visual polish"], brain: "Nemotron 3.5 Super VL, then Nemotron Nano Omni, then Gemini" },
     { name: "Nova", role: "designer", skills: ["3D/design systems", "visual QA", "asset consistency"], brain: "Minimax, then Nemotron Nano Omni, then Gemini" },
+    { name: "Priya", role: "data analyst", skills: ["data models", "metrics", "evidence analysis", "dataset validation"], brain: "Nemotron Lightning, then Nemotron Ultra, then Gemini" },
+    { name: "Owen", role: "researcher", skills: ["primary-source research", "competitor capability evidence", "unknowns"], brain: "Nemotron Ultra, then Nemotron Lightning, then Gemini" },
+    { name: "Tessa", role: "content and technical writer", skills: ["plain-English documentation", "release notes", "Director-facing explanations"], brain: "Minimax, then Nemotron Lightning, then Gemini" },
   ];
 
   window.iDirectorLeadership = window.iDirectorComponents.LEADERSHIP;

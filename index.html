@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=244f581264">
+<link rel="stylesheet" href="css/app.css?v=20261218-pixar2">
     <link rel="stylesheet" href="ui-theme.css?v=20261218-layout1">
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
@@ -164,7 +164,7 @@
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-emerald-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Zoe workstation" onclick="openDevice('Zoe')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Zoe');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
-                                    <img src="assets/avatar-zoe-pixar-v3.jpg" alt="Zoe" class="w-10 h-10 rounded-full object-cover border border-emerald-500" />
+                                    <img src="assets/avatar-zoe-pixar-v4.jpg" alt="Zoe" class="w-10 h-10 rounded-full object-cover border border-emerald-500" />
                                     <div>
                                         <span class="text-xs font-bold text-white">Zoe</span>
                                         <p class="text-[10px] text-emerald-300">Security Lead</p>
@@ -754,6 +754,17 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                         </div>
                         <div class="sx-person">
                             <div class="sx-orb-wrap">
+                                <div class="sx-ring" style="border:2px solid rgba(56,189,248,.5)"></div>
+                                <div class="sx-orb sx-orb-side sx-orb-assistant"><div class="sx-orb-in"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
+                            </div>
+                            <div>
+                                <div class="sx-person-role">Assistant</div>
+                                <div class="sx-person-name">Assistant</div>
+                                <div class="sx-person-job sx-blue">Collaborates</div>
+                            </div>
+                        </div>
+                        <div class="sx-person">
+                            <div class="sx-orb-wrap">
                                 <div class="sx-ring" style="border:1px solid rgba(52,211,153,.55)"></div>
                                 <div class="sx-ring2" style="border:1px solid rgba(204,190,255,.28)"></div>
                                 <div class="sx-orb sx-orb-center sx-orb-operator"><div class="sx-orb-in">
@@ -764,17 +775,6 @@ Any teammate who does not hold their own key for a provider falls back to the sh
                                 <div class="sx-person-role">Operator</div>
                                 <div class="sx-person-name">Operator</div>
                                 <div class="sx-person-job sx-green">Executes</div>
-                            </div>
-                        </div>
-                        <div class="sx-person">
-                            <div class="sx-orb-wrap">
-                                <div class="sx-ring" style="border:2px solid rgba(56,189,248,.5)"></div>
-                                <div class="sx-orb sx-orb-side sx-orb-assistant"><div class="sx-orb-in"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
-                            </div>
-                            <div>
-                                <div class="sx-person-role">Assistant</div>
-                                <div class="sx-person-name">Assistant</div>
-                                <div class="sx-person-job sx-blue">Collaborates</div>
                             </div>
                         </div>
                     </div>
@@ -1162,7 +1162,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-pixar1"></script>
+<script src="js/app-03.js?v=20261218-pixar2"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
@@ -1176,7 +1176,7 @@ Any teammate who does not hold their own key for a provider falls back to the sh
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=068ef43f69"></script>
+<script src="js/app-05.js?v=20261218-pixar2"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
