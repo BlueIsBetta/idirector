@@ -80,7 +80,7 @@ class TestApiSlotWiring(EnvIsolated):
                 self.assertEqual(st["missing"], LABELS)
                 self.assertFalse(st["checkout_configured"])
                 self.assertEqual(st["license"]["status"], "BLOCKED")
-                self.assertEqual(st["license"]["source"], "ephemeral_in_memory")
+                self.assertEqual(st["license"]["source"], "absent")
             finally:
                 ctx.db.close()
 

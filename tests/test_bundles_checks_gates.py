@@ -18,7 +18,7 @@ class TestBundlesChecksGates(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = Database(os.path.join(self.tmp.name, "test.db"))
         self.events = EventLog(self.db)
-        self.license = LicenseService(self.db, self.events)
+        self.license = LicenseService(self.db, self.events, secret="fixture-license-secret")
         self.bundles_root = os.path.join(self.tmp.name, "bundles")
         self.open_root = os.path.join(self.tmp.name, "open")
         os.makedirs(self.bundles_root, exist_ok=True)

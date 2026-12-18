@@ -7,7 +7,7 @@
   "excluded_self": [
     "ASSEMBLY-MANIFEST.json"
   ],
-  "total_bytes_listed": 12234271,
+  "total_bytes_listed": 12234719,
   "note": "Manifest lists every file except itself; fingerprint is SHA-256 over sorted relpath + NUL + sha256hex + LF for all files including this manifest.",
   "files": [
     {
@@ -397,8 +397,8 @@
     },
     {
       "path": "idirector/api.py",
-      "bytes": 38636,
-      "sha256": "64259109c00a4079314eda9f6798826b9d2dbfa9f7bd8c50341d8aecc7171493"
+      "bytes": 38645,
+      "sha256": "c5f7ed0a7121788f814e47e5cc0eb3824ccaea4295c973d81dac02ebb14df2c7"
     },
     {
       "path": "idirector/augmentation.py",
@@ -492,8 +492,8 @@
     },
     {
       "path": "idirector/license.py",
-      "bytes": 14719,
-      "sha256": "79509389c1a1681a71fea450310a60b1c83cc0628eda441b8f472001a500054f"
+      "bytes": 15138,
+      "sha256": "54aaa69de7ad965b423206f0ff800a3bfa6a352ac00b9ba0b3e18b209645885e"
     },
     {
       "path": "idirector/long_memory.py",
@@ -897,8 +897,8 @@
     },
     {
       "path": "tests/test_bundles_checks_gates.py",
-      "bytes": 4853,
-      "sha256": "e874eee5f5244e529359ced1863d57c5fe389e21af60d3b7edc7a2d4ccea6499"
+      "bytes": 4886,
+      "sha256": "1d5116cb5694bc10467139e6af2a81d5f8c1f14c81dc61823abd3e6b4d239bbc"
     },
     {
       "path": "tests/test_config_schemas.py",
@@ -922,8 +922,8 @@
     },
     {
       "path": "tests/test_four_slots.py",
-      "bytes": 12639,
-      "sha256": "9e97009c1cb3a053b5075823b9fe0063fad7aadd32f1eef0dcccf5abdf79d39d"
+      "bytes": 12626,
+      "sha256": "538dac752d8ce1dbf31511e0ad64575db0b4277fce6cf92c58ec74fecbcd864a"
     },
     {
       "path": "tests/test_frontend_contract.py",

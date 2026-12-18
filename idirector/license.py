@@ -64,7 +64,8 @@ def format_license_key(seed: str, secret: str | bytes | None = None, **kw) -> st
     return issue_license_key(secret, seed=seed, **kw)
 
 def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
-                                  now: int | None = None) -> dict[str, Any]:
+                                  now: int | None = None,
+                                  prev_secret: str | bytes | None = None) -> dict[str, Any]:
     """Distinct honest verdicts. `now` is accepted for QA simulated dates;
     a perpetual key validates at +1/+5/+10 years — there is no expiry."""
     s = _secret_bytes(secret)
@@ -92,12 +93,14 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
         return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     if not isinstance(payload, dict) or len(given) != 32:
         return {"ok": False, "code": "malformed", "message": LICENSE_ERRORS["malformed"]}
+    kid = payload.get("kid")
+    if kid is not None and kid == os.environ.get("LICENSE_SIGNING_KID_PREV") and prev_secret:
+        s = _secret_bytes(prev_secret)  # rotation overlap: previous kid, previous secret label only
+    elif kid is not None and kid != (os.environ.get("LICENSE_SIGNING_KID") or "k1"):
+        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     if s is None:
         return {"ok": False, "code": "server_not_configured",
                 "message": "License verification is not available right now. Your key is still in the box; try again in a few minutes. This does not mean your key is invalid."}
-    kid = payload.get("kid")
-    if kid is not None and kid != (os.environ.get("LICENSE_SIGNING_KID") or "k1"):
-        return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
     expected = hmac.new(s, f"IDIR1.{m.group(1)}".encode(), hashlib.sha256).digest()
     if not hmac.compare_digest(given, expected):
         return {"ok": False, "code": "tampered", "message": LICENSE_ERRORS["tampered"]}
@@ -112,17 +115,14 @@ def validate_license_key_detailed(key: str, secret: str | bytes | None = None,
 def validate_license_key(key: str, secret: str | bytes | None = None, now: int | None = None) -> bool:
     return validate_license_key_detailed(key, secret, now)["ok"]
 
-def checksum(payload: str) -> str:  # retained helper, no longer the validation
-    return hashlib.sha256(payload.encode()).hexdigest()[:8].upper()
-
 class LicenseService:
     def __init__(self, db: Database, events: EventLog, secret: str | bytes | None = None) -> None:
         self.db, self.events = db, events
         env_secret = os.environ.get("IDIRECTOR_LICENSE_SECRET")
         if env_secret is not None and not env_secret.strip():
             env_secret = None  # whitespace-only slot is absent, fail closed
-        self._secret = _secret_bytes(secret) or (env_secret.encode() if env_secret else secrets.token_bytes(32))
-        self.secret_source = "injected" if secret else ("env" if env_secret else "ephemeral_in_memory")
+        self._secret = secret or env_secret or None  # fail closed: no ephemeral secret, ever
+        self.secret_source = "injected" if secret else ("env" if env_secret else "absent")
 
     def slot_status(self) -> dict[str, Any]:
         """env.IDIRECTOR_LICENSE_SECRET by label/status/source only.
@@ -135,10 +135,15 @@ class LicenseService:
                 "source": self.secret_source, "value": None}
 
     def issue_key(self, seed: str = "", **kw) -> str:
+        if not self._secret:
+            raise BlockedError("license secret missing: env.IDIRECTOR_LICENSE_SECRET",
+                               field="env.IDIRECTOR_LICENSE_SECRET")
         return issue_license_key(self._secret, seed=seed, **kw)
 
     def validate(self, key: str) -> bool:
-        return validate_license_key(key, self._secret)
+        prev = os.environ.get("IDIRECTOR_LICENSE_SECRET_PREV")
+        return validate_license_key_detailed(
+            key, self._secret, prev_secret=prev if prev and prev.strip() else None)["ok"]
 
     def _licensed(self) -> bool:
         st = self.db.get_license_state()

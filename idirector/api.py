@@ -107,10 +107,10 @@ class AppContext:
             _co = self.config.get("checkout") or {}
             self.checkout_provider = _co.get("provider", "stripe")
             # Paid events must never mint keys that die on restart:
-            # an ephemeral license secret counts as its label missing.
+            # an absent license secret counts as its label missing (fail closed).
             _missing = checkout_missing_labels(
                 _co, license_configured=(
-                    self.license.secret_source != "ephemeral_in_memory"))
+                    self.license.secret_source in ("env", "injected")))
             if _missing:
                 self.checkout_missing_labels = _missing
                 self.checkout_blocked_reason = _missing[0]
