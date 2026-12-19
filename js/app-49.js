@@ -30,9 +30,12 @@
     var key = keyPresent();
     var vault = !!window.__vaultKeysLoaded;
     var rec = brainRecord();
+    var serverOnly = false;
+    try { serverOnly = !!(window.__serverBrainOnly && window.__serverBrainOnly()); } catch (e) {}
     var brain;
     if (rec && (rec.state === 'active' || rec.state === 'fallback') && (key || !vault)) brain = rec.state;
-    else if (key && rec && rec.state === 'offline' && rec.at && (Date.now() - rec.at) <= 30 * 60 * 1000) brain = 'offline';
+    else if (rec && rec.state === 'offline' && rec.at && (Date.now() - rec.at) <= 30 * 60 * 1000 && (key || (serverOnly && rec.engine === 'server-brain'))) brain = 'offline';
+    else if (serverOnly) brain = 'checking';
     else if (key) brain = 'unverified';
     else if (vault) brain = 'offline';
     else brain = 'checking';
@@ -42,7 +45,8 @@
     var queued = tasks.filter(function (t) { return t && t.status === 'queued'; });
     var started = working.map(function (t) { return (t.lease && t.lease.startedAt) || t.startedAt || 0; })
       .filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; })[0] || 0;
-    return { licensed: licensed, keyPresent: key, vaultLoaded: vault, brain: brain,
+    return { licensed: licensed, keyPresent: key, vaultLoaded: vault, brain: brain, serverOnly: serverOnly,
+             brainEngine: (rec && rec.engine) || '',
              brainAt: (rec && rec.at) || 0, working: working, queued: queued, startedAt: started };
   }
   function elapsedText(startedAt) {
@@ -63,16 +67,21 @@
     }
     var lease = null;
     try { lease = lock.lease(); } catch (e) {}
-    var fresh = !!(lease && lease.ts && (Date.now() - lease.ts) <= 3500);
+    var leaseAge = lease && lease.ts ? Date.now() - lease.ts : null;
+    var fresh = !!(leaseAge !== null && leaseAge >= -2000 && leaseAge <= 3500);
     /* Stale OWN lease (heartbeat throttled in a hidden tab): this tab
        is still primary, so re-assert its own lease once and re-read.
        Never touches another tab's fresh lease. */
     if (!fresh && lock.isPrimary() && (!lease || lease.owner === lock.owner) && typeof lock.beat === 'function') {
       try { lease = lock.beat(); } catch (e) {}
-      fresh = !!(lease && lease.ts && (Date.now() - lease.ts) <= 3500);
+      leaseAge = lease && lease.ts ? Date.now() - lease.ts : null;
+      fresh = !!(leaseAge !== null && leaseAge >= -2000 && leaseAge <= 3500);
     }
     if (fresh && lease.owner && lock.owner && lease.owner !== lock.owner) {
       return 'READ-ONLY tab \u2014 iDIRECTOR is already open in another tab. This tab cannot dispatch or save state.';
+    }
+    if (lock.isPrimary() && typeof lock.storageBlocked === 'function' && lock.storageBlocked()) {
+      return 'This is the active tab \u2014 browser storage is blocked or full, so work may not save. No other tab is holding iDIRECTOR.';
     }
     if (!lock.isPrimary() || !fresh || !lease || lease.owner !== lock.owner) {
       return 'Checking whether this tab can save \u2014 no save claim yet.';
@@ -111,8 +120,9 @@
     var operator, voice, cue;
     if (st.working.length) { operator = 'Operator \u00b7 Working'; voice = 'WORKING'; cue = 'WORKING'; }
     else if (brainLive) { operator = 'Operator \u00b7 Active'; voice = 'READY'; cue = 'READY'; }
-    else if (st.brain === 'checking') { operator = 'Operator \u00b7 Checking\u2026'; voice = 'CHECKING'; cue = 'CHECKING'; }
+    else if (st.brain === 'checking') { operator = st.serverOnly ? 'Operator \u00b7 Server brain checking\u2026' : 'Operator \u00b7 Checking\u2026'; voice = 'CHECKING'; cue = 'CHECKING'; }
     else if (st.brain === 'unverified') { operator = 'Operator \u00b7 Key saved \u2014 not verified'; voice = 'NOT VERIFIED'; cue = 'NOT VERIFIED'; }
+    else if (st.serverOnly) { operator = 'Operator \u00b7 Server brain offline \u2014 test mode'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
     else { operator = 'Operator \u00b7 Offline \u2014 add a brain key'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
     var opPill = document.getElementById('sx-operator-pill');
     if (opPill) opPill.innerHTML = '<span class="sx-dot ' + (st.working.length || brainLive ? 'is-active' : st.brain === 'fallback' ? 'is-fallback' : st.brain === 'unverified' ? 'is-unverified' : st.brain === 'checking' ? 'is-checking' : 'is-offline') + '"></span>' + operator;
@@ -138,6 +148,7 @@
       else if (brainLive) label = 'Ready';
       else if (st.brain === 'checking') label = 'Checking\u2026';
       else if (st.brain === 'unverified') label = 'Key saved \u2014 not verified';
+      else if (st.serverOnly) label = 'Server brain offline';
       else label = 'Offline \u2014 add a brain key';
       if (isWorking || brainLive) online++;
       set('sx-crew-state-' + name.toLowerCase(), label);
@@ -155,6 +166,47 @@
       : 'No usage recorded yet in this browser \u2014 token, latency and success totals are not recorded, so no numbers are shown.');
     return st;
   }
+  /* Server-brain auto-verify (test mode, no own key): the relay
+     /health endpoint reports serverBrain ready/disabled/
+     not_configured without spending model quota. Only a ready
+     answer records the brain active (engine 'server-brain', badge
+     says checked, never "last answered" — a real seat call still
+     records its own observed outcome). A not-ready/failed probe
+     records offline for the server brain only; a Director's own
+     saved key is never probed or overwritten here. Re-probes when
+     the record is older than 5 minutes. Relay origin must stay in
+     sync with NVIDIA_API_URL in app-03. */
+  var __sbProbeAt = 0, __sbProbing = false;
+  function probeServerBrain() {
+    var serverOnly = false;
+    try { serverOnly = !!(window.__serverBrainOnly && window.__serverBrainOnly()); } catch (e) {}
+    if (!serverOnly || __sbProbing || typeof fetch !== 'function') return;
+    var rec = brainRecord();
+    if (rec && rec.engine === 'server-brain' && rec.at && (Date.now() - rec.at) < 5 * 60 * 1000) return;
+    if (Date.now() - __sbProbeAt < 30000) return;
+    __sbProbeAt = Date.now(); __sbProbing = true;
+    var done = function (ready) {
+      __sbProbing = false;
+      var rec2 = brainRecord();
+      if (rec2 && rec2.engine && rec2.engine !== 'server-brain' && rec2.at && rec2.at > __sbProbeAt) return;
+      if (typeof window.__recordBrainStatus === 'function') window.__recordBrainStatus(ready ? 'active' : 'offline', 'server-brain');
+      else { try { localStorage.setItem('idirector-brain-status-v1', JSON.stringify({ state: ready ? 'active' : 'offline', engine: 'server-brain', at: Date.now() })); } catch (e) {} }
+      refreshHomeTruth();
+    };
+    try {
+      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 6000) : null;
+      fetch('https://idirector-nvidia-relay.billywcfouts.workers.dev/health', { method: 'GET', cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .then(function (j) { if (timer) clearTimeout(timer); done(!!(j && j.ok && j.serverBrain === 'ready')); })
+        .catch(function () { if (timer) clearTimeout(timer); done(false); });
+    } catch (e) { done(false); }
+  }
+  window.__probeServerBrain = probeServerBrain;
+  setInterval(probeServerBrain, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) probeServerBrain(); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', probeServerBrain);
+  else probeServerBrain();
   try{var __dev=false;try{if(new URLSearchParams(location.search).get('dev')==='1')localStorage.setItem('idirector-dev-tools-v1','1');__dev=localStorage.getItem('idirector-dev-tools-v1')==='1';}catch(e){}document.querySelectorAll('[data-dev-only]').forEach(function(el){el.style.display=__dev?'':'none';});}catch(e){}
   window.__liveStatus = liveStatus;
   window.__refreshHomeTruth = refreshHomeTruth;

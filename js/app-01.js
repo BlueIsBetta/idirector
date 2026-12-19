@@ -18,6 +18,21 @@
      remains.
    - A future-dated lease (clock skew/corruption) is stale, never
      fresh-forever: freshness requires -2s <= age <= EXPIRY_MS.
+   - Fresh timestamp alone is not proof of a live tab (Dec 19 cold
+     check: READ-ONLY in a fresh browser, no other tab, surviving
+     reload). Two dead-owner paths: (a) this page released on
+     pagehide/beforeunload, then its own interval re-claimed the
+     lease while the reload was still loading, so the new page met
+     its own previous incarnation as a fresh foreign owner;
+     (b) a prerendered/discarded or crashed page left a fresh lease
+     nobody beats. Fixes: after release this page never re-claims
+     (bfcache restore via pageshow is the one way back), and a
+     locked tab probes the lease owner over BroadcastChannel — a
+     live primary answers with a heartbeat and keeps the lock; if
+     1.5s pass with no answer and the lease timestamp never
+     advances, the owner is dead and this tab promotes. A hidden
+     primary that cannot answer demotes itself on wake (existing
+     heartbeat ownership check), so exactly one writer remains.
    - If localStorage itself is blocked/full (write throws or readback
      is empty with no other tab's lease present), this tab becomes
      primary in storage-blocked mode instead of a permanent false
@@ -62,6 +77,10 @@
     }
     var owner = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     var primary = false;
+    var released = false;
+    var lockedSince = 0;
+    var probeLeaseOwner = null;
+    var probeLeaseTs = 0;
     var storageBlocked = false;
     var lockReason = 'checking';
     var blockedWrites = 0;
@@ -81,16 +100,23 @@
         return age >= -2000 && age <= EXPIRY_MS;
     }
     function post(msg) { if (bc) { try { bc.postMessage(msg); } catch (e) {} } }
-    function claim(force) {
+    function claim(force, forceReason) {
         if (originBlocked) { primary = false; lockReason = 'wrong-origin'; return false; }
+        if (released) return false;
         var l = readLease();
         if (!force && l && l.owner !== owner && leaseFresh(l)) {
-            primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease'; return false;
+            primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease';
+            if (probeLeaseOwner !== l.owner) {
+                lockedSince = Date.now(); probeLeaseOwner = l.owner; probeLeaseTs = l.ts;
+                post({ type: 'probe', owner: owner, leaseOwner: l.owner, ts: Date.now() });
+            }
+            return false;
         }
         var wrote = writeLease();
         var check = readLease();
         if (check && check.owner === owner) {
-            primary = true; storageBlocked = false; lockReason = force ? 'reclaimed-by-director' : 'primary';
+            primary = true; storageBlocked = false; lockReason = force ? (forceReason || 'reclaimed-by-director') : 'primary';
+            lockedSince = 0; probeLeaseOwner = null; probeLeaseTs = 0;
         } else if (check && check.owner !== owner && leaseFresh(check)) {
             primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease'; return false;
         } else if (!wrote || !check) {
@@ -106,6 +132,7 @@
         return primary;
     }
     function reclaim() {
+        released = false;
         var ok = claim(true);
         banner();
         return ok;
@@ -195,6 +222,17 @@
             if (l && l.owner === m.owner && leaseFresh(l)) demote('reclaimed-by-other-tab');
             else if (!storageBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); }
         }
+        if (m.type === 'probe' && primary && !storageBlocked) {
+            var pl = readLease();
+            if (pl && pl.owner === owner) post({ type: 'heartbeat', owner: owner, ts: Date.now() });
+        }
+        if ((m.type === 'heartbeat' || m.type === 'claim') && !primary && probeLeaseOwner && m.owner === probeLeaseOwner) {
+            /* Lease owner is alive and beating: restart the
+               unanswered-probe window from its latest lease. */
+            lockedSince = Date.now();
+            var hl = readLease();
+            if (hl && hl.owner === probeLeaseOwner) probeLeaseTs = hl.ts;
+        }
         if (m.type === 'release' && !primary) { claim(); banner(); }
     };
     claim();
@@ -204,15 +242,30 @@
             if (l && l.owner !== owner && leaseFresh(l)) demote('reclaimed-by-other-tab');
             else if (!storageBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); }
         }
-        else if (!originBlocked) { if (claim()) banner(); }
+        else if (!originBlocked && !released) {
+            var l2 = readLease();
+            if (bc && lockedSince && (Date.now() - lockedSince) >= 1500 &&
+                l2 && l2.owner === probeLeaseOwner && l2.ts === probeLeaseTs && leaseFresh(l2)) {
+                /* Probed 1.5s ago, no heartbeat answer, lease
+                   timestamp never advanced: the owner is a dead
+                   page (prerender/crash/previous incarnation),
+                   not another tab. Promote; a merely-hidden
+                   owner demotes itself when it wakes. */
+                if (claim(true, 'promoted-unanswered-lease')) banner();
+            } else {
+                if (probeLeaseOwner) post({ type: 'probe', owner: owner, leaseOwner: probeLeaseOwner, ts: Date.now() });
+                if (claim()) banner();
+            }
+        }
         wrapDispatch();
     }, HEARTBEAT_MS);
     document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState !== 'visible' || originBlocked) return;
+        if (document.visibilityState !== 'visible' || originBlocked || released) return;
         if (primary) { if (!storageBlocked) writeLease(); }
         else if (claim()) banner();
     });
     function release() {
+        released = true;
         if (!primary) return;
         var l = readLease();
         if (l && l.owner === owner) { try { origRemove.call(window.localStorage, LEASE_KEY); } catch (e) {} }
@@ -221,6 +274,15 @@
     }
     window.addEventListener('pagehide', release);
     window.addEventListener('beforeunload', release);
+    window.addEventListener('pageshow', function (ev) {
+        if (!ev || !ev.persisted) return;
+        /* BFCache restore: this page is alive again and may hold
+           the lease; re-claim through the normal path (a newer
+           tab's fresh lease still wins and probes as usual). */
+        released = false;
+        if (!primary && !originBlocked) claim();
+        banner();
+    });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { banner(); wrapDispatch(); });
     else { banner(); wrapDispatch(); }
     window.__singleTabLock = {
@@ -245,6 +307,7 @@
             return { primary: primary && !originBlocked, locked: isLocked(), originBlocked: originBlocked,
                      storageBlocked: storageBlocked, reason: lockReason, owner: owner,
                      leaseOwner: l ? l.owner : null, leaseAgeMs: l && l.ts ? Date.now() - l.ts : null,
+                     released: released, probeLeaseOwner: probeLeaseOwner,
                      build: window.__IDIRECTOR_BUILD__ || null };
         },
         release: release

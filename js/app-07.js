@@ -520,6 +520,28 @@
         try { __updateBrainBadge(); } catch (e) {}
     };
     window.__recordBrainStatus = __recordBrainStatus;
+    /* A key the Director saved themselves, excluding the server-brain
+       sentinel getNvidiaConfig substitutes in test mode. Status truth
+       must not call the house relay "Brain Key Saved": with no own
+       key, server-brain health (probed in app-49) is the signal. */
+    function __ownBrainKeyPresent() {
+        try { if (typeof getBrainConfig === 'function' && getBrainConfig().key) return true; } catch (e) {}
+        try { if (typeof getMetaMuseConfig === 'function' && getMetaMuseConfig().key) return true; } catch (e) {}
+        try { var nv = (typeof getNvidiaConfig === 'function') ? getNvidiaConfig() : null;
+              if (nv && nv.key && nv.key !== 'SERVER-BRAIN' && !nv.serverBrain) return true; } catch (e) {}
+        try {
+            if (typeof getTeammateBrains === 'function') {
+                var __own2 = getTeammateBrains() || {};
+                if (Object.keys(__own2).some(function (k) { return __own2[k] && __own2[k].key && __own2[k].key !== 'SERVER-BRAIN'; })) return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+    window.__ownBrainKeyPresent = __ownBrainKeyPresent;
+    function __serverBrainOnly() {
+        return !!window.__IDIRECTOR_SERVER_BRAIN__ && !__ownBrainKeyPresent();
+    }
+    window.__serverBrainOnly = __serverBrainOnly;
     function __brainStatus() {
         var rec = null;
         try { rec = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); } catch (e) {}
@@ -541,6 +563,8 @@
             // stale active/fallback record stays as observed, with
             // its last-answered time shown — never downgraded to
             // "not verified yet" while the key demonstrably worked.
+            if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && __serverBrainOnly())
+                return { state: 'checking', engine: 'server-brain', at: 0 };
             if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && __brainKeyPresent())
                 return { state: 'unverified', engine: '', at: 0 };
             if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && !vaultReady)
@@ -549,6 +573,7 @@
                 return { state: 'offline', engine: '', at: 0 };
             return rec;
         }
+        if (__serverBrainOnly()) return { state: 'checking', engine: 'server-brain', at: 0 };
         return { state: __brainKeyPresent() ? 'unverified' : (vaultReady ? 'offline' : 'checking'), engine: '', at: 0 };
     }
     function __updateBrainBadge() {
@@ -559,8 +584,11 @@
         try { if (s.engine && typeof brainDisplayName === 'function') name = brainDisplayName(s.engine); } catch (e) {}
         if (!name) name = s.engine || '';
         var dot, cls, label;
-        var when = s.at ? ' · ' + (s.state === 'offline' ? 'last failed ' : 'last answered ') + new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-        if (s.state === 'active') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Brain Active' + (name ? ' · ' + name : '') + when; }
+        var when = s.at ? ' · ' + (s.state === 'offline' ? 'last failed ' : s.engine === 'server-brain' ? 'checked ' : 'last answered ') + new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        if (s.state === 'active' && s.engine === 'server-brain') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Server Brain On — Ready (test mode)' + when; }
+        else if (s.state === 'active') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Brain Active' + (name ? ' · ' + name : '') + when; }
+        else if (s.state === 'offline' && s.engine === 'server-brain') { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Server Brain Offline — test mode' + when; }
+        else if (s.state === 'checking' && s.engine === 'server-brain') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Server Brain — Checking…'; }
         else if (s.state === 'fallback') { dot = 'bg-amber-500'; cls = 'text-amber-300'; label = 'Brain on Fallback' + (name ? ' · ' + name : '') + when; }
         else if (s.state === 'unverified') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain Key Saved — Not Verified Yet'; }
         else if (s.state === 'checking') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain — Checking…'; }
