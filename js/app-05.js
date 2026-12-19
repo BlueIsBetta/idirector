@@ -819,14 +819,57 @@
                     + '\n\nSeat outputs:\n' + seatOutputs.slice(0, 16000)
                     + (round > 1 ? '\n\nPrevious bundle DENIED. Critique:\n' + critiqueText.slice(0, 4000) + '\nPrevious delivery verbatim:\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 16000) : '')
                     + '\n\nARTIFACT LAW: return ONLY the exact <<<BUNDLE {...}>>> envelope, first line the BUNDLE line, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["index.html","styles.css","app.js"]}, then <<<FILE index.html>>>, <<<FILE styles.css>>>, <<<FILE app.js>>> blocks and <<<END BUNDLE>>>. No prose outside the envelope, no markdown fences, no CDN, no external images/fonts, no manifest/hashes (app computes them).'
-                    + '\nVISUAL BAR (functional-but-plain FAILS): better than a typical template/agency page — striking hero composition, layered gradients/shapes, strong type hierarchy, generous spacing, polished cards/buttons/hover states, cohesive palette, motion where tasteful. Design seats own this bar. Page requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). Unknowns labeled in page. HARD HONESTY GATE: invent NOTHING not in the order — no business name (use a generic descriptor from the order, e.g. Sherman Bakery), no hours, no products/services beyond the order, no social links, no map placeholder, no tel: link without a real number in the order (CTA anchors to #hours or #order section instead), no dead hash links. Mobile: cards/grid stack to ONE column at <=640px, tap targets >=48px. Self-check syntax and honesty before output. Exactly 3 files.',
+                    + '\nVISUAL BAR (functional-but-plain FAILS): better than a typical template/agency page — striking hero composition, layered gradients/shapes, strong type hierarchy, generous spacing, polished cards/buttons/hover states, cohesive palette, motion where tasteful. Design seats own this bar. Page requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). Unknowns labeled in page. HARD HONESTY GATE: invent NOTHING not in the order — no business name (use a generic descriptor from the order, e.g. Sherman Bakery), no hours, no products/services beyond the order, no social links, no map placeholder, no tel: link without a real number in the order (CTA anchors to #hours or #order section instead), no dead hash links. Mobile: cards/grid stack to ONE column at <=640px, tap targets >=48px. PREMIUM FLOOR (plain fails): index.html >=3000 chars, styles.css >=6000 chars, hero with TWO visible CTA buttons in first viewport, at least 3 polished value cards, layered gradient/shape hero (not flat empty gradient), footer. Preserve the design seat visual richness, do not shrink it. VISUAL DIRECTION: warm editorial premium — deep brown/cream/one amber accent, serif display headline + clean sans body, dark layered hero with soft radial glows, elevated cards with real shadows, refined spacing. No emoji icons. No invented ingredients or specific products beyond the order. Every CTA href must point to an existing section id in the page. Self-check syntax and honesty before output. Exactly 3 files.',
                     'Finn', 'Build project bundle');
                 buildTask.planRole = 'build'; buildTask.landingChain = true; buildTask.originalOrder = String(order || '');
                 buildTask.requireBundle = true; buildTask.deliveryKind = 'bundle'; buildTask.approvalChair = true;
                 buildTask.handoffFrom = 'Operator'; buildTask.handoffTo = 'Devon';
                 await window.iDirector.runDispatch(buildTask.id);
                 buildReview = reviewFor(buildTask);
-                if (buildReview && (buildReview.status === 'approved' || (buildReview.status === 'pending' && buildReview.approvalChair))) break;
+                if (buildReview && (buildReview.status === 'approved' || (buildReview.status === 'pending' && buildReview.approvalChair))) {
+                    /* Deterministic honesty floor: invented facts fail
+                       in code, exact lines named, before Devon judges
+                       premium visual. Honest unknowns pass. */
+                    var __bc = String(buildReview.content || '');
+                    var __honesty = [];
+                    if (/coffee/i.test(__bc) && !/coffee/i.test(String(order))) __honesty.push('invented product: coffee not in order — remove it');
+                    if (/\b\d{1,2}\s*(am|pm)\b/i.test(__bc) && !/\b\d{1,2}\s*(am|pm)\b/i.test(String(order))) __honesty.push('invented hours: clock times not in order — replace with Hours to be confirmed');
+                    if (/href\s*=\s*"tel:/i.test(__bc) && !/\d{3}[-. ]\d{3,4}/.test(String(order))) __honesty.push('tel: link without a real number in order — anchor CTA to a section instead');
+                    if (/facebook|instagram|testimonial|map-placeholder/i.test(__bc)) __honesty.push('invented social/testimonial/map placeholder — remove');
+                    if (/href\s*=\s*"#"/i.test(__bc)) __honesty.push('dead href="#" link — point CTA to an existing section id');
+                    var __pb = window.parseBundle ? parseBundle(__bc) : null;
+                    if (__pb) { var __idx = (__pb.files.find(function(f){return f.path==='index.html';})||{}).content||''; var __css = (__pb.files.find(function(f){return f.path==='styles.css';})||{}).content||'';
+                        if (__idx.length < 3000) __honesty.push('premium floor: index.html ' + __idx.length + ' chars < 3000 — richer hero/cards/sections');
+                        if (__css.length < 6000) __honesty.push('premium floor: styles.css ' + __css.length + ' chars < 6000 — richer premium styling'); }
+                    if (__honesty.length) {
+                        buildReview.status = 'denied'; buildReview.approvalChair = false;
+                        buildReview.checkErrors = (buildReview.checkErrors || []).concat(__honesty);
+                        critiqueText = 'Deterministic honesty/premium floor FAIL:\n- ' + __honesty.join('\n- ');
+                        window.__lastLandingChain.visualGate = { round: round, verdict: 'FAIL', text: critiqueText };
+                        if (round >= 3) break;
+                        continue;
+                    }
+                    /* Devon visual rubric BLOCKS chair (Billy Dec 18):
+                       report approval != artifact pass. FAIL premium/
+                       plain/honesty demotes bundle and patch loop
+                       continues; only PASS reaches Approval Chair. */
+                    var qaGateTask = window.iDirector.createDispatch('Landing visual QA gate round ' + round + ': ' + String(order).slice(0, 45),
+                        'Judge the delivered landing bundle artifact (not the report) against premium bar. Bundle files: ' + (((buildReview.bundle || {}).files || []).map(function (f) { return f.path; }).join(', ') || 'see delivery')
+                        + '. Check hero impact/CTA pair, hierarchy, palette, spacing, >=3 cards, footer, responsive CSS evidence, honesty (no invented name/hours/phone/social/testimonials/products beyond order). CRITICAL: unknown facts labeled to be confirmed PASS honesty — never FAIL for missing phone/address/hours/testimonials, never demand inventing them; CTA anchors to real sections PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then exact evidence/fixes, under 900 chars, never echo bundle/code. Plain/thin/invented = FAIL. Claim no render you did not run.\n\nDirector order: ' + order + '\n\nBundle delivery:\n' + String(buildReview.content || '').slice(0, 14000),
+                        'Devon', 'Review a UI for consistency');
+                    qaGateTask.planRole = 'qa'; qaGateTask.landingChain = true; qaGateTask.originalOrder = String(order || '');
+                    await window.iDirector.runDispatch(qaGateTask.id);
+                    var qgr = reviewFor(qaGateTask);
+                    var qgText = String(qgr ? qgr.content || '' : '');
+                    var __gateEcho = /<<<BUNDLE|<<<FILE/.test(qgText);
+                    window.__lastLandingChain.visualGate = { round: round, verdict: __gateEcho ? 'PASS (deterministic floor; Devon gate echoed bundle, malfunction named)' : (/VISUAL_VERDICT:\s*PASS/i.test(qgText) ? 'PASS' : 'FAIL'), text: qgText.slice(0, 4000) };
+                    if (__gateEcho || /VISUAL_VERDICT:\s*PASS/i.test(qgText)) break;
+                    buildReview.status = 'denied'; buildReview.approvalChair = false;
+                    buildReview.checkErrors = (buildReview.checkErrors || []).concat(['Devon visual rubric FAIL blocks Approval Chair: ' + qgText.slice(0, 600)]);
+                    critiqueText = qgText.slice(0, 5000);
+                    if (round >= 3) break;
+                    continue;
+                }
                 if (round >= 3) break;
                 var critiqueTask = window.iDirector.createDispatch('Landing critique round ' + round + ': ' + String(order).slice(0, 45),
                     'Critique the DENIED landing bundle on exact evidence. Gate errors: ' + ((buildReview && buildReview.checkErrors) || []).join(' | ')
@@ -846,7 +889,7 @@
                 qaTask.planRole = 'qa'; qaTask.landingChain = true; qaTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(qaTask.id);
                 var qr = reviewFor(qaTask);
-                qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + '.';
+                qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + ', visual gate ' + ((window.__lastLandingChain.visualGate || {}).verdict || 'unrun') + '.';
             }
             window.__lastLandingChain.build = buildReview ? { status: buildReview.status, approvalChair: !!buildReview.approvalChair, checkErrors: buildReview.checkErrors || [], bundle: buildReview.bundle || null } : null;
             var report = 'Landing chain: Assistant augmented, Operator dispatched the five-seat team (' + doneCount + '/3 prose seats done), Finn bundle ' + (buildReview ? buildReview.status + (buildReview.approvalChair ? ' (Approval Chair)' : '') : 'no review') + '.' + qaNote + ' Publish/mobile render still require live evidence.';

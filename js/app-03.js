@@ -9,7 +9,7 @@
             Operator: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
             Finn: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
             Maya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
-            Devon: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
+            Devon: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
             Leo: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-bolt-e4b' },
             Aria: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' },
         };
@@ -1485,6 +1485,31 @@
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /create note/.test(all) && /delete note/.test(all) && /missing note 404/.test(all),
                         'test.js must prove CRUD round-trip with PASS output ending ALL TESTS RAN CLEAN.');
                 }
+
+                /* Leg1 premium landing gate (Billy Dec 18): richness
+                   floor + honesty enforced in code, not prompt-only.
+                   Plain/thin or invented facts DENY before chair. */
+                if (b.project === 'landing-page' || /\b(landing page|premium website)\b/i.test(String(orderText || ''))) {
+                    var __idx = fileText(/^index\.html$/), __css = fileText(/^styles\.css$/), __ord = String(orderText || '');
+                    var __cta = (__idx.match(/<a\b[^>]*class="[^"]*(?:btn|cta|button)[^"]*"/gi) || []).length
+                        + (__idx.match(/<button\b/gi) || []).length;
+                    var __cards = (__idx.match(/class="[^"]*card[^"]*"/gi) || []).length;
+                    add('landing-richness-floor', 'Premium floor: index>=3000, css>=6000, >=2 CTA, >=3 cards, footer, layered gradient',
+                        __idx.length >= 3000 && __css.length >= 6000 && __cta >= 2 && __cards >= 3
+                        && /<footer/i.test(__idx) && /(linear|radial)-gradient/i.test(__css),
+                        'Plain/thin denied: index ' + __idx.length + '/3000, css ' + __css.length + '/6000, CTA ' + __cta + '/2, cards ' + __cards + '/3, footer ' + /<footer/i.test(__idx) + ', gradient ' + /(linear|radial)-gradient/i.test(__css) + '. Richer hero CTA pair, value cards, section rhythm required.');
+                    var __phoneInOrder = /\b\d{3}[-. ]\d{3}[-. ]\d{4}\b/.test(__ord);
+                    var __hoursInOrder = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(__ord);
+                    var __invented = [];
+                    if (!__phoneInOrder && /href\s*=\s*["']tel:/i.test(__idx)) __invented.push('tel: link without phone in order');
+                    if (/href\s*=\s*["']https?:\/\/(www\.)?(facebook|instagram|twitter|x|tiktok|yelp|google)\./i.test(__idx)) __invented.push('social/review link not in order');
+                    if (!__hoursInOrder && /\b\d{1,2}:\d{2}\s*(am|pm)\b/i.test(__idx)) __invented.push('invented opening hours');
+                    if (/testimonial|★{2,}|five[- ]star|rated\s+\d/i.test(__idx) && !/testimonial|review|star/i.test(__ord)) __invented.push('invented testimonials/ratings');
+                    if (/href\s*=\s*["']#["']/i.test(__idx)) __invented.push('dead # link');
+                    add('landing-honesty-gate', 'Honesty gate: no invented phone/hours/social/testimonials/dead links',
+                        __invented.length === 0, __invented.join('; ') + ' — unknowns labeled to be confirmed, CTA anchors to real sections.');
+                }
+
                 var synErrs = syntaxErrorsForBundle(b);
                 add('syntax-valid', 'Every JS/JSON/inline script parses (no syntax errors)', synErrs.length === 0, synErrs.join('; '));
                 if (isXr) {
