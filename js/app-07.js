@@ -256,7 +256,7 @@
             var full = '';
             if (e.kind === 'delivery' && e.reviewId) {
                 var rev = (appState.reviews || []).find(function (r) { return r.id === e.reviewId; });
-                if (rev && rev.content) {
+                if (rev && __fullDeliveryAllowed(rev)) {
                     var feedOpen = !!(window.__openFeedDeliveries && window.__openFeedDeliveries[e.reviewId]);
                     full = '<button id="feed-full-btn-' + e.reviewId + '" onclick="toggleFeedDelivery(' + e.reviewId + ')" class="text-[11px] text-indigo-300 underline mt-2 mb-1">' + (feedOpen ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="feed-full-' + e.reviewId + '" class="' + (feedOpen ? '' : 'hidden ') + 'bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>';
                 }
@@ -285,6 +285,14 @@
             out.push('- ' + name + ' -\n' + (/\.(html?|xml)$/i.test(name) ? __htmlToText(body) : body));
         }
         return out.length ? out.join('\n\n') : __htmlToText(s);
+    }
+    /* Denied/unapproved bundle bytes are never rendered copyable:
+       full text only for gate-passing bundles or non-rejected prose. */
+    function __fullDeliveryAllowed(rev) {
+        if (!rev || !rev.content) return false;
+        if (rev.bundle || rev.deliveryKind === 'bundle' || /<<<FILE/.test(rev.content))
+            return typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev);
+        return rev.status !== 'rejected';
     }
     window.toggleDelivery = function (id) {
         window.__openDeliveries = window.__openDeliveries || {};
@@ -367,12 +375,12 @@
                 + (__chair ? '<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded uppercase font-mono">Approval Chair</span>' : '')
                 + '<span class="text-xs font-bold ' + (__sc && __sc.passed === __sc.total && rev.verified !== false && !(rev.checkErrors && rev.checkErrors.length) && !rev.shapeError ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' + (rev.verified === false ? ' · has errors — see verdict' : '') : 'Checks score: not graded yet') + '</span>'
                 + (rev.bundle ? '<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (rev.bundle.files || []).length + ' files · ' + __esc237(__zipName) + '</span>' : '')
-                + ((rev.content && (typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : '')
+                + ((rev.content && (typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : (rev.bundle ? '<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed">Download ZIP</button><span class="text-[11px] text-amber-300">' + __esc237(typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : 'Open and Download ZIP unlock when this build passes its checks and is approved.') + '</span>' : ''))
                 + '</div>';
             item.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(rev.author) + '</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Awaiting your review</span></div>'
                 + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(rev.title) + '</h3>'
                 + '<p class="text-xs text-slate-300 mb-2 bg-slate-950/60 p-3 rounded-lg border border-slate-800">' + __esc237(rev.summary || '') + '</p>'
-                + (rev.content ? '<button id="dec-full-btn-' + rev.id + '" onclick="toggleDelivery(' + rev.id + ')" class="text-[11px] text-indigo-300 underline mb-2">' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="dec-full-' + rev.id + '" class="' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? '' : 'hidden ') + 'mb-3 bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>' : '')
+                + (__fullDeliveryAllowed(rev) ? '<button id="dec-full-btn-' + rev.id + '" onclick="toggleDelivery(' + rev.id + ')" class="text-[11px] text-indigo-300 underline mb-2">' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="dec-full-' + rev.id + '" class="' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? '' : 'hidden ') + 'mb-3 bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>' : '')
                 + '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(evidence) + '</p>' + scoreLine + evLine + bundleLine + shapeLine
                 + '<p class="text-[11px] text-slate-500 mb-3">Approving marks this delivery accepted and records your feedback. It does not deploy or send anything.</p>'
                 + '<label class="block text-[11px] font-medium text-slate-400 mb-1">Your feedback (required to deny)</label>'

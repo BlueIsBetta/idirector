@@ -60,7 +60,7 @@
                         var __at = function (r) { return Date.parse(r.decidedAt || (r.operatorRuling && r.operatorRuling.at) || (r.watchdog && r.watchdog.at) || '') || 0; };
                         var __savedDecided = (sr.status === 'approved' || sr.status === 'rejected');
                         var __mineDecided = (mine.status === 'approved' || mine.status === 'rejected');
-                        if (__savedDecided && (!__mineDecided || __at(sr) > __at(mine))) {
+                        if (__savedDecided && __at(sr) > __at(mine)) { /* stale saved ruling never clobbers a newer in-memory merge/gate verdict (run7/8: rejected+verified=false resurrected over PASS) */
                             Object.keys(sr).forEach(function (k) { mine[k] = sr[k]; });
                         } else if (!__mineDecided && !__savedDecided) {
                             if (sr.feedback && !mine.feedback) mine.feedback = sr.feedback;
@@ -1644,9 +1644,13 @@
                         var __errs = __mergedRank.errors.slice();
                         var __pass = __errs.length === 0 && __exact3(__merged);
                         buildReview.verified = __pass; buildReview.checkErrors = __errs;
-                        buildReview.bundle = window.bundleRecordFor ? bundleRecordFor(__mergedContent) : buildReview.bundle;
+                        var __asmMerged = null;
+                        try { __asmMerged = await assembleDelivery(__mergedContent); } catch (__asmErr) { __asmMerged = null; }
+                        buildReview.bundle = (__asmMerged && __asmMerged.ok) ? __asmMerged.record : (window.bundleRecordFor ? bundleRecordFor(__mergedContent) : buildReview.bundle);
                         buildReview.shapeError = __exact3(__merged) ? null : 'merged bundle incomplete: missing ' + __REQ.filter(function (p) { return !__merged[p]; }).join(', ');
                         buildReview.status = __pass ? 'pending' : 'rejected'; buildReview.approvalChair = __pass;
+                        buildReview.decidedAt = new Date().toISOString();
+                        buildReview.operatorRuling = { verdict: __pass ? 'approved-pending-director' : 'denied', kind: 'operator-merge', checks: [], regressions: [], feedback: __pass ? 'Operator merge: exact-3 bundle, checkErrors 0 — routed to Approval Chair; Devon visual gate decides.' : 'Operator merge denied: ' + __errs.join('; '), at: buildReview.decidedAt };
                         __lastFailing = __errs.concat(__kept);
                     } else {
                         buildReview.verified = false; buildReview.approvalChair = false; buildReview.status = 'rejected';
@@ -1806,10 +1810,19 @@
             if (buildReview && window.__lastLandingChain.visualGate && window.__lastLandingChain.visualGate.verdict === 'PASS') {
                 var __nowSha = await __sha256(buildReview.content || '');
                 var __vg = window.__lastLandingChain.visualGate;
-                if (__vg.artifactSha256 !== __nowSha || __vg.finalReviewId !== buildReview.id || buildReview.verified !== true || (buildReview.checkErrors || []).length > 0 || !__exact3(__extractFiles(buildReview.content || '')) || (__vg.factErrors || []).length > 0 || !(__vg.screenshots || []).every(function (sh) { return sh.hash && sh.bytes >= 3000 && sh.variance >= 10; }) || (__vg.screenshots || []).length !== 2) {
+                var __demoteWhy = [];
+                if (__vg.artifactSha256 !== __nowSha) __demoteWhy.push('artifact hash mismatch');
+                if (__vg.finalReviewId !== buildReview.id) __demoteWhy.push('review id mismatch');
+                if (buildReview.verified !== true) __demoteWhy.push('verified is not true (' + String(buildReview.verified) + ')');
+                if ((buildReview.checkErrors || []).length > 0) __demoteWhy.push('checkErrors nonempty: ' + (buildReview.checkErrors || []).join('; '));
+                if (!__exact3(__extractFiles(buildReview.content || ''))) __demoteWhy.push('not exact-3');
+                if ((__vg.factErrors || []).length > 0) __demoteWhy.push('visible-fact errors: ' + (__vg.factErrors || []).join('; '));
+                if ((__vg.screenshots || []).length !== 2) __demoteWhy.push('screenshots ' + (__vg.screenshots || []).length + ' != 2');
+                else if (!(__vg.screenshots || []).every(function (sh) { return sh.hash && sh.bytes >= 3000 && sh.variance >= 10; })) __demoteWhy.push('screenshot hash/bytes/variance floor failed');
+                if (__demoteWhy.length) {
                     window.__lastLandingChain.visualGate.verdict = 'FAIL';
                     if (buildReview.visualGate) buildReview.visualGate.verdict = 'FAIL';
-                    window.__lastLandingChain.visualGate.text = 'Gate PASS demoted: artifact hash/review/verified/checkErrors/exact-3/visible-facts/screenshot mismatch on final artifact. ' + String(window.__lastLandingChain.visualGate.text || '').slice(0, 500);
+                    window.__lastLandingChain.visualGate.text = 'Gate PASS demoted: ' + __demoteWhy.join(' | ') + '. ' + String(window.__lastLandingChain.visualGate.text || '').slice(0, 500);
                     if (buildReview.status === 'pending' || buildReview.status === 'approved') { buildReview.status = 'denied'; buildReview.approvalChair = false; }
                 }
             }

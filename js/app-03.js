@@ -759,12 +759,39 @@
         /* Stage0 gate (Dec 19): Open/Download/Publish eligibility is
            RECOMPUTED from the artifact bytes, never trusted from
            flags. A fabricated PASS / verified=true / approved status
-           cannot open a bundle whose content does not parse to the
-           exact 3 files, whose recorded bundle hashes do not match
+           cannot open a bundle whose content does not parse, whose
+           recorded bundle file set/hashes do not match
            the content (Open = graded = Download), that carries
            checkErrors/shapeError, or whose visual gate is not a
            PASS bound to this exact content hash. Rejected/denied
            bundles are impossible to open, download, or approve. */
+        /* Deterministic README injected by assembly (never seat-written
+           when absent) so the complete-project ZIP says how to run.
+           Same generator at grading, gate, Open and Download: the
+           README bytes are inside the reviewed = packaged digest. */
+        function __readmeForBundle(project, entry, filePaths) {
+            var run = /\.html?$/i.test(entry)
+                ? 'Open ' + entry + ' in a browser, or serve this folder with any static server (for example: npx serve .) and open the address it prints. No build step and no network are needed; app data is saved in your browser on this device.'
+                : 'Entry point: ' + entry + '. See the file list below; run instructions for this language are in the delivery notes.';
+            return '# ' + project + '\n\nBuilt with iDIRECTOR by Billy Fouts — https://getidirector.com\n' +
+                'DIRECT THE TEAM. BUILD THE THING.\n\n## Run it\n\n' + run + '\n\n## Files\n\n' +
+                filePaths.slice().sort().map(function (p) { return '- ' + p; }).join('\n') +
+                '\n\nmanifest.json lists every file with its byte count and SHA-256; it is the exact reviewed file set.\n';
+        }
+        window.__readmeForBundle = __readmeForBundle;
+        function __secretShapedPath(p) {
+            return (/(^|\/)[^/]*\.env(\.[^/]+)?$/i.test(p) && !/\.(example|sample|template)$/i.test(p)) ||
+                /(^|\/)(\.envrc|id_rsa|id_ed25519|[^/]+\.(pem|key|p12|pfx))$/i.test(p);
+        }
+        /* Identity holes closed (Dec 19): visualGate PASS is REQUIRED
+           for web bundles (absent no longer passes); secret-bearing
+           bundles fail the gate itself so Open and Download refuse
+           alike; file set is set-equality between recomputed content
+           files and the recorded bundle files (README.md / Android /
+           extra project files allowed), with only mechanical extras
+           (assembly README, pinned libraries) permitted beyond the
+           content, each hash-verified against its deterministic
+           source. Recorded digest must recompute from recorded files. */
         function bundleGateOk(rev) {
             try {
                 if (!rev || rev.verified !== true) return false;
@@ -772,22 +799,104 @@
                 if (rev.shapeError) return false;
                 if (Array.isArray(rev.checkErrors) && rev.checkErrors.length) return false;
                 if (!rev.bundle || !String(rev.content || '').trim()) return false;
+                var parsed = parseBundle(rev.content);
+                if (!parsed || !parsed.files.length) return false;
                 var rec = bundleRecordFor(rev.content);
-                if (!rec || rec.digest !== rev.bundle.digest) return false;
-                if ((rec.files || []).map(function (f) { return f.path; }).sort().join(',') !== 'app.js,index.html,styles.css') return false;
-                var recorded = {};
-                (rev.bundle.files || []).forEach(function (f) { recorded[f.path] = f.sha256; });
-                for (var i = 0; i < rec.files.length; i++)
-                    if (recorded[rec.files[i].path] !== rec.files[i].sha256) return false;
-                if (rev.visualGate) {
-                    if (rev.visualGate.verdict !== 'PASS') return false;
+                if (!rec) return false;
+                var recorded = {}, recordedList = (rev.bundle.files || []).slice();
+                if (!recordedList.length) return false;
+                for (var ri = 0; ri < recordedList.length; ri++) {
+                    var rf = recordedList[ri];
+                    if (!rf || !rf.path || recorded[rf.path]) return false;
+                    if (typeof assemblyPathError === 'function' && assemblyPathError(rf.path)) return false;
+                    if (__secretShapedPath(rf.path)) return false;
+                    recorded[rf.path] = rf;
+                }
+                var digestInput = recordedList.slice().sort(function (x, y) { return x.path < y.path ? -1 : 1; })
+                    .map(function (r) { return r.path + '\n' + r.bytes + '\n' + r.sha256; }).join('\n');
+                if (sha256HexSync(digestInput) !== rev.bundle.digest) return false;
+                if (!recorded[parsed.entry]) return false;
+                var contentPaths = {};
+                for (var i = 0; i < rec.files.length; i++) {
+                    var cf = rec.files[i];
+                    contentPaths[cf.path] = true;
+                    if (cf.path === 'manifest.json') return false;
+                    if (!recorded[cf.path] || recorded[cf.path].sha256 !== cf.sha256 || recorded[cf.path].bytes !== cf.bytes) return false;
+                }
+                var pinned = {};
+                try { Object.keys(PINNED_LIBRARIES || {}).forEach(function (k) { (PINNED_LIBRARIES[k].assets || []).forEach(function (a) { pinned[a.path] = a; }); }); } catch (e) {}
+                var extras = Object.keys(recorded).filter(function (p) { return !contentPaths[p]; });
+                for (var ei = 0; ei < extras.length; ei++) {
+                    var ep = extras[ei];
+                    if (ep === 'README.md') {
+                        var expected = __readmeForBundle(parsed.project, parsed.entry, Object.keys(contentPaths).concat(['README.md']));
+                        if (recorded[ep].sha256 !== sha256HexSync(expected) || recorded[ep].bytes !== utf8ByteArray(expected).length) return false;
+                    } else if (pinned[ep]) {
+                        if (recorded[ep].sha256 !== pinned[ep].sha256 || recorded[ep].bytes !== pinned[ep].bytes) return false;
+                    } else return false;
+                }
+                var scan = (typeof window !== 'undefined') ? window.__idirectorContainsSecret : null;
+                if (typeof scan !== 'function') return false;
+                for (var si = 0; si < parsed.files.length; si++) {
+                    if (__secretShapedPath(parsed.files[si].path)) return false;
+                    if (scan(parsed.files[si].content || '')) return false;
+                }
+                if (/\.html?$/i.test(parsed.entry)) {
+                    if (!rev.visualGate || rev.visualGate.verdict !== 'PASS') return false;
                     if (rev.visualGate.artifactSha256 !== sha256HexSync(rev.content)) return false;
                     if (rev.visualGate.finalReviewId != null && rev.visualGate.finalReviewId !== rev.id) return false;
-                }
+                } else if (rev.visualGate && rev.visualGate.verdict !== 'PASS') return false;
                 return true;
             } catch (e) { return false; }
         }
         window.bundleGateOk = bundleGateOk;
+        /* Plain-language reason a bundle cannot be opened/downloaded
+           yet — shown beside disabled controls, never internal stamps. */
+        function bundleGateReason(rev) {
+            try {
+                if (!rev) return 'Nothing to open yet.';
+                if (rev.status === 'rejected') {
+                    var why = (Array.isArray(rev.checkErrors) && rev.checkErrors[0]) || rev.shapeError || 'it did not pass its checks';
+                    return 'Open and Download ZIP stay locked: this build was denied — ' + String(why).slice(0, 220);
+                }
+                if (rev.shapeError) return 'Open and Download ZIP stay locked: ' + String(rev.shapeError).slice(0, 220);
+                if (Array.isArray(rev.checkErrors) && rev.checkErrors.length)
+                    return 'Open and Download ZIP unlock when this build passes its checks. First problem: ' + String(rev.checkErrors[0]).slice(0, 220);
+                if (rev.verified !== true) return 'Open and Download ZIP unlock when this build passes its checks and is approved.';
+                if (!rev.visualGate || rev.visualGate.verdict !== 'PASS')
+                    return 'Open and Download ZIP unlock when the visual check at phone widths passes for this exact build.';
+                if (!(rev.status === 'approved' || (rev.status === 'pending' && rev.approvalChair)))
+                    return 'Open and Download ZIP unlock when this build is approved.';
+                return 'Open and Download ZIP are locked for this build — its files no longer match the reviewed bundle, or it contains something secret-shaped. Ask the team to redeliver a passing build.';
+            } catch (e) { return 'Open and Download ZIP are locked for this build.'; }
+        }
+        window.bundleGateReason = bundleGateReason;
+        /* Assembled (Open/ZIP) bytes must equal the graded record:
+           exact digest match, or — for records graded before the
+           mechanical README existed — every recorded file hash-equal
+           in the assembly and the only additions are that README /
+           pinned libraries. Anything else refuses. */
+        function assembledMatchesRecord(asm, rev) {
+            try {
+                if (!asm || !asm.ok || !asm.record || !rev || !rev.bundle) return false;
+                if (asm.record.digest === rev.bundle.digest) return true;
+                var asmByPath = {};
+                (asm.record.files || []).forEach(function (f) { asmByPath[f.path] = f; });
+                var recordedPaths = {};
+                var recFiles = rev.bundle.files || [];
+                for (var i = 0; i < recFiles.length; i++) {
+                    recordedPaths[recFiles[i].path] = true;
+                    var af = asmByPath[recFiles[i].path];
+                    if (!af || af.sha256 !== recFiles[i].sha256 || af.bytes !== recFiles[i].bytes) return false;
+                }
+                var pinned = {};
+                try { Object.keys(PINNED_LIBRARIES || {}).forEach(function (k) { (PINNED_LIBRARIES[k].assets || []).forEach(function (a) { pinned[a.path] = a.sha256; }); }); } catch (e) {}
+                return (asm.record.files || []).every(function (f) {
+                    return recordedPaths[f.path] || f.path === 'README.md' || pinned[f.path] === f.sha256;
+                });
+            } catch (e) { return false; }
+        }
+        window.assembledMatchesRecord = assembledMatchesRecord;
         // ---------- Assembly (v2.42 — Assembly) ----------
         // The missing builder's-hands mechanism from the iDROP Layer 1
         // drive: a seat writes SOURCE ONLY. When a delivery asks for a
@@ -914,6 +1023,9 @@
                     return { ok: false, errors: ['Assembly failed: ' + (e && e.message ? e.message : e)], assetError: true, record: null };
                 }
             }
+            if (!files.some(function (fl) { return fl.path === 'README.md'; })) {
+                files.push({ path: 'README.md', mechanical: true, content: __readmeForBundle(b.project, b.entry, files.map(function (fl) { return fl.path; }).concat(['README.md'])) });
+            }
             var encoder = new TextEncoder();
             var recs = [];
             for (var fi = 0; fi < files.length; fi++) {
@@ -924,7 +1036,7 @@
             var digestInput = recs.map(function (r) { return r.path + '\n' + r.bytes + '\n' + r.sha256; }).join('\n');
             var digest = await sha256HexOfBytes(encoder.encode(digestInput), digestInput);
             var manifest = {
-                project: b.project, language: b.language, entry: b.entry, libraries: libraries,
+                project: b.project, language: b.language, entry: b.entry, libraries: libraries, creator: 'Billy Fouts',
                 files: recs, bundleDigest: digest,
                 bundleDigestScope: 'page algorithm over the files listed in this manifest; manifest.json itself is bundle metadata and is not one of the listed content files'
             };
@@ -5459,6 +5571,8 @@
                 if (__opFeedback) __feedbackHtml += '<p class="text-xs text-slate-200 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold">Operator ruling:</span> ' + esc(__opFeedback) + '</p>';
                 if (rev.directorFeedback) __feedbackHtml += '<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">Director\'s feedback:</span> ' + esc(rev.directorFeedback) + '</p>';
                 else if (rev.feedback && rev.feedback !== __opFeedback) __feedbackHtml += '<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">' + (/by Operator|Operator watchdog|Operator \(buyer-clean/.test(rev.feedback) ? 'Operator ruling:' : 'Director\'s feedback:') + '</span> ' + esc(rev.feedback) + '</p>';
+                var __gateOk = !!(rev.content && __isBundle && bundleGateOk(rev));
+                var __gateReason = __isBundle ? bundleGateReason(rev) : '';
                 var __numOr = function (v, suffix) { return (v == null || !isFinite(v)) ? 'not recorded' : (v + suffix); };
                 item.innerHTML = `
                     <div class="flex items-center justify-between mb-2 flex-wrap gap-1">
@@ -5482,7 +5596,7 @@
                     ${(rev.checkErrors && rev.checkErrors.length && rev.verified === false) ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Grading:</span><br>${rev.checkErrors.map(function (ce) { return esc(ce); }).join('<br>')}</p>` : ''}
                     ${rev.shapeError ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
                     ${__feedbackHtml}
-                    ${rev.content ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details>${bundleGateOk(rev) ? `<div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div>` : ''}</div>` : ''}
+                    ${rev.content && __isBundle ? `<div class="mb-4">${__gateOk ? `<details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div><p class="text-[11px] text-slate-400 mt-2">Download ZIP is your delivery today. APK (installable Android app) is not available yet — it needs the Android build service, and this build's ZIP is the exact reviewed source it will be built from.</p>` : `<div class="flex space-x-2 mt-2"><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Open</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download ZIP</button></div><p class="text-[11px] text-amber-300 mt-2">${esc(__gateReason)}</p>`}</div>` : (rev.content && rev.status !== 'rejected' ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details></div>` : '')}
                     ${__status === 'pending' ? `<div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-medium text-slate-400 mb-1">Feedback / Rejection Reason (Required for rejection)</label>
@@ -5503,7 +5617,7 @@
         // input is used, exactly as before.
         function approveReview(id, feedbackInput) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (rev && rev.bundle && (rev.verified !== true || rev.shapeError || (Array.isArray(rev.checkErrors) && rev.checkErrors.length) || (rev.visualGate && rev.visualGate.verdict !== 'PASS'))) { alert('Approve stopped: this bundle failed its checks/gate, so it cannot be approved, opened, or downloaded. Redeliver a passing bundle.'); return; }
+            if (rev && rev.bundle && (rev.verified !== true || rev.shapeError || (Array.isArray(rev.checkErrors) && rev.checkErrors.length) || ((/\.html?$/i.test((rev.bundle && rev.bundle.entry) || '') && (!rev.visualGate || rev.visualGate.verdict !== 'PASS')) || (rev.visualGate && rev.visualGate.verdict !== 'PASS')))) { alert('Approve stopped: this bundle failed its checks/gate, so it cannot be approved, opened, or downloaded. Redeliver a passing bundle.'); return; }
             if (rev && (rev.status || 'pending') === 'pending') {
                 if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
                 const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';
@@ -5790,6 +5904,7 @@
             try {
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
+                if (!assembledMatchesRecord(asm, rev)) throw new Error('assembled files do not match the reviewed bundle, so nothing was opened. Ask the team to redeliver.');
                 const html = buildSandboxEntryHtml(asm);
                 if (!win) { showDeliveryPreview(asm.project || rev.title || 'your build', html); return; }
                 win.document.open();
@@ -5831,16 +5946,15 @@
             try {
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
+                if (!assembledMatchesRecord(asm, rev)) throw new Error('assembled files do not match the reviewed bundle, so nothing was downloaded. Ask the team to redeliver.');
                 var __secretFile = (asm.files || []).find(function (f) {
                     return (/(^|\/)[^/]*\.env(\.[^/]+)?$/i.test(f.path || '') && !/\.(example|sample|template)$/i.test(f.path || '')) ||
                         (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(f.content || '')) ||
                         /\bIDR(?:-[A-Z0-9]{4}){4}\b/.test(f.content || '') || /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/.test(f.content || '');
                 });
                 if (__secretFile) throw new Error(__secretFile.path + ' looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
-                if (rev.contribution) asm.manifest.contribution = rev.contribution;
-                if (rev.runEvidence && rev.runEvidence.pythonExec) asm.manifest.pythonExecution = rev.runEvidence.pythonExec;
-                asm.manifest.creator = 'Billy Fouts';
-                asm.manifestText = JSON.stringify(asm.manifest, null, 2) + '\n';
+                /* Manifest is frozen at assembly/grading — never
+                   mutated at download time. */
                 const blob = buildBundleZip(asm);
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
