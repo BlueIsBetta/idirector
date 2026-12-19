@@ -81,6 +81,8 @@
     var lockedSince = 0;
     var probeLeaseOwner = null;
     var probeLeaseTs = 0;
+    var lockConfirmed = false;
+    var probeTimer = null;
     var storageBlocked = false;
     var lockReason = 'checking';
     var blockedWrites = 0;
@@ -107,8 +109,9 @@
         if (!force && l && l.owner !== owner && leaseFresh(l)) {
             primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease';
             if (probeLeaseOwner !== l.owner) {
-                lockedSince = Date.now(); probeLeaseOwner = l.owner; probeLeaseTs = l.ts;
+                lockedSince = Date.now(); probeLeaseOwner = l.owner; probeLeaseTs = l.ts; lockConfirmed = false;
                 post({ type: 'probe', owner: owner, leaseOwner: l.owner, ts: Date.now() });
+                scheduleProbeCheck();
             }
             return false;
         }
@@ -116,7 +119,7 @@
         var check = readLease();
         if (check && check.owner === owner) {
             primary = true; storageBlocked = false; lockReason = force ? (forceReason || 'reclaimed-by-director') : 'primary';
-            lockedSince = 0; probeLeaseOwner = null; probeLeaseTs = 0;
+            lockedSince = 0; probeLeaseOwner = null; probeLeaseTs = 0; lockConfirmed = false;
         } else if (check && check.owner !== owner && leaseFresh(check)) {
             primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease'; return false;
         } else if (!wrote || !check) {
@@ -137,9 +140,38 @@
         banner();
         return ok;
     }
+    function scheduleProbeCheck() {
+        if (probeTimer) clearTimeout(probeTimer);
+        probeTimer = setTimeout(function () {
+            probeTimer = null;
+            if (primary || originBlocked || released || !probeLeaseOwner) return;
+            var l = readLease();
+            if (l && l.owner === probeLeaseOwner && l.ts === probeLeaseTs && !lockConfirmed) {
+                /* 750ms, no heartbeat answer, lease never advanced:
+                   dead previous incarnation, not a live tab. Promote
+                   before any READ-ONLY bar is ever shown. */
+                if (claim(true, 'promoted-unanswered-lease')) banner();
+            } else if (l && l.owner === probeLeaseOwner && l.ts !== probeLeaseTs) {
+                lockConfirmed = true; banner();
+            }
+        }, 750);
+    }
+    function syncControls() {
+        if (!document.body) return;
+        document.body.setAttribute('data-idirector-tab-lock', primary && !originBlocked ? 'primary' : (lockConfirmed || originBlocked ? 'read-only' : 'checking'));
+        var sel = 'button[onclick*="Dispatch"],button[onclick*="submitOperatorOrder"],button[onclick*="save"],button[onclick*="Save"]';
+        document.querySelectorAll(sel).forEach(function (b) {
+            if (isLocked() && (lockConfirmed || originBlocked)) {
+                if (!b.disabled) { b.disabled = true; b.setAttribute('data-lock-disabled', '1'); b.setAttribute('aria-disabled', 'true'); }
+            } else if (b.getAttribute('data-lock-disabled') === '1') {
+                b.disabled = false; b.removeAttribute('data-lock-disabled'); b.removeAttribute('aria-disabled');
+            }
+        });
+    }
     function banner() {
         var el = document.getElementById('idirector-single-tab-banner');
-        if (primary && !originBlocked) { if (el) el.remove(); return; }
+        if (primary && !originBlocked) { if (el) el.remove(); syncControls(); return; }
+        if (!originBlocked && !lockConfirmed) { if (el) el.remove(); syncControls(); return; }
         if (!document.body) return;
         if (!el) {
             el = document.createElement('div');
@@ -164,6 +196,7 @@
         textEl.textContent = originBlocked
             ? 'READ-ONLY — wrong origin. iDIRECTOR state lives on ' + CANONICAL + '; this origin holds separate seeded state. Open https://' + CANONICAL + ' and use one tab only.'
             : 'READ-ONLY — iDIRECTOR is already open in another tab. This tab cannot dispatch or save state. Work in the first tab, or take over here:';
+        syncControls();
     }
     function isLocked() { return originBlocked || !primary; }
     /* State-write refusal: wrap Storage so every iDIRECTOR key write from
@@ -210,7 +243,7 @@
     }
     function demote(reason) {
         if (!primary) return;
-        primary = false; storageBlocked = false; lockReason = reason || 'other-tab-fresh-lease';
+        primary = false; storageBlocked = false; lockReason = reason || 'other-tab-fresh-lease'; lockConfirmed = true;
         banner();
     }
     if (bc) bc.onmessage = function (ev) {
@@ -232,9 +265,10 @@
         if ((m.type === 'heartbeat' || m.type === 'claim') && !primary && probeLeaseOwner && m.owner === probeLeaseOwner) {
             /* Lease owner is alive and beating: restart the
                unanswered-probe window from its latest lease. */
-            lockedSince = Date.now();
+            lockedSince = Date.now(); lockConfirmed = true;
             var hl = readLease();
             if (hl && hl.owner === probeLeaseOwner) probeLeaseTs = hl.ts;
+            banner();
         }
         if (m.type === 'release' && !primary) { claim(); banner(); }
     };
@@ -310,7 +344,7 @@
             return { primary: primary && !originBlocked, locked: isLocked(), originBlocked: originBlocked,
                      storageBlocked: storageBlocked, reason: lockReason, owner: owner,
                      leaseOwner: l ? l.owner : null, leaseAgeMs: l && l.ts ? Date.now() - l.ts : null,
-                     released: released, probeLeaseOwner: probeLeaseOwner,
+                     released: released, probeLeaseOwner: probeLeaseOwner, lockConfirmed: lockConfirmed,
                      build: window.__IDIRECTOR_BUILD__ || null };
         },
         release: release
