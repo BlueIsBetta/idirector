@@ -724,7 +724,7 @@
                 bm = line.match(/^\s*<<<?BUNDLE\s+(\{.*\})\s*>{1,3}\s*$/);
                 if (bm && !header) { try { header = JSON.parse(bm[1]); } catch (e) { return null; } continue; }
                 fm = line.match(/^\s*<<<FILE\s+(.+?)>{1,3}\s*$/);
-                if (fm) { var __fp = fm[1].trim().replace(/^path\s*=\s*/i, '').replace(/^["']|["']$/g, ''); current = { path: __fp, lines: [] }; files.push(current); continue; }
+                if (fm) { var __fp = fm[1].replace(/[\u0000-\u001f\u007f]/g, '').trim().replace(/^path\s*=\s*/i, '').replace(/^["']|["']$/g, ''); current = { path: __fp, lines: [] }; files.push(current); continue; }
                 if (/^\s*(?:<<<+END FILE\b.*>+|<\/FILE>)\s*$/.test(line)) { current = null; continue; }
                 if (/^\s*[<</]{0,4}\s*END BUNDLE>{1,3}\\?\s*$/.test(line)) break;
                 if (current) current.lines.push(line);
@@ -732,9 +732,9 @@
             if (!header || !files.length) return null;
             if (!header.project || !header.language || !header.entry) return null;
             var __seen = {}; files.forEach(function (fl) { __seen[fl.path] = fl; }); var outFiles = Object.keys(__seen).map(function (k) { var fl = __seen[k]; return { path: fl.path, content: __pyClean(fl.path, fl.lines.join('\n')) }; });
-            var entryOk = outFiles.some(function (fl) { return fl.path === String(header.entry); });
+            var entryOk = outFiles.some(function (fl) { return fl.path === String(header.entry).replace(/[\u0000-\u001f\u007f]/g, '').trim(); });
             if (!entryOk) return null;
-            return { project: String(header.project), language: String(header.language), entry: String(header.entry), libraries: header.libraries, required_files: Array.isArray(header.required_files) ? header.required_files.map(String) : null, files: outFiles };
+            return { project: String(header.project), language: String(header.language), entry: String(header.entry).replace(/[\u0000-\u001f\u007f]/g, '').trim(), libraries: header.libraries, required_files: Array.isArray(header.required_files) ? header.required_files.map(String) : null, files: outFiles };
         }
         function bundleRecordFor(content) {
             var b = parseBundle(content);
@@ -776,7 +776,7 @@
         function assemblyPathError(path) {
             var p = String(path == null ? '' : path);
             if (!p) return 'empty file path';
-            if (/[\u0000-\u001f\u007f]/.test(p)) return 'control character in file path "' + p + '"';
+            if (/[\u0000-\u001f\u007f]/.test(p)) return 'control character in file path "' + p + '" codes [' + p.split('').map(function (ch) { return ch.charCodeAt(0); }).join(',') + ']';
             if (p.indexOf('\\') !== -1) return 'backslash in file path "' + p + '" (paths use forward slashes; backslash traversal is refused)';
             if (p.charAt(0) === '/' || /^[a-zA-Z]:/.test(p)) return 'absolute file path "' + p + '"';
             for (var i = 0; i < p.length; i++) {
