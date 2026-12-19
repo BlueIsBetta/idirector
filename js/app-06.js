@@ -40,6 +40,7 @@
             // The banner means "no brain at all" — a saved key from ANY
             // provider counts, not just the preferred brain's (round 26:
             // a saved NVIDIA key alone used to trip this banner).
+            if (window.__IDIRECTOR_SERVER_BRAIN__) return true;
             if (activeBrainKey().key) return true;
             if (getBrainConfig().key) return true;
             if (getMetaMuseConfig().key) return true;

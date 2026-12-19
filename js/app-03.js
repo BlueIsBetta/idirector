@@ -4167,6 +4167,7 @@
             if (!cfg) cfg = { key: '', model: NVIDIA_DEFAULT_MODEL };
             if (DEAD_NVIDIA_MODELS.indexOf(cfg.model) !== -1) cfg.model = NVIDIA_DEFAULT_MODEL;
             if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('NVIDIA_API_KEY');
+            if (!cfg.key && window.__IDIRECTOR_SERVER_BRAIN__) { cfg.key = 'SERVER-BRAIN'; cfg.serverBrain = true; }
             return cfg;
         }
         function providerForModel(m) {
@@ -5028,7 +5029,7 @@
             try {
                 await nvidiaGenerate('Reply with the single word ok.');
                 if (window.__recordBrainStatus) __recordBrainStatus('active', 'nvidia');
-                if (statusEl) statusEl.innerText = 'Works — NVIDIA key accepted.';
+                if (statusEl) statusEl.innerText = getNvidiaConfig().serverBrain ? 'Works — server brain answering (test mode, no key needed).' : 'Works — NVIDIA key accepted.';
                 logActivity('NVIDIA key test: works.', 'success');
             } catch (e) {
                 if (statusEl) statusEl.innerText = 'Rejected — check the key';
@@ -5063,7 +5064,7 @@
                 if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = (nv.reasoningBudget || 1024);
                 const response = await fetch(NVIDIA_API_URL, {
                     method: 'POST', signal: nv.signal || undefined,
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + nv.key },
+                    headers: (nv.key && nv.key !== 'SERVER-BRAIN') ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + nv.key, 'X-iDIRECTOR-Brain': 'byok' } : { 'Content-Type': 'application/json', 'X-iDIRECTOR-Brain': 'server' },
                     body: JSON.stringify(payload)
                 });
                 if (!response.ok) {

@@ -13,8 +13,11 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-19-test-mode-4';
+        var BUILD_FINGERPRINT = '2026-12-19-test-mode-5';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
+        // Server test brain (Billy Dec 19): relay holds the house key;
+        // no browser key needed in test mode. BYOK still wins if saved.
+        window.__IDIRECTOR_SERVER_BRAIN__ = TEST_MODE_UNLOCKED;
         window.__IDIRECTOR_BUILD__ = BUILD_FINGERPRINT;
         var LICENSE_LS_KEY = 'idirector-license-v1';
         var LICENSE_USAGE_LS_KEY = 'idirector-license-usage-v1';
@@ -183,7 +186,7 @@
             b.id = 'test-mode-banner';
             b.setAttribute('role', 'status');
             b.style.cssText = 'position:relative;z-index:70;background:#f59e0b;color:#0b1d3a;font:600 12px/1.45 system-ui;padding:7px 12px;text-align:center;flex:none';
-            b.textContent = 'Testing mode \u2014 licensing is off while we prove the product. Bring your own free brain key. Test output is labelled test, not buyer proof.';
+            b.textContent = 'Testing mode \u2014 licensing is off while we prove the product. Server brain is on for testing \u2014 no key needed. Your own free key still works. Test output is labelled test, not buyer proof.';
             if (document.body.firstChild) document.body.insertBefore(b, document.body.firstChild);
             else document.body.appendChild(b);
         }
