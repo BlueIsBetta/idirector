@@ -173,7 +173,10 @@
     var origRemove = Storage.prototype.removeItem;
     var origClear = Storage.prototype.clear;
     function guardKey(key) {
-        return isLocked() && typeof key === 'string' && key.indexOf('idirector') === 0 && key !== LEASE_KEY;
+        /* Brain-status is an observation record, not app state: a locked
+       tab must still record relay health or its seats read Checking
+       forever (Dec 19 cold check). Dispatch/state writes stay refused. */
+        return isLocked() && typeof key === 'string' && key.indexOf('idirector') === 0 && key !== LEASE_KEY && key !== 'idirector-brain-status-v1';
     }
     Storage.prototype.setItem = function (key, value) {
         if (this === window.localStorage && guardKey(key)) { blockedWrites++; lastBlocked = { op: 'setItem', key: key, at: Date.now() }; return; }

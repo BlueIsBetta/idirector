@@ -21,8 +21,9 @@
      -> Checking / Offline / not verified / 0 ONLINE / no timer /
      no health numbers. Nothing here writes storage, keys or state. */
   function brainRecord() {
-    try { return JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); }
-    catch (e) { return null; }
+    try { var r = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null');
+      if (r) return r; } catch (e) {}
+    return window.__brainRecordMem || null;
   }
   function liveStatus() {
     var licensed = false;
@@ -33,7 +34,7 @@
     var serverOnly = false;
     try { serverOnly = !!(window.__serverBrainOnly && window.__serverBrainOnly()); } catch (e) {}
     var brain;
-    if (rec && (rec.state === 'active' || rec.state === 'fallback') && (key || !vault)) brain = rec.state;
+    if (rec && (rec.state === 'active' || rec.state === 'fallback') && (key || !vault || rec.engine === 'server-brain')) brain = rec.state;
     else if (rec && rec.state === 'offline' && rec.at && (Date.now() - rec.at) <= 30 * 60 * 1000 && (key || (serverOnly && rec.engine === 'server-brain'))) brain = 'offline';
     else if (serverOnly) brain = 'checking';
     else if (key) brain = 'unverified';
@@ -183,14 +184,16 @@
     if (!serverOnly || __sbProbing || typeof fetch !== 'function') return;
     var rec = brainRecord();
     if (rec && rec.engine === 'server-brain' && rec.at && (Date.now() - rec.at) < 5 * 60 * 1000) return;
-    if (Date.now() - __sbProbeAt < 30000) return;
+    if (Date.now() - __sbProbeAt < (brainRecord() ? 30000 : 5000)) return;
     __sbProbeAt = Date.now(); __sbProbing = true;
     var done = function (ready) {
       __sbProbing = false;
       var rec2 = brainRecord();
       if (rec2 && rec2.engine && rec2.engine !== 'server-brain' && rec2.at && rec2.at > __sbProbeAt) return;
-      if (typeof window.__recordBrainStatus === 'function') window.__recordBrainStatus(ready ? 'active' : 'offline', 'server-brain');
-      else { try { localStorage.setItem('idirector-brain-status-v1', JSON.stringify({ state: ready ? 'active' : 'offline', engine: 'server-brain', at: Date.now() })); } catch (e) {} }
+      var recNew = { state: ready ? 'active' : 'offline', engine: 'server-brain', at: Date.now() };
+      window.__brainRecordMem = recNew;
+      if (typeof window.__recordBrainStatus === 'function') window.__recordBrainStatus(recNew.state, 'server-brain');
+      else { try { localStorage.setItem('idirector-brain-status-v1', JSON.stringify(recNew)); } catch (e) {} }
       refreshHomeTruth();
     };
     try {
@@ -203,7 +206,7 @@
     } catch (e) { done(false); }
   }
   window.__probeServerBrain = probeServerBrain;
-  setInterval(probeServerBrain, 60000);
+  setInterval(probeServerBrain, 10000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) probeServerBrain(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', probeServerBrain);
   else probeServerBrain();
