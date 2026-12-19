@@ -105,7 +105,7 @@
     var st = liveStatus();
     var brainLive = st.brain === 'active' || st.brain === 'fallback';
     var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
-    set('sx-mode-pill', st.licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo');
+    set('sx-mode-pill', window.__IDIRECTOR_TEST_MODE__ ? 'Testing mode \u00b7 Studio unlocked' : (st.licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo'));
     set('sx-tab-state', tabStateText());
     if (st.keyPresent) { var nk = document.getElementById('surface-nokey'); if (nk) nk.remove(); }
     var operator, voice, cue;

@@ -4,6 +4,18 @@
     // exact issued-key server-record match during the 12-month transition.
     // Already-Licensed devices stay Licensed offline — never downgraded.
     (function () {
+        // TEST MODE (Billy via Sunny, Dec 19 2026): licensing is OFF
+        // behind this one flag while the product is proven live.
+        // LICENSE_GATE_ENABLED=false unlocks the full Studio for every
+        // visitor (brain key still required), makes no license-server
+        // calls, hides Activate/checkout, and shows the testing banner.
+        // Flip this one flag back to true to restore licensing exactly
+        // as below — Worker, Stripe link, and legacy records preserved.
+        var LICENSE_GATE_ENABLED = false;
+        var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
+        var BUILD_FINGERPRINT = '2026-12-19-test-mode-1';
+        window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
+        window.__IDIRECTOR_BUILD__ = BUILD_FINGERPRINT;
         var LICENSE_LS_KEY = 'idirector-license-v1';
         var LICENSE_USAGE_LS_KEY = 'idirector-license-usage-v1';
         var LICENSE_CHECKOUT_URL = 'https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01';
@@ -114,7 +126,10 @@
                 return null;
             } catch (e) { return null; }
         }
-        function licenseIsActive() { return !!licenseLoad(); }
+        function licenseIsActive() {
+            if (TEST_MODE_UNLOCKED) return true;
+            return !!licenseLoad();
+        }
         function licenseToday() { return new Date().toISOString().slice(0, 10); }
         function licenseUsage() {
             try {
@@ -140,9 +155,12 @@
             var u = licenseUsage();
             return {
                 active: active,
-                edition: active ? 'studio-command' : null,
+                testMode: TEST_MODE_UNLOCKED,
+                gateEnabled: LICENSE_GATE_ENABLED,
+                build: BUILD_FINGERPRINT,
+                edition: TEST_MODE_UNLOCKED ? 'test-mode-unlocked' : (active ? 'studio-command' : null),
                 demoLimits: {
-                    dispatchesPerDay: LICENSE_DEMO_PER_DAY,
+                    dispatchesPerDay: TEST_MODE_UNLOCKED ? null : LICENSE_DEMO_PER_DAY,
                     usedToday: u.count,
                     remainingToday: active ? null : Math.max(0, LICENSE_DEMO_PER_DAY - u.count),
                     demoAgents: LICENSE_DEMO_AGENTS.slice(),
@@ -159,8 +177,34 @@
         function licenseWatermarkHtml(content) {
             return '<!-- ' + LICENSE_WATERMARK + ' -->\n' + String(content || '');
         }
+        function ensureTestModeBanner() {
+            if (!TEST_MODE_UNLOCKED || document.getElementById('test-mode-banner')) return;
+            var b = document.createElement('div');
+            b.id = 'test-mode-banner';
+            b.setAttribute('role', 'status');
+            b.style.cssText = 'position:relative;z-index:70;background:#f59e0b;color:#0b1d3a;font:600 12px/1.45 system-ui;padding:7px 12px;text-align:center;flex:none';
+            b.textContent = 'Testing mode \u2014 licensing is off while we prove the product. Bring your own free brain key. Build ' + BUILD_FINGERPRINT + ' \u00b7 test output is labelled test, not buyer proof.';
+            if (document.body.firstChild) document.body.insertBefore(b, document.body.firstChild);
+            else document.body.appendChild(b);
+        }
         function refreshLicenseUI() {
             try {
+                if (TEST_MODE_UNLOCKED) {
+                    ensureTestModeBanner();
+                    ['license-upgrade-btn','license-modal','license-section','license-checkout-link','license-checkout-note'].forEach(function(id){
+                        var el = document.getElementById(id); if (el) el.classList.add('hidden');
+                    });
+                    document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.add('hidden'); });
+                    var pillT = document.getElementById('sx-mode-pill');
+                    if (pillT) pillT.textContent = 'Testing mode \u00b7 Studio unlocked';
+                    var badgeT = document.getElementById('license-badge');
+                    if (badgeT) { badgeT.classList.remove('hidden'); badgeT.textContent = 'Testing mode'; }
+                    document.querySelectorAll('span').forEach(function(el){
+                        if (el.children.length === 0 && /Licensed export is a real/.test(el.textContent || ''))
+                            el.textContent = 'Testing mode export is a real .zip with work and deliveries. No secret values.';
+                    });
+                    return;
+                }
                 var active = licenseIsActive();
                 var upBtn = document.getElementById('license-upgrade-btn');
                 var badge = document.getElementById('license-badge');
@@ -231,6 +275,7 @@
                 : 'Licensed \u2014 Studio & Command Edition. Your perpetual license is active: unlimited dispatches, full team, approvals, every export format. No expiry, no subscription.';
         }
         function activateLicense() {
+            if (TEST_MODE_UNLOCKED) return;
             var input = document.getElementById('license-key-input');
             var st = document.getElementById('license-status-line');
             if (!input) return;
@@ -286,6 +331,7 @@
             if (st) st.innerText = LICENSE_ERROR_MESSAGES.unreachable;
         }
         async function deactivateLicense() {
+            if (TEST_MODE_UNLOCKED) return;
             var st = document.getElementById('license-status-line');
             // Tombstone first (masked, no key value): even if the vault
             // clear below cannot be verified, this device reads as
@@ -309,6 +355,7 @@
                 : 'Deactivated in this browser. The vault copy could not be cleared just now, but it will not reactivate this browser; your key stays in your license email.';
         }
         function openLicenseModal() {
+            if (TEST_MODE_UNLOCKED) { ensureTestModeBanner(); return; }
             if (licenseIsActive()) { goToLicenseEntry(); return; }
             var m = document.getElementById('license-modal');
             if (m) m.classList.remove('hidden');
@@ -320,6 +367,7 @@
         var LICENSE_MODAL_HTML = `<div id="license-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4"><div class="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg p-6 shadow-2xl"><h3 class="text-sm font-bold text-white mb-1">Studio &amp; Command Edition</h3><p class="text-xs text-slate-400 mb-4">The full iDIRECTOR.</p><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3"><h4 class="text-xs font-bold text-slate-200 mb-2">Free demo</h4><ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside"><li>5 dispatches a day</li><li>Hero crew shown: Finn, Maya, Aria and Devon — 4 of 5 builders</li><li>Reviews view-only</li><li>Exports as .txt, demo watermark</li></ul></div><div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3"><h4 class="text-xs font-bold text-amber-300 mb-2">Studio &amp; Command</h4><ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"><li>Unlimited dispatches</li><li>All 5 builders + team builder</li><li>Full reviews with approvals</li><li>Every export format, no watermark</li></ul></div></div><p class="text-[11px] text-slate-400 mb-4"><strong class="text-slate-200">$14.99 — one time.</strong> Perpetual license: no expiry, no subscription, and you will not be charged again for this license. Secure checkout by Stripe. After checkout, your license key is emailed automatically from licenses@getidirector.com to the email you use at Stripe checkout — check spam if it does not arrive, and email licenses@getidirector.com if it still has not arrived; do not buy again. Activation is verified with our license server (internet needed once); this device then stays Licensed, including offline. Then open Settings &gt; Brain, paste your license key, and activate.</p><div class="flex items-center space-x-3"><a href="${LICENSE_CHECKOUT_URL}" target="_blank" rel="noopener noreferrer" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-semibold">Continue to Secure Checkout</a><button onclick="goToLicenseEntry()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">I already have a key</button><button onclick="closeLicenseModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold">Close</button></div></div></div>`;
         var LICENSE_SECTION_HTML = `<div id="license-section" class="p-4 bg-slate-950/60 border border-amber-500/30 rounded-xl"><h4 class="text-xs font-bold text-slate-200 mb-1">Studio &amp; Command Edition — license</h4><p class="text-[11px] text-slate-400">Free demo: 5 dispatches a day, hero crew Finn, Maya, Aria and Devon shown (4 of 5 builders), reviews view-only, exports as .txt with a demo watermark. Studio &amp; Command: unlimited dispatches, all 5 builders plus the team builder, full reviews with approvals, every export format, no watermark.</p><p class="text-[11px] text-slate-400 mt-1">Your key is a signed perpetual license, verified with our license server when you activate; this device then stays Licensed, including offline. Older IDR keys keep working during the 12-month transition and a signed replacement is emailed automatically. Keep that email — the same key can be re-entered if you switch browsers.</p><p class="text-[11px] text-slate-400 mb-4"><strong class="text-slate-200">$14.99 — one time.</strong> Perpetual license: no expiry, no subscription, and you will not be charged again for this license. Secure checkout by Stripe. After checkout, your license key is emailed automatically from licenses@getidirector.com. Then open Settings &gt; Brain, paste your license key, and activate.</p><div class="flex flex-wrap items-center gap-3 mt-3"><a id="license-checkout-link" href="${LICENSE_CHECKOUT_URL}" target="_blank" rel="noopener noreferrer" class="inline-block bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Continue to Secure Checkout</a><p id="license-checkout-note" class="text-[11px] text-slate-400">Your license key is emailed after checkout. If this browser is already Licensed, checkout is hidden so you do not buy again.</p></div><div class="flex space-x-2 mt-3"><input type="password" id="license-key-input" name="license-key" aria-label="License key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your license key" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500 font-mono"><button onclick="activateLicense()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all">Activate</button><button onclick="deactivateLicense()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border border-slate-700">Deactivate</button></div><p id="license-status-line" class="text-[11px] text-slate-400 mt-1">No license saved in this browser yet — running the free demo.</p><p id="license-usage-line" class="text-[11px] text-slate-400 mt-1"></p></div>`;
         function licenseEnsureSection() {
+            if (TEST_MODE_UNLOCKED) return false;
             if (document.getElementById('license-section')) return true;
             var help = document.getElementById('brain-key-help');
             if (help) { help.insertAdjacentHTML('afterend', LICENSE_SECTION_HTML); return true; }
@@ -332,6 +380,7 @@
             return false;
         }
         function goToLicenseEntry() {
+            if (TEST_MODE_UNLOCKED) return;
             closeLicenseModal();
             try { switchTab('brain'); } catch (e) {}
             licenseEnsureSection();
@@ -344,6 +393,7 @@
             }, 50);
         }
         (function licenseInjectUI() {
+            if (TEST_MODE_UNLOCKED) { refreshLicenseUI(); return; }
             var btn = document.querySelector('button[onclick="openNewTaskModal()"]');
             if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDIRECTOR Studio</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
             document.body.insertAdjacentHTML('beforeend', LICENSE_MODAL_HTML);
@@ -361,6 +411,7 @@
             var _licCreateDispatch = window.iDirector.createDispatch;
             window.iDirector.createDispatch = function (title, brief, assignee, skill) {
                 var task = _licCreateDispatch(title, brief, assignee, skill);
+                if (TEST_MODE_UNLOCKED && task && typeof task === 'object') task.testMode = true;
                 try { licenseRecordDispatch(); } catch (e) {}
                 return task;
             };
@@ -475,7 +526,10 @@
             watermarkHtml: licenseWatermarkHtml,
             activate: activateLicense,
             deactivate: deactivateLicense,
-            CHECKOUT_URL: LICENSE_CHECKOUT_URL,
+            gateEnabled: LICENSE_GATE_ENABLED,
+            testMode: TEST_MODE_UNLOCKED,
+            build: BUILD_FINGERPRINT,
+            CHECKOUT_URL: TEST_MODE_UNLOCKED ? null : LICENSE_CHECKOUT_URL,
             DEMO_AGENTS: LICENSE_DEMO_AGENTS,
             DEMO_PER_DAY: LICENSE_DEMO_PER_DAY
         };
