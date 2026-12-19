@@ -1,0 +1,355 @@
+:root {
+  --color-bg: #f8f4f0;
+  --color-accent: #d4a35e;
+  --color-text: #3a2e22;
+  --color-card-bg: #ffffff;
+  --color-header-bg: #3a2e22;
+  --color-primary: #d4a35e;
+  --color-secondary: #8b735a;
+  --color-light: #ffffff;
+  --shadow-default: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-hover: 0 8px 24px rgba(0,0,0,0.12);
+  --radius-default: 12px;
+  --radius-full: 9999px;
+  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+body {
+  font-family: var(--font-body);
+  background: var(--color-bg);
+  color: var(--color-text);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+.container {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  background: var(--color-header-bg);
+  color: var(--color-light);
+  padding: 1rem 0;
+  z-index: 100;
+  box-shadow: var(--shadow-default);
+}
+
+.brand {
+  display: inline-block;
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: var(--color-light);
+  text-decoration: none;
+  position: relative;
+}
+
+.brand::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--color-accent);
+  transform: scaleX(0);
+  transition: transform 0.3s ease;
+}
+
+.brand:hover::after,
+.brand:focus::after {
+  transform: scaleX(1);
+}
+
+.quick-nav {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.nav-link {
+  color: var(--color-light);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: opacity 0.2s;
+}
+
+.nav-link:hover,
+.nav-link:focus {
+  opacity: 0.8;
+}
+
+.hero {
+  position: relative;
+  padding: 4rem 0 3rem;
+  text-align: center;
+  overflow: hidden;
+  background: linear-gradient(135deg, #3a2e22 0%, #2a1e14 100%);
+  color: var(--color-light);
+}
+
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -100px;
+  right: -100px;
+  width: 300px;
+  height: 300px;
+  background: radial-gradient(circle at center, rgba(212, 163, 94, 0.15) 0%, transparent 70%);
+  border-radius: 50%;
+  transform: rotate(45deg);
+}
+
+.hero::after {
+  content: '';
+  position: absolute;
+  bottom: -150px;
+  left: -150px;
+  width: 250px;
+  height: 250px;
+  background: radial-gradient(circle at center, rgba(212, 163, 94, 0.1) 0%, transparent 70%);
+  border-radius: 50%;
+  transform: rotate(-30deg);
+}
+
+.hero-gradient-layer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, transparent 0%, rgba(0,0,0,0.1) 100%);
+  pointer-events: none;
+}
+
+.eyebrow {
+  font-weight: 600;
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  margin-bottom: 0.5rem;
+}
+
+.hero h1 {
+  font-weight: 700;
+  font-size: 2.2rem;
+  line-height: 1.2;
+  margin-bottom: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.hero-dek {
+  font-size: 1.1rem;
+  max-width: 320px;
+  margin: 0 auto 2rem;
+  opacity: 0.95;
+}
+
+.cta-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-bottom: 2rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 1rem;
+  padding: 0.85rem 1.25rem;
+  border-radius: var(--radius-full);
+  text-decoration: none;
+  transition: all 0.25s ease;
+  min-height: 48px;
+  min-width: 140px;
+}
+
+.btn-primary {
+  background: var(--color-primary);
+  color: var(--color-light);
+  box-shadow: var(--shadow-default);
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
+}
+
+.btn-primary:active {
+  transform: translateY(0);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--color-primary);
+  border: 2px solid var(--color-primary);
+}
+
+.btn-outline:hover,
+.btn-outline:focus {
+  background: var(--color-primary);
+  color: var(--color-light);
+}
+
+.btn-outline:active {
+  transform: translateY(1px);
+}
+
+.btn-secondary {
+  background: var(--color-secondary);
+  color: var(--color-light);
+  box-shadow: var(--shadow-default);
+}
+
+.btn-secondary:hover,
+.btn-secondary:focus {
+  opacity: 0.9;
+}
+
+.section {
+  padding: 3.5rem 0;
+}
+
+.bg-light {
+  background: var(--color-bg);
+}
+
+.section-header {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.section-header h2 {
+  font-weight: 700;
+  font-size: 1.8rem;
+  margin-bottom: 0.75rem;
+  color: var(--color-text);
+}
+
+.section-header p {
+  color: var(--color-secondary);
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.grid {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.card {
+  background: var(--color-card-bg);
+  border-radius: var(--radius-default);
+  padding: 1.75rem;
+  box-shadow: var(--shadow-default);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.card:hover,
+.card:focus-within {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-hover);
+}
+
+.card h3 {
+  font-weight: 600;
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: var(--color-text);
+}
+
+.card p {
+  font-size: 0.95rem;
+  color: var(--color-secondary);
+}
+
+.to-be-confirmed {
+  font-style: italic;
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.site-footer {
+  background: var(--color-header-bg);
+  color: var(--color-light);
+  text-align: center;
+  padding: 1.5rem 0;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --color-bg: #f5f0e8;
+  }
+  
+  .container {
+    padding: 0 1rem;
+  }
+  
+  .hero {
+    padding: 3rem 0 2.5rem;
+  }
+  
+  .hero h1 {
+    font-size: 1.85rem;
+    line-height: 1.15;
+  }
+  
+  .hero-dek {
+    font-size: 1rem;
+  }
+  
+  .cta-group {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  
+  .btn {
+    min-width: 100%;
+  }
+  
+  .quick-nav {
+    display: none;
+  }
+  
+  .section {
+    padding: 2.5rem 0;
+  }
+  
+  .section-header h2 {
+    font-size: 1.6rem;
+  }
+  
+  .card {
+    padding: 1.5rem;
+  }
+}
+
+@media (max-width: 390px) {
+  .container {
+    padding: 0 0.75rem;
+  }
+  
+  .section-header {
+    margin-bottom: 2rem;
+  }
+  
+  .section-header p {
+    font-size: 0.9rem;
+  }
+}
+
+*[tabindex]:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
