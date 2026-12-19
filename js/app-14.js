@@ -14,6 +14,7 @@
     var DEFAULTS = {
         timeoutMs: 150000,        /* prose/general dispatch lease */
         buildTimeoutMs: 300000,   /* build dispatch lease (retries incl.) */
+        landingBuildTimeoutMs: 720000, /* Finn chunked landing build: per-file calls index/css/js, per-leg caps + reserved Gemini inside */
         chunkedBuildTimeoutMs: 480000, /* saved-state chunked build lease: per-provider timeouts + per-file chunks inside it */
         heartbeatStaleMs: 45000,  /* no heartbeat this long = stale */
         diagnoseStaleMs: 60000,   /* Director diagnose may reclaim after this age */
@@ -98,7 +99,7 @@
         task._running = false;
         task._dispatchClaimed = false;
         var action;
-        if (task.watchdogAttempts <= c.maxRequeues) {
+        if (task.watchdogAttempts <= c.maxRequeues && !(task.landingChain && task.planRole === 'build')) {
             action = 'requeued';
             task.status = 'queued';
             task.notBefore = Date.now() + c.requeueDelayMs;

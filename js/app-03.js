@@ -7,8 +7,8 @@
         const SEAT_MODEL_ASSIGNMENT = {
             Assistant: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
             Operator: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
-            Finn: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
-            Maya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
+            Finn: { primary: 'poolside/laguna-xs-2.1', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' }, /* Laguna coding; Nemotron is the timeout fallback */
+            Maya: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
             Devon: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
             Leo: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-bolt-e4b' },
             Aria: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' },
@@ -63,12 +63,14 @@
                 { name: 'Build project bundle', desc: 'Build a complete app or game as a project bundle with manifest, per-file byte counts and app-computed hashes. Single-file refused.', instructions: 'Return ONE source-only project bundle: header naming project, language, entry point (and "libraries":["three@0.187.0"] for Three.js/WebXR), then every source file by name. Never write library code, manifest.json, byte counts, hashes, or a digest — the app inserts pinned libraries and computes the manifest. No single file. No markdown code fences. No explanations outside the bundle. Do not truncate the code — finish every function. Make sure the bundle opens and works on its own.' },
                 { name: 'Build a 3D game', desc: 'Build a playable 3D game with Three.js as a source bundle.', instructions: 'Build the game with Three.js as a source-only project bundle: header declares "libraries":["three@0.187.0"], index.html loads ./scene.js, scene.js imports * as THREE from \'./lib/three.module.js\'. Never write library code, manifest.json, hashes, or a digest — the app inserts the pinned library and computes the manifest. No CDN, no import map. Renderer with preserveDrawingBuffer: true. Click a piece, then click a square to move. Enforce the real rules of the game. No markdown code fences. No explanations outside the bundle. Do not truncate the code.' },
                 { name: 'Fix JavaScript errors', desc: 'Find and fix a bug in a file.', instructions: 'Find the exact error, fix only what is broken, and return the complete corrected source bundle (source files only; never library code, manifest.json, hashes, or a digest). No markdown code fences. Say what the fix was in one short line in your report, not inside the bundle.' },
-                { name: 'Write a technical plan', desc: 'Turn a goal into a step-by-step build plan.', instructions: 'Write a short step-by-step plan: what to build first, what each step proves, and what could go wrong. Plain English, no jargon.' }
+                { name: 'Write a technical plan', desc: 'Turn a goal into a step-by-step build plan.', instructions: 'Write a short step-by-step plan: what to build first, what each step proves, and what could go wrong. Plain English, no jargon.' },
+                { name: 'WebGL Three.js Rift integration', desc: 'Integrate a Rift-quality WebGL/Three.js scene with performance budgets and an honest fallback.', instructions: 'RIFT FLOOR (Billy Dec 18 2026): living 3D scene presence, never a flat stale template. Web3D integration: the 3D canvas is one organ in the page — lazy-init after first paint, pause offscreen (IntersectionObserver + visibilitychange), never block text or CTA, DPR capped (<=2, <=1.5 mobile), pointer tilt subtle (<=6deg) and touch-safe. Three.js performance: use the pinned vendored library declared in the bundle header (no CDN, no library code written by you), instancing/merged geometry for repeats, textures <=1024 (512 mobile), requestAnimationFrame with delta time, transform/opacity only in the DOM layer, 60fps target, dispose geometries/materials on teardown. Asset pipeline: validated glTF/GLB only, lazy load with an honest loading state; no asset claimed that is not in the bundle. WebGL budgets/fallback: if WebGL is unavailable or prefers-reduced-motion is set, ship a static 2D/SVG equivalent with zero information loss. Every button/menu/form does real visible work; no dead href="#", no alert(), no emoji icons.' }
             ],
             'Product Manager': [
                 { name: 'Write a product brief', desc: 'Turn an idea into a short product brief.', instructions: 'Write a short brief: the problem, who it is for, what the product does, and how we will know it worked. Plain English, no jargon.' },
                 { name: 'List competitors with sources', desc: 'List real competitors with what each one does.', instructions: 'List real competitors by name, one line each saying what it does and where it beats us or loses. Name only products that really exist — say unresolved instead of inventing one.' },
-                { name: 'Prioritize a backlog', desc: 'Order a list of work by what matters most.', instructions: 'Order the list by impact first, say why the top three come first, and say plainly what can wait. Plain English, no jargon.' }
+                { name: 'Prioritize a backlog', desc: 'Order a list of work by what matters most.', instructions: 'Order the list by impact first, say why the top three come first, and say plainly what can wait. Plain English, no jargon.' },
+                { name: 'Rift acceptance spec', desc: 'Write the Rift-quality acceptance criteria a build must pass, with an owner for every failure.', instructions: 'RIFT FLOOR (Billy Dec 18 2026): write checkable acceptance criteria, each pass/fail with a named owning seat — depth (fg/mg/bg layers move), Pixar character (face/expression/gaze/pose, text never over faces), materials and lighting (warm key, cool fill, rim, soft shadows), cinematic motion and micro-interactions, interaction honesty (every button/menu/form does real visible work, honest states), products advertised by name from the order with no invented facts, mobile 390px and 320px (no horizontal scroll, tap targets >=48px, hero CTA in first viewport), performance budgets, and reduced-motion/WebGL-unavailable fallback with zero information loss. Unknowns stay named, never invented. Flat, stale, static, emoji-icon, or dead-CTA work is a FAIL that blocks the chair until the owning seat fixes it and it passes live.' }
             ],
             'Security Lead': [
                 { name: 'Review code for security holes', desc: 'Read code and list its security holes.', instructions: 'Read the code and list every real security hole you find, one line each with where it is and how bad it is. Do not invent holes that are not there — say none found if that is the truth.' },
@@ -78,7 +80,8 @@
             'QA Engineer': [
                 { name: 'Test a build and list failures', desc: 'Drive a build and list everything that fails.', instructions: 'Test the build the way a real user would: open it, click through it, try the main flows. List every failure with the exact steps to see it. Say plainly what passed.' },
                 { name: 'Write a test checklist', desc: 'Write checks a build must pass.', instructions: 'Write a short checklist of checks with the exact steps for each one and what passing looks like. Each check must be doable in under a minute.' },
-                { name: 'Verify a bug fix', desc: 'Check a reported bug is really fixed.', instructions: 'Follow the exact steps that showed the bug, then say fixed or still broken with the evidence. If it is still broken, say what still happens.' }
+                { name: 'Verify a bug fix', desc: 'Check a reported bug is really fixed.', instructions: 'Follow the exact steps that showed the bug, then say fixed or still broken with the evidence. If it is still broken, say what still happens.' },
+                { name: 'Rift-quality visual gate', desc: 'Gate a build on the deterministic Rift floor plus the judged visual rubric; FAIL blocks the chair.', instructions: 'RIFT FLOOR (Billy Dec 18 2026), two parts, both must pass. Deterministic floor, counted in code: inline SVG/canvas/WebGL pictures, gradients, box-shadows, @keyframes, transitions, buttons, listeners, IntersectionObserver reveal, working form, CSS 3D transforms, selling menu, prefers-reduced-motion; banned: dead href="#", alert(), emoji icons, invented facts, stale background. Judged rubric: depth layers move, Pixar character face/gaze/pose, materials and three-point lighting, cinematic motion and micro-interactions, interaction honesty, mobile 390px and 320px, performance, honest fallback. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then exact evidence and fixes; never echo the bundle — an echo is a gate malfunction, named as such. A FAIL blocks the Approval Chair: name the owning seat, exact fix, and rerun live. Claim no render or screenshot you did not run; bench or narration never counts as live proof.' }
             ],
             'Researcher': [
                 { name: 'Research a topic with sources', desc: 'Research a topic and report what is true.', instructions: 'Research the topic and report what you found with the source for each claim. Name only sources that really exist — say unresolved instead of inventing one.' },
@@ -88,7 +91,8 @@
             'Designer': [
                 { name: 'Design a UI layout', desc: 'Lay out a screen that is easy to use.', instructions: 'Describe the layout: what goes where, what the user sees first, and what they tap next. Keep it to one screen at a time and say why each choice helps the user.' },
                 { name: 'Review a UI for consistency', desc: 'Check a UI for things that do not match.', instructions: 'List every inconsistency you find: colors, sizes, labels, and spacing that do not match the rest. One line each with where it is.' },
-                { name: 'Write a design spec', desc: 'Write a spec a builder can follow.', instructions: 'Write a spec with the layout, the colors, the text on each button, and what happens when the user taps it. A builder must be able to follow it without asking you anything.' }
+                { name: 'Write a design spec', desc: 'Write a spec a builder can follow.', instructions: 'Write a spec with the layout, the colors, the text on each button, and what happens when the user taps it. A builder must be able to follow it without asking you anything.' },
+                { name: 'Rift-quality 3D scene design', desc: 'Design a living Rift-quality 3D scene: Pixar look, lighting, cinematic motion, Spline-style interaction.', instructions: 'RIFT FLOOR (Billy Dec 18 2026): living 3D scene presence — depth, lighting, materials, Pixar characters, cinematic motion, micro-animations, working interaction; never a flat stale template, never a blank or stale background. 3D web experience: fg/mg/bg parallax layers, volumetric-feeling subjects, scene tells the product story in the first viewport, pictures of what the business makes are mandatory. Pixar look with Blender character-artist design rules (blockout, squash-and-stretch proportions, big readable silhouette, large expressive eyes, gaze toward headline/CTA, subsurface-feeling skin, glossy eyes, matte cloth; hand-built SVG/Three.js primitives follow the same rules when no validated glTF asset exists — claim no asset you did not ship). Lighting: warm key, cool fill, rim/back separation, soft shadows, filmic grade, text above heads never over faces. Cinematic motion: slow dolly/pan feel, staggered entrances, idle life (breathing bob, blink, steam/sparkle), hover light/pose response, prefers-reduced-motion static equivalent. Spline interaction grammar rebuilt original in CSS 3D/WebGL — drag-orbit subject, hover states per part, scroll-driven scene states — with no Spline account or embed dependency. No emoji icons, no stock-photo claims, no invented facts.' }
             ],
             'Content Writer': [
                 { name: 'Draft a post or announcement', desc: 'Write a short post people want to read.', instructions: 'Write it short, in plain English, one idea per paragraph. No hype, no superlatives, no claims you cannot prove.' },
@@ -134,11 +138,11 @@
         const SEAT_CONTRACTS = {
             Assistant: { chain: 'management', role: "Director's Assistant", focus: ['plain-English translation', 'unknowns', 'live verification'], verifier: 'Operator', stop: 'Never dispatch builders directly; route through Operator.' },
             Operator: { chain: 'management', role: 'Chief of Staff', focus: ['dispatch routing', 'aggregation', 'evidence rulings'], verifier: 'Assistant', stop: 'Never build solo or approve prose; Director edges stay Director-only.' },
-            Finn: { chain: 'builder', role: 'Software Engineer', focus: ['coding', 'build systems', 'bundle generation', 'architecture/integration (Elias)', 'backend/APIs/persistence/deployment prep (Marcus)', 'never audio'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
-            Maya: { chain: 'builder', role: 'Product Manager', focus: ['specification', 'acceptance criteria', 'sequencing', 'scope control', 'copy/documentation (Tessa)', 'research/unknowns (Owen)', 'metrics/data honesty (Priya)'], verifier: 'Devon', stop: 'No invented requirements; unknowns stay named.' },
-            Devon: { chain: 'builder', role: 'QA Engineer', focus: ['test design', 'regression', 'negative proof', 'evidence verification', 'security/secret hygiene/CTA honesty (Zoe)'], verifier: 'Maya', stop: 'Bench or narration never counts as live proof.' },
-            Leo: { chain: 'builder', role: 'Designer', focus: ['interaction design', 'responsive layout', 'motion', 'frontend contracts/state (Clara)', 'performance/runtime (Soren)'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
-            Aria: { chain: 'builder', role: 'Designer', focus: ['cinematic UI', 'avatars', 'visual polish', 'UX flows/accessibility (Ivy)', 'design system/visual QA (Nova)'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Finn: { chain: 'builder', role: 'Software Engineer', focus: ['coding', 'build systems', 'bundle generation', 'architecture/integration (Elias)', 'backend/APIs/persistence/deployment prep (Marcus)', 'never audio', 'Rift ownership: WebGL/Three.js integration, performance budgets, asset pipeline, WebGL fallback'], verifier: 'Devon', stop: 'Exact-match patch only on self-build; no rebuild.' },
+            Maya: { chain: 'builder', role: 'Product Manager', focus: ['specification', 'acceptance criteria', 'sequencing', 'scope control', 'copy/documentation (Tessa)', 'research/unknowns (Owen)', 'metrics/data honesty (Priya)', 'Rift ownership: Rift acceptance spec, asset/contract integrity, honest loading/fallback, copy unknowns'], verifier: 'Devon', stop: 'No invented requirements; unknowns stay named.' },
+            Devon: { chain: 'builder', role: 'QA Engineer', focus: ['test design', 'regression', 'negative proof', 'evidence verification', 'security/secret hygiene/CTA honesty (Zoe)', 'Rift ownership: Rift-quality visual gate, deterministic floor + judged rubric, chair block on FAIL'], verifier: 'Maya', stop: 'Bench or narration never counts as live proof.' },
+            Leo: { chain: 'builder', role: 'Designer', focus: ['interaction design', 'responsive layout', 'motion', 'frontend contracts/state (Clara)', 'performance/runtime (Soren)', 'Rift ownership: Spline-style interaction grammar, responsive 390/320, interaction honesty'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
+            Aria: { chain: 'builder', role: 'Designer', focus: ['cinematic UI', 'avatars', 'visual polish', 'UX flows/accessibility (Ivy)', 'design system/visual QA (Nova)', 'Rift ownership: Rift-quality 3D scene design, Pixar look, lighting, cinematic motion'], verifier: 'Devon', stop: 'Pixar quality every page; text above heads, never faces.' },
         };
         const MASTER_SKILL_ROUTES = {
             'Build project bundle': ['build', 'create', 'implement', 'app', 'bundle', 'self-build', 'self build'],
@@ -170,7 +174,11 @@
             'Issue keys and test brains': ['key', 'brain', 'provider', 'gemini', 'nvidia'],
             'Translate orders into dispatches': ['dispatch', 'route', 'order', 'assign'],
             'Verify in the open': ['verify', 'live', 'check', 'refresh', 'play'],
-            'Route through the Operator': ['operator', 'route', 'order', 'director']
+            'Route through the Operator': ['operator', 'route', 'order', 'director'],
+            'Rift-quality 3D scene design': ['rift', 'pixar', '3d scene', 'scene design', 'cinematic motion', 'lighting', 'blender', 'spline', 'character design', 'parallax'],
+            'WebGL Three.js Rift integration': ['rift', 'webgl', 'three.js', 'web3d', 'asset pipeline', 'dpr', 'frame budget', 'gltf'],
+            'Rift-quality visual gate': ['rift', 'visual gate', 'visual verdict', 'deterministic floor', 'judged rubric', 'chair block'],
+            'Rift acceptance spec': ['rift', 'acceptance spec', 'rift acceptance', 'quality floor', 'acceptance criteria']
         };
         function masterSeatContract(name) {
             var c = SEAT_CONTRACTS[name];
@@ -747,6 +755,39 @@
         window.parseBundle = parseBundle;
         window.bundleRecordFor = bundleRecordFor;
         window.sha256HexSync = sha256HexSync;
+
+        /* Stage0 gate (Dec 19): Open/Download/Publish eligibility is
+           RECOMPUTED from the artifact bytes, never trusted from
+           flags. A fabricated PASS / verified=true / approved status
+           cannot open a bundle whose content does not parse to the
+           exact 3 files, whose recorded bundle hashes do not match
+           the content (Open = graded = Download), that carries
+           checkErrors/shapeError, or whose visual gate is not a
+           PASS bound to this exact content hash. Rejected/denied
+           bundles are impossible to open, download, or approve. */
+        function bundleGateOk(rev) {
+            try {
+                if (!rev || rev.verified !== true) return false;
+                if (!(rev.status === 'approved' || (rev.status === 'pending' && rev.approvalChair))) return false;
+                if (rev.shapeError) return false;
+                if (Array.isArray(rev.checkErrors) && rev.checkErrors.length) return false;
+                if (!rev.bundle || !String(rev.content || '').trim()) return false;
+                var rec = bundleRecordFor(rev.content);
+                if (!rec || rec.digest !== rev.bundle.digest) return false;
+                if ((rec.files || []).map(function (f) { return f.path; }).sort().join(',') !== 'app.js,index.html,styles.css') return false;
+                var recorded = {};
+                (rev.bundle.files || []).forEach(function (f) { recorded[f.path] = f.sha256; });
+                for (var i = 0; i < rec.files.length; i++)
+                    if (recorded[rec.files[i].path] !== rec.files[i].sha256) return false;
+                if (rev.visualGate) {
+                    if (rev.visualGate.verdict !== 'PASS') return false;
+                    if (rev.visualGate.artifactSha256 !== sha256HexSync(rev.content)) return false;
+                    if (rev.visualGate.finalReviewId != null && rev.visualGate.finalReviewId !== rev.id) return false;
+                }
+                return true;
+            } catch (e) { return false; }
+        }
+        window.bundleGateOk = bundleGateOk;
         // ---------- Assembly (v2.42 — Assembly) ----------
         // The missing builder's-hands mechanism from the iDROP Layer 1
         // drive: a seat writes SOURCE ONLY. When a delivery asks for a
@@ -1030,6 +1071,7 @@
         window.__isSelfPatchOrderText = isSelfPatchOrderText;
         function isTriageOrderText(text) {
             var t = String(text || '');
+            if (/landing page|premium website/i.test(t)) return false;
             return /\bl28\b|test ladder level 28\b|ladder l28\b|level 28\b|failure triage|triage\.py|test_triage\.py|patch[ -]candidate/i.test(t)
                 || !!(window.TriageFix && TriageFix.isTriage(t));
         }
@@ -1320,9 +1362,31 @@
             add('py-parse', 'Every Python file parses (no narration/manifest prefix)', __pyBad.length === 0, __pyBad.length ? 'Python syntax check failed (prose/manifest prefix or unbalanced): ' + __pyBad.join(', ') : '');
             var all = b.files.map(function (f) { return f.content; }).join('\n');
             var paths = b.files.map(function (f) { return f.path; });
+            /* Backend-CRUD classification guard (Finn run2, Dec 19): an
+               exact-3 web bundle (index.html/styles.css/app.js, entry
+               index.html) for a landing/self-build/app order must never
+               be re-graded as Backend CRUD because seat brief wording
+               mentions backend/server/CRUD capabilities. Landing and
+               self-build intent wins outright (same rule as the run26
+               landing guard below); a generic app order is suppressed
+               only when the order does not explicitly demand the
+               backend skeleton, so genuine Backend CRUD orders (incl.
+               ladder L5) still trigger every backend check. */
+            var __exact3Web = paths.length === 3 && b.entry === 'index.html' &&
+                paths.indexOf('index.html') !== -1 && paths.indexOf('styles.css') !== -1 && paths.indexOf('app.js') !== -1;
+            var __landingSelfBuildOrder = b.project === 'landing-page' ||
+                /\b(landing page|premium website)\b/i.test(String(orderText || '')) ||
+                /\bidirector\b[^.]{0,60}\b(itself|self-build|self build)\b/i.test(String(orderText || '')) ||
+                /\bself-build\b/i.test(String(orderText || ''));
+            var __appOrder = /\b(web|browser|single-page|fully functional) app\b/i.test(String(orderText || '')) ||
+                /\bbuild (an?|the) [^.]{0,40}\bapp\b/i.test(String(orderText || ''));
+            var __explicitBackendOrder = /\b(backend crud|notes service|test ladder level 5|ladder l5)\b/i.test(String(orderText || '')) ||
+                /server\.js/i.test(String(orderText || ''));
+            var __suppressBackendCrud = __exact3Web &&
+                (__landingSelfBuildOrder || (__appOrder && !__explicitBackendOrder));
             function hasPath(re) { return paths.some(function (p) { return re.test(p); }); }
             function fileText(re) { var f = b.files.filter(function (x) { return re.test(x.path); })[0]; return f ? f.content : ''; }
-            var cdn = /(?:https?:)?\/\/(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|cdn\.tailwindcss\.com)|(?:src|href)\s*=\s*["']https?:\/\//i.test(all);
+            var cdn = /(?:https?:)?\/\/(?:unpkg\.com|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|cdn\.tailwindcss\.com)|<(?:script|link|img|iframe|source|video|audio)\b[^>]*\b(?:src|href)\s*=\s*["']https?:\/\//i.test(all); /* run31: an <a href="https://getidirector.com"> selling link is not a CDN/external script and must pass; external script/link/img still denied */
             add('no-cdn', 'No CDN / external script references', !cdn, cdn ? 'External CDN reference found; libraries are pinned inside the bundle or declared for mechanical insertion.' : '');
             var localFloor = /local-floor/.test(all);
             add('no-local-floor', "No 'local-floor' reference space", !localFloor, localFloor ? "'local-floor' is the reference space the Galaxy A16 rejected; use 'local'." : '');
@@ -1395,7 +1459,14 @@
                     specs.forEach(function (spec) {
                         var clean = String(spec || '').trim().split(/[?#]/)[0];
                         if (!clean || clean.charAt(0) === '#') return;
-                        if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(clean) || /^[a-z][a-z0-9+.-]*:/i.test(clean)) return;
+                        if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(clean) || /^[a-z][a-z0-9+.-]*:/i.test(clean)) return; /* https://getidirector.com passes local-reference validation here */
+                        var __bareDomain = clean.match(/^(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(\/[^\s]*)?$/i);
+                        if (__bareDomain && !/\.(?:html?|css|m?js|json|png|jpe?g|gif|svg|webp|ico|txt|md|xml|woff2?|ttf|mp4|webm)$/i.test(__bareDomain[1])) {
+                            var __fixUrl = 'https://' + clean.replace(/^www\./i, '');
+                            var __bareLine = fl.path + ' has bare-domain href "' + clean + '" with no scheme — external URL must be ' + __fixUrl + ': change href="' + clean + '" to href="' + __fixUrl + '" (for iDIRECTOR exactly href="https://getidirector.com"); do NOT deliver a file named ' + clean;
+                            if (refMissing.indexOf(__bareLine) === -1) refMissing.push(__bareLine);
+                            return;
+                        }
                         var target = clean.charAt(0) === '/' ? clean.replace(/^\/+/, '') : resolveBundleRef(fl.path, clean);
                         if (!target || target === '__ESCAPES_BUNDLE__' || (paths.indexOf(target) === -1 && !mechPaths[target])) {
                             var line = fl.path + ' references "' + clean + '" but ' + (target && target !== '__ESCAPES_BUNDLE__' ? target : clean) + ' is not delivered in the bundle — deliver that exact file inside the envelope';
@@ -1431,7 +1502,7 @@
                     add('not-single-file', 'XR delivery is a multi-file bundle, not a single file', srcCount >= 2,
                         srcCount < 2 ? 'Single-file delivery refused: an XR bundle is index.html + scene.js inside the envelope, never one file.' : '');
                 }
-                if (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.SavedStateFix && SavedStateFix.isSavedState(String(orderText || ''))) {
+                if (b.project !== 'landing-page' && !/\b(landing page|premium website)\b/i.test(String(orderText || '')) && !/FINAL CHECKLIST/i.test(String(orderText || '')) && window.SavedStateFix && SavedStateFix.isSavedState(String(orderText || ''))) {
                     var __ssFiles = ['index.html', 'app.js', 'styles.css', 'README.md'];
                     var __ssMiss = __ssFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('saved-state-files', 'Saved-state bundle delivers exactly index.html + app.js + styles.css + README.md',
@@ -1447,7 +1518,7 @@
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /test-output/.test(all) && /__idirectorHarness/.test(all),
                         'The app must render self-test PASS lines and ALL TESTS RAN CLEAN on load; narration is not test output.');
                 }
-                if (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.WeatherFix && WeatherFix.isWeather(String(orderText || ''))) {
+                if (b.project !== 'landing-page' && !/\b(landing page|premium website)\b/i.test(String(orderText || '')) && !/FINAL CHECKLIST/i.test(String(orderText || '')) && window.WeatherFix && WeatherFix.isWeather(String(orderText || ''))) {
                     var __wxFiles = ['index.html', 'app.js', 'styles.css', 'README.md'];
                     var __wxMiss = __wxFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('weather-files', 'Weather bundle delivers exactly index.html + app.js + styles.css + README.md',
@@ -1472,7 +1543,7 @@
                         /PASS /.test(all) && /ALL TESTS RAN CLEAN/.test(all) && /__idirectorHarness/.test(all) && /test-output/.test(all),
                         'Async self-tests must render PASS output and report harness completion; source strings alone are graded fail-closed in the sandbox.');
                 }
-                if (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || ''))) && !(window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) && !(window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || '')))) {
+                if (!__suppressBackendCrud && !/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')) && !(window.AuthFix && AuthFix.isAuth(String(orderText || ''))) && !(window.OfflineFix && OfflineFix.isOffline(String(orderText || ''))) && !(window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || '')))) {
                     var __bcFiles = ['server.js', 'package.json', 'README.md', 'test.js'];
                     var __bcMiss = __bcFiles.filter(function (p) { return paths.indexOf(p) === -1; });
                     add('backend-crud-files', 'Backend CRUD bundle delivers exactly server.js + package.json + README.md + test.js',
@@ -1490,14 +1561,16 @@
                    floor + honesty enforced in code, not prompt-only.
                    Plain/thin or invented facts DENY before chair. */
                 if (b.project === 'landing-page' || /\b(landing page|premium website)\b/i.test(String(orderText || ''))) {
-                    var __idx = fileText(/^index\.html$/), __css = fileText(/^styles\.css$/), __ord = String(orderText || '');
-                    var __cta = (__idx.match(/<a\b[^>]*class="[^"]*(?:btn|cta|button)[^"]*"/gi) || []).length
-                        + (__idx.match(/<button\b/gi) || []).length;
-                    var __cards = (__idx.match(/class="[^"]*card[^"]*"/gi) || []).length;
-                    add('landing-richness-floor', 'Premium floor: index>=3000, css>=6000, >=2 CTA, >=3 cards, footer, layered gradient',
+                    var __idxRaw = fileText(/^index\.html$/), __cssRaw = fileText(/^styles\.css$/), __ord = String(orderText || '');
+                    var __idx = __idxRaw.replace(/<!--[\s\S]*?-->/g, '');
+                    var __css = __cssRaw.replace(/\/\*[\s\S]*?\*\//g, ''); /* run31: css floor counts non-comment chars only */
+                    var __visTag = function (re) { return (__idx.match(re) || []).filter(function (t) { return !/\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden|aria-hidden\s*=\s*["']true/i.test(t); }).length; };
+                    var __cta = __visTag(/<a\b[^>]*class="[^"]*(?:btn|cta|button)[^"]*"[^>]*>/gi) + __visTag(/<button\b[^>]*>/gi);
+                    var __cards = __visTag(/<[a-z][^>]*class="[^"]*\bcard\b[^"]*"[^>]*>/gi);
+                    add('landing-richness-floor', 'Premium floor: index>=3000, css>=6000 non-comment, >=2 CTA, >=3 visible cards, footer, layered gradient',
                         __idx.length >= 3000 && __css.length >= 6000 && __cta >= 2 && __cards >= 3
                         && /<footer/i.test(__idx) && /(linear|radial)-gradient/i.test(__css),
-                        'Plain/thin denied: index ' + __idx.length + '/3000, css ' + __css.length + '/6000, CTA ' + __cta + '/2, cards ' + __cards + '/3, footer ' + /<footer/i.test(__idx) + ', gradient ' + /(linear|radial)-gradient/i.test(__css) + '. Richer hero CTA pair, value cards, section rhythm required.');
+                        'Plain/thin denied: index ' + __idx.length + '/3000, css ' + __css.length + ' non-comment/6000, CTA ' + __cta + '/2, visible cards ' + __cards + '/3, footer ' + /<footer/i.test(__idx) + ', gradient ' + /(linear|radial)-gradient/i.test(__css) + '. Richer hero CTA pair, value cards, section rhythm required. Comments and hidden elements do not count.');
                     var __phoneInOrder = /\b\d{3}[-. ]\d{3}[-. ]\d{4}\b/.test(__ord);
                     var __hoursInOrder = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b/i.test(__ord);
                     var __invented = [];
@@ -1508,6 +1581,14 @@
                     if (/href\s*=\s*["']#["']/i.test(__idx)) __invented.push('dead # link');
                     add('landing-honesty-gate', 'Honesty gate: no invented phone/hours/social/testimonials/dead links',
                         __invented.length === 0, __invented.join('; ') + ' — unknowns labeled to be confirmed, CTA anchors to real sections.');
+                    var __paths=(b.files||[]).map(function(f){return f.path;}).sort().join(',');
+                    var __hijack=/expense tracker|todo app|weather app|calculator app|note-taking app|self-test|test output/i.test(__idx) && !/expense|todo|weather|calculator|note/i.test(__ord);
+                    var __sections=/<header|<nav/i.test(__idx)&&/hero/i.test(__idx)&&/menu|offerings|services|products/i.test(__idx)&&/<form/i.test(__idx)&&/<footer/i.test(__idx);
+                    var __subjectTokens=__ord.toLowerCase().match(/[a-z]{5,}/g)||[];
+                    var __subjectHit=__subjectTokens.some(function(w){return ['premium','landing','website','build','better','version','itself','quality','graphics','characters','working','buttons','great','phone','shown','teammates'].indexOf(w)===-1 && __idx.toLowerCase().indexOf(w)!==-1;});
+                    add('landing-contract', 'Landing contract: exact 3 files, hero/menu/form/footer sections, order subject present, no generic template hijack',
+                        b.project==='landing-page' && __paths==='app.js,index.html,styles.css' && __sections && __subjectHit && !__hijack,
+                        'Template hijack/contract denied: project '+b.project+' files '+__paths+', sections '+__sections+', subject '+__subjectHit+', hijack '+__hijack+'. Build the ordered subject landing page, exact app.js/index.html/styles.css.');
                 }
 
                 var synErrs = syntaxErrorsForBundle(b);
@@ -1553,7 +1634,19 @@
             var __isRealtimeBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !!((window.RealtimeFix && RealtimeFix.isRealtime(String(orderText || ''))) || (paths.indexOf('load-test.js') !== -1 && paths.indexOf('client.js') !== -1));
             var __isAuthBundle = !__isIDirectorBotBundle && !__isIDirectorBuildBundle && !__isDirectorCodeBundle && !__isSelfImproveBundle && !__isPolicyBundle && !__isLoraBundle && !__isDistBundle && !__isTenantBundle && !__isOptimizeBundle && !__isIngestBundle && !__isWorkflowBundle && !__isSandboxBundle && !__isRagBundle && !__isCapstoneBundle && !__isSafetyBundle && !__isInferenceBundle && !__isEvalBundle && !__isScalingBundle && !__isTransformerBundle && !__isDatasetBundle && !__isOfflineBundle && !__isRealtimeBundle && !!((window.AuthFix && AuthFix.isAuth(String(orderText || ''))) || paths.indexOf('auth.js') !== -1);
             if (/FINAL CHECKLIST/i.test(String(orderText || ''))) { __isIDirectorBotBundle = __isIDirectorBuildBundle = __isDirectorCodeBundle = __isSelfImproveBundle = __isSelfPatchBundle = __isTriageBundle = __isDistillBundle = __isCanaryBundle = __isFlywheelBundle = __isPolicyBundle = __isLoraBundle = __isDistBundle = __isTenantBundle = __isOptimizeBundle = __isIngestBundle = __isWorkflowBundle = __isSandboxBundle = __isRagBundle = __isCapstoneBundle = __isSafetyBundle = __isInferenceBundle = __isEvalBundle = __isScalingBundle = __isTransformerBundle = __isDatasetBundle = __isOfflineBundle = __isRealtimeBundle = __isAuthBundle = false; }
-            if (__isIDirectorBotBundle || __isIDirectorBuildBundle || __isDirectorCodeBundle || __isSelfImproveBundle || __isSelfPatchBundle || __isTriageBundle || __isDistillBundle || __isCanaryBundle || __isFlywheelBundle || __isPolicyBundle || __isLoraBundle || __isDistBundle || __isTenantBundle || __isOptimizeBundle || __isIngestBundle || __isWorkflowBundle || __isSandboxBundle || __isRagBundle || __isCapstoneBundle || __isSafetyBundle || __isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (!/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
+            /* Landing bundle (run26): project landing-page with exact
+               app.js/index.html/styles.css must never be re-graded as a
+               realtime/auth/offline/etc skeleton because seat notes or
+               order wording mention those words. Landing richness +
+               honesty gates above already judged it. */
+            /* Functional/landing exact-3 web bundle: brief wording
+               (self-build/CRUD/server) must not reclassify kind as
+               python/backend and fall into the Backend-CRUD else
+               (run4: merge checkErrors 0, Devon PASS text, then gate
+               demoted by backend-crud revalidation). */
+            if (__exact3Web && (b.project === 'landing-page' || __landingSelfBuildOrder || __appOrder)) kind = 'web';
+            if (b && (b.project === 'landing-page' || /\b(landing page|premium website)\b/i.test(String(orderText || '')))) { __isIDirectorBotBundle = __isIDirectorBuildBundle = __isDirectorCodeBundle = __isSelfImproveBundle = __isSelfPatchBundle = __isTriageBundle = __isDistillBundle = __isCanaryBundle = __isFlywheelBundle = __isPolicyBundle = __isLoraBundle = __isDistBundle = __isTenantBundle = __isOptimizeBundle = __isIngestBundle = __isWorkflowBundle = __isSandboxBundle = __isRagBundle = __isCapstoneBundle = __isSafetyBundle = __isInferenceBundle = __isEvalBundle = __isScalingBundle = __isTransformerBundle = __isDatasetBundle = __isOfflineBundle = __isRealtimeBundle = __isAuthBundle = false; }
+            if (__isIDirectorBotBundle || __isIDirectorBuildBundle || __isDirectorCodeBundle || __isSelfImproveBundle || __isSelfPatchBundle || __isTriageBundle || __isDistillBundle || __isCanaryBundle || __isFlywheelBundle || __isPolicyBundle || __isLoraBundle || __isDistBundle || __isTenantBundle || __isOptimizeBundle || __isIngestBundle || __isWorkflowBundle || __isSandboxBundle || __isRagBundle || __isCapstoneBundle || __isSafetyBundle || __isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (!__suppressBackendCrud && !/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
               if (__isIDirectorBotBundle) {
                 var __ibotFiles = ['README.md', 'idirector_bot.py', 'sources.py', 'safety.py', 'audit.py', 'test_idirector_bot.py'];
                 var __ibotMiss = __ibotFiles.filter(function (p) { return paths.indexOf(p) === -1; });
@@ -2948,6 +3041,7 @@
         window.structuredFeedback = structuredFeedback;
         function buildPromptForOrder(orderText) {
             var t = String(orderText || '').toLowerCase();
+            if (/\b(landing page|premium website)\b/i.test(t)) return 'LANDING CONTRACT (template hijack forbidden): header project MUST be exactly landing-page, files exactly app.js, index.html, styles.css in that order, hero/menu/form/footer sections for the ordered subject only. No saved-state/auth/weather/generic app template, no README, no localStorage, no self-test output. Follow the task brief sizes/floors exactly.';
             // Checklist orders are explicit: keyword skeletons must not
             // hijack them into generic shapes (Billy Dec 15 live 6/22).
             if (/final checklist/i.test(t)) {
@@ -2998,7 +3092,7 @@
             if (/(native (android|app)|kotlin|gradle|apk|play store|android studio|native arcore|arcore native)/.test(t) && !/webxr|browser|web page|website/.test(t)) {
                 return 'Return a complete Android project BUNDLE in exactly this format, with nothing outside it:\n<<<BUNDLE {"project":"short-project-name","language":"android","entry":"app/src/main/java/com/billyfouts/idirector/MainActivity.kt"}>>>\n<<<FILE settings.gradle>>>\n(complete file)\n<<<FILE build.gradle>>>\n(complete file)\n<<<FILE gradle.properties>>>\n(complete file)\n<<<FILE app/build.gradle>>>\n(complete file: applicationId, numeric compileSdk/minSdk/targetSdk, dependencies pinned to exact versions, no + or latest)\n<<<FILE app/src/main/AndroidManifest.xml>>>\n(complete file: CAMERA permission, com.google.ar.core meta-data, launcher activity)\n<<<FILE app/src/main/java/com/billyfouts/idirector/MainActivity.kt>>>\n(complete file: native ARCore session, per-frame hit-test, tap anchor, tap response, runtime camera permission, on-screen status/errors; no WebView)\n<<<FILE app/src/main/res/values/strings.xml>>>\n(complete file)\n<<<FILE app/src/main/res/values/themes.xml>>>\n(complete file)\n<<<END BUNDLE>>>\nEvery required file must be present and complete. No stubs, no TODO, no reasoning outside the bundle, no hand-written hashes or manifest — the app computes manifest/digest and downloads a real ZIP. State the build command (gradlew assembleDebug) and APK path in a README.md file inside the bundle.';
             }
-            var xrRoute = /(idrop|augmented reality|\bar\b|camera|anchor|galaxy|android phone|immersive)/.test(t)
+            var xrRoute = (!/landing page|premium website/.test(t) && /(idrop|augmented reality|\bar\b|camera|anchor|galaxy|android phone|immersive)/.test(t))
                 ? 'PHONE AR ROUTE (web-first, Layer 1): build a WebXR web bundle for the phone browser, NOT a native Android/Kotlin project. Header exactly: <<<BUNDLE {"project":"idrop-layer1","language":"html","entry":"index.html","libraries":["three@0.187.0"],"required_files":["index.html","scene.js"]}>>> Deliver exactly index.html + scene.js (manifest contract; intake diffs declared vs delivered). index.html loads ./scene.js as a module and has a Start AR button, a status line, and a retry button. scene.js MUST copy this exact XR skeleton (fill in scene/anchor visuals around it, do not rename hitTestSource, do not invent APIs): import * as THREE from \'./lib/three.module.js\'; const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true}); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType(\'local\'); let session = null, hitTestSource = null, referenceSpace = null; async function startAR(){ try { session = await navigator.xr.requestSession(\'immersive-ar\', {requiredFeatures:[\'hit-test\'], optionalFeatures:[\'local\']}); await renderer.xr.setSession(session); referenceSpace = await session.requestReferenceSpace(\'local\'); const viewerSpace = await session.requestReferenceSpace(\'viewer\'); hitTestSource = await session.requestHitTestSource({space: viewerSpace}); session.addEventListener(\'select\', onSelect); } catch (error) { if (session) { try { await session.end(); } catch (_) {} session = null; } status.textContent = String(error); retryButton.hidden = false; } } Render one frame immediately (renderer.render(scene, camera); window.__idirectorInit = true;) so the sandbox harness measures a real drawn canvas before AR starts. In the animation loop: renderer.setAnimationLoop((time, frame) => { if (frame && hitTestSource) { const hits = frame.getHitTestResults(hitTestSource); if (hits.length) { const pose = hits[0].getPose(referenceSpace); reticle.position.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z); } } renderer.render(scene, camera); }); onSelect places a stable anchor at the reticle pose that stays as the phone moves; tapping the anchored object responds. renderer.xr.getHitTestResults does not exist — never write it. No local-floor, no CDN, no import map. Set window.__idirectorInit = true only after the first real render. COPY THE SKELETON CHARACTER-FOR-CHARACTER — do not rename hitTestSource, do not restructure startAR, do not invent APIs. BEFORE YOU OUTPUT, SELF-CHECK: (1) header required_files is exactly ["index.html","scene.js"]; (2) exactly two <<<FILE blocks, index.html and scene.js; (3) scene.js contains frame.getHitTestResults(hitTestSource), requestHitTestSource, setReferenceSpaceType(\'local\'), and await session.end() in the catch; (4) the text renderer.xr.getHitTestResults appears nowhere; (5) every brace and parenthesis balances — a syntax error is an automatic denial; (6) nothing outside the <<<BUNDLE ... <<<END BUNDLE>>> envelope. A single-file delivery is refused at intake by name. '
                 : '';
 
@@ -3943,12 +4037,12 @@
         // relay without a Director decision.
         const NVIDIA_LS_KEY = 'idirector-nvidia-v1';
         const NVIDIA_API_URL = 'https://idirector-nvidia-relay.billywcfouts.workers.dev/chat/completions';
-        const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-        const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-bolt-e4b', 'moonshotai/kimi-k3.1-pro', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1'];
+        const NVIDIA_DEFAULT_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b'; /* Nemotron primary (Dec 19) */
+        const NVIDIA_MODELS = ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-bolt-e4b', 'z-ai/glm-5.3-flash', 'minimaxai/minimax-m3.1-flash', 'qwen/qwen4-35b-a3b', 'poolside/laguna-xs-2.1'];
         // Servability-proven dead (Dec 16): mistral-large 410 EOL,
         // gemma-3 404. A saved config naming one is normalized to
         // the seat/shared model, never called and never displayed.
-        const DEAD_NVIDIA_MODELS = ['mistralai/mistral-large-4-1t-a52b', 'google/gemma-3-12b-it'];
+        const DEAD_NVIDIA_MODELS = ['mistralai/mistral-large-4-1t-a52b', 'google/gemma-3-12b-it', 'moonshotai/kimi-k3.1-pro']; /* Kimi out Dec 19: broken/unproven, never routed; saved config normalizes to Nemotron primary */
         // Per-seat NVIDIA secondary (Dec 16 brain table): seat Test
         // and dispatch fall primary -> secondary -> Gemini overall.
         const SEAT_SECONDARY_MODEL = {}; Object.keys(SEAT_MODEL_ASSIGNMENT).forEach(function (n) { SEAT_SECONDARY_MODEL[n] = SEAT_MODEL_ASSIGNMENT[n].secondary; });
@@ -4495,6 +4589,7 @@
             var legs = [];
             var __pushLeg = function (provider, key, model, leg) {
                 if (!key || !provider) return;
+                if (/kimi/i.test(String(model || ''))) return; /* Kimi out (Dec 19): never a leg, even from saved config */
                 var m = model || defaultModelForProvider(provider);
                 if (legs.some(function (l) { return l.provider === provider && l.key === key && l.model === m; })) return;
                 legs.push({ provider: provider, key: key, model: m, leg: leg });
@@ -4505,13 +4600,17 @@
                 var __nvShared = savedBrainKeyFor('nvidia');
                 if (__nvShared) {
                     var __seatRow = seat ? (appState.teammates || []).find(function (m) { return m.name === seat; }) : null;
-                    var __primary = (seat === 'Operator' || seat === 'Assistant')
+                    var __primary = (brainOverride && brainOverride.primaryModel && NVIDIA_MODELS.indexOf(brainOverride.primaryModel) >= 0)
+                        ? brainOverride.primaryModel
+                        : (seat === 'Operator' || seat === 'Assistant')
                         ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
                         : (brainOverride && brainOverride.provider === 'nvidia' && brainOverride.source !== 'own' && NVIDIA_MODELS.indexOf(brainOverride.model) >= 0)
                             ? brainOverride.model
                             : (__seatRow && NVIDIA_MODELS.indexOf(__seatRow.model) >= 0) ? __seatRow.model : __nvShared.model;
                     __pushLeg('nvidia', __nvShared.key, __primary, 'nvidia_primary');
-                    var __secondary = (seat && SEAT_SECONDARY_MODEL[seat]) || (__primary !== NVIDIA_DEFAULT_MODEL ? NVIDIA_DEFAULT_MODEL : null);
+                    var __secondary = (brainOverride && brainOverride.secondaryModel && NVIDIA_MODELS.indexOf(brainOverride.secondaryModel) >= 0)
+                        ? brainOverride.secondaryModel
+                        : (seat && SEAT_SECONDARY_MODEL[seat]) || (__primary !== NVIDIA_DEFAULT_MODEL ? NVIDIA_DEFAULT_MODEL : null);
                     if (__secondary && __secondary !== __primary) __pushLeg('nvidia', __nvShared.key, __secondary, 'nvidia_secondary');
                 }
                 var __gemShared = savedBrainKeyFor('gemini');
@@ -4531,6 +4630,7 @@
             }
             var preferred = legs.length ? legs[0].provider : seatProvider;
             var providerTimeoutMs = (brainOverride && brainOverride.timeoutMs) || 0;
+            var totalTimeoutMs = (brainOverride && brainOverride.totalTimeoutMs) || 0; /* Finn latency: whole chain capped, not per-leg only */
             var maxProviders = (brainOverride && brainOverride.maxProviders) || 0;
             if (maxProviders && !(brainOverride && brainOverride.exactProvider)) {
                 /* A legacy provider cap (chunk maxProviders:2, build
@@ -4546,25 +4646,113 @@
                 if (maxProviders && tried.length >= maxProviders) break;
                 var legObj = legs[i];
                 var prov = legObj.provider;
-                var keyObj = { key: legObj.key, model: legObj.model, provider: prov };
+                var __remainingTotal = totalTimeoutMs ? totalTimeoutMs - (Date.now() - __tStart) : 0;
+                if (totalTimeoutMs && __remainingTotal <= 1000) { lastErr = new Error('Brain total cap ' + Math.round(totalTimeoutMs / 1000) + 's reached before ' + brainDisplayName(prov) + ' leg; terminal, no silent hang.'); break; }
+                var legTimeoutMs = providerTimeoutMs ? Math.min(providerTimeoutMs, totalTimeoutMs ? __remainingTotal : providerTimeoutMs) : (totalTimeoutMs ? __remainingTotal : 0);
+                /* Finn budget (Dec 19): per-leg caps with a RESERVED
+                   Gemini leg. A slow/dead first leg (Laguna coding
+                   streamed 0 chars in run32 + Stage1 runs 1-2, Gemini
+                   got ~6s) must not eat the total and starve fallback.
+                   Reserves inside the total: Gemini >=60s (or
+                   geminiReserveMs), NVIDIA secondary >=45s, own >=30s.
+                   Explicit legCapMs per leg wins over providerTimeoutMs. */
+                var __legCaps = (brainOverride && brainOverride.legCapMs) || {};
+                var __reserveFor = function (l) {
+                    if (l.leg === 'gemini') return (brainOverride && brainOverride.geminiReserveMs) || 60000;
+                    if (l.leg === 'nvidia_secondary') return 45000;
+                    if (l.leg === 'own') return 30000;
+                    return 30000;
+                };
+                if (__legCaps[legObj.leg]) legTimeoutMs = Math.min(__legCaps[legObj.leg], totalTimeoutMs ? __remainingTotal : __legCaps[legObj.leg]);
+                if (totalTimeoutMs && i < legs.length - 1) {
+                    var __reserve = 0;
+                    for (var __ri = i + 1; __ri < legs.length; __ri++) __reserve += __reserveFor(legs[__ri]);
+                    /* Short calls (Assistant/Devon 75s total): reserves
+                       scale inside the total instead of starving the
+                       primary to a 10s cap (run1 evidence). */
+                    var __reserveCap = Math.floor(totalTimeoutMs * 0.65);
+                    if (__reserve > __reserveCap) __reserve = __reserveCap;
+                    legTimeoutMs = Math.max(10000, Math.min(legTimeoutMs || __remainingTotal, __remainingTotal - __reserve));
+                }
+                var __ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                var __legChars = 0, __legFirstTokenAt = 0, __legLastProgressAt = Date.now();
+                var keyObj = { key: legObj.key, model: legObj.model, provider: prov,
+                    signal: __ac ? __ac.signal : undefined,
+                    maxTokens: (brainOverride && brainOverride.maxTokens) || 0,
+                    reasoningBudget: (brainOverride && brainOverride.reasoningBudget) || 0,
+                    onProgress: function (chars) {
+                        __legChars = chars || 0;
+                        if (__legChars > 0 && !__legFirstTokenAt) __legFirstTokenAt = Date.now();
+                        __legLastProgressAt = Date.now();
+                        window.__brainLastActivityAt = Date.now();
+                        if (brainOverride && brainOverride.onProgress) { try { brainOverride.onProgress({ provider: prov, model: legObj.model, leg: legObj.leg, chars: chars, elapsedMs: Date.now() - __tStart }); } catch (e) {} }
+                    } };
                 tried.push(brainDisplayName(prov));
                 window.__brainLastActivityAt = Date.now();
                 var __t0 = Date.now();
+                var __recordLegReceipt = function (ok, err, chars) {
+                    var rec = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat,
+                        file: (brainOverride && brainOverride.chunkFile) || null, ok: !!ok,
+                        error: err ? String(err.message || err).slice(0, 300) : null,
+                        latencyMs: Date.now() - __t0, responseChars: chars || 0,
+                        firstTokenMs: __legFirstTokenAt ? (__legFirstTokenAt - __t0) : null,
+                        capMs: legTimeoutMs || null, at: new Date().toISOString() };
+                    try {
+                        if (!window.__brainLegReceipts) window.__brainLegReceipts = [];
+                        window.__brainLegReceipts.push(rec);
+                        if (window.__brainLegReceipts.length > 300) window.__brainLegReceipts = window.__brainLegReceipts.slice(-300);
+                        var __ll = JSON.parse(localStorage.getItem('idirector-brain-leg-receipts-v1') || '[]');
+                        __ll.push(rec);
+                        localStorage.setItem('idirector-brain-leg-receipts-v1', JSON.stringify(__ll.slice(-200)));
+                    } catch (e) {}
+                    if (brainOverride && brainOverride.receiptBox) {
+                        if (!brainOverride.receiptBox.legReceipts) brainOverride.receiptBox.legReceipts = [];
+                        brainOverride.receiptBox.legReceipts.push(rec);
+                    }
+                    return rec;
+                };
                 try {
-                    var text = providerTimeoutMs
-                        ? await Promise.race([callBrainProvider(prov, prompt, keyObj),
-                            new Promise(function (_, reject) {
-                                setTimeout(function () {
-                                    var err = new Error(brainDisplayName(prov) + ' timed out after ' +
-                                        Math.round(providerTimeoutMs / 1000) + 's (per-provider cap; routing to next provider).');
-                                    err.providerTimeout = true; reject(err);
-                                }, providerTimeoutMs);
-                            })])
+                    var __legTimer = null, __idleTimer = null;
+                    var __firstTokenMs = (brainOverride && brainOverride.firstTokenMs && brainOverride.firstTokenMs[legObj.leg]) || 0;
+                    var __idleMs = (brainOverride && brainOverride.idleMs && brainOverride.idleMs[legObj.leg]) || 0;
+                    var __watchdog = new Promise(function (_, reject) {
+                        var __abortLeg = function (msg) {
+                            if (__ac) { try { __ac.abort(); } catch (e) {} } /* real abort, not race-only */
+                            var err = new Error(msg); err.providerTimeout = true; reject(err);
+                        };
+                        if (legTimeoutMs) __legTimer = setTimeout(function () {
+                            __abortLeg(brainDisplayName(prov) + ' ' + legObj.model + ' timed out after ' +
+                                Math.round(legTimeoutMs / 1000) + 's (per-leg cap; aborted, routing to next leg).');
+                        }, legTimeoutMs);
+                        if (__firstTokenMs || __idleMs) {
+                            var __tick = function () {
+                                var __now = Date.now();
+                                if (__firstTokenMs && !__legFirstTokenAt && __now - __t0 >= __firstTokenMs) {
+                                    __abortLeg(brainDisplayName(prov) + ' ' + legObj.model + ' first-token timeout after ' +
+                                        Math.round(__firstTokenMs / 1000) + 's (0 chars streamed; aborted, routing to next leg).');
+                                    return;
+                                }
+                                if (__idleMs && __legFirstTokenAt && __now - __legLastProgressAt >= __idleMs) {
+                                    __abortLeg(brainDisplayName(prov) + ' ' + legObj.model + ' idle timeout after ' +
+                                        Math.round(__idleMs / 1000) + 's with no new chars (' + __legChars +
+                                        ' chars streamed; aborted, routing to next leg).');
+                                    return;
+                                }
+                                __idleTimer = setTimeout(__tick, 1000);
+                            };
+                            __idleTimer = setTimeout(__tick, 1000);
+                        }
+                    });
+                    var text = (legTimeoutMs || __firstTokenMs || __idleMs)
+                        ? await Promise.race([callBrainProvider(prov, prompt, keyObj), __watchdog])
                         : await callBrainProvider(prov, prompt, keyObj);
+                    if (__legTimer) clearTimeout(__legTimer);
+                    if (__idleTimer) clearTimeout(__idleTimer);
                     if (!text || !String(text).trim()) throw new Error(brainDisplayName(prov) + ' returned no text.');
                     var __observeOnly = !!(brainOverride && brainOverride.exactProvider && brainOverride.brainStatusHint === 'none');
                     if (!__observeOnly) lastWorkingBrain = prov;
-                    window.__lastBrainReceipt = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat, preferred: preferred, fallback: i > 0 || !!(brainOverride && brainOverride.receiptFallback), fallbackReason: i > 0 && lastErr ? String(lastErr.message || lastErr) : '', tried: tried.slice(), latencyMs: Date.now() - __t0, totalLatencyMs: Date.now() - __tStart, responseChars: String(text).length, at: new Date().toISOString() };
+                    var __okLeg = __recordLegReceipt(true, null, String(text).length);
+                    window.__lastBrainReceipt = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat, file: (brainOverride && brainOverride.chunkFile) || null, preferred: preferred, fallback: i > 0 || !!(brainOverride && brainOverride.receiptFallback), fallbackReason: i > 0 && lastErr ? String(lastErr.message || lastErr) : '', tried: tried.slice(), latencyMs: Date.now() - __t0, totalLatencyMs: Date.now() - __tStart, responseChars: String(text).length, firstTokenMs: __okLeg.firstTokenMs, capMs: legTimeoutMs || null, legs: (brainOverride && brainOverride.receiptBox && brainOverride.receiptBox.legReceipts) ? brainOverride.receiptBox.legReceipts.slice() : [__okLeg], at: new Date().toISOString() };
                     if (brainOverride && brainOverride.receiptBox) brainOverride.receiptBox.receipt = window.__lastBrainReceipt;
                     try {
                         var __ledger = JSON.parse(localStorage.getItem('idirector-brain-receipts-v1') || '[]');
@@ -4582,7 +4770,10 @@
                     }
                     return text;
                 } catch (err) {
+                    if (typeof __legTimer !== 'undefined' && __legTimer) clearTimeout(__legTimer);
+                    if (typeof __idleTimer !== 'undefined' && __idleTimer) clearTimeout(__idleTimer);
                     window.__brainLastActivityAt = Date.now();
+                    __recordLegReceipt(false, err, __legChars);
                     lastErr = err;
                 }
             }
@@ -4749,7 +4940,7 @@
                 // model's reasoning and its answer. At 4096 a big planning
                 // call could spend the whole budget thinking and return
                 // zero answer text (proven live Dec 2, fresh-app test).
-                const payload = { model: model, messages: [{ role: 'user', content: prompt }], stream: true, max_tokens: 8192 };
+                const payload = { model: model, messages: [{ role: 'user', content: prompt }], stream: true, max_tokens: (nv.maxTokens || 8192) };
                 // Round 28: Nemotron models accept a reasoning budget.
                 // Capping the thinking at ~1024 tokens makes the answer
                 // start in seconds instead of after the whole budget is
@@ -4757,9 +4948,9 @@
                 // at 8.5s and a full file in 38s, vs zero answer at the
                 // 8192 cap without it). Other models reject the parameter
                 // outright (Mistral answers 400), so it is Nemotron-only.
-                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = 1024;
+                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = (nv.reasoningBudget || 1024);
                 const response = await fetch(NVIDIA_API_URL, {
-                    method: 'POST',
+                    method: 'POST', signal: nv.signal || undefined,
                     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + nv.key },
                     body: JSON.stringify(payload)
                 });
@@ -4782,7 +4973,7 @@
                     let chunk;
                     try { chunk = JSON.parse(payload); } catch (e) { return; }
                     const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
-                    if (delta && delta.content) content += delta.content;
+                    if (delta && delta.content) { content += delta.content; if (nv.onProgress) nv.onProgress(content.length); }
                 }
                 for (;;) {
                     const readResult = await reader.read();
@@ -4820,21 +5011,44 @@
                 throw new Error('Gemini 401: API key needed in Brain tab.');
             }
             const model = /^gemini-[\w.-]+$/i.test(brain.model || '') ? brain.model : DEFAULT_MODEL;
-            const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(brain.key);
+            const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(brain.key);
             try {
                 const response = await fetch(url, {
-                    method: 'POST',
+                    method: 'POST', signal: brain.signal || undefined,
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { maxOutputTokens: (brain.maxTokens || 8192) } })
                 });
                 if (!response.ok) {
                     const errText = await response.text();
                     throw new Error('Gemini ' + response.status + ': ' + (errText || response.statusText));
                 }
-                const data = await response.json();
-                if (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]) {
-                    return data.candidates[0].content.parts[0].text;
+                if (!response.body || !response.body.getReader) {
+                    const data = await response.json();
+                    const parts0 = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+                    if (parts0) return parts0.map(function (p) { return p.text || ''; }).join('');
+                    throw new Error('Gemini 500: Invalid response structure received from API.');
                 }
+                const reader = response.body.getReader(); const decoder = new TextDecoder();
+                let buffer = '', content = '', rawAll = '';
+                function handleGeminiLine(line) {
+                    line = line.trim(); if (line.indexOf('data:') !== 0) return;
+                    let chunk; try { chunk = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+                    const parts = chunk.candidates && chunk.candidates[0] && chunk.candidates[0].content && chunk.candidates[0].content.parts;
+                    if (parts) { content += parts.map(function (p) { return p.text || ''; }).join(''); if (brain.onProgress) brain.onProgress(content.length); }
+                }
+                for (;;) {
+                    const readResult = await reader.read();
+                    window.__brainLastActivityAt = Date.now();
+                    if (readResult.done) break;
+                    var __dec = decoder.decode(readResult.value, { stream: true }); buffer += __dec; rawAll += __dec;
+                    let nl; while ((nl = buffer.indexOf('\n')) !== -1) { handleGeminiLine(buffer.slice(0, nl)); buffer = buffer.slice(nl + 1); }
+                }
+                buffer += decoder.decode(); if (buffer) handleGeminiLine(buffer);
+                if (!content && rawAll.trim().charAt(0) === '{') { /* relay/proxy may answer non-SSE JSON */
+                    try { var __j = JSON.parse(rawAll); var __p = __j.candidates && __j.candidates[0] && __j.candidates[0].content && __j.candidates[0].content.parts;
+                        if (__p) content = __p.map(function (p) { return p.text || ''; }).join(''); } catch (e) {} }
+                if (content) return content;
                 throw new Error('Gemini 500: Invalid response structure received from API.');
             } catch (err) {
                 let msg = err.message || String(err);
@@ -5109,6 +5323,7 @@
                         </div>
                         <p class="text-xs font-medium text-slate-200 mb-2">${esc(task.title || '')}</p>
                         ${__revChip}
+                        ${status === 'working' && task.progressLabel ? `<p class="text-[10px] font-mono text-sky-300 bg-sky-950/40 p-1.5 rounded border border-sky-900/50 mb-2">${esc(task.progressLabel)}</p>` : ''}
                         ${task.brief ? `<p class="text-[11px] text-slate-400 mb-2">${esc(task.brief)}</p>` : ''}
                     ${task.error ? `<p class="text-[10px] text-red-400 bg-red-950/40 p-1.5 rounded border border-red-900/50 mb-2">${esc(task.error)}</p>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-900">
@@ -5258,7 +5473,7 @@
                     <div class="flex items-center flex-wrap gap-2 mb-3" data-delivery-evidence="${rev.id}">
                         <span class="text-xs font-bold ${__score ? (__score.passed === __score.total && !__hasErr && rev.status !== 'rejected' ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'} bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__score ? 'Checks score: ' + __score.passed + '/' + __score.total + ' · ' + __score.pct + '%' + (__score.storedOnly ? ' · stored score, checks not recorded' : '') + (rev.status === 'rejected' ? ' · denied — see verdict' : '') : 'Checks score: not graded yet'}</span>
                         ${__files.length ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__files.length} file${__files.length === 1 ? '' : 's'} · ${__fileBytes} bytes${__isBundle && !__demoDl ? ' · ' + esc(__zipName) : ''}</span>` : ''}
-                        ${rev.content ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
+                        ${rev.content && bundleGateOk(rev) ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
                     </div>
                     ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Brain receipt: ${esc(typeof plainBrainLabel === 'function' ? plainBrainLabel(rev.providerReceipt.model) : 'Team brain')}${rev.providerReceipt.fallback ? ' · backup answered' : ' · first brain answered'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
                     <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${esc(rev.summary || 'No summary recorded.')}</p>
@@ -5267,7 +5482,7 @@
                     ${(rev.checkErrors && rev.checkErrors.length && rev.verified === false) ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Grading:</span><br>${rev.checkErrors.map(function (ce) { return esc(ce); }).join('<br>')}</p>` : ''}
                     ${rev.shapeError ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
                     ${__feedbackHtml}
-                    ${rev.content ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div></div>` : ''}
+                    ${rev.content ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details>${bundleGateOk(rev) ? `<div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div>` : ''}</div>` : ''}
                     ${__status === 'pending' ? `<div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-medium text-slate-400 mb-1">Feedback / Rejection Reason (Required for rejection)</label>
@@ -5288,6 +5503,7 @@
         // input is used, exactly as before.
         function approveReview(id, feedbackInput) {
             const rev = appState.reviews.find(r => r.id === id);
+            if (rev && rev.bundle && (rev.verified !== true || rev.shapeError || (Array.isArray(rev.checkErrors) && rev.checkErrors.length) || (rev.visualGate && rev.visualGate.verdict !== 'PASS'))) { alert('Approve stopped: this bundle failed its checks/gate, so it cannot be approved, opened, or downloaded. Redeliver a passing bundle.'); return; }
             if (rev && (rev.status || 'pending') === 'pending') {
                 if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
                 const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';
@@ -5544,6 +5760,7 @@
         window.showDeliveryPreview = showDeliveryPreview;
         async function openDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
+            if (!bundleGateOk(rev)) { alert('Open stopped: only an approved verified bundle can be opened. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
             if (!rev || !String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost — download is still available when the team delivers files.');
                 return;
@@ -5595,6 +5812,7 @@
         // downloads nothing. Non-bundle deliveries keep the prior behavior.
         async function downloadDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
+            if (!bundleGateOk(rev)) { alert('Download stopped: only an approved verified bundle can be downloaded. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
             if (!rev || !rev.content) return;
             if (!parseBundle(rev.content)) {
                 if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {

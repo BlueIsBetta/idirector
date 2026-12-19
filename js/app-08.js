@@ -13,7 +13,7 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-19-test-mode-1';
+        var BUILD_FINGERPRINT = '2026-12-19-test-mode-2';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
         window.__IDIRECTOR_BUILD__ = BUILD_FINGERPRINT;
         var LICENSE_LS_KEY = 'idirector-license-v1';
@@ -183,7 +183,7 @@
             b.id = 'test-mode-banner';
             b.setAttribute('role', 'status');
             b.style.cssText = 'position:relative;z-index:70;background:#f59e0b;color:#0b1d3a;font:600 12px/1.45 system-ui;padding:7px 12px;text-align:center;flex:none';
-            b.textContent = 'Testing mode \u2014 licensing is off while we prove the product. Bring your own free brain key. Build ' + BUILD_FINGERPRINT + ' \u00b7 test output is labelled test, not buyer proof.';
+            b.textContent = 'Testing mode \u2014 licensing is off while we prove the product. Bring your own free brain key. Test output is labelled test, not buyer proof.';
             if (document.body.firstChild) document.body.insertBefore(b, document.body.firstChild);
             else document.body.appendChild(b);
         }
@@ -466,7 +466,8 @@
         var _licDownloadDelivery = (typeof downloadDelivery === 'function') ? downloadDelivery : null;
         if (_licDownloadDelivery) downloadDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!rev || !rev.content) return;
+            if (!(typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) { alert('Download stopped: only an approved verified bundle can be downloaded. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
+            if (!rev.content) return;
             if (licenseIsActive()) return _licDownloadDelivery(id);
             if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {
                 alert('Download stopped: this delivery looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
@@ -483,7 +484,8 @@
         var _licOpenDelivery = (typeof openDelivery === 'function') ? openDelivery : null;
         if (_licOpenDelivery) openDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!rev || !String(rev.content || '').trim()) {
+            if (!(typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) { alert('Open stopped: only an approved verified bundle can be opened. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
+            if (!String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost.');
                 return;
             }

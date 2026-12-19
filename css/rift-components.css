@@ -1,0 +1,45 @@
+/* iDIRECTOR Rift-quality component layer (Billy Dec 18 2026).
+   Meta Oculus bar: living 3D scene presence — depth layers, dynamic
+   lighting/shadows, cinematic motion, Pixar characters, micro-interactions.
+   Additive only; loaded after ui-theme.css. Reduced-motion = static scene. */
+:root{--rift-ease:cubic-bezier(.16,1,.3,1);--rift-pop:cubic-bezier(.34,1.56,.64,1);
+--rift-key:#F5B544;--rift-fill:#8DB4FF;--rift-deep:#071636}
+body.pixar-theme .pixar-office{perspective:1200px;transform-style:preserve-3d;
+box-shadow:0 30px 70px rgba(0,0,0,.55),0 0 0 1px rgba(141,180,255,.35),inset 0 0 120px rgba(245,181,68,.14)}
+body.pixar-theme .pixar-office img{transform:translateZ(0) scale(1.04);
+transition:transform .8s var(--rift-ease);filter:saturate(1.08) contrast(1.03)}
+.rift-layer{position:absolute;inset:-6%;pointer-events:none;transform-style:preserve-3d;
+will-change:transform;transition:transform .7s var(--rift-ease)}
+.rift-glow{background:radial-gradient(55% 45% at 72% 12%,rgba(245,181,68,.42),transparent 62%),
+radial-gradient(45% 40% at 12% 88%,rgba(56,189,248,.30),transparent 65%);mix-blend-mode:screen}
+.rift-vignette{background:radial-gradient(120% 100% at 50% 42%,transparent 55%,rgba(7,22,54,.55) 100%)}
+.rift-sparkles i{position:absolute;width:6px;height:6px;border-radius:999px;
+background:radial-gradient(circle,#fff 0%,var(--rift-key) 45%,transparent 72%);
+animation:riftSparkle 2.6s ease-in-out infinite}
+@keyframes riftSparkle{0%,100%{opacity:.15;transform:translateY(4px) scale(.7)}
+50%{opacity:1;transform:translateY(-8px) scale(1.25)}}
+@keyframes riftFloat{0%,100%{transform:translateY(0) rotate(-.6deg)}
+50%{transform:translateY(-10px) rotate(.6deg)}}
+@keyframes riftSteam{0%{transform:translateY(8px) scaleX(1);opacity:0}
+40%{opacity:.75}100%{transform:translateY(-30px) scaleX(1.6);opacity:0}}
+body.pixar-theme .sx-card,body.pixar-theme .sx-crew,body.pixar-theme .office-desk{
+transform-style:preserve-3d;transition:transform .5s var(--rift-ease),box-shadow .5s var(--rift-ease)}
+body.pixar-theme .sx-crew:hover,body.pixar-theme .office-desk:hover{
+transform:translateY(-6px) rotateX(3deg);box-shadow:0 28px 56px rgba(0,0,0,.5)}
+body.pixar-theme .sx-orb,body.pixar-theme .sx-crew-orb{
+box-shadow:0 14px 30px rgba(0,0,0,.45),0 0 0 2px rgba(245,181,68,.35),0 0 26px rgba(47,107,255,.35)}
+body.pixar-theme button{position:relative;overflow:hidden}
+body.pixar-theme #surface-send::after,body.pixar-theme .sx-activate-btn::after{
+content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.5) 50%,transparent 70%);
+transform:translateX(-130%);transition:transform .7s var(--rift-ease)}
+body.pixar-theme #surface-send:hover::after,body.pixar-theme .sx-activate-btn:hover::after{transform:translateX(130%)}
+.rift-reveal{opacity:0;transform:translateY(26px) rotateX(4deg);
+transition:opacity .8s var(--rift-ease),transform .8s var(--rift-ease)}
+.rift-reveal.rift-in{opacity:1;transform:none}
+.rift-marquee{display:flex;gap:2rem;animation:riftMarquee 24s linear infinite}
+@keyframes riftMarquee{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){
+.rift-layer,.rift-reveal{transition:none!important}
+.rift-reveal{opacity:1;transform:none}
+.rift-sparkles i,.rift-marquee{animation:none!important}
+body.pixar-theme .pixar-office img{transition:none!important}}

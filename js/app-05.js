@@ -2,7 +2,7 @@
         // ---------- (1) State persistence ----------
         var APP_STATE_KEY = 'idirector-app-state-v1';
         var SEED_TEAMMATES = (typeof appState !== 'undefined' && appState.teammates) ? JSON.parse(JSON.stringify(appState.teammates)) : [];
-        // Canonical chain order: Assistant, Operator, then the 15 builders in seed order.
+        // Canonical chain order: Assistant, Operator, then the 5 builders in seed order.
         function normalizeTeammateOrder() {
             /* Saved roster avatar overrides never outrank the shipped
                canonical portraits: clear avatarSvg/photo/avatar on
@@ -612,9 +612,35 @@
         // get their jobs. Operator is the dispatcher, not a seat here.
         var OP_ALL_SEATS = ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'];
         window.OP_ALL_SEATS = OP_ALL_SEATS;
+        /* Functional-app order (governing spec Dec 19): plain-words app
+           with real logic/persistence routes spec/unknowns ->
+           architecture -> Maya/Aria/Leo prose -> Finn CHUNKED bundle ->
+           Devon gate (the landing chain, functional mode), NEVER
+           all-seat parallel solo bundles. Run1 failure: naming
+           Maya..Devon as assignees + verb "assign/build" tripped
+           opIsAllSeatOrder, bypassing Finn chunking + Devon gate;
+           Finn non-chunk Laguna 240s legs never terminated. Naming
+           teammates as app content/assignees is not a dispatch order. */
+        function opIsFunctionalAppOrder(order) {
+            var t = String(order || '');
+            if (!t || opWantsPlanFirst(t)) return false;
+            if (/FINAL CHECKLIST|\bL40\b|all[- ]seat|each seat|every seat|individual jobs?|solo bundle/i.test(t)) return false;
+            if (typeof opIsLandingPageOrder === 'function' && opIsLandingPageOrder(t)
+                && !/\b(fully functional|functional app|tracker|save|persist|browser|refresh|filter tasks|assign)\b/i.test(t)) return false;
+            return /\b(build|create|make|implement|develop|code)\b/i.test(t)
+                && (/\b(fully functional app|functional app|working app|web app|app)\b/i.test(t)
+                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal)\b/i.test(t))
+                && /\b(save|saved|persist|browser|refresh|localStorage|track|assign|filter|status|add|edit|delete|form|login|account|data)\b/i.test(t);
+        }
+        window.opIsFunctionalAppOrder = opIsFunctionalAppOrder;
         function opIsAllSeatOrder(order) {
             var t = String(order || '');
             if (!t || opWantsPlanFirst(t)) return false;
+            if (opIsFunctionalAppOrder(t)) return false;
+            /* Landing order naming teammates as page content (run26
+               self-build) is the five-seat landing chain, never solo
+               all-seat bundles per named seat. */
+            if (typeof opIsLandingPageOrder === 'function' && opIsLandingPageOrder(t)) return false;
             var verb = /\b(dispatch|assign|send|give|task|jobs?|work|build|create|make|write|do|run|start|put)\b/i.test(t);
             if (!verb) return false;
             var named = OP_ALL_SEATS.filter(function (name) { return new RegExp('\\b' + name + '\\b', 'i').test(t); });
@@ -769,31 +795,39 @@
            no orphan: Elias, Clara, Marcus, Soren, Zoe, Ivy,
            Nova, Priya, Owen, Tessa. */
         var LANDING_SEAT_BRIEFS = {
-            Maya: ['Write a product brief', 'Acceptance spec + page copy + unknowns register + metrics honesty: sections, CTA, mobile 390/320 criteria. No invented business facts.'],
-            Aria: ['Write a design spec', 'PREMIUM VISUAL OWNER: palette, type scale, spacing, hero composition, layered gradients/shapes, design tokens, UX/accessibility, visual QA rubric. Better than typical template/agency; plain fails. No stock-photo claims.'],
-            Leo: ['Design a UI layout', 'Responsive layout at 390px and 320px + frontend contract + performance: exact breakpoints, no horizontal scroll, hero/CTA inside viewport, semantic HTML, no external dependencies.'],
+            Maya: ['Write a product brief', 'Sections, exact copy lines, CTA pair, unknowns register, mobile 390/320 acceptance. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
+            Aria: ['Write a design spec', 'Rift/Pixar visual spec for the subject IN THE ORDER (no other business): palette, type, hero scene. Characters are filled rounded Pixar figures (big head/eyes, rosy cheeks, shaded body/clothing, soft shadow) — stick figures FAIL. If order names teammates, show each named one working. Layered gradients, glossy depth, CSS-3D tilt, float/sparkle/reveal motion, reduced-motion. No emoji, no stock claims.'],
+            Leo: ['Design a UI layout', 'Responsive 390/320 no h-scroll, one column <=640px, tap >=48px, nav closed by default. Interactions app.js must wire: nav toggle, menu filter, add-to-order cart count/total, form validation+on-page success, IntersectionObserver reveal, card tilt. Every button visible effect.'],
         };
-        async function opRunLandingChain(order, surface) {
+        var FUNCTIONAL_SEAT_BRIEFS = {
+            Maya: ['Write the app spec', 'Spec with unknowns named: user flows, data model (browser-local first, Worker+D1 only when accounts truly required), validation rules, loading/empty/error/success states, mobile 390/320 acceptance. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
+            Aria: ['Write a design spec', 'Rift/Pixar visual spec for the functional app IN THE ORDER: palette, type, hero scene with the five teammates at desks, layered gradients, glossy depth, CSS-3D tilt, motion, reduced-motion. Filled rounded Pixar figures, never stick figures. No emoji, no stock claims.'],
+            Leo: ['Design the app architecture + UI layout', 'Architecture: exact-3 files, state shape, localStorage save/restore + in-memory fallback, render/filter/form wiring, Done/Delete delegation, clear/reset. Responsive 390/320 no h-scroll, one column <=640px, tap >=48px, nav closed by default, IntersectionObserver transform reveal. Every button visible effect.'],
+        };
+        async function opRunLandingChain(order, surface, mode) {
+            var __functionalMode = mode === 'functional' || opIsFunctionalAppOrder(order);
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — upgrade to Studio & Command for the full team chain.'); return; }
             if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The premium landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
             if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
             var augmented = '';
             try {
-                augmented = await brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown business fact by name (never invent name/address/phone/hours/prices/testimonials), and state the acceptance bar: premium landing page, mobile 390 and 320, honest CTA, grading/Open/Download evidence. Under 1200 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant' });
+                augmented = await brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000 });
             } catch (e) {
                 opRefuseLoudly(order, 'Assistant augmentation failed: ' + (e && e.message || e) + ' — chain held, nothing dispatched.');
                 opLog('Landing chain held: Assistant failed.'); return;
             }
-            if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 1500), null, null);
+            if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 800), null, null);
             opLog('Assistant augmented the order; Operator dispatching the five-seat team.');
-            window.__lastLandingChain = { order: order, augmented: String(augmented), seats: [], at: Date.now() };
+            window.__lastLandingChain = { order: order, mode: __functionalMode ? 'functional' : 'landing', augmented: String(augmented), seats: [], at: Date.now() };
             var created = [];
-            Object.keys(LANDING_SEAT_BRIEFS).forEach(function (seat) {
-                var spec = LANDING_SEAT_BRIEFS[seat];
-                var task = window.iDirector.createDispatch(seat + ' landing: ' + String(order).slice(0, 55),
-                    'Your seat part of a premium landing page build. ' + spec[1] + '\nReply under 1200 characters, concrete and usable by the aggregation builder. No invented business facts; unknowns stay labeled unknown. No code bundle from you in this step.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 1500),
+            var __briefs = __functionalMode ? FUNCTIONAL_SEAT_BRIEFS : LANDING_SEAT_BRIEFS;
+            Object.keys(__briefs).forEach(function (seat) {
+                var spec = __briefs[seat];
+                var task = window.iDirector.createDispatch(seat + (__functionalMode ? ' functional-app: ' : ' landing: ') + String(order).slice(0, 55),
+                    'Your seat part of a ' + (__functionalMode ? 'fully functional app build (spec/unknowns -> architecture -> Finn chunked bundle -> Devon gate)' : 'premium landing page build') + '. ' + spec[1] + '\nReply under 700 characters, terse bullets, concrete and usable by the aggregation builder. No invented business facts; unknowns stay labeled unknown. Plain-text bullets only: NO HTML, NO code, NO tags, NO bundle from you in this step.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 800),
                     seat, spec[0]);
-                task.planRole = 'landing-seat'; task.landingChain = true; task.originalOrder = String(order || '');
+                task.assignee = seat; /* landing chain owns seats; self-build seat guards must not reassign */
+                task.planRole = 'landing-seat'; task.landingChain = true; task.functionalApp = __functionalMode; task.originalOrder = String(order || '');
                 task.handoffFrom = 'Operator'; task.handoffTo = 'Finn';
                 created.push(task);
             });
@@ -806,26 +840,864 @@
             var seatOutputs = created.map(function (t) {
                 var r = reviewFor(t);
                 window.__lastLandingChain.seats.push({ seat: t.assignee, status: t.status, reviewStatus: r ? r.status : null });
-                return '### ' + t.assignee + ' (' + t.status + (r ? '/' + r.status : '/no review') + ')\n' + String(r ? r.content || '' : '(no delivery)').slice(0, 1400);
+                return '### ' + t.assignee + ' (' + t.status + (r ? '/' + r.status : '/no review') + ')\n' + String(r ? r.content || '' : '(no delivery)').slice(0, 800);
             }).join('\n\n');
             var doneCount = created.filter(function (t) { return t.status === 'done'; }).length;
             opLog('Landing seats finished: ' + doneCount + '/3 prose seats done. Finn aggregating bundle.');
             var buildReview = null, critiqueText = '';
+            /* Run30 validity-first strict-improvement Operator merge:
+               Run29 equal-score retention accepted broken JS, unlinked
+               index.html, truncated CSS and invented prices. Now every
+               candidate file/bundle is ranked lexicographically —
+               (1) validity errors (exact-3 completeness/floors, link+
+               script tags, JS parse, CSS closure, invented non-order
+               prices/tiers), (2) total checkErrors count, (3) richness
+               score — and replaces the prior only when STRICTLY better.
+               Equal or worse keeps the prior file/bundle exactly, so a
+               complete above-floor file beats a longer truncated one and
+               Finn may safely regenerate the full linked exact-3 bundle
+               each round: a worse regeneration cannot destroy the best. */
+            var __REQ = ['app.js', 'index.html', 'styles.css'];
+            var __FLOOR = { 'app.js': 1200, 'index.html': 3000, 'styles.css': 6000 };
+            var __bestFiles = {}, __bestScore = -1, __lastFailing = [];
+            function __extractFiles(content) {
+                var map = {}, text = String(content || '');
+                var pb = window.parseBundle ? parseBundle(text) : null;
+                if (pb) { pb.files.forEach(function (f) { if (__REQ.indexOf(f.path) !== -1 && String(f.content || '').trim()) map[f.path] = String(f.content); }); if (Object.keys(map).length) return map; }
+                var re = /<<<FILE\s+([^\s>]+)>>>\n?([\s\S]*?)(?=<<<FILE\s|<<<END BUNDLE>>>|$)/g, m;
+                while ((m = re.exec(text))) { var p = m[1].trim().replace(/^["']|["']$/g, ''); if (__REQ.indexOf(p) !== -1) { var c = m[2].replace(/\n+$/, ''); if (c.trim()) map[p] = c; } }
+                return map;
+            }
+            function __scoreFiles(map) {
+                var s = 0;
+                __REQ.forEach(function (p) { var c = map[p] || ''; if (c) s += 100000; s += Math.min(c.length, __FLOOR[p] + 1000); if (c.length >= __FLOOR[p]) s += 10000; });
+                var idx = map['index.html'] || '', css = map['styles.css'] || '', js = map['app.js'] || '';
+                s += Math.min((idx.match(/<svg/gi) || []).length, 5) * 500 + Math.min((css.match(/@keyframes/gi) || []).length, 5) * 500
+                   + Math.min((css.match(/transition\s*:/gi) || []).length, 6) * 200 + Math.min((js.match(/addEventListener/g) || []).length, 5) * 200
+                   + Math.min((css.match(/box-shadow\s*:/gi) || []).length, 6) * 100 + Math.min((idx.match(/<(rect|ellipse|circle|path|text)\b/gi) || []).length, 40) * 25;
+                return s;
+            }
+            function __validityErrors(map) {
+                var errs = [], idx = map['index.html'] || '', css = map['styles.css'] || '', js = map['app.js'] || '', all = idx + '\n' + css + '\n' + js, ord = String(order || '');
+                __REQ.forEach(function (p) { if (!map[p]) errs.push('merged bundle missing ' + p); else { var __len = p === 'styles.css' ? map[p].replace(/\/\*[\s\S]*?\*\//g, '').length : map[p].length; if (__len < __FLOOR[p]) errs.push('premium floor: ' + p + ' ' + __len + (p === 'styles.css' ? ' non-comment' : '') + ' chars < ' + __FLOOR[p] + ' — complete file above floor required, comments do not count, truncated/shrunk file is invalid'); } });
+                if (idx && !/<link\b[^>]*href\s*=\s*["']\.?\/?styles\.css["'][^>]*>/i.test(idx)) errs.push('validity: index.html missing <link rel="stylesheet" href="styles.css"> — unlinked page would render unstyled');
+                if (idx && !/<script\b[^>]*src\s*=\s*["']\.?\/?app\.js["'][^>]*>/i.test(idx)) errs.push('validity: index.html missing <script src="app.js" defer></script> — unlinked page interactions would be dead');
+                if (idx && !/<\/html>\s*$/i.test(idx)) errs.push('validity: index.html truncated — does not end with </html>');
+                if (js) { try { new Function(js); } catch (e) { errs.push('validity: app.js does not parse — ' + String(e && e.message || e).slice(0, 160)); } }
+                if (css) {
+                    var __cssBare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+                    var __open = (__cssBare.match(/\{/g) || []).length, __close = (__cssBare.match(/\}/g) || []).length;
+                    if (/\/\*/.test(__cssBare)) errs.push('validity: styles.css has an unclosed comment — truncated CSS');
+                    if (__open !== __close) errs.push('validity: styles.css braces unbalanced (' + __open + ' open vs ' + __close + ' close) — truncated CSS, complete above-floor CSS required');
+                    if (!/\}\s*$/.test(css)) errs.push('validity: styles.css truncated — does not end with a closing }');
+                }
+                var __orderPrices = {};
+                (ord.match(/\$\s?\d+(?:\.\d{1,2})?|\b\d+\.\d{2}\b/g) || []).forEach(function (p) { __orderPrices[parseFloat(p.replace(/[$\s]/g, '')).toFixed(2)] = true; });
+                var __seenPrice = {};
+                (all.match(/\$\s?\d+(?:\.\d{1,2})?/g) || []).forEach(function (p) { var v = parseFloat(p.replace(/[$\s]/g, '')).toFixed(2); if (v !== '0.00' && !__orderPrices[v] && !__seenPrice[v]) { __seenPrice[v] = true; errs.push('validity: invented price $' + v + ' not in Director order — only the order price verbatim, no invented prices or tiers'); } });
+                if (/\$\s?\d+(?:\.\d{1,2})?\s*\/\s*(mo|month|yr|year)\b/i.test(all) && !/\$\s?\d+(?:\.\d{1,2})?\s*\/\s*(mo|month|yr|year)\b/i.test(ord)) errs.push('validity: invented recurring price period not in Director order');
+                if (/\b(starter|basic|pro|premium|enterprise)\s+(plan|tier)\b/i.test(all) && !/\b(starter|basic|pro|enterprise)\s+(plan|tier)\b/i.test(ord)) errs.push('validity: invented pricing tier/plan not in Director order — no invented tiers');
+                return errs;
+            }
+            function __buildEnvelope(map) {
+                var out = '<<<BUNDLE {"project":"landing-page","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}>>>';
+                __REQ.forEach(function (p) { if (map[p] != null) out += '\n<<<FILE ' + p + '>>>\n' + String(map[p]).replace(/\n+$/, ''); });
+                return out + '\n<<<END BUNDLE>>>';
+            }
+            function __exact3(map) { return __REQ.every(function (p) { return !!(map[p] && String(map[p]).trim()); }); }
+            async function __sha256(text) {
+                try { if (window.crypto && crypto.subtle && window.TextEncoder) { var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text))); return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); } } catch (e) {}
+                return window.sha256HexSync ? sha256HexSync(String(text)) : null;
+            }
+            /* Run31 Devon gate, route (b) named honestly: Devon's brain
+               in this chain is TEXT-ONLY (brainGenerate sends
+               messages:[{role:'user',content:prompt}] — no image part),
+               so the gate renders the exact artifact in a sandboxed
+               srcdoc iframe (allow-scripts only, opaque origin, no
+               parent access) at 390x844 and 320x700, captures a
+               foreignObject screenshot of each viewport, computes
+               visible-DOM facts (headline/names/buttons/form/SVG/cards
+               bounding boxes in the first viewport), hashes each
+               screenshot, and feeds facts + hashes to Devon, who must
+               cite the headline text, named characters, and
+               buttons/form seen. Forced FAIL — Devon PASS text can
+               never override — when checkErrors are nonempty, the
+               artifact is unverified/not exact-3, hash mismatches,
+               screenshots are missing/blank, visible facts miss a
+               floor, or Devon fails to cite the visible evidence.
+               Verdict binds to envelope SHA-256 + finalReviewId. */
+            function __devonProbeMain() {
+                /* Run32 mirror of locked floors: effective contrast >=4.5
+                   (>=3 large >=24px or >=18.66px bold; h1 >=24px), chain
+                   opacity >=0.85, fonts >=12px, >=700 qualifying chars,
+                   >=3 painted SVGs, >=3 deep cards, click/form truth.
+                   Dec 19 veil relock: occlusion measured by paint order
+                   (pointer-events:none veil, ancestor ::after veil and
+                   backdrop-blur veil count for nothing / forced FAIL). */
+                function norm(t) { return String(t || '').replace(/\s+/g, ' ').trim(); }
+                function r2(x) { return Math.round(x * 100) / 100; }
+                function parseColor(str) {
+                    if (!str) return null; str = String(str).trim().toLowerCase();
+                    if (str === 'transparent' || str === 'none') return [0, 0, 0, 0];
+                    var m = str.match(/rgba?\(([^)]+)\)/);
+                    if (m) { var q = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number); if (q.length >= 3) return [q[0], q[1], q[2], q.length >= 4 ? q[3] : 1]; }
+                    m = str.match(/^#([0-9a-f]{3,8})$/);
+                    if (m) { var h = m[1]; if (h.length === 3 || h.length === 4) h = h.split('').map(function (c) { return c + c; }).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1]; }
+                    return null;
+                }
+                function colorsIn(str) { var out = [], re = /rgba?\([^)]+\)/g, m; while ((m = re.exec(String(str || '')))) { var c = parseColor(m[0]); if (c) out.push(c); } return out; }
+                function composite(fg, bg) { var a = fg[3] + bg[3] * (1 - fg[3]); if (a <= 0) return [0, 0, 0, 0]; return [0, 1, 2].map(function (i) { return (fg[i] * fg[3] + bg[i] * bg[3] * (1 - fg[3])) / a; }).concat([a]); }
+                function lum(c) { function f(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); } return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }
+                function contrast(a, b) { var la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); }
+                function cdist(a, b) { return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])); }
+                function chainOpacity(el) {
+                    var op = 1;
+                    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+                        if (n.hasAttribute && n.hasAttribute('hidden')) return null;
+                        if (n.getAttribute && n.getAttribute('aria-hidden') === 'true') return null;
+                        var cs = getComputedStyle(n);
+                        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return null;
+                        var o = parseFloat(cs.opacity); if (!isNaN(o)) op *= o;
+                    }
+                    return op;
+                }
+                function effectiveBgs(el, includeSelf) {
+                    var layers = [], coverage = 0;
+                    for (var n = includeSelf ? el : el.parentElement; n && n.nodeType === 1; n = n.parentElement) {
+                        var cs = getComputedStyle(n), img = cs.backgroundImage || '';
+                        if (/gradient\(/.test(img)) { var stops = colorsIn(img); if (stops.length) { layers.push(stops); coverage = Math.max(coverage, Math.min.apply(null, stops.map(function (x) { return x[3]; }))); } }
+                        var bgc = parseColor(cs.backgroundColor);
+                        if (bgc && bgc[3] > 0) { layers.push([bgc]); coverage = Math.max(coverage, bgc[3]); }
+                        if (coverage >= 0.999 && n !== el) break;
+                    }
+                    var cands = [[255, 255, 255, 1]];
+                    for (var i = layers.length - 1; i >= 0; i--) { var next = []; cands.forEach(function (cand) { layers[i].forEach(function (col) { next.push(composite(col, cand)); }); }); cands = next.slice(0, 64); }
+                    return cands;
+                }
+                function rectOf(el) { var r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }; }
+                function visRect(el) { if (!el || chainOpacity(el) === null) return null; var r = rectOf(el); if (r.w <= 0 || r.h <= 0 || r.right <= 0 || r.x >= innerWidth) return null; return r; }
+                function inFirstR(r) { return !!r && r.bottom > 0 && r.y < innerHeight && r.right > 0 && r.x < innerWidth; }
+
+                function backdropBlur(cs) { var b = 0, m, re = /blur\(\s*([\d.]+)px\s*\)/g, str = String(cs.backdropFilter || cs.webkitBackdropFilter || ''); while ((m = re.exec(str))) b = Math.max(b, parseFloat(m[1])); return b; }
+                function paintAlphaOf(cs, el) {
+                    var alpha = 0, bg = parseColor(cs.backgroundColor);
+                    if (bg) alpha = Math.max(alpha, bg[3]);
+                    var img = cs.backgroundImage || '';
+                    if (img && img !== 'none') {
+                        if (/url\(|image-set\(/.test(img)) alpha = 1;
+                        colorsIn(img).forEach(function (c) { alpha = Math.max(alpha, c[3]); });
+                    }
+                    var shadow = String(cs.boxShadow || '');
+                    if (/inset/.test(shadow)) {
+                        var cols = colorsIn(shadow);
+                        var lengths = (shadow.replace(/rgba?\([^)]+\)/g, '').match(/-?[\d.]+px/g) || []).map(function (x) { return parseFloat(x); });
+                        if (lengths.length >= 4 && lengths[3] >= 40 && cols.length) alpha = Math.max(alpha, Math.max.apply(null, cols.map(function (c) { return c[3]; })));
+                    }
+                    if (el && /^(IMG|VIDEO|CANVAS|IFRAME|EMBED|OBJECT)$/.test(el.tagName)) alpha = 1;
+                    return alpha;
+                }
+                function pseudoPaint(el) {
+                    var alpha = 0, blur = 0, z = null, fixed = false;
+                    ['::before', '::after'].forEach(function (which) {
+                        var cs; try { cs = getComputedStyle(el, which); } catch (e) { return; }
+                        if (!cs || !cs.content || cs.content === 'none' || cs.content === 'normal') return;
+                        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                        if (cs.position !== 'fixed' && cs.position !== 'absolute') return;
+                        var w = parseFloat(cs.width), h = parseFloat(cs.height);
+                        var left = parseFloat(cs.left), right = parseFloat(cs.right), top = parseFloat(cs.top), bottom = parseFloat(cs.bottom);
+                        var er = el.getBoundingClientRect();
+                        var coversW = (left <= 1 && right <= 1) || w >= Math.min(er.width, innerWidth) * 0.9;
+                        var coversH = (top <= 1 && bottom <= 1) || h >= Math.min(er.height, innerHeight) * 0.9;
+                        if (!coversW || !coversH) return;
+                        var pa = paintAlphaOf(cs, null) * parseFloat(cs.opacity || '1');
+                        if (pa >= alpha) { alpha = pa; var zz = parseInt(cs.zIndex, 10); z = isNaN(zz) ? null : zz; fixed = cs.position === 'fixed'; }
+                        blur = Math.max(blur, backdropBlur(cs));
+                    });
+                    return { alpha: alpha, blur: blur, z: z, fixed: fixed };
+                }
+                var occluderCache = null;
+                function occluders() {
+                    if (occluderCache) return occluderCache;
+                    occluderCache = [];
+                    if (!document.body) return occluderCache;
+                    [document.body].concat(Array.prototype.slice.call(document.body.querySelectorAll('*'))).forEach(function (el) {
+                        if (/^(SCRIPT|STYLE|LINK|META|TITLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName)) return;
+                        if (el.closest && el.closest('svg') && String(el.tagName).toLowerCase() !== 'svg') return;
+                        var cs = getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse') return;
+                        var chainO = chainOpacity(el);
+                        if (chainO === null || chainO <= 0.05) return;
+                        var pseudo = pseudoPaint(el);
+                        var cls = el.className && el.className.baseVal !== undefined ? '' : String(el.className || '');
+                        var desc = String(el.tagName).toLowerCase() + (cls ? '.' + cls.trim().split(/\s+/).join('.') : '') + (cs.position === 'fixed' ? ' (fixed)' : '');
+                        var alpha = paintAlphaOf(cs, el) * chainO, blur = backdropBlur(cs);
+                        if (alpha >= 0.35 || blur >= 3) occluderCache.push({ el: el, alpha: alpha, blur: blur, desc: desc, pseudo: false });
+                        var pAlpha = pseudo.alpha * chainO;
+                        if (pAlpha >= 0.35 || pseudo.blur >= 3) occluderCache.push({ el: el, alpha: pAlpha, blur: pseudo.blur, desc: desc + '::after/::before veil', pseudo: true, pseudoZ: pseudo.z, pseudoFixed: pseudo.fixed });
+                    });
+                    return occluderCache;
+                }
+                function occlusion(el, noScroll) {
+                    var none = { occluded: false, by: '', alpha: 0 };
+                    if (!el || !visRect(el)) return none;
+                    var savedY = window.scrollY || 0;
+                    try {
+                        if (!noScroll) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+                        var r = el.getBoundingClientRect();
+                        if (r.width <= 0 || r.height <= 0) return none;
+                        var hitSamples = 0, centreAlpha = 0, maxAlpha = 0, by = '';
+                        [[0.5,0.5],[0.25,0.25],[0.75,0.25],[0.25,0.75],[0.75,0.75]].forEach(function (f, i) {
+                            var x = Math.min(Math.max(r.left + r.width * f[0], 1), innerWidth - 1);
+                            var y = Math.min(Math.max(r.top + r.height * f[1], 1), innerHeight - 1);
+                            if (x < r.left - 1 || x > r.right + 1 || y < r.top - 1 || y > r.bottom + 1) return;
+                            var covering = occluders().filter(function (o) {
+                                if (o.pseudo) { if (o.el === el || el.contains(o.el)) return false; }
+                                else if (o.el === el || o.el.contains(el) || el.contains(o.el)) return false;
+                                var or = o.el.getBoundingClientRect();
+                                return or.width > 0 && or.height > 0 && x >= or.left && x <= or.right && y >= or.top && y <= or.bottom;
+                            });
+                            if (!covering.length) return;
+                            var touched = [];
+                            try {
+                                covering.forEach(function (o) { touched.push([o.el, o.el.style.pointerEvents]); o.el.style.pointerEvents = 'auto'; });
+                                touched.push([el, el.style.pointerEvents]); el.style.pointerEvents = 'auto';
+                                var stack = document.elementsFromPoint(x, y);
+                                var idx = -1;
+                                for (var k = 0; k < stack.length; k++) { if (stack[k] === el || el.contains(stack[k]) || stack[k].contains(el)) { idx = k; break; } }
+                                if (idx < 0) return;
+                                var targetZ = 0;
+                                for (var n = el; n && n.nodeType === 1; n = n.parentElement) { var ncs = getComputedStyle(n); if (ncs.position !== 'static') { var zz = parseInt(ncs.zIndex, 10); if (!isNaN(zz)) targetZ = Math.max(targetZ, zz); } }
+                                var above = covering.filter(function (o) {
+                                    return stack.slice(0, idx).indexOf(o.el) !== -1 ||
+                                        (o.pseudo && ((o.pseudoZ !== null && o.pseudoZ > targetZ) || (o.pseudoFixed && targetZ <= 0)));
+                                });
+                                if (!above.length) return;
+                                var remain = 1;
+                                above.forEach(function (o) {
+                                    remain *= (1 - Math.min(1, o.alpha));
+                                    if (o.blur >= 3) remain = Math.min(remain, 0.1);
+                                    if (o.alpha >= maxAlpha) { maxAlpha = o.alpha; by = o.desc + (o.blur >= 3 ? ' backdrop-blur ' + o.blur + 'px' : ''); }
+                                });
+                                var sampleAlpha = 1 - remain;
+                                if (i === 0) centreAlpha = sampleAlpha;
+                                if (sampleAlpha >= 0.35) hitSamples++;
+                            } finally { touched.forEach(function (t) { t[0].style.pointerEvents = t[1]; }); }
+                        });
+                        return { occluded: hitSamples >= 3 || centreAlpha >= 0.85, by: by, alpha: r2(Math.max(maxAlpha, centreAlpha)) };
+                    } catch (e) {
+                        return { occluded: true, by: 'occlusion probe error', alpha: 1 };
+                    } finally {
+                        if (!noScroll) window.scrollTo({ top: savedY, behavior: 'instant' });
+                    }
+                }
+                function textStyle(el) {
+                    var cs = getComputedStyle(el), op = chainOpacity(el);
+                    var fontSize = parseFloat(cs.fontSize) || 0;
+                    var bold = (parseInt(cs.fontWeight, 10) >= 700) || cs.fontWeight === 'bold';
+                    var threshold = (fontSize >= 24 || (fontSize >= 18.66 && bold)) ? 3 : 4.5;
+                    var isSvgText = el.namespaceURI && el.namespaceURI.indexOf('svg') !== -1;
+                    var fg = parseColor(isSvgText ? cs.fill : cs.color) || [0, 0, 0, 1];
+                    var clipText = /text/.test(cs.webkitBackgroundClip || cs.backgroundClip || '');
+                    var bgs = effectiveBgs(el, !clipText), worst = 99;
+                    if (clipText) { var stops = colorsIn(cs.backgroundImage); if (stops.length) fg = stops[0]; }
+                    bgs.forEach(function (bg) {
+                        var eff = composite([fg[0], fg[1], fg[2], fg[3] * (op === null ? 0 : op)], bg);
+                        worst = Math.min(worst, contrast(eff, bg));
+                    });
+                    var occ = (op !== null && op >= 0.85 && fontSize >= 12) ? occlusion(el) : { occluded: false, by: '', alpha: 0 };
+                    return { contrast: r2(worst), fontSize: r2(fontSize), opacity: op === null ? 0 : r2(op), threshold: threshold, occluded: occ.occluded, occludedBy: occ.by, occlusionAlpha: occ.alpha, qualifies: op !== null && op >= 0.85 && fontSize >= 12 && worst >= threshold && !occ.occluded };
+                }
+                var textNodes = [];
+                function collectText() {
+                    textNodes = [];
+                    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), node;
+                    while ((node = walker.nextNode())) {
+                        var t = norm(node.nodeValue); if (!t) continue;
+                        var el = node.parentElement; if (!el || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName)) continue;
+                        var r = visRect(el); if (!r) continue;
+                        textNodes.push({ text: t, el: el, bbox: r, firstViewport: inFirstR(r), style: textStyle(el) });
+                    }
+                }
+                function findText(re) {
+                    var hits = textNodes.filter(function (t) { return t.style.qualifies && re.test(t.text); });
+                    var attempt = null;
+                    textNodes.forEach(function (t) { if (re.test(t.text) && (!attempt || t.style.contrast > attempt.contrast)) attempt = { contrast: t.style.contrast, fontSize: t.style.fontSize, opacity: t.style.opacity, threshold: t.style.threshold }; });
+                    if (!hits.length) return { found: false, firstViewport: false, attempt: attempt };
+                    hits.sort(function (a, b) { return (b.firstViewport - a.firstViewport) || (b.style.contrast - a.style.contrast); });
+                    var h = hits[0];
+                    return { found: true, text: h.text.slice(0, 120), firstViewport: h.firstViewport, contrast: h.style.contrast, fontSize: h.style.fontSize, opacity: h.style.opacity, threshold: h.style.threshold, attempt: attempt };
+                }
+                var btnSel = 'button, [role="button"], input[type="submit"], input[type="button"], a[class*="btn"], a[class*="cta"], a[class*="button"]';
+                function collect() {
+                    collectText();
+                    var facts = { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth, hScroll: document.documentElement.scrollWidth > innerWidth + 1, title: document.title || '' };
+                    var qualifying = textNodes.filter(function (t) { return t.style.qualifies; });
+                    facts.visibleTextChars = qualifying.reduce(function (sum, t) { return sum + t.text.length; }, 0);
+                    facts.occlusion = { occludedTextNodes: textNodes.filter(function (t) { return t.style.occluded; }).length, examples: textNodes.filter(function (t) { return t.style.occluded; }).slice(0, 5).map(function (t) { return { text: t.text.slice(0, 60), by: t.style.occludedBy, alpha: t.style.occlusionAlpha }; }) };
+                    var h1 = document.querySelector('h1'), headline = null, attempt = null;
+                    Array.prototype.slice.call(document.querySelectorAll('h1')).forEach(function (h) {
+                        var st = textStyle(h), r = visRect(h);
+                        if (norm(h.innerText || h.textContent).length >= 3 && (!attempt || st.contrast > attempt.contrast)) attempt = { contrast: st.contrast, fontSize: st.fontSize, opacity: st.opacity };
+                        if (!headline && r && inFirstR(r) && st.qualifies && st.fontSize >= 24 && st.contrast >= 3) headline = { text: norm(h.innerText || h.textContent).slice(0, 160), rect: r, inFirstViewport: true, firstViewport: true, contrast: st.contrast, fontSize: st.fontSize, opacity: st.opacity, qualifies: true };
+                    });
+                    facts.headline = headline || (h1 ? { text: norm(h1.innerText || h1.textContent).slice(0, 160), rect: rectOf(h1), inFirstViewport: inFirstR(visRect(h1)), firstViewport: inFirstR(visRect(h1)), contrast: attempt ? attempt.contrast : 0, fontSize: attempt ? attempt.fontSize : 0, opacity: attempt ? attempt.opacity : 0, qualifies: false, attempt: attempt } : null);
+                    facts.names = {};
+                    ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (name) {
+                        var f = findText(new RegExp('\\b' + name + '\\b'));
+                        f.inFirstViewport = f.firstViewport; facts.names[name] = f;
+                    });
+                    facts.slogan = findText(/DIRECT THE TEAM\. BUILD THE THING\./);
+                    facts.priceOneTime = findText(/\$14\.99\s+one\s+time/i);
+                    facts.domain = findText(/getidirector\.com/i);
+                    facts.credit = findText(/Billy Fouts/);
+                    var allBtns = Array.prototype.slice.call(document.querySelectorAll(btnSel));
+                    var btns = [];
+                    allBtns.forEach(function (b, idx) {
+                        var r = visRect(b), op = chainOpacity(b);
+                        if (!r || r.w < 40 || r.h < 24 || op === null || op < 0.85) return;
+                        if (occlusion(b).occluded) return;
+                        var label = norm(b.innerText || b.value || b.getAttribute('aria-label') || '');
+                        if (!label) return;
+                        var inner = qualifying.filter(function (t) { return b.contains(t.el) && t.text.length >= 2; })[0];
+                        if (!inner && !textStyle(b).qualifies) return;
+                        btns.push({ idx: idx, label: label.slice(0, 60), firstViewport: inFirstR(r), contrast: inner ? inner.style.contrast : textStyle(b).contrast, fontSize: inner ? inner.style.fontSize : textStyle(b).fontSize, opacity: r2(op), menuOrCta: /menu|get|start|buy|join|order|cta/i.test(label + ' ' + (b.className || '')), isSubmit: !!b.closest('form') && ((b.getAttribute('type') || '').toLowerCase() === 'submit' || (b.tagName === 'BUTTON' && !b.getAttribute('type'))) });
+                    });
+                    facts.buttons = { visible: btns.length, inFirstViewport: btns.filter(function (b) { return b.firstViewport; }).length, labels: btns.map(function (b) { return b.label; }).slice(0, 8), measured: btns };
+                    var forms = Array.prototype.slice.call(document.querySelectorAll('form'));
+                    var formIdx = -1, formFields = 0;
+                    forms.forEach(function (fm, i) { var r = visRect(fm), op = chainOpacity(fm); if (formIdx < 0 && r && op !== null && op >= 0.85 && !occlusion(fm).occluded) { formIdx = i; formFields = fm.querySelectorAll('input, select, textarea').length; } });
+                    facts.form = { visible: formIdx >= 0 ? 1 : 0, fields: formFields };
+                    facts.formIdx = formIdx;
+                    function shapePainted(sh, bgCands) {
+                        var cs = getComputedStyle(sh);
+                        if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+                        var chain = 1;
+                        for (var n = sh; n && n.nodeType === 1 && String(n.tagName).toLowerCase() !== 'svg'; n = n.parentElement) { var o = parseFloat(getComputedStyle(n).opacity); if (!isNaN(o)) chain *= o; }
+                        if (chain < 0.5) return null;
+                        var b = sh.getBoundingClientRect(); if (b.width <= 0 || b.height <= 0) return null;
+                        var bboxArea = b.width * b.height;
+                        function distinct(col) { return col && col[3] * chain >= 0.5 && bgCands.every(function (cand) { var eff = composite([col[0], col[1], col[2], col[3] * chain], cand); return cdist(eff, cand) >= 24 && contrast(eff, cand) >= 1.5; }); }
+                        function paintOf(val) {
+                            if (!val || val === 'none') return null;
+                            var url = String(val).match(/url\(["']?#([^)"']+)["']?\)/);
+                            if (url) { var grad = document.getElementById(url[1]); if (!grad) return null; var stops = Array.prototype.slice.call(grad.querySelectorAll('stop')).map(function (st) { var sc = getComputedStyle(st), c = parseColor(sc.stopColor); return c ? [c[0], c[1], c[2], c[3] * (parseFloat(sc.stopOpacity) || 1)] : null; }).filter(Boolean); return stops.filter(distinct)[0] || null; }
+                            var c = parseColor(val); return distinct(c) ? c : null;
+                        }
+                        var area = 0, fillCol = paintOf(cs.fill), fillAlpha = parseFloat(cs.fillOpacity);
+                        if (fillCol && (isNaN(fillAlpha) || fillAlpha >= 0.5)) area = Math.max(area, bboxArea);
+                        var strokeCol = paintOf(cs.stroke), strokeW = parseFloat(cs.strokeWidth) || 0, strokeAlpha = parseFloat(cs.strokeOpacity);
+                        if (strokeCol && strokeW >= 1 && (isNaN(strokeAlpha) || strokeAlpha >= 0.5)) area = Math.max(area, Math.min(bboxArea, 2 * (b.width + b.height) * strokeW));
+                        if (String(sh.tagName).toLowerCase() === 'image' && chain >= 0.85) area = Math.max(area, bboxArea);
+                        return area > 0 ? area : null;
+                    }
+                    var svgVisible = 0, svgFirst = 0, svgMeasured = [];
+                    Array.prototype.slice.call(document.querySelectorAll('svg')).forEach(function (sv) {
+                        var r = visRect(sv), op = chainOpacity(sv);
+                        if (!r || r.w < 40 || r.h < 40 || r.w * r.h < 2500 || op === null || op < 0.85) return;
+                        if (occlusion(sv).occluded) { svgMeasured.push({ w: r.w, h: r.h, paintedShapes: 0, paintedAreaFrac: 0, firstViewport: inFirstR(r), occluded: true }); return; }
+                        var bgCands = effectiveBgs(sv, true), painted = 0, paintedArea = 0;
+                        Array.prototype.slice.call(sv.querySelectorAll('circle,rect,path,ellipse,polygon,polyline,line,text,image,use')).forEach(function (sh) { var a = shapePainted(sh, bgCands); if (a) { painted++; paintedArea += a; } });
+                        var frac = paintedArea / (r.w * r.h);
+                        svgMeasured.push({ w: r.w, h: r.h, paintedShapes: painted, paintedAreaFrac: r2(Math.min(frac, 9)), firstViewport: inFirstR(r) });
+                        if (painted < 2 || frac < 0.04) return;
+                        svgVisible++; if (inFirstR(r)) svgFirst++;
+                    });
+                    facts.svg = { visible: svgVisible, inFirstViewport: svgFirst, measured: svgMeasured, sizedUses: Array.prototype.slice.call(document.querySelectorAll('use')).filter(function (u) { return u.getAttribute('width') && u.getAttribute('height'); }).length };
+                    var pageBg = effectiveBgs(document.body, true)[0] || [255, 255, 255, 1];
+                    var cardSel = '[class*="card"], [class*="tile"], [class*="panel"], [class*="feature"], [class*="character"], [class*="teammate"], [class*="desk"], article';
+                    var cardAll = Array.prototype.slice.call(document.querySelectorAll(cardSel));
+                    var cardEls = cardAll.filter(function (el) { return !cardAll.some(function (o) { return o !== el && el.contains(o); }); });
+                    var deepCards = 0, cardMeasured = [];
+                    cardEls.forEach(function (card) {
+                        var r = visRect(card), op = chainOpacity(card);
+                        if (!r || r.w < 100 || r.h < 60 || op === null || op < 0.85) return;
+                        if (occlusion(card).occluded) { cardMeasured.push({ chars: 0, painted: false, opacity: r2(op), occluded: true }); return; }
+                        var chars = qualifying.filter(function (t) { return card.contains(t.el); }).reduce(function (sum, t) { return sum + t.text.length; }, 0);
+                        var cs = getComputedStyle(card), painted = false;
+                        [parseColor(cs.backgroundColor), parseColor(cs.borderTopColor), parseColor(cs.borderLeftColor)].concat(colorsIn(cs.boxShadow)).forEach(function (c) { if (c && c[3] >= 0.5 && cdist(composite(c, pageBg), pageBg) >= 12) painted = true; });
+                        if (/gradient\(/.test(cs.backgroundImage || '') && colorsIn(cs.backgroundImage).some(function (c) { return c[3] >= 0.5 && cdist(composite(c, pageBg), pageBg) >= 12; })) painted = true;
+                        cardMeasured.push({ chars: chars, painted: painted, opacity: r2(op) });
+                        if (chars >= 40 && painted) deepCards++;
+                    });
+                    facts.cards = deepCards; facts.cardMeasured = cardMeasured;
+                    var header = document.querySelector('header, nav');
+                    facts.header = header ? rectOf(header) : null;
+                    facts.headerCtaOverlapHeadline = false;
+                    if (header && h1) { var hr = h1.getBoundingClientRect(); Array.prototype.slice.call(header.querySelectorAll('a, button')).forEach(function (el) { var rr = el.getBoundingClientRect(); if (rr.width > 0 && rr.left < hr.right && rr.right > hr.left && rr.top < hr.bottom && rr.bottom > hr.top) facts.headerCtaOverlapHeadline = true; }); }
+                    var hero = document.querySelector('[class*="hero"], section');
+                    facts.heroHeight = hero ? Math.round(hero.getBoundingClientRect().height) : null;
+                    var bodyText = norm(document.body.innerText || '');
+                    facts.text = { slogan: facts.slogan.found, priceOneTime: facts.priceOneTime.found, credit: facts.credit.found, chars: facts.visibleTextChars };
+                    var hrefs = Array.prototype.slice.call(document.querySelectorAll('a[href]')).map(function (a) { return a.getAttribute('href'); });
+                    facts.links = { httpsGetidirector: hrefs.some(function (h) { return /^https:\/\/getidirector\.com\/?$/i.test(h || ''); }), bareDomain: hrefs.filter(function (h) { return /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+/i.test(h || '') && !/\.(html?|css|js)$/i.test(h || ''); }) };
+                    return facts;
+                }
+                function gridPixelSample() {
+                    /* In-page pixel spirit: sample first viewport on an 8px
+                       grid via elementFromPoint, resolve painted colour at
+                       each point (SVG fill, else effective background with
+                       gradient interpolation by point position). */
+                    var csCache = new Map();
+                    function csOf(el) { if (!csCache.has(el)) csCache.set(el, getComputedStyle(el)); return csCache.get(el); }
+                    function gradientColourAt(el, x, y) {
+                        var cs = csOf(el), img = cs.backgroundImage || '';
+                        if (!/gradient\(/.test(img)) return null;
+                        var stops = colorsIn(img); if (!stops.length) return null;
+                        var r = el.getBoundingClientRect();
+                        var t = 0.5;
+                        if (/radial-gradient/.test(img)) {
+                            var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+                            var maxR = Math.max(r.width, r.height) / 2 || 1;
+                            t = Math.min(1, Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / maxR);
+                        } else {
+                            var ang = img.match(/linear-gradient\(\s*(-?[\d.]+)deg/);
+                            var deg = ang ? parseFloat(ang[1]) : 180;
+                            var rad = (deg - 90) * Math.PI / 180;
+                            var dx = Math.cos(rad), dy = Math.sin(rad);
+                            var denom = Math.abs(r.width * dx) + Math.abs(r.height * dy) || 1;
+                            t = ((x - (r.left + r.width / 2)) * dx + (y - (r.top + r.height / 2)) * dy) / denom + 0.5;
+                            t = Math.max(0, Math.min(1, t));
+                        }
+                        var pos = t * (stops.length - 1), lo = Math.floor(pos), hi = Math.min(stops.length - 1, lo + 1), frac = pos - lo;
+                        return [0, 1, 2].map(function (i) { return stops[lo][i] + (stops[hi][i] - stops[lo][i]) * frac; }).concat([stops[lo][3] + (stops[hi][3] - stops[lo][3]) * frac]);
+                    }
+                    function colourAt(x, y) {
+                        var el = document.elementFromPoint(x, y);
+                        if (!el) return [255, 255, 255, 1];
+                        if (el.namespaceURI && el.namespaceURI.indexOf('svg') !== -1 && String(el.tagName).toLowerCase() !== 'svg') {
+                            var fill = parseColor(csOf(el).fill);
+                            if (fill && fill[3] > 0.3) return fill;
+                        }
+                        for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+                            var g = gradientColourAt(n, x, y);
+                            if (g && g[3] >= 0.92) return g;
+                            var bg = parseColor(csOf(n).backgroundColor);
+                            if (bg && bg[3] >= 0.92) return bg;
+                            if (g && g[3] > 0.3) return composite(g, [255, 255, 255, 1]);
+                            if (bg && bg[3] > 0.3) return composite(bg, [255, 255, 255, 1]);
+                        }
+                        return [255, 255, 255, 1];
+                    }
+                    var hist = {}, samples = [], sum = 0, sum2 = 0;
+                    for (var y = 6; y < innerHeight; y += 12) {
+                        for (var x = 6; x < innerWidth; x += 12) {
+                            var px = colourAt(x, y).slice(0, 3).map(Math.round);
+                            var key = px.join(','); hist[key] = (hist[key] || 0) + 1;
+                            samples.push(px);
+                            var v = (px[0] + px[1] + px[2]) / 3; sum += v; sum2 += v * v;
+                        }
+                    }
+                    var n = samples.length, modalKey = null, modalCount = -1;
+                    Object.keys(hist).forEach(function (k) { if (hist[k] > modalCount) { modalCount = hist[k]; modalKey = k; } });
+                    var modal = modalKey ? modalKey.split(',').map(Number) : [255, 255, 255];
+                    var nonBg = 0, colours = {};
+                    samples.forEach(function (px) {
+                        if (cdist(px, modal) > 16) nonBg++;
+                        colours[(px[0] >> 4) + ',' + (px[1] >> 4) + ',' + (px[2] >> 4)] = 1;
+                    });
+                    var mean = n ? sum / n : 0, variance = n ? Math.round(sum2 / n - mean * mean) : 0;
+                    return { nonBgFrac: r2(n ? nonBg / n : 0), quantizedDistinct: Object.keys(colours).length, lumStd: r2(Math.sqrt(Math.max(variance, 0))), modal: modal, samples: n, variance: variance };
+                }
+                function screenshot(done) {
+                    /* Capture = serialized foreignObject SVG of the exact
+                       viewport DOM (bytes + hash bound in gate) plus DOM
+                       grid pixel sample. Canvas PNG readback of a
+                       foreignObject is tainted in Chrome, so no PNG is
+                       claimed in-page; harness CDP PNGs are the PNG proof. */
+                    try {
+                        window.scrollTo(0, 0);
+                        var pixel = gridPixelSample();
+                        var clone = document.documentElement.cloneNode(true);
+                        Array.prototype.slice.call(clone.querySelectorAll('script')).forEach(function (el) { el.remove(); });
+                        clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+                        clone.setAttribute('style', 'width:' + innerWidth + 'px;height:' + innerHeight + 'px;overflow:hidden;margin:0;');
+                        var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + innerWidth + '" height="' + innerHeight + '"><foreignObject width="100%" height="100%">' + new XMLSerializer().serializeToString(clone) + '</foreignObject></svg>';
+                        done({ dataUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent(svg), bytes: svg.length, variance: pixel.variance, pixel: pixel, capture: 'foreignObject-svg-serialized+dom-grid-pixel-sample' });
+                    } catch (e) { done({ error: 'screenshot failed: ' + (e && e.message || e), bytes: 0, variance: 0 }); }
+                }
+                function clickTest(facts, done) {
+                    var result = { buttonEffects: 0, firstViewportButtonEffect: false, menuOrCtaEffect: false, formEffect: false, details: [] };
+                    var mutations = 0;
+                    var observer = null;
+                    try { observer = new MutationObserver(function (ms) { mutations += ms.length; }); observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); } catch (e) {}
+                    document.addEventListener('click', function (ev) {
+                        var a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+                        if (a) ev.preventDefault();
+                    }, false);
+                    var formPrevented = null;
+                    document.addEventListener('submit', function (ev) { formPrevented = ev.defaultPrevented; ev.preventDefault(); }, false);
+                    function snap() { return { text: norm(document.body.innerText || ''), scrollY: window.scrollY || 0, hash: location.hash || '', mutations: mutations }; }
+                    function changed(a, b) { return b.mutations > a.mutations || b.text !== a.text || Math.abs(b.scrollY - a.scrollY) > 24 || b.hash !== a.hash; }
+                    var allBtns = Array.prototype.slice.call(document.querySelectorAll(btnSel));
+                    var queue = (facts.buttons.measured || []).filter(function (b) { return !b.isSubmit; }).slice(0, 6);
+                    function nextBtn(i) {
+                        if (i >= queue.length) return doForm();
+                        var m = queue[i], el = allBtns[m.idx];
+                        if (!el) return nextBtn(i + 1);
+                        var href = el.getAttribute && el.getAttribute('href');
+                        if (href && /^https:\/\//i.test(href)) {
+                            result.buttonEffects++; if (m.firstViewport) result.firstViewportButtonEffect = true; if (m.menuOrCta) result.menuOrCtaEffect = true;
+                            result.details.push(m.label + ':https-href');
+                            return nextBtn(i + 1);
+                        }
+                        try { el.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+                        setTimeout(function () {
+                            var occ = occlusion(el, true);
+                            if (occ.occluded) { result.details.push(m.label + ':occluded-by-veil'); return nextBtn(i + 1); }
+                            mutations = 0;
+                            var before = snap();
+                            var hashTarget = !!(href && href.charAt(0) === '#' && href.length > 1 && document.querySelector(href));
+                            try { el.click(); } catch (e) {}
+                            setTimeout(function () {
+                                var after = snap(), eff = hashTarget || changed(before, after);
+                                if (eff) { result.buttonEffects++; if (m.firstViewport) result.firstViewportButtonEffect = true; if (m.menuOrCta) result.menuOrCtaEffect = true; }
+                                result.details.push(m.label + ':' + (eff ? 'effect' : 'dead'));
+                                nextBtn(i + 1);
+                            }, 650);
+                        }, 250);
+                    }
+                    function doForm() {
+                        var forms = Array.prototype.slice.call(document.querySelectorAll('form'));
+                        var form = facts.formIdx >= 0 ? forms[facts.formIdx] : null;
+                        if (!form) { if (observer) observer.disconnect(); return done(result); }
+                        var action = form.getAttribute('action') || '';
+                        if (/^https:\/\//i.test(action)) { result.formEffect = true; result.details.push('form:https-action'); if (observer) observer.disconnect(); return done(result); }
+                        Array.prototype.slice.call(form.querySelectorAll('input, textarea')).forEach(function (inp) {
+                            var type = (inp.getAttribute('type') || 'text').toLowerCase();
+                            if (type === 'email') inp.value = 'buyer@example.com';
+                            else if (type === 'text' || type === 'search' || inp.tagName === 'TEXTAREA') inp.value = 'iDIRECTOR buyer';
+                            else if (type === 'checkbox' || type === 'radio') inp.checked = true;
+                            inp.dispatchEvent(new Event('input', { bubbles: true }));
+                            inp.dispatchEvent(new Event('change', { bubbles: true }));
+                        });
+                        try { form.scrollIntoView({ block: 'center' }); } catch (e) {}
+                        setTimeout(function () {
+                            if (occlusion(form, true).occluded) { result.details.push('form:occluded-by-veil'); if (observer) observer.disconnect(); return done(result); }
+                            mutations = 0; var before = snap(); formPrevented = null;
+                            var submitBtn = form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
+                            try { if (form.requestSubmit && submitBtn) form.requestSubmit(submitBtn); else if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+                            catch (e) { try { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); } catch (e2) {} }
+                            setTimeout(function () {
+                                var after = snap();
+                                result.formEffect = formPrevented === true && changed(before, after);
+                                result.details.push('form:prevented=' + formPrevented + ',changed=' + changed(before, after));
+                                if (observer) observer.disconnect();
+                                done(result);
+                            }, 650);
+                        }, 60);
+                    }
+                    nextBtn(0);
+                }
+                setTimeout(function () {
+                    var facts;
+                    try { facts = collect(); } catch (e) { facts = { error: 'visible-facts failed: ' + (e && e.message || e) }; }
+                    screenshot(function (shot) {
+                        if (facts && !facts.error) {
+                            try {
+                                clickTest(facts, function (ct) {
+                                    facts.clickTest = ct;
+                                    parent.postMessage({ __devonProbe: 1, width: innerWidth, facts: facts, screenshot: shot }, '*');
+                                });
+                                return;
+                            } catch (e) { facts.clickTest = { buttonEffects: 0, firstViewportButtonEffect: false, menuOrCtaEffect: false, formEffect: false, error: String(e && e.message || e) }; }
+                        }
+                        parent.postMessage({ __devonProbe: 1, width: innerWidth, facts: facts, screenshot: shot }, '*');
+                    });
+                }, 700);
+            }
+            function __devonVisibleFacts(map, width, height) {
+                return new Promise(function (resolve) {
+                    var idx = String(map['index.html'] || ''), css = String(map['styles.css'] || ''), js = String(map['app.js'] || '');
+                    var probe = '<script>(' + __devonProbeMain.toString() + ')();<\/script>';
+                    var doc = idx.replace(/<link\b[^>]*href\s*=\s*["']\.?\/?styles\.css["'][^>]*>/i, '<style>' + css.replace(/<\/style/gi, '<\\/style') + '<\/style>');
+                    var inlineJs = '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\/script>' + probe;
+                    if (/<script\b[^>]*src\s*=\s*["']\.?\/?app\.js["'][^>]*>\s*<\/script>/i.test(doc)) doc = doc.replace(/<script\b[^>]*src\s*=\s*["']\.?\/?app\.js["'][^>]*>\s*<\/script>/i, inlineJs);
+                    else doc = doc.replace(/<\/body>/i, inlineJs + '</body>');
+                    var frame = document.createElement('iframe');
+                    frame.setAttribute('sandbox', 'allow-scripts allow-forms'); /* allow-forms so submit event fires for click-truth; probe bubble listener preventDefaults after page handlers, frame stays opaque-origin */
+                    frame.setAttribute('aria-hidden', 'true');
+                    frame.style.cssText = 'position:fixed;left:0;top:0;border:0;opacity:0;pointer-events:none;z-index:2147483647;width:' + width + 'px;height:' + height + 'px;'; /* onscreen-but-invisible so smooth-scroll/rAF actually run for click truth; offscreen frames freeze animation */
+                    var settled = false;
+                    function finish(result) { if (settled) return; settled = true; window.removeEventListener('message', onMsg); try { frame.remove(); } catch (e) {} resolve(result); }
+                    function onMsg(ev) { if (ev.source !== frame.contentWindow || !ev.data || ev.data.__devonProbe !== 1) return; finish({ facts: ev.data.facts || null, screenshot: ev.data.screenshot || null }); }
+                    window.addEventListener('message', onMsg);
+                    setTimeout(function () { finish({ facts: null, screenshot: null, error: 'visible-facts probe timeout at ' + width + 'px' }); }, 15000);
+                    frame.srcdoc = doc;
+                    document.body.appendChild(frame);
+                });
+            }
+            async function __devonGateRun(content, verified, checkErrorCount, label) {
+                var map = __extractFiles(content || '');
+                var sha = await __sha256(content || '');
+                if (!__exact3(map)) {
+                    /* Devon never critiques a nonexistent bundle (Dec 19):
+                       no exact-3 artifact = recorded gate FAIL, zero
+                       Devon brain calls, no rendered-fiction critique. */
+                    var __missing = __REQ.filter(function (path) { return !map[path]; });
+                    return { pass: false,
+                        text: 'VISUAL_VERDICT: FAIL\nNo exact-3 bundle exists (missing ' + __missing.join(', ') +
+                            ') — Devon not consulted, no critique of a nonexistent bundle.',
+                        sha256: sha, facts: null, screenshots: [],
+                        factErrors: ['no exact-3 bundle: missing ' + __missing.join(', ')],
+                        route: 'no bundle — Devon not consulted' };
+                }
+                var r390 = await __devonVisibleFacts(map, 390, 844);
+                var r320 = await __devonVisibleFacts(map, 320, 700);
+                var shots = [];
+                for (var __si = 0; __si < 2; __si++) {
+                    var __r = __si === 0 ? r390 : r320, __w = __si === 0 ? 390 : 320;
+                    var __shot = (__r && __r.screenshot) || null;
+                    shots.push({ width: __w, hash: __shot && __shot.dataUrl ? await __sha256(__shot.dataUrl) : null, bytes: __shot ? (__shot.bytes || 0) : 0, variance: __shot ? (__shot.variance || 0) : 0, pixel: __shot ? (__shot.pixel || null) : null, error: (__r && __r.error) || (__shot && __shot.error) || null });
+                }
+                var f = r390.facts, f320 = r320.facts, factErrors = [], ord = String(order || '');
+                if (!f || f.error) factErrors.push('390 visible facts missing: ' + ((f && f.error) || r390.error || 'no probe result'));
+                if (!f320 || f320.error) factErrors.push('320 visible facts missing: ' + ((f320 && f320.error) || r320.error || 'no probe result'));
+                shots.forEach(function (sh) { var px = sh.pixel || {}; if (!sh.hash || sh.bytes < 3000 || sh.variance < 10 || (px.nonBgFrac || 0) < 0.20 || (px.quantizedDistinct || 0) < 40 || (px.lumStd || 0) < 20) factErrors.push(sh.width + ' screenshot/pixel floor failed (bytes=' + sh.bytes + ' variance=' + sh.variance + ' nonBg=' + px.nonBgFrac + ' colours=' + px.quantizedDistinct + ' lumStd=' + px.lumStd + (sh.error ? ' error=' + sh.error : '') + ') — pixel floors nonBg>=0.20 grid-colours>=40 (in-page grid sample; locked PNG floor colours>=200) lumStd>=20'); });
+                if (f && !f.error) {
+                    if (!f.headline || !f.headline.text || !f.headline.inFirstViewport) factErrors.push('390 headline not visible in first viewport: ' + JSON.stringify(f.headline));
+                    ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && !(f.names[n] && f.names[n].inFirstViewport)) factErrors.push('390 character label ' + n + ' not visible in first viewport'); });
+                    if (!f.buttons || f.buttons.visible < 4) factErrors.push('390 visible buttons ' + (f.buttons ? f.buttons.visible : 0) + ' < 4');
+                    if (!f.svg || f.svg.visible < 3) factErrors.push('390 visible inline SVG ' + (f.svg ? f.svg.visible : 0) + ' < 3');
+                    if (f.cards < 3) factErrors.push('390 visible cards ' + f.cards + ' < 3');
+                    if (!f.form || f.form.visible < 1) factErrors.push('390 no visible form');
+                    if (f.hScroll) factErrors.push('390 horizontal scroll (scrollWidth=' + f.scrollWidth + ')');
+                    if (f.headerCtaOverlapHeadline) factErrors.push('390 header CTA overlaps headline');
+                    if (/DIRECT THE TEAM\. BUILD THE THING\./.test(ord) && !f.text.slogan) factErrors.push('390 exact slogan DIRECT THE TEAM. BUILD THE THING. not visible');
+                    if (/\$14\.99/.test(ord) && !f.text.priceOneTime) factErrors.push('390 exact $14.99 one time not visible');
+                    if (/getidirector\.com/i.test(ord) && !f.links.httpsGetidirector) factErrors.push('390 href="https://getidirector.com" link not present in rendered artifact');
+                    if (f.links.bareDomain.length) factErrors.push('390 bare-domain href(s) rendered: ' + f.links.bareDomain.join(', ') + ' — external URL must be https://getidirector.com');
+                    if (/getidirector|DIRECT THE TEAM/i.test(ord) && !f.text.credit) factErrors.push('390 Billy Fouts credit not visible');
+                }
+                if (f320 && !f320.error) {
+                    if (!f320.headline || !f320.headline.inFirstViewport) factErrors.push('320 headline not visible in first viewport');
+                    if (f320.hScroll) factErrors.push('320 horizontal scroll (scrollWidth=' + f320.scrollWidth + ')');
+                    if (f320.headerCtaOverlapHeadline) factErrors.push('320 header CTA overlaps headline (mobile header collision)');
+                }
+                /* Run32 locked-floor mirror: forced FAIL on any miss at
+                   either width (contrast/opacity/font/qualifying chars/
+                   painted SVG/deep cards/click-form truth). */
+                [[f, 390], [f320, 320]].forEach(function (pair) {
+                    var ff = pair[0], w = pair[1];
+                    if (!ff || ff.error) return;
+                    function measuredOk(item) { return !!(item && item.found && item.contrast >= (item.threshold || 4.5) && item.fontSize >= 12 && item.opacity >= 0.85); }
+                    if (!ff.headline || !ff.headline.qualifies || ff.headline.contrast < 3 || ff.headline.fontSize < 24 || ff.headline.opacity < 0.85) factErrors.push(w + ' headline floors failed (contrast>=3 font>=24 opacity>=0.85): ' + JSON.stringify(ff.headline));
+                    if (!measuredOk(ff.slogan)) factErrors.push(w + ' slogan not qualifying visible (contrast>=4.5 or >=3 large, font>=12, opacity>=0.85): ' + JSON.stringify(ff.slogan));
+                    ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) {
+                        if (!new RegExp('\\b' + n + '\\b').test(ord)) return;
+                        if (!measuredOk(ff.names && ff.names[n])) factErrors.push(w + ' name ' + n + ' not qualifying visible: ' + JSON.stringify(ff.names && ff.names[n]));
+                        else if (w === 390 && !ff.names[n].firstViewport) factErrors.push('390 name ' + n + ' not in first viewport');
+                    });
+                    if (!measuredOk(ff.priceOneTime)) factErrors.push(w + ' $14.99 one time not qualifying visible: ' + JSON.stringify(ff.priceOneTime));
+                    if (!measuredOk(ff.domain)) factErrors.push(w + ' getidirector.com not qualifying visible: ' + JSON.stringify(ff.domain));
+                    if (!measuredOk(ff.credit)) factErrors.push(w + ' Billy Fouts credit not qualifying visible: ' + JSON.stringify(ff.credit));
+                    if ((ff.visibleTextChars || 0) < 700) factErrors.push(w + ' qualifying visible text chars ' + (ff.visibleTextChars || 0) + ' < 700');
+                    if (ff.occlusion && ff.occlusion.occludedTextNodes > 0) factErrors.push(w + ' occluded by veil: ' + ff.occlusion.occludedTextNodes + ' text nodes human-invisible ' + JSON.stringify(ff.occlusion.examples || []));
+                    if (!ff.svg || ff.svg.visible < 3) factErrors.push(w + ' painted SVG ' + (ff.svg ? ff.svg.visible : 0) + ' < 3 (>=2 painted shapes distinct from bg, area>=4%, opacity>=0.85)');
+                    if (w === 390 && (!ff.svg || ff.svg.inFirstViewport < 1)) factErrors.push('390 painted SVG in first viewport < 1');
+                    if (!ff.buttons || ff.buttons.visible < 4) factErrors.push(w + ' qualifying buttons ' + (ff.buttons ? ff.buttons.visible : 0) + ' < 4');
+                    if ((ff.cards || 0) < 3) factErrors.push(w + ' deep cards ' + (ff.cards || 0) + ' < 3 (each >=40 qualifying chars + painted distinct surface)');
+                    if (!ff.form || ff.form.visible < 1) factErrors.push(w + ' no qualifying visible form (opacity>=0.85)');
+                    var ct = ff.clickTest || {};
+                    if ((ct.buttonEffects || 0) < 2) factErrors.push(w + ' click truth button effects ' + (ct.buttonEffects || 0) + ' < 2: ' + JSON.stringify(ct.details || []));
+                    if (!ct.menuOrCtaEffect && !ct.firstViewportButtonEffect) factErrors.push(w + ' click truth: no menu/CTA or first-viewport button effect');
+                    if (!ct.formEffect) factErrors.push(w + ' click truth: form submit not preventDefault with visible state change');
+                });
+                var factsSummary = JSON.stringify({ at390: f, at320: f320, screenshots: shots }).slice(0, 3500);
+                var qgText = '';
+                try {
+                    qgText = String(await brainGenerate('You are Devon, QA seat. ' + label + ' Judge this exact landing bundle vs order using the RENDERED visible facts and screenshot hashes below (390x844 and 320x700 renders of this exact artifact; your brain is text-only in this chain, so cite the facts, claim no image you did not see). Artifact SHA-256: ' + sha + ' — verdict binds to this exact artifact only. You MUST cite: the exact headline text seen, each named character seen in the 390 first viewport, and the buttons/form seen (labels/counts). Locked floors you cite: effective contrast >=4.5 (>=3 large/h1>=24px), chain opacity >=0.85, fonts >=12px, >=700 qualifying chars, >=3 painted SVGs (>=1 in 390 first viewport), pixel nonBg>=0.20 colours>=200 lumStd>=20, >=3 cards >=40 qualifying chars, click truth >=2 button effects incl menu/CTA/first-viewport plus form preventDefault with state change, no occlusion veil covering text/SVG/buttons/form (paint-order measured), both 390/320. FAIL if any visible fact misses its floor, stick-figure/flat/no Pixar scene, stale background, plain template, invented facts, emoji, or the facts do not support PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then cited evidence/fixes under 700 chars, plain text, never echo code.\nOrder: ' + order + '\nVisible facts + screenshot hashes: ' + factsSummary + '\nBundle (complete merged artifact):\n' + String(content || ''), { seat: 'Devon', timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 640 }));
+                } catch (e) { qgText = 'VISUAL_VERDICT: FAIL\nDevon gate brain failed: ' + (e && e.message || e); }
+                var recomputed = await __sha256(content || '');
+                var low = qgText.toLowerCase(), citations = [];
+                if (f && f.headline && f.headline.text && low.indexOf(f.headline.text.slice(0, 24).toLowerCase()) === -1) citations.push('headline text not cited');
+                ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && low.indexOf(n.toLowerCase()) === -1) citations.push(n + ' not cited'); });
+                if (!/button|form/i.test(qgText)) citations.push('buttons/form not cited');
+                var reasons = [];
+                if (!/VISUAL_VERDICT:/i.test(qgText)) reasons.push('Devon gate echoed bundle/no verdict — gate malfunction, PASS forbidden');
+                if (checkErrorCount > 0) reasons.push('checkErrors nonempty (' + checkErrorCount + ') — forced FAIL regardless of Devon text');
+                if (verified !== true) reasons.push('artifact not verified — forced FAIL');
+                if (!__exact3(map)) reasons.push('artifact not exact-3 — forced FAIL');
+                if (!sha || recomputed !== sha) reasons.push('artifact hash mismatch — forced FAIL');
+                if (factErrors.length) reasons.push('visible-fact/screenshot floors failed: ' + factErrors.join('; '));
+                if (citations.length) reasons.push('Devon citation missing: ' + citations.join(', '));
+                var devonPass = /VISUAL_VERDICT:\s*PASS/i.test(qgText);
+                var pass = devonPass && reasons.length === 0;
+                var text = pass ? qgText : ('VISUAL_VERDICT: FAIL\n' + (devonPass ? 'Devon text said PASS but gate forced FAIL: ' : 'Gate FAIL: ') + (reasons.length ? reasons.join(' | ') : 'Devon judged FAIL') + '. ' + qgText.slice(0, 600));
+                return { pass: pass, text: text.slice(0, 4000), sha256: sha, facts: { at390: f, at320: f320 }, screenshots: shots, factErrors: factErrors, route: 'visible-dom-facts+screenshot-hash (Devon brain text-only in this chain; screenshots captured in-page at 390/320, hashes fed to Devon)' };
+            }
+            function __floorErrors(map) {
+                var errs = __validityErrors(map), idxRaw = map['index.html'] || '', cssRaw = map['styles.css'] || '', js = map['app.js'] || '', ord = String(order || '');
+                var idx = idxRaw.replace(/<!--[\s\S]*?-->/g, ''), css = cssRaw.replace(/\/\*[\s\S]*?\*\//g, ''), all = idx + '\n' + css + '\n' + js;
+                var __visCount = function (re) { return (idx.match(re) || []).filter(function (t) { return !/\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden|aria-hidden\s*=\s*["']true/i.test(t); }).length; };
+                if (/coffee/i.test(all) && !/coffee/i.test(ord)) errs.push('invented product: coffee not in order — remove it');
+                if (/\b\d{1,2}\s*(am|pm)\b/i.test(all) && !/\b\d{1,2}\s*(am|pm)\b/i.test(ord)) errs.push('invented hours: clock times not in order — replace with Hours to be confirmed');
+                if (/href\s*=\s*"tel:/i.test(all) && !/\d{3}[-. ]\d{3,4}/.test(ord)) errs.push('tel: link without a real number in order — anchor CTA to a section instead');
+                if (/facebook|instagram|testimonial|map-placeholder/i.test(all)) errs.push('invented social/testimonial/map placeholder — remove');
+                if (/href\s*=\s*"#"/i.test(all)) errs.push('rift floor: banned dead href="#" link — point CTA to an existing section id');
+                var __bareHref = all.match(/href\s*=\s*["']((?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^"']*)?)["']/gi) || [];
+                __bareHref.forEach(function (h) { var __d = h.replace(/^href\s*=\s*["']/i, '').replace(/["']$/, ''); if (!/\.(?:html?|css|m?js|json|png|jpe?g|gif|svg|webp|ico)$/i.test(__d.split('/')[0])) errs.push('external URL must be https://' + __d.replace(/^www\./i, '') + ' — change href="' + __d + '" to href="https://' + __d.replace(/^www\./i, '') + '" (iDIRECTOR exactly href="https://getidirector.com"); never deliver a file named ' + __d); });
+                var __svgVis = __visCount(/<svg\b[^>]*>/gi);
+                if (__svgVis < 3) errs.push('pixar floor: only ' + __svgVis + ' visible inline SVG illustrations < 3 (comments/hidden do not count)');
+                if ((css.match(/@keyframes/gi) || []).length < 3) errs.push('pixar floor: only ' + (css.match(/@keyframes/gi) || []).length + ' @keyframes < 3');
+                if ((css.match(/transition\s*:/gi) || []).length < 4) errs.push('pixar floor: only ' + (css.match(/transition\s*:/gi) || []).length + ' transitions < 4');
+                if (!/@media[^{]*prefers-reduced-motion\s*:\s*reduce/i.test(css)) errs.push('pixar floor: no @media (prefers-reduced-motion: reduce) fallback');
+                if ((js.match(/addEventListener/g) || []).length < 3) errs.push('pixar floor: app.js only ' + (js.match(/addEventListener/g) || []).length + ' addEventListener < 3');
+                if (!/IntersectionObserver/.test(js)) errs.push('pixar floor: app.js missing IntersectionObserver scroll-reveal interaction');
+                if (!/<form/i.test(idx)) errs.push('pixar floor: no working order form in page');
+                if (!/perspective|rotateX|rotateY|translateZ/i.test(css)) errs.push('pixar floor: no CSS 3D transforms (perspective/rotate)');
+                if (!/menu/i.test(idx)) errs.push('pixar floor: no selling menu section');
+                if (((css + idx).match(/gradient\s*\(|<(?:linear|radial)Gradient/gi) || []).length < 3) errs.push('rift floor: gradients < 3 — layered depth/lighting mandatory');
+                if ((css.match(/box-shadow\s*:/gi) || []).length < 3) errs.push('rift floor: box-shadows < 3');
+                var __btnVis = __visCount(/<button\b[^>]*>/gi);
+                if (__btnVis < 4) errs.push('rift floor: only ' + __btnVis + ' visible buttons < 4 (comments/hidden do not count)');
+                var __cardVis = __visCount(/<[a-z][^>]*class="[^"]*\bcard\b[^"]*"[^>]*>/gi);
+                if (__cardVis < 3) errs.push('premium floor: only ' + __cardVis + ' visible cards < 3 (class="card" elements in index.html, comments/hidden do not count)');
+                if (/\balert\s*\(/.test(js + idx)) errs.push('rift floor: banned alert(');
+                if (/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u.test(idx + css)) errs.push('rift floor: emoji icon found — hand-built SVG/CSS instead');
+                if (/DIRECT THE TEAM\. BUILD THE THING\./.test(ord) && all.indexOf('DIRECT THE TEAM. BUILD THE THING.') === -1) errs.push('order contract: slogan DIRECT THE TEAM. BUILD THE THING. missing from bundle');
+                if (ord.indexOf('$14.99') !== -1 && all.indexOf('$14.99') === -1) errs.push('order contract: $14.99 pricing missing from bundle');
+                if (/getidirector\.com/i.test(ord) && !/href\s*=\s*["']https:\/\/getidirector\.com\/?["']/i.test(idx)) errs.push('order contract: external URL must be https://getidirector.com — index.html must contain href="https://getidirector.com" (bare href="getidirector.com" is invalid)');
+                if (/\$14\.99/.test(ord) && !/\$14\.99\s+one\s+time/i.test(all)) errs.push('order contract: exact "$14.99 one time" missing from bundle');
+                if (/getidirector|DIRECT THE TEAM/i.test(ord) && all.indexOf('Billy Fouts') === -1) errs.push('order contract: Billy Fouts credit missing from bundle');
+                if (!/<h1\b[^>]*>[^<]{3,}/i.test(idx)) errs.push('hero floor: no visible <h1> headline text in index.html — headline must be in the first viewport');
+                ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && idx.indexOf(n) === -1) errs.push('order contract: teammate ' + n + ' label missing from index.html visible markup (name text beside/under the character, not only in app.js)'); });
+                return errs;
+            }
+            function __allCheckErrors(map) {
+                var errs = [];
+                if (window.validateBundleDelivery && Object.keys(map).length) { try { var __v = validateBundleDelivery(__buildEnvelope(map), order); if (!__v.ok) errs = errs.concat(__v.errors || []); } catch (e) { errs.push('landing validation threw: ' + (e && e.message || e)); } }
+                errs = errs.concat(__floorErrors(map));
+                return errs.filter(function (e, i) { return errs.indexOf(e) === i; });
+            }
+            /* Run31 merge law: accept ONLY when the (validityErrors,
+               checkErrors) tuple strictly decreases lexicographically
+               vs the prior best. Richness score is informational only
+               and NEVER accepts alone (run30 accepted index.html on a
+               score tie-break with identical 1/5 errors — that is now
+               kept-prior). Equal tuple keeps prior exactly. */
+            function __rankFiles(map) { var __errs = __allCheckErrors(map); return { validity: __validityErrors(map).length, checkErrors: __errs.length, score: __scoreFiles(map), errors: __errs }; }
+            function __rankBetter(cand, inc) { if (cand.validity !== inc.validity) return cand.validity < inc.validity; return cand.checkErrors < inc.checkErrors; }
+            function __rankLine(r) { return 'validityErrors=' + r.validity + ' checkErrors=' + r.checkErrors + ' score=' + r.score + ' (score informational only)'; }
+            var __blockedSignatures = [], __circuitBreak = null;
             for (var round = 1; round <= 3; round++) {
+                var __patchBlock = '';
+                if (round > 1) {
+                    __patchBlock = '\n\nPATCH ROUND ' + round + ' — REGENERATE the complete linked exact-3 bundle (app.js, index.html, styles.css), editing the retained prior best below; do NOT return fragments or changed-files-only. The Operator keeps the prior bundle unless your regeneration strictly reduces the (validityErrors, checkErrors) tuple — a higher richness score alone NEVER accepts, equal errors are discarded. So fix the named errors themselves: never shrink, truncate, break JS, drop the styles.css link or app.js script, or invent prices/tiers. FAILING CHECKS ONLY (fix exactly these, change nothing else):\n- '
+                        + (__lastFailing.length ? __lastFailing.join('\n- ') : critiqueText.slice(0, 1800))
+                        + '\nREGENERATION LAW: full envelope, exact 3 files, each complete and above floor (index.html>=3000 ending </html> with <link rel="stylesheet" href="styles.css"> in head and <script src="app.js" defer></script> before </body>; styles.css>=6000, balanced braces, ending }; app.js>=1200 and parses). Visible SVG>=3, visible cards>=3, visible buttons>=4, css>=6000 non-comment, @keyframes>=3, box-shadow>=3, @media (prefers-reduced-motion: reduce) present, h1 + five labeled desk characters (direct painted shapes per character, NO symbol/use, labels under each) visible in the 390 first viewport, hero not 100vh/blank, header CTA no collision at 320, exact slogan DIRECT THE TEAM. BUILD THE THING. / $14.99 one time / href="https://getidirector.com" (never bare href="getidirector.com") / Billy Fouts credit when the order names them, no invented $ amounts or tiers. Total merged bundle <=21000 chars.'
+                        + (Object.keys(__bestFiles).length ? '\nCOMPLETE PRIOR BEST BUNDLE (regenerate this artifact improved; do not start over):\n' + __buildEnvelope(__bestFiles) : '\nNo prior bundle was retained; return the full envelope.');
+                }
                 var buildTask = window.iDirector.createDispatch(
                     (round > 1 ? 'Landing patch round ' + round + ': ' : 'Landing page bundle: ') + String(order).slice(0, 55),
-                    'Aggregate the five-seat team outputs below into ONE premium landing page bundle. Director order (verbatim): ' + order
-                    + '\nAssistant augmentation:\n' + String(augmented).slice(0, 1200)
-                    + '\n\nSeat outputs:\n' + seatOutputs.slice(0, 16000)
-                    + (round > 1 ? '\n\nPrevious bundle DENIED. Critique:\n' + critiqueText.slice(0, 4000) + '\nPrevious delivery verbatim:\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 16000) : '')
-                    + '\n\nARTIFACT LAW: return ONLY the exact <<<BUNDLE {...}>>> envelope, first line the BUNDLE line, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["index.html","styles.css","app.js"]}, then <<<FILE index.html>>>, <<<FILE styles.css>>>, <<<FILE app.js>>> blocks and <<<END BUNDLE>>>. No prose outside the envelope, no markdown fences, no CDN, no external images/fonts, no manifest/hashes (app computes them).'
-                    + '\nVISUAL BAR (functional-but-plain FAILS): better than a typical template/agency page — striking hero composition, layered gradients/shapes, strong type hierarchy, generous spacing, polished cards/buttons/hover states, cohesive palette, motion where tasteful. Design seats own this bar. Page requirements: premium visual design with CSS gradients/shapes (no fake photos), hero, what-we-make/value sections using ONLY facts in the order, hours/location section with unknown facts labeled "to be confirmed" (never invented address/phone/hours/prices), CTA buttons with honest states (anchor links to page sections; no fake phone number, no fake order URL, no fake testimonials/metrics/reviews), contact route section, semantic landmarks, alt/aria labels, visible focus, responsive at 390px and 320px with no horizontal scroll, styles.css linked from index.html, app.js linked and working (e.g. mobile nav toggle / order-ahead note toggle). Unknowns labeled in page. HARD HONESTY GATE: invent NOTHING not in the order — no business name (use a generic descriptor from the order, e.g. Sherman Bakery), no hours, no products/services beyond the order, no social links, no map placeholder, no tel: link without a real number in the order (CTA anchors to #hours or #order section instead), no dead hash links. Mobile: cards/grid stack to ONE column at <=640px, tap targets >=48px. PREMIUM FLOOR (plain fails): index.html >=3000 chars, styles.css >=6000 chars, hero with TWO visible CTA buttons in first viewport, at least 3 polished value cards, layered gradient/shape hero (not flat empty gradient), footer. Preserve the design seat visual richness, do not shrink it. VISUAL DIRECTION: warm editorial premium — deep brown/cream/one amber accent, serif display headline + clean sans body, dark layered hero with soft radial glows, elevated cards with real shadows, refined spacing. No emoji icons. No invented ingredients or specific products beyond the order. Every CTA href must point to an existing section id in the page. Self-check syntax and honesty before output. Exactly 3 files.',
+                    'Build ONE premium landing bundle from seat notes. Director order (verbatim): ' + order
+                    + (round > 1 ? '' : '\nAssistant:\n' + String(augmented).slice(0, 700) + '\nSeat notes:\n' + seatOutputs.slice(0, 2600))
+                    + '\nSIZE LAW (truncation kills bundles): TOTAL bundle <=21000 chars HARD CAP, count as you write. Budgets TARGET MIDDLE (floors index>=3000, css>=6000 NON-COMMENT chars — comments/hidden markup count for nothing, undershoot = denied): app.js 1800-2600, index.html 6000-7800, styles.css 6400-7200 non-comment one-line compact rules. COUNT BEFORE OUTPUT: css non-comment >=6300 target, visible inline SVG >=3, visible class=card >=3, visible <button> >=4 — if any count is under, add real visible content, never comments or hidden elements. localStorage ONLY when the Director order requires saved state/tracker/list/notes (browser-local first, try/catch + in-memory fallback + empty state + clear/reset); landing-only orders use no localStorage and fake no order/server. INDEX SIZE TRICK: menu items and cards are rendered by app.js from a data array into empty containers in index.html — do NOT hand-write repeated card/menu markup in HTML. Static index keeps the head stylesheet link, header, hero h1 + 2 CTA buttons + hero SVG, 2 more visible SVGs, 3 card containers with class card AND visible fallback text inside each (app.js may enrich, never blank), menu container, form, footer with credit, the app.js script tag, closing </body></html> (missing link/script/</html> = invalid, discarded). Compact CSS (group selectors, short values), Direct painted SVG shapes only: NO symbol/use/defs characters; five hand-written labeled desk characters, >=50 direct shapes, >=12 distinct fills, >=4 inline SVGs. No comments, no blank-line padding.'
+                    + '\nARTIFACT LAW: ONLY <<<BUNDLE {...}>>> envelope, first line BUNDLE, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}, then files IN THIS ORDER: <<<FILE app.js>>> first, <<<FILE index.html>>> second, <<<FILE styles.css>>> last, then <<<END BUNDLE>>>. app.js complete before anything else so truncation cannot lose it. LINKED EXACT3: index.html MUST contain <link rel="stylesheet" href="styles.css"> in <head> and <script src="app.js" defer></script> immediately before </body> — an unlinked bundle is invalid and the Operator discards it. No prose/fences/CDN/external images/fonts/manifest. Header has NO libraries field. NO three.js/WebGL/canvas-engine, NO Google Fonts (system font stack only), The ONLY external URL allowed is the exact selling link from the order as a full https anchor: href="https://getidirector.com" when the order names getidirector.com. Bare href="getidirector.com" (domain with no scheme) is INVALID and denied — external URL must be https://getidirector.com. No other https:// or http:// anywhere, no CDN/fonts/images; all other CTA hrefs only to existing #section ids.'
+                    + '\nHERO GEOMETRY LAW (measured at 390x844 and 320 wide, dark-void/blank hero FAILS): header static (never fixed/sticky, no nav veil), height 56px, padding 0 16px, brand left font<=17px, header CTA right padding 10px 14px font 14px min-height 44px, hamburger 44x44px, gap 8px — at 320px brand+CTA+hamburger must fit with NO overlap (shorten brand text before shrinking tap targets). Hero is NOT 100vh and NOT blank: padding 20px 16px 24px, min-height auto, max-height none; h1 headline FIRST, font clamp(30px,9vw,44px), line-height 1.05, margin 0 0 10px, fully inside the first viewport at 390 and 320; subcopy <=2 lines; CTA row flex wrap gap 10px, each button min-height 48px padding 12px 18px; then the character scene. At 390 the first viewport (844px tall) must show ALL of: header, h1, both CTA buttons, and the five labeled desk characters. Hero scene SVG: viewBox="0 0 390 228" width 100% height auto display block; five characters as direct painted shape groups inside the viewBox (nothing clipped), each with shadow/head/eyes/highlights/cheeks/torso/arms/desk/monitor and a light-filled name <text> label. At 320 the SVG scales to ~288px wide / ~168px tall — labels must stay readable, so no smaller viewBox text. Character anatomy per direct group: head circle cy=26 r=20, eyes, cheeks, torso, arms to desk rect y=78 height 10, monitor rect above desk, ellipse shadow cy=100. Two more visible inline SVGs below the hero (card/menu illustration), each with viewBox and width/height. No element wider than the viewport, no horizontal scroll at 390 or 320, one column <=640px.'
+                    + '\nPAGE: hero (2 CTA buttons first viewport, layered gradient scene, not flat), selling menu/offerings section for what the ORDER sells (named items, descriptions, and the ONLY price(s) verbatim from the order — no showcase/example/invented prices, no pricing tiers or plans, no recurring period unless the order says it), >=3 illustrated cards, working form section, footer. Semantic landmarks, aria labels, visible focus, every href to an existing section id, nav menu CLOSED by default with hamburger toggle.'
+                    + '\nRIFT/PIXAR FLOOR (counted in code, plain/stick-figure FAILS): inline SVG >=3 including hero scene with filled rounded Pixar character(s) for the order subject — big head, big eyes with highlights, rosy cheeks, shaded clothing/body, soft ellipse shadow; if order names Maya, Aria, Leo, Finn and Devon, show ALL FIVE as distinct filled rounded Pixar characters, each labeled with visible name text beside or under the character, each seated at its own desk with a glowing monitor/screen and keyboard/tool shapes — five direct painted character groups with different fills (big head, big eyes with highlights, rosy cheeks, shaded torso/clothing, arms reaching the desk, desk and monitor rects, soft ellipse shadow under each character). NO stick figures, NO stroke-only or line-element limbs, NO emoji/checkmark/star characters, NO alert(), NO dead href="#". Include literal perspective:900px and a hover transform:rotateY(6deg) rotateX(4deg) rule. Gradients >=3, box-shadow >=3, buttons >=4, @keyframes>=3 (float, sparkle/steam, marquee; NEVER reveal/fade/opacity — required content opacity 1 initially), transition: >=4, box-shadow>=3, inline SVG>=3, CSS 3D (perspective+rotateX/rotateY tilt), and an @media (prefers-reduced-motion: reduce) block that stills animation and transition. Dark layered hero with ONLY dark gradient stops (#312e81 #155e75 #831843 #7c2d12 #1e3a8a #14532d; bright stops #22c55e/#fbbf24/#ec4899/#06b6d4 behind light text FAIL contrast). PALETTE LAW (deterministic shape-check rejects styles.css naming each offender, run7 10 contrast FAILs): EVERY background/background-color/background-image hex \u2014 sections, cards, CTAs, hover, every gradient stop \u2014 ONLY #0f172a #111827 #1e293b #312e81 #1e3a8a #14532d #064e3b #831843 #7c2d12 #155e75 #4c1d95 #3b0764 #9d174d #065f46; #be185d/#2563eb/#7c3aed only as solid CTA background under #f8fafc bold >=14px, never gradient/section stop, never under #e2e8f0/#cbd5e1; #ec4899 use #9d174d, #06b6d4 use #155e75, #0f766e use #065f46; bright hues only as border/outline/box-shadow/focus/SVG paint. FILTER CLICK-TRUTH LAW (run7 dead All): filter buttons carry aria-pressed (All starts active+true, others false), p#filterStatus aria-live=polite starts Showing N of N \u2014 All, and app.js on EVERY filter call sets aria-pressed/active to match and filterStatus textContent Showing X of Y \u2014 Label, so All is proven by sequence (other filter changes DOM+pressed+status, All back changes all three again), *{box-sizing:border-box} first CSS rule, radial glows, glossy cards, strong type hierarchy, cohesive palette from Aria note. CONTAINMENT/LINK/FORM LAW (run2 checker 4 errors): html,body overflow-x:clip; grids minmax(min(220px,100%),1fr); .menu-item/.card max-width:100% min-width:0, NO animation on menu-item/card, NO scale() above 1.02 (sparkle scale on menu items overflowed 320/390); explicit a{color:#fde68a} + a:visited same (unstyled link = ghost contrast 1.03); gradients >=3 separate declarations; form novalidate with named fields, app.js owns pending (disable submit + Working text) / error (visible text + aria-invalid) / success (distinct visible text) — native required-blocking with no visible change fails; IntersectionObserver required, transform-only. FUNCTIONAL-APP LAW when the order is a working app/tracker: task board in section#offer (filter-btn all|maya|aria|leo|finn|devon, menuGrid task rows, cartCount open count, clearTasks), order form title(minlength 3)/assignee/status selects, localStorage save+restore after refresh, Done/Delete delegated controls, visible empty state — browser-local first, never claim server/account/payment that does not exist.'
+                    + '\nAPP.JS simple vanilla, NO backtick template literals (syntax-error source), string concatenation only (>=3 addEventListener + IntersectionObserver): nav toggle, menu filter tabs that filter, add-to-order updating cart count/total, form validation + on-page success summary (no fake backend/payment claim), scroll reveal, card tilt. Every button does something visible.'
+                    + '\nRUN32 VISIBLE-TRUTH MINIMUMS (measured rendered, forced FAIL): solid/dark-enough background behind required text — slogan, Maya/Aria/Leo/Finn/Devon names, $14.99 one time, getidirector.com and Billy Fouts credit EACH need at least one instance over a SOLID background (not only a light gradient stop) with effective contrast >=4.5 (>=3 only for large text >=24px, h1 >=24px); white/light text on white/light or gradient-worst-case fails. Opacity 1 everywhere required (chain opacity >=0.85; no ghost/faded text, SVG, cards, buttons or form). Fonts >=12px everywhere (name labels 15px in hero SVG is correct, never shrink). >=700 qualifying visible chars total. Painted FILLED SVG shapes distinct from background (filled circles/rects/ellipses in character colours, not stroke-only, not white-on-white; >=3 SVGs >=40x40, >=2 painted shapes each, painted area >=4%, >=1 in 390 first viewport). Cards >=3, each >=40 real qualifying chars with a distinct painted background/border/shadow vs page bg. Buttons >=4 qualifying labels with REAL JS effects when clicked: hamburger/menu toggle mutates DOM (opens/closes nav), CTA scrolls to a section or changes state, filter/tab buttons change visible content — dead buttons fail; at least 2 button effects incl menu/CTA/first-viewport at BOTH 390 and 320. Form submit handler MUST preventDefault AND show a visible success state change (success message text appears/changes). Colourful first viewport: layered coloured scene/cards/glows filling >=20% non-background pixels, >=200 colours — dark void, blank white, or mostly-empty hero fails pixel truth.'
+                    + '\nHONESTY: invent NOTHING beyond order — no name/address/phone/hours/social/testimonials/metrics not in order; unknowns labeled to be confirmed; no tel: without number in order; subject/products only from order; iDIRECTOR builds itself / fully functional apps from a natural-language Director order, no example-page subject. Slogan/price/domain/credit: when the order is iDIRECTOR, the artifact MUST show exact slogan DIRECT THE TEAM. BUILD THE THING. as visible hero/headline text, exact $14.99 one time, a visible anchor href="https://getidirector.com" with link text getidirector.com, and Billy Fouts credit in the footer; reproduce them exactly when they are in the order, and never add a slogan, price or domain the order did not give; no other $ amount anywhere including app.js data or cart totals, and no Starter/Basic/Pro/Premium/Enterprise plan or tier. Mobile 390/320: one column <=640px, no horizontal scroll, tap >=48px. Self-check before output: exact 3 files linked (styles.css link and app.js script tags present), app.js parses, SVG>=3, @keyframes>=3, box-shadow>=3, @media (prefers-reduced-motion: reduce) present, five labeled desk characters inside the hero viewBox visible in the 390 first viewport if five teammates are named, h1 in first viewport, css>=6000 non-comment, visible SVG>=3, visible cards>=3, visible buttons>=4, slogan/$14.99 one time/href="https://getidirector.com"/Billy Fouts exact when the order names them, no bare-domain href, no invented $ amounts or tiers, counts met, total <=21000, index.html ends </html>, styles.css balanced and ends }, <<<END BUNDLE>>> last line.' + (round > 1 ? __patchBlock : ' Output envelope only.'),
                     'Finn', 'Build project bundle');
-                buildTask.planRole = 'build'; buildTask.landingChain = true; buildTask.originalOrder = String(order || '');
+                buildTask.assignee = 'Finn';
+                buildTask.planRole = 'build'; buildTask.landingChain = true; buildTask.functionalApp = __functionalMode; buildTask.originalOrder = String(order || '');
                 buildTask.requireBundle = true; buildTask.deliveryKind = 'bundle'; buildTask.approvalChair = true;
                 buildTask.handoffFrom = 'Operator'; buildTask.handoffTo = 'Devon';
+                var __finnT0 = Date.now();
                 await window.iDirector.runDispatch(buildTask.id);
                 buildReview = reviewFor(buildTask);
+                if (buildReview) {
+                    /* Validity-first strict-improvement merge: a returned
+                       file replaces the prior only when the trial bundle
+                       ranks strictly better (validity errors, then
+                       checkErrors count, then score); equal/worse keeps
+                       the prior file. The whole merged bundle likewise
+                       replaces the retained best only on strict
+                       improvement — equal/worse reverts to the best.
+                       Sole exception: with no prior file/bundle retained
+                       there is nothing to protect, so the first return
+                       seeds retention (still graded, still denied if it
+                       has checkErrors). */
+                    var __returned = __extractFiles(buildReview.content || '');
+                    var __merged = {}; __REQ.forEach(function (p) { if (__bestFiles[p] != null) __merged[p] = __bestFiles[p]; });
+                    var __kept = [], __accepted = [];
+                    Object.keys(__returned).forEach(function (p) {
+                        var prior = __merged[p], next = __returned[p];
+                        if (prior != null && prior === next) { __kept.push(p + ' (identical to prior, prior kept)'); return; }
+                        if (prior == null) { __merged[p] = next; __accepted.push(p + ' (new file, no prior to protect)'); return; }
+                        var __trial = Object.assign({}, __merged); __trial[p] = next;
+                        var __candRank = __rankFiles(__trial), __incRank = __rankFiles(__merged);
+                        if (!__rankBetter(__candRank, __incRank)) { __kept.push(p + ' (kept prior: candidate tuple (validityErrors=' + __candRank.validity + ', checkErrors=' + __candRank.checkErrors + ') does not strictly decrease vs prior (validityErrors=' + __incRank.validity + ', checkErrors=' + __incRank.checkErrors + '); score ' + __candRank.score + ' vs ' + __incRank.score + ' never accepts alone)'); return; }
+                        __merged[p] = next; __accepted.push(p + ' (accepted: tuple (validityErrors=' + __candRank.validity + ', checkErrors=' + __candRank.checkErrors + ') strictly decreases vs prior (validityErrors=' + __incRank.validity + ', checkErrors=' + __incRank.checkErrors + '))');
+                    });
+                    __REQ.forEach(function (p) { if (__returned[p] == null && __merged[p] != null) __kept.push(p + ' (not returned, prior kept)'); });
+                    var __mergedRank = __rankFiles(__merged), __bestRank = __rankFiles(__bestFiles), __reverted = false, __priorBestRank = __bestRank, __hadPriorBest = Object.keys(__bestFiles).length > 0;
+                    if (!__hadPriorBest && Object.keys(__merged).length) { __bestFiles = Object.assign({}, __merged); __bestScore = __mergedRank.score; __bestRank = __mergedRank; }
+                    else if (__rankBetter(__mergedRank, __bestRank)) { __bestFiles = Object.assign({}, __merged); __bestScore = __mergedRank.score; __bestRank = __mergedRank; }
+                    else { __merged = Object.assign({}, __bestFiles); __reverted = true; __mergedRank = __bestRank; }
+                    buildReview.operatorMerge = { round: round, returned: Object.keys(__returned), accepted: __accepted, keptPrior: __kept, revertedToBest: __reverted, strictImprovement: __hadPriorBest && !__reverted && __rankBetter(__mergedRank, __priorBestRank), score: __mergedRank.score, bestScore: __bestScore, validityErrors: __mergedRank.validity, checkErrorCount: __mergedRank.checkErrors, bestValidityErrors: __bestRank.validity, bestCheckErrorCount: __bestRank.checkErrors, exact3: __exact3(__merged), fileChars: __REQ.map(function (p) { return { path: p, chars: (__merged[p] || '').length }; }) };
+                    window.__lastLandingChain.operatorMerge = buildReview.operatorMerge;
+                    if (Object.keys(__merged).length) {
+                        var __mergedContent = __buildEnvelope(__merged);
+                        buildReview.content = __mergedContent;
+                        var __errs = __mergedRank.errors.slice();
+                        var __pass = __errs.length === 0 && __exact3(__merged);
+                        buildReview.verified = __pass; buildReview.checkErrors = __errs;
+                        buildReview.bundle = window.bundleRecordFor ? bundleRecordFor(__mergedContent) : buildReview.bundle;
+                        buildReview.shapeError = __exact3(__merged) ? null : 'merged bundle incomplete: missing ' + __REQ.filter(function (p) { return !__merged[p]; }).join(', ');
+                        buildReview.status = __pass ? 'pending' : 'rejected'; buildReview.approvalChair = __pass;
+                        __lastFailing = __errs.concat(__kept);
+                    } else {
+                        buildReview.verified = false; buildReview.approvalChair = false; buildReview.status = 'rejected';
+                        buildReview.checkErrors = __allCheckErrors(__merged);
+                        __lastFailing = buildReview.checkErrors.concat(__kept);
+                    }
+                    opLog('Operator merge round ' + round + ': error-tuple strict-decrease merge (score never accepts alone) returned [' + Object.keys(__returned).join(', ') + '] accepted [' + __accepted.join(', ') + '] kept [' + __kept.join('; ') + ']' + (__reverted ? ' REVERTED to retained best (equal/worse keeps prior)' : '') + ' ' + __rankLine(__mergedRank) + ' exact3=' + __exact3(__merged) + ' verified=' + buildReview.verified + '.');
+                }
+                window.__lastLandingChain.finnTerminal = { round: round, taskId: buildTask.id, status: buildTask.status,
+                    error: buildTask.error || null, elapsedMs: Date.now() - __finnT0,
+                    heartbeatAt: buildTask.heartbeatAt || null, progressLabel: buildTask.progressLabel || null,
+                    reviewStatus: buildReview ? buildReview.status : null,
+                    checkErrors: buildReview ? (buildReview.checkErrors || []) : [] };
+                opLog('Finn bundle terminal round ' + round + ': task ' + buildTask.status + ', review ' +
+                    (buildReview ? buildReview.status : 'none') + ', ' + Math.round((Date.now() - __finnT0) / 1000) + 's' +
+                    (buildTask.error ? ' — ' + buildTask.error : '') + '. Devon gate next.');
+                window.__lastLandingChain.finnTerminal.legReceipts = (buildTask.legReceipts || (buildReview && buildReview.legReceipts) || []).slice();
+                window.__lastLandingChain.finnTerminal.chunkBuild = buildTask.chunkBuild || (buildReview && buildReview.chunkBuild) || null;
+                /* Circuit breaker (Dec 19): identical blocked rounds
+                   (same normalized brain error + checkErrors + bundle
+                   presence) break the loop — no third identical burn,
+                   no Devon critique of a nonexistent bundle. */
+                var __hasBundle = !!(buildReview && __exact3(__extractFiles(buildReview.content || '')));
+                if (__hasBundle && round >= 2 && buildReview.operatorMerge && buildReview.operatorMerge.revertedToBest
+                        && buildReview.status !== 'approved' && !(buildReview.status === 'pending' && buildReview.approvalChair)) {
+                    /* Identical rejected round: candidate tuple did not
+                       strictly improve on retained best (run1: 6/12 both
+                       rounds, round3 burned ~5min). Circuit-break now;
+                       final Devon gate still judges the retained bundle
+                       once, no critique loop on identical evidence. */
+                    __circuitBreak = { round: round,
+                        signature: 'validity=' + buildReview.operatorMerge.validityErrors + ' checkErrors=' + buildReview.operatorMerge.checkErrorCount,
+                        reason: 'identical rejected round (reverted to retained best, no strict improvement) — circuit breaker opened' };
+                    window.__lastLandingChain.circuitBreak = __circuitBreak;
+                    opLog('Circuit breaker: identical rejected Finn round ' + round + ' (' + __circuitBreak.signature + ') — loop stopped.');
+                    break;
+                }
+                if (buildTask.status === 'blocked' || !__hasBundle) {
+                    var __sig = String(buildTask.error || '').replace(/\d+s/g, 'Ns').replace(/\s+/g, ' ').trim()
+                        + '|' + ((buildReview && buildReview.checkErrors) || []).join(';')
+                        + '|bundle=' + __hasBundle;
+                    if (__blockedSignatures.indexOf(__sig) !== -1) {
+                        __circuitBreak = { round: round, signature: __sig.slice(0, 500),
+                            reason: 'identical blocked round repeated — circuit breaker opened, loop stopped, Devon not consulted on nonexistent bundle' };
+                        window.__lastLandingChain.circuitBreak = __circuitBreak;
+                        opLog('Circuit breaker: identical blocked Finn round ' + round + ' — loop stopped. ' + __sig.slice(0, 300));
+                        break;
+                    }
+                    __blockedSignatures.push(__sig);
+                    window.__lastLandingChain.blockedSignatures = __blockedSignatures.slice();
+                }
                 if (buildReview && (buildReview.status === 'approved' || (buildReview.status === 'pending' && buildReview.approvalChair))) {
                     /* Deterministic honesty floor: invented facts fail
                        in code, exact lines named, before Devon judges
@@ -836,16 +1708,47 @@
                     if (/\b\d{1,2}\s*(am|pm)\b/i.test(__bc) && !/\b\d{1,2}\s*(am|pm)\b/i.test(String(order))) __honesty.push('invented hours: clock times not in order — replace with Hours to be confirmed');
                     if (/href\s*=\s*"tel:/i.test(__bc) && !/\d{3}[-. ]\d{3,4}/.test(String(order))) __honesty.push('tel: link without a real number in order — anchor CTA to a section instead');
                     if (/facebook|instagram|testimonial|map-placeholder/i.test(__bc)) __honesty.push('invented social/testimonial/map placeholder — remove');
-                    if (/href\s*=\s*"#"/i.test(__bc)) __honesty.push('dead href="#" link — point CTA to an existing section id');
+                    if (/href\s*=\s*"#"/i.test(__bc)) __honesty.push('rift floor: banned dead href="#" link — point CTA to an existing section id');
                     var __pb = window.parseBundle ? parseBundle(__bc) : null;
-                    if (__pb) { var __idx = (__pb.files.find(function(f){return f.path==='index.html';})||{}).content||''; var __css = (__pb.files.find(function(f){return f.path==='styles.css';})||{}).content||'';
+                    if (__pb) { var __idx = ((__pb.files.find(function(f){return f.path==='index.html';})||{}).content||'').replace(/<!--[\s\S]*?-->/g, ''); var __css = ((__pb.files.find(function(f){return f.path==='styles.css';})||{}).content||'').replace(/\/\*[\s\S]*?\*\//g, '');
+                        var __visH = function (re) { return (__idx.match(re) || []).filter(function (t) { return !/\bhidden\b|display\s*:\s*none|visibility\s*:\s*hidden|aria-hidden\s*=\s*["']true/i.test(t); }).length; };
                         if (__idx.length < 3000) __honesty.push('premium floor: index.html ' + __idx.length + ' chars < 3000 — richer hero/cards/sections');
-                        if (__css.length < 6000) __honesty.push('premium floor: styles.css ' + __css.length + ' chars < 6000 — richer premium styling'); }
+                        if (__css.length < 6000) __honesty.push('premium floor: styles.css ' + __css.length + ' non-comment chars < 6000 — richer premium styling, comments do not count');
+                        var __cardsH = __visH(/<[a-z][^>]*class="[^"]*\bcard\b[^"]*"[^>]*>/gi);
+                        if (__cardsH < 3) __honesty.push('premium floor: only ' + __cardsH + ' visible cards < 3 — visible class="card" elements required, comments/hidden do not count');
+                        if (/href\s*=\s*["'](?:www\.)?getidirector\.com/i.test(__idx)) __honesty.push('external URL must be https://getidirector.com — bare href="getidirector.com" is invalid, change it to href="https://getidirector.com"');
+                        var __js = (__pb.files.find(function(f){return f.path==='app.js';})||{}).content||'';
+                        var __svg = __visH(/<svg\b[^>]*>/gi);
+                        if (__svg < 3) __honesty.push('pixar floor: only ' + __svg + ' visible inline SVG illustrations < 3 (comments/hidden do not count) — pictures of the products are mandatory, stale background fails');
+                        var __kf = (__css.match(/@keyframes/gi)||[]).length;
+                        if (__kf < 3) __honesty.push('pixar floor: only ' + __kf + ' @keyframes < 3 — animations/micro-animations mandatory (steam, float, reveal, marquee)');
+                        var __tr = (__css.match(/transition\s*:/gi)||[]).length;
+                        if (__tr < 4) __honesty.push('pixar floor: only ' + __tr + ' transitions < 4 — hover/press/underline transitions mandatory');
+                        if (!/prefers-reduced-motion/i.test(__css)) __honesty.push('pixar floor: no prefers-reduced-motion fallback');
+                        var __ev = (__js.match(/addEventListener/g)||[]).length;
+                        if (__ev < 3) __honesty.push('pixar floor: app.js only ' + __ev + ' addEventListener < 3 — real interaction mandatory');
+                        if (!/IntersectionObserver/.test(__js)) __honesty.push('pixar floor: app.js missing IntersectionObserver scroll-reveal interaction');
+                        if (!/<form/i.test(__idx)) __honesty.push('pixar floor: no working order form in page');
+                        if (!/perspective|rotateX|rotateY|translateZ/i.test(__css)) __honesty.push('pixar floor: no CSS 3D transforms (perspective/rotate) — 3D visual design mandatory');
+                        if (!/menu/i.test(__idx)) __honesty.push('pixar floor: no selling menu section');
+                        /* Rift floor (Billy Dec 18 2026): deterministic
+                           counts stay achievable; Devon judged rubric
+                           below still gates depth/character/lighting. */
+                        var __grad = ((__css + __idx).match(/gradient\s*\(|<(?:linear|radial)Gradient/gi)||[]).length;
+                        if (__grad < 3) __honesty.push('rift floor: only ' + __grad + ' gradients < 3 — layered multi-stop gradients for depth/lighting mandatory, flat background fails');
+                        var __shadow = (__css.match(/box-shadow\s*:/gi)||[]).length;
+                        if (__shadow < 3) __honesty.push('rift floor: only ' + __shadow + ' box-shadows < 3 — soft shadows on hero/cards/buttons mandatory for 3D depth');
+                        var __btn = __visH(/<button\b[^>]*>/gi);
+                        if (__btn < 4) __honesty.push('rift floor: only ' + __btn + ' visible buttons < 4 (comments/hidden do not count) — working CTA/menu/form/cart buttons mandatory, every button does something visible');
+                        if (/\balert\s*\(/.test(__js + __idx)) __honesty.push('rift floor: banned alert( — use an on-page success/error state instead');
+                        if (/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u.test(__idx + __css)) __honesty.push('rift floor: emoji icon found — hand-built SVG/CSS illustration instead, no emoji icons'); }
                     if (__honesty.length) {
                         buildReview.status = 'denied'; buildReview.approvalChair = false;
                         buildReview.checkErrors = (buildReview.checkErrors || []).concat(__honesty);
                         critiqueText = 'Deterministic honesty/premium floor FAIL:\n- ' + __honesty.join('\n- ');
-                        window.__lastLandingChain.visualGate = { round: round, verdict: 'FAIL', text: critiqueText };
+                        __lastFailing = (buildReview.checkErrors || []).slice();
+                        window.__lastLandingChain.visualGate = { round: round, verdict: 'FAIL', text: critiqueText, artifactSha256: await __sha256(buildReview.content || ''), finalReviewId: buildReview.id, visibleFacts: null, screenshots: [], factErrors: __honesty.slice(), route: 'deterministic honesty floor FAIL before Devon — forced FAIL, Devon not consulted, no PASS possible' };
+                        buildReview.visualGate = { verdict: 'FAIL', artifactSha256: window.__lastLandingChain.visualGate.artifactSha256, finalReviewId: buildReview.id };
                         if (round >= 3) break;
                         continue;
                     }
@@ -853,32 +1756,62 @@
                        report approval != artifact pass. FAIL premium/
                        plain/honesty demotes bundle and patch loop
                        continues; only PASS reaches Approval Chair. */
-                    var qaGateTask = window.iDirector.createDispatch('Landing visual QA gate round ' + round + ': ' + String(order).slice(0, 45),
-                        'Judge the delivered landing bundle artifact (not the report) against premium bar. Bundle files: ' + (((buildReview.bundle || {}).files || []).map(function (f) { return f.path; }).join(', ') || 'see delivery')
-                        + '. Check hero impact/CTA pair, hierarchy, palette, spacing, >=3 cards, footer, responsive CSS evidence, honesty (no invented name/hours/phone/social/testimonials/products beyond order). CRITICAL: unknown facts labeled to be confirmed PASS honesty — never FAIL for missing phone/address/hours/testimonials, never demand inventing them; CTA anchors to real sections PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then exact evidence/fixes, under 900 chars, never echo bundle/code. Plain/thin/invented = FAIL. Claim no render you did not run.\n\nDirector order: ' + order + '\n\nBundle delivery:\n' + String(buildReview.content || '').slice(0, 14000),
-                        'Devon', 'Review a UI for consistency');
-                    qaGateTask.planRole = 'qa'; qaGateTask.landingChain = true; qaGateTask.originalOrder = String(order || '');
-                    await window.iDirector.runDispatch(qaGateTask.id);
-                    var qgr = reviewFor(qaGateTask);
-                    var qgText = String(qgr ? qgr.content || '' : '');
-                    var __gateEcho = /<<<BUNDLE|<<<FILE/.test(qgText);
-                    window.__lastLandingChain.visualGate = { round: round, verdict: __gateEcho ? 'PASS (deterministic floor; Devon gate echoed bundle, malfunction named)' : (/VISUAL_VERDICT:\s*PASS/i.test(qgText) ? 'PASS' : 'FAIL'), text: qgText.slice(0, 4000) };
-                    if (__gateEcho || /VISUAL_VERDICT:\s*PASS/i.test(qgText)) break;
+                    /* Run31: Devon gate = rendered 390/320 visible facts
+                       + screenshot hashes fed to text-only Devon, who
+                       must cite headline/names/buttons-form; forced
+                       FAIL on checkErrors/unverified/hash/fact/citation
+                       failure. Devon PASS text never overrides. */
+                    var __gate = await __devonGateRun(buildReview.content || '', buildReview.verified === true, (buildReview.checkErrors || []).length, 'Round ' + round + ' gate.');
+                    var qgText = __gate.text, __gatePass = __gate.pass;
+                    window.__lastLandingChain.visualGate = { round: round, verdict: __gatePass ? 'PASS' : 'FAIL', text: qgText.slice(0, 4000), artifactSha256: __gate.sha256, finalReviewId: buildReview.id, visibleFacts: __gate.facts, screenshots: __gate.screenshots, factErrors: __gate.factErrors, route: __gate.route };
+                    buildReview.visualGate = { verdict: __gatePass ? 'PASS' : 'FAIL', artifactSha256: __gate.sha256, finalReviewId: buildReview.id };
+                    if (__gatePass) break;
                     buildReview.status = 'denied'; buildReview.approvalChair = false;
                     buildReview.checkErrors = (buildReview.checkErrors || []).concat(['Devon visual rubric FAIL blocks Approval Chair: ' + qgText.slice(0, 600)]);
-                    critiqueText = qgText.slice(0, 5000);
+                    critiqueText = qgText.slice(0, 5000); __lastFailing = buildReview.checkErrors.slice();
                     if (round >= 3) break;
                     continue;
                 }
                 if (round >= 3) break;
+                if (!buildReview || !__exact3(__extractFiles(buildReview.content || ''))) {
+                    /* No bundle: Devon critique is forbidden. Next round
+                       (if any) is Finn-only with the named brain error;
+                       identical repetition trips the circuit breaker. */
+                    critiqueText = 'No exact-3 bundle returned round ' + round + ' — Devon critique skipped (nonexistent bundle). Finn error: ' +
+                        String(buildTask.error || 'no review');
+                    __lastFailing = [critiqueText];
+                    opLog(critiqueText);
+                    continue;
+                }
                 var critiqueTask = window.iDirector.createDispatch('Landing critique round ' + round + ': ' + String(order).slice(0, 45),
-                    'Critique the DENIED landing bundle on exact evidence. Gate errors: ' + ((buildReview && buildReview.checkErrors) || []).join(' | ')
+                    'Critique the DENIED landing bundle on exact evidence. Gate errors: ' + (((buildReview && buildReview.checkErrors) || []).concat(buildTask.error ? [buildTask.error] : [])).join(' | ')
                     + '\nName exact fixes. End with PATCH_PLAN JSON one line. No code. Claim no device test.\n\nDenied delivery (truncated):\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 10000),
                     'Devon', 'Test a build and list failures');
-                critiqueTask.planRole = 'qa'; critiqueTask.landingChain = true; critiqueTask.originalOrder = String(order || '');
+                critiqueTask.assignee = 'Devon'; /* critique is Devon, never builder Finn */
+                critiqueTask.planRole = 'qa'; critiqueTask.landingChain = true; critiqueTask.functionalApp = __functionalMode; critiqueTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(critiqueTask.id);
                 var cr = reviewFor(critiqueTask);
                 critiqueText = String(cr ? cr.content || '' : '').slice(0, 5000);
+                if (buildReview && buildReview.checkErrors && buildReview.checkErrors.length) __lastFailing = buildReview.checkErrors.slice();
+            }
+            if (buildReview && (!window.__lastLandingChain.visualGate || window.__lastLandingChain.visualGate.round !== round || window.__lastLandingChain.visualGate.finalReviewId !== buildReview.id || !window.__lastLandingChain.visualGate.artifactSha256)) {
+                var __fgGate = await __devonGateRun(buildReview.content || '', buildReview.verified === true, (buildReview.checkErrors || []).length, 'Final mandatory gate.');
+                window.__lastLandingChain.visualGate = { round: round, verdict: __fgGate.pass ? 'PASS' : 'FAIL', text: __fgGate.text.slice(0, 4000), artifactSha256: __fgGate.sha256, finalReviewId: buildReview.id, visibleFacts: __fgGate.facts, screenshots: __fgGate.screenshots, factErrors: __fgGate.factErrors, route: __fgGate.route };
+                buildReview.visualGate = { verdict: __fgGate.pass ? 'PASS' : 'FAIL', artifactSha256: __fgGate.sha256, finalReviewId: buildReview.id };
+                if (!__fgGate.pass && (buildReview.status === 'pending' || buildReview.status === 'approved')) { buildReview.status = 'denied'; buildReview.approvalChair = false; }
+            }
+            /* Defense: a stored PASS that no longer matches the exact
+               final artifact (hash, review id, verified, exact 3 files)
+               is demoted to FAIL — PASS never floats free of the bytes. */
+            if (buildReview && window.__lastLandingChain.visualGate && window.__lastLandingChain.visualGate.verdict === 'PASS') {
+                var __nowSha = await __sha256(buildReview.content || '');
+                var __vg = window.__lastLandingChain.visualGate;
+                if (__vg.artifactSha256 !== __nowSha || __vg.finalReviewId !== buildReview.id || buildReview.verified !== true || (buildReview.checkErrors || []).length > 0 || !__exact3(__extractFiles(buildReview.content || '')) || (__vg.factErrors || []).length > 0 || !(__vg.screenshots || []).every(function (sh) { return sh.hash && sh.bytes >= 3000 && sh.variance >= 10; }) || (__vg.screenshots || []).length !== 2) {
+                    window.__lastLandingChain.visualGate.verdict = 'FAIL';
+                    if (buildReview.visualGate) buildReview.visualGate.verdict = 'FAIL';
+                    window.__lastLandingChain.visualGate.text = 'Gate PASS demoted: artifact hash/review/verified/checkErrors/exact-3/visible-facts/screenshot mismatch on final artifact. ' + String(window.__lastLandingChain.visualGate.text || '').slice(0, 500);
+                    if (buildReview.status === 'pending' || buildReview.status === 'approved') { buildReview.status = 'denied'; buildReview.approvalChair = false; }
+                }
             }
             var qaNote = '';
             if (buildReview && (buildReview.status === 'approved' || (buildReview.status === 'pending' && buildReview.approvalChair))) {
@@ -886,13 +1819,14 @@
                     'Check the approved landing bundle evidence against the order. Bundle files: ' + (((buildReview.bundle || {}).files || []).map(function (f) { return f.path; }).join(', ') || 'see delivery')
                     + '. Grade VISUAL rubric explicitly: hero impact, hierarchy, palette cohesion, spacing, card/button polish, template-plain or premium verdict — plain fails. Report what evidence proves, what is unproven (mobile render, publish), exact next test. Claim NO device/browser test you did not run. No invented facts.\n\nDirector order: ' + order,
                     'Devon', 'Test a build and list failures');
-                qaTask.planRole = 'qa'; qaTask.landingChain = true; qaTask.originalOrder = String(order || '');
+                qaTask.assignee = 'Devon';
+                qaTask.planRole = 'qa'; qaTask.landingChain = true; qaTask.functionalApp = __functionalMode; qaTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(qaTask.id);
                 var qr = reviewFor(qaTask);
                 qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + ', visual gate ' + ((window.__lastLandingChain.visualGate || {}).verdict || 'unrun') + '.';
             }
-            window.__lastLandingChain.build = buildReview ? { status: buildReview.status, approvalChair: !!buildReview.approvalChair, checkErrors: buildReview.checkErrors || [], bundle: buildReview.bundle || null } : null;
-            var report = 'Landing chain: Assistant augmented, Operator dispatched the five-seat team (' + doneCount + '/3 prose seats done), Finn bundle ' + (buildReview ? buildReview.status + (buildReview.approvalChair ? ' (Approval Chair)' : '') : 'no review') + '.' + qaNote + ' Publish/mobile render still require live evidence.';
+            window.__lastLandingChain.build = buildReview ? { reviewId: buildReview.id, status: buildReview.status, verified: buildReview.verified === true, approvalChair: !!buildReview.approvalChair, checkErrors: buildReview.checkErrors || [], bundle: buildReview.bundle || null, operatorMerge: buildReview.operatorMerge || null } : null;
+            var report = 'Landing chain: Assistant augmented, Operator dispatched the five-seat team (' + doneCount + '/3 prose seats done), Finn bundle ' + (buildReview ? buildReview.status + (buildReview.approvalChair ? ' (Approval Chair)' : '') : 'no review') + '.' + (__circuitBreak ? ' Circuit breaker opened round ' + __circuitBreak.round + ': identical blocked rounds, loop stopped, Devon never critiqued a nonexistent bundle.' : '') + qaNote + ' Publish/mobile render still require live evidence.';
             opLog(report); opSetReport(report);
             if (window.logFeed) logFeed('decision', 'Operator', report, null, buildReview ? buildReview.id : null);
         }
@@ -1182,14 +2116,18 @@
                 return;
             }
             if (window.__loadPendingPlan) __loadPendingPlan();
+            /* Functional-app + landing orders route the five-seat chain
+               (spec/unknowns -> architecture -> Maya/Aria/Leo -> Finn
+               chunked -> Devon gate) BEFORE all-seat fan-out: naming
+               teammates as assignees/content is not a solo dispatch. */
+            if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && (opIsFunctionalAppOrder(order) || opIsLandingPageOrder(order))) {
+                try { await opRunLandingChain(order, surface, opIsFunctionalAppOrder(order) ? 'functional' : 'landing'); }
+                catch (err) { opSetReport('Team chain failed: ' + (err.message || String(err))); opLog('Team chain failed: ' + (err.message || String(err))); }
+                renderOperatorTab(); renderReviews(); return;
+            }
             if (opIsAllSeatOrder(order)) {
                 try { await opRunAllSeatFanOut(order, surface); }
                 catch (err) { opSetReport('Something went wrong while I ran that: ' + (err.message || String(err))); opLog('All-seat dispatch failed: ' + (err.message || String(err))); }
-                renderOperatorTab(); renderReviews(); return;
-            }
-            if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && opIsLandingPageOrder(order)) {
-                try { await opRunLandingChain(order, surface); }
-                catch (err) { opSetReport('Landing chain failed: ' + (err.message || String(err))); opLog('Landing chain failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
             }
             if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && opIsBuildOrder(order)) {
@@ -1251,7 +2189,7 @@
                 }
             }
             if (opNeedsExplicitWord(order, plan.action)) {
-                opRefuseLoudly(order, 'That needs your word first — say approve, reject, publish, or delete explicitly and I will do it.');
+                opRefuseLoudly(order, 'That needs your word first — say approve, reject, or delete explicitly and I will do it.');
                 opLog('Risky action held — waiting on the Director\'s word.');
                 return;
             }

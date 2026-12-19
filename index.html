@@ -11,18 +11,8 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261214-pixar3">
     <link rel="manifest" href="site.webmanifest?v=20261214-pixar3">
     <meta name="theme-color" content="#0B1F4B">
-    <link rel="preload" as="image" href="assets/avatar-elias-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-clara-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-marcus-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-soren-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-priya-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-owen-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-tessa-pixar-v4.jpg?v=20261218-pixar4">
     <link rel="preload" as="image" href="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-ivy-pixar-v4.jpg?v=20261218-pixar4">
     <link rel="preload" as="image" href="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4">
-    <link rel="preload" as="image" href="assets/avatar-nova-pixar-v4.jpg?v=20261218-pixar4">
 
     <meta name="description" content="DIRECT THE TEAM. BUILD THE THING. iDIRECTOR by Billy Fouts — direct an AI software team in plain English in your browser. Testing mode: licensing off, bring your own free brain key.">
     <meta property="og:title" content="iDIRECTOR — Studio & Command Edition">
@@ -42,6 +32,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=20261218-buyerclean1">
     <link rel="stylesheet" href="ui-theme.css?v=20261218-layout1">
+    <link rel="stylesheet" href="css/rift-components.css?v=20261218-rift1">
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
 
@@ -172,7 +163,7 @@
                             </div>
                         </div>
 
-                        <!-- Desk 3: ZOE -->
+                        <!-- Desk 3: Aria -->
                         <div class="office-desk pointer-events-auto bg-slate-900/90 border border-emerald-500/40 rounded-xl p-4 shadow-xl flex flex-col justify-between hover:border-emerald-400 transition-all cursor-pointer group" role="button" tabindex="0" aria-label="Open Aria workstation" onclick="openDevice('Aria')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDevice('Aria');}">
                             <div class="office-desk-head flex items-center justify-between pb-2 border-b border-slate-800">
                                 <div class="flex items-center space-x-2">
@@ -644,7 +635,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                             <ul class="text-[11px] text-slate-400 space-y-1 list-disc list-inside">
                                 <li>Translate plain English into a technical dispatch before acting.</li>
                                 <li>Report back in one short plain-English sentence, no jargon.</li>
-                                <li>Never approve, publish, spend, or delete on my own — only on the Director's explicit word.</li>
+                                <li>Never approve, spend, or delete on my own — only on the Director's explicit word.</li>
                                 <li>Say unresolved instead of inventing. Evidence with every delivery.</li>
                                 <li>The Director carries nothing.</li>
                             </ul>
@@ -682,7 +673,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         <section id="tab-decisions" class="tab-content h-full w-full p-6 hidden overflow-auto">
             <div class="max-w-[860px] mx-auto">
                 <h2 class="text-lg font-bold text-white mb-1">Decisions</h2>
-                <p class="text-xs text-slate-400 mb-4">Everything waiting on your ruling lives here until you answer it. Approving marks a delivery accepted and records your feedback — it does not deploy, publish, or send anything.</p>
+                <p class="text-xs text-slate-400 mb-4">Everything waiting on your ruling lives here until you answer it. Approving marks a delivery accepted and records your feedback — it does not deploy or send anything.</p>
                 <div id="decisions-list" class="space-y-4"></div>
             </div>
         </section>
@@ -861,7 +852,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                     <div id="surface-view-reviews" class="hidden">
                         <div id="surface-reviews-list" class="space-y-4"></div>
                     </div>
-                    <div class="sx-activate">
+                    <div class="sx-activate hidden">
                         <div>
                             <div class="sx-activate-title">iDIRECTOR Studio</div>
                             <div class="sx-activate-sub">Studio &amp; Command Edition</div>
@@ -1067,16 +1058,15 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                 <div>
                     <label class="block text-xs font-medium text-slate-300 mb-1">Brain</label>
                     <select id="new-team-model" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
-                        <option value="nvidia/nemotron-3.5-super-vl-120b-a12b">NVIDIA brain — option 1 (free)</option>
-                        <option value="nvidia/nemotron-3.5-lightning-30b-a3b">NVIDIA brain — option 2 (free)</option>
-                        <option value="nvidia/nemotron-3-ultra-550b-a55b">NVIDIA brain — option 3 (free)</option>
-                        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">NVIDIA brain — option 4 (free)</option>
-                        <option value="nvidia/nemotron-3.5-bolt-e4b">NVIDIA brain — option 5 (free)</option>
-                        <option value="moonshotai/kimi-k3.1-pro">NVIDIA brain — option 6 (free)</option>
-                        <option value="z-ai/glm-5.3-flash">NVIDIA brain — option 7 (free)</option>
-                        <option value="minimaxai/minimax-m3.1-flash">NVIDIA brain — option 8 (free)</option>
-                        <option value="qwen/qwen4-35b-a3b">NVIDIA brain — option 9 (free)</option>
-                        <option value="poolside/laguna-xs-2.1">NVIDIA brain — option 10 (free)</option>
+                        <option value="nvidia/nemotron-3.5-super-vl-120b-a12b">Nemotron 3.5 Super VL (free)</option>
+                        <option value="nvidia/nemotron-3.5-lightning-30b-a3b">Nemotron 3.5 Lightning (free)</option>
+                        <option value="nvidia/nemotron-3-ultra-550b-a55b">Nemotron 3 Ultra (free)</option>
+                        <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning">Nemotron 3 Nano Omni (free)</option>
+                        <option value="nvidia/nemotron-3.5-bolt-e4b">Nemotron 3.5 Bolt (free)</option>
+                        <option value="z-ai/glm-5.3-flash">GLM 5.3 Flash (free)</option>
+                        <option value="minimaxai/minimax-m3.1-flash">MiniMax M3.1 Flash (free)</option>
+                        <option value="qwen/qwen4-35b-a3b">Qwen 4 35B (free)</option>
+                        <option value="poolside/laguna-xs-2.1">Laguna XS 2.1 (free)</option>
                         <option value="gemini-3.5-flash-lite">Gemini backup (free)</option>
                         <option value="muse-spark-1.3">Meta Muse — optional, paid per use (last resort)</option>
                     </select>
@@ -1113,14 +1103,14 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261218-keymig1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261218-keymig1'+'ipt>')}"></script>
+<script src="js/app-03.js?v=20261219-validator2" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261219-validator2'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
          Operator can run the app the way a person would. Changes NO visible behavior.
          Re-apply this block if index.html is replaced by a newer rebuild. -->
 <script src="js/app-50.js?v=20261218-gapfix1"></script>
-<script src="js/app-04.js?v=20261218-planwave1"></script>
+<script src="js/app-04.js?v=20261219-checkerrouting3"></script>
 
     <!-- COMBINE PATCH — Dec 1, 2026: the versions iDIRECTOR used to improve itself,
          combined with the Operator. (1) State persistence. (2) Real-data device
@@ -1128,7 +1118,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=20261218-pipeline2"></script>
+<script src="js/app-05.js?v=20261219-checkerrouting1"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
@@ -1136,16 +1126,16 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=20261218-bootfix1"></script>
 
-<script src="js/app-07.js?v=20261218-bootfix1"></script>
+<script src="js/app-07.js?v=20261219-step1merge1"></script>
 
-<script src="js/app-08.js?v=20261219-testmode1"></script>
+<script src="js/app-08.js?v=20261219-testmode2"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
 <script src="js/app-11.js?v=20261218-gapfix1"></script>
 <script src="js/app-12.js?v=20261218-agentfs1"></script>
 <script src="js/app-13.js?v=20261218-keymig1"></script>
-<script src="js/app-14.js?v=0d91628775"></script>
+<script src="js/app-14.js?v=20261219-finnlease1"></script>
 
 <script src="js/app-15.js?v=395add1731"></script>
 
@@ -1245,6 +1235,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 <script src="js/app-49.js?v=20261219-testmode1"></script>
 <script src="js/app-51.js?v=20261218-plansched1"></script>
     <script src="ui-theme.js?v=20261218-buyerclean1" defer></script>
+    <script src="js/rift-components.js?v=20261218-rift1" defer></script>
     <script src="oss-enhance.js?v=04b195bdbd" defer></script>
     <script src="long-memory.js?v=20261218-agentfs1" defer></script>
     <script src="l40-gate.js?v=5a753bb05a" defer></script>
