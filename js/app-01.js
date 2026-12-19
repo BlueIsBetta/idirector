@@ -10,7 +10,19 @@
    - Second tab on same origin: visible read-only banner, iDIRECTOR
      state writes and dispatch entry points refused, primary undisturbed.
      No silent takeover: promotion happens only when the lease is gone
-     or expired, and the banner visibly clears.
+     or expired, and the banner visibly clears. The one explicit
+     takeover is the banner's "Use this tab instead" button (Director
+     intent, e.g. the primary is a forgotten/pinned tab); the old
+     primary then demotes itself on its next heartbeat/BroadcastChannel
+     claim instead of stealing the lease back, so exactly one writer
+     remains.
+   - A future-dated lease (clock skew/corruption) is stale, never
+     fresh-forever: freshness requires -2s <= age <= EXPIRY_MS.
+   - If localStorage itself is blocked/full (write throws or readback
+     is empty with no other tab's lease present), this tab becomes
+     primary in storage-blocked mode instead of a permanent false
+     "already open in another tab" lock: dispatch runs, and save
+     truth is reported by the storage health probe, not hidden.
    - Origin guard: the only canonical buyer origins are
      getidirector.com and www.getidirector.com. Any other web host is
      read-only and points to getidirector.com; no redirect is made.
@@ -50,6 +62,8 @@
     }
     var owner = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
     var primary = false;
+    var storageBlocked = false;
+    var lockReason = 'checking';
     var blockedWrites = 0;
     var lastBlocked = null;
     var bc = null;
@@ -58,19 +72,43 @@
         try { var l = JSON.parse(localStorage.getItem(LEASE_KEY) || 'null'); return (l && l.owner) ? l : null; } catch (e) { return null; }
     }
     function writeLease() {
-        try { localStorage.setItem(LEASE_KEY, JSON.stringify({ owner: owner, ts: Date.now(), origin: location.origin })); } catch (e) {}
+        try { origSet.call(window.localStorage, LEASE_KEY, JSON.stringify({ owner: owner, ts: Date.now(), origin: location.origin })); return true; }
+        catch (e) { return false; }
     }
-    function leaseFresh(l) { return !!l && (Date.now() - (l.ts || 0)) <= EXPIRY_MS; }
+    function leaseFresh(l) {
+        if (!l || !l.ts) return false;
+        var age = Date.now() - l.ts;
+        return age >= -2000 && age <= EXPIRY_MS;
+    }
     function post(msg) { if (bc) { try { bc.postMessage(msg); } catch (e) {} } }
-    function claim() {
-        if (originBlocked) { primary = false; return false; }
+    function claim(force) {
+        if (originBlocked) { primary = false; lockReason = 'wrong-origin'; return false; }
         var l = readLease();
-        if (l && l.owner !== owner && leaseFresh(l)) { primary = false; return false; }
-        writeLease();
+        if (!force && l && l.owner !== owner && leaseFresh(l)) {
+            primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease'; return false;
+        }
+        var wrote = writeLease();
         var check = readLease();
-        primary = !!(check && check.owner === owner);
-        if (primary) post({ type: 'claim', owner: owner, ts: Date.now() });
+        if (check && check.owner === owner) {
+            primary = true; storageBlocked = false; lockReason = force ? 'reclaimed-by-director' : 'primary';
+        } else if (check && check.owner !== owner && leaseFresh(check)) {
+            primary = false; storageBlocked = false; lockReason = 'other-tab-fresh-lease'; return false;
+        } else if (!wrote || !check) {
+            /* Storage blocked/full and no other tab's lease exists:
+               a permanent false read-only lock helps nobody. Run as
+               primary; save failures stay honestly reported by the
+               storage health probe. */
+            primary = true; storageBlocked = true; lockReason = 'storage-blocked-primary';
+        } else {
+            primary = false; lockReason = 'lease-readback-mismatch'; return false;
+        }
+        post({ type: 'claim', owner: owner, ts: Date.now() });
         return primary;
+    }
+    function reclaim() {
+        var ok = claim(true);
+        banner();
+        return ok;
     }
     function banner() {
         var el = document.getElementById('idirector-single-tab-banner');
@@ -81,11 +119,24 @@
             el.id = 'idirector-single-tab-banner';
             el.setAttribute('role', 'alert');
             el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#7f1d1d;color:#fff;font:600 14px system-ui,sans-serif;padding:10px 16px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.4)';
+            var msg = document.createElement('span');
+            msg.id = 'idirector-single-tab-banner-text';
+            el.appendChild(msg);
+            var btn = document.createElement('button');
+            btn.id = 'idirector-single-tab-reclaim';
+            btn.type = 'button';
+            btn.textContent = 'Use this tab instead';
+            btn.style.cssText = 'margin-left:12px;padding:4px 12px;border:1px solid #fff;border-radius:999px;background:transparent;color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer';
+            btn.addEventListener('click', function () { reclaim(); });
+            el.appendChild(btn);
             document.body.appendChild(el);
         }
-        el.textContent = originBlocked
+        var textEl = document.getElementById('idirector-single-tab-banner-text') || el;
+        var btnEl = document.getElementById('idirector-single-tab-reclaim');
+        if (btnEl) btnEl.style.display = originBlocked ? 'none' : '';
+        textEl.textContent = originBlocked
             ? 'READ-ONLY — wrong origin. iDIRECTOR state lives on ' + CANONICAL + '; this origin holds separate seeded state. Open https://' + CANONICAL + ' and use one tab only.'
-            : 'READ-ONLY — iDIRECTOR is already open in another tab. This tab cannot dispatch or save state. Close this tab and work in the first tab.';
+            : 'READ-ONLY — iDIRECTOR is already open in another tab. This tab cannot dispatch or save state. Work in the first tab, or take over here:';
     }
     function isLocked() { return originBlocked || !primary; }
     /* State-write refusal: wrap Storage so every iDIRECTOR key write from
@@ -127,22 +178,40 @@
             wrapped[name] = 1;
         });
     }
+    function demote(reason) {
+        if (!primary) return;
+        primary = false; storageBlocked = false; lockReason = reason || 'other-tab-fresh-lease';
+        banner();
+    }
     if (bc) bc.onmessage = function (ev) {
         var m = ev.data || {};
         if (m.owner === owner) return;
         if (m.type === 'claim' && primary) {
-            /* Another tab claimed while we hold a fresh lease: re-assert.
-               We never yield a fresh lease and never restart work. */
-            writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() });
+            /* Lease ownership decides, never message order: if the
+               lease now names the other tab (explicit reclaim, or we
+               were hidden past expiry and it promoted), demote. If
+               the lease is still ours, re-assert. */
+            var l = readLease();
+            if (l && l.owner === m.owner && leaseFresh(l)) demote('reclaimed-by-other-tab');
+            else if (!storageBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); }
         }
         if (m.type === 'release' && !primary) { claim(); banner(); }
     };
     claim();
     setInterval(function () {
-        if (primary) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); }
+        if (primary) {
+            var l = readLease();
+            if (l && l.owner !== owner && leaseFresh(l)) demote('reclaimed-by-other-tab');
+            else if (!storageBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); }
+        }
         else if (!originBlocked) { if (claim()) banner(); }
         wrapDispatch();
     }, HEARTBEAT_MS);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible' || originBlocked) return;
+        if (primary) { if (!storageBlocked) writeLease(); }
+        else if (claim()) banner();
+    });
     function release() {
         if (!primary) return;
         var l = readLease();
@@ -168,7 +237,16 @@
         lastBlocked: function () { return lastBlocked; },
         assertPrimary: assertPrimary,
         lease: readLease,
-        beat: function () { if (primary && !originBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); } return readLease(); },
+        beat: function () { if (primary && !originBlocked && !storageBlocked) { writeLease(); post({ type: 'heartbeat', owner: owner, ts: Date.now() }); } return readLease(); },
+        reclaim: reclaim,
+        storageBlocked: function () { return storageBlocked; },
+        state: function () {
+            var l = readLease();
+            return { primary: primary && !originBlocked, locked: isLocked(), originBlocked: originBlocked,
+                     storageBlocked: storageBlocked, reason: lockReason, owner: owner,
+                     leaseOwner: l ? l.owner : null, leaseAgeMs: l && l.ts ? Date.now() - l.ts : null,
+                     build: window.__IDIRECTOR_BUILD__ || null };
+        },
         release: release
     };
 })();

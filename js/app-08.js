@@ -13,7 +13,7 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-19-test-mode-2';
+        var BUILD_FINGERPRINT = '2026-12-19-test-mode-3';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
         window.__IDIRECTOR_BUILD__ = BUILD_FINGERPRINT;
         var LICENSE_LS_KEY = 'idirector-license-v1';
