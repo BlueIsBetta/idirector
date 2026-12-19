@@ -1,20 +1,52 @@
-// iDIRECTOR NVIDIA relay for Cloudflare Workers.
-// GitHub Pages is static-only and NVIDIA sends no CORS headers, so the
-// Pages build needs this relay. The caller's NVIDIA key arrives in the
-// Authorization header and is only forwarded to NVIDIA — never logged,
-// stored, or hardcoded.
+// iDIRECTOR NVIDIA relay for Cloudflare Workers (server-brain test mode).
+// Billy order Dec 19 2026: server-side brain key so everyone can test
+// iDIRECTOR in test mode with no key of their own.
+//
+// Two modes, one endpoint:
+//  1. BYOK: caller sends their own NVIDIA key in Authorization; it is
+//     forwarded to NVIDIA only, never logged or stored (unchanged).
+//  2. Server brain (test mode): no caller key -> the Worker uses its
+//     own secret env.NVIDIA_API_KEY (Cloudflare Worker secret, set by
+//     Billy in the dashboard; never in code, client, chat, or logs).
+//     Guardrails: kill switch env.TEST_BRAIN_ENABLED, origin allowlist,
+//     model allowlist (Nemotron primary, Laguna coding; Kimi OUT),
+//     per-IP rate limit, max_tokens + body caps, daily server-brain
+//     request cap (best-effort per-isolate + rate-limit binding).
+//     If the secret is not set, server mode answers an honest 503
+//     SERVER_BRAIN_NOT_CONFIGURED; it never fakes a brain.
+//
+// Observability: response headers X-iDIRECTOR-Brain-Mode (byok|server)
+// and X-iDIRECTOR-Model; /health reports configured yes/no only.
+// Nothing secret is ever returned or logged.
 
 const NVIDIA_CHAT_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const ALLOWED_ORIGINS = new Set([
   'https://www.getidirector.com',
   'https://getidirector.com',
+  'http://127.0.0.1:8471',
+  'http://127.0.0.1:8472',
 ]);
+// Sunny guardrails Dec 19: Nemotron primary, Laguna coding-only, Kimi out.
+const ALLOWED_MODELS = new Set([
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'poolside/laguna-xs-2.1',
+]);
+const MAX_BODY_BYTES = 512 * 1024;
+const MAX_TOKENS_CAP = 8192;
+const SERVER_DAILY_CAP = 2000; // server-brain requests/day, best-effort
+const SERVER_PER_IP_PER_MIN = 30;
+
+let dailyCount = 0;
+let dailyDay = '';
+const ipBuckets = new Map();
 
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '';
   const headers = {
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-iDIRECTOR-Brain',
+    'Access-Control-Expose-Headers': 'X-iDIRECTOR-Brain-Mode, X-iDIRECTOR-Model',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
@@ -22,32 +54,95 @@ function corsHeaders(request) {
   return headers;
 }
 
+function json(body, status, cors, extra) {
+  return Response.json(body, { status, headers: Object.assign({}, cors, extra || {}) });
+}
+
+function serverBrainState(env) {
+  if (!env || env.TEST_BRAIN_ENABLED !== 'true') return 'disabled';
+  if (!env.NVIDIA_API_KEY) return 'not_configured';
+  return 'ready';
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const cors = corsHeaders(request);
+    const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (request.method !== 'POST') {
-      return Response.json({ error: 'Method not allowed — POST only.' }, { status: 405, headers: cors });
+    if (url.pathname === '/health') {
+      return json({ ok: true, serverBrain: serverBrainState(env), models: Array.from(ALLOWED_MODELS) }, 200, cors);
     }
-    if (!cors['Access-Control-Allow-Origin']) {
-      return Response.json({ error: 'Origin not allowed.' }, { status: 403, headers: cors });
+    if (request.method !== 'POST') return json({ error: 'Method not allowed — POST only.' }, 405, cors);
+    if (!cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.' }, 403, cors);
+
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES) return json({ error: 'Request too large.' }, 413, cors);
+    let payload;
+    try { payload = JSON.parse(raw); } catch (e) { return json({ error: 'Body must be JSON.' }, 400, cors); }
+    if (!payload || !Array.isArray(payload.messages) || !payload.messages.length) {
+      return json({ error: 'messages array required.' }, 400, cors);
     }
+    if (!ALLOWED_MODELS.has(payload.model)) {
+      return json({ error: 'Model not allowed in test mode: ' + String(payload.model || '(none)') + '. Allowed: Nemotron primary, Laguna coding. Kimi is out.' }, 400, cors);
+    }
+    payload.max_tokens = Math.min(Math.max(1, payload.max_tokens || 1024), MAX_TOKENS_CAP);
+    delete payload.api_key;
+
+    const auth = request.headers.get('Authorization') || '';
+    const callerKey = auth.replace(/^Bearer\s+/i, '').trim();
+    const byok = !!callerKey && callerKey !== 'SERVER-BRAIN';
+    let keyToUse;
+    let mode;
+    if (byok) {
+      keyToUse = callerKey;
+      mode = 'byok';
+    } else {
+      mode = 'server';
+      const ip0 = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (env.TEST_BRAIN_LIMITER && env.TEST_BRAIN_LIMITER.limit) {
+        const rl0 = await env.TEST_BRAIN_LIMITER.limit({ key: ip0 });
+        if (!rl0.success) return json({ error: 'Rate limit: too many server-brain requests. Wait a minute or add your own free key.', code: 'RATE_LIMITED' }, 429, cors);
+      }
+      const state = serverBrainState(env);
+      if (state === 'disabled') {
+        return json({ error: 'Server brain is off (kill switch). Add your own free brain key in the Brain tab.', code: 'SERVER_BRAIN_DISABLED' }, 503, cors);
+      }
+      if (state === 'not_configured') {
+        return json({ error: 'Server brain key is not set on the relay yet. Billy: set the NVIDIA_API_KEY secret on the idirector-nvidia-relay Worker. Until then, add your own free brain key in the Brain tab.', code: 'SERVER_BRAIN_NOT_CONFIGURED' }, 503, cors);
+      }
+      // Rate + daily limits (server mode only; BYOK spends caller's quota).
+      const ip = ip0;
+      const nowMin = Math.floor(Date.now() / 60000);
+      const bucket = ipBuckets.get(ip);
+      if (bucket && bucket.min === nowMin && bucket.n >= SERVER_PER_IP_PER_MIN) {
+        return json({ error: 'Rate limit: too many server-brain requests. Wait a minute or add your own free key.', code: 'RATE_LIMITED' }, 429, cors);
+      }
+      ipBuckets.set(ip, { min: nowMin, n: bucket && bucket.min === nowMin ? bucket.n + 1 : 1 });
+      if (ipBuckets.size > 5000) ipBuckets.clear();
+      const today = new Date().toISOString().slice(0, 10);
+      if (dailyDay !== today) { dailyDay = today; dailyCount = 0; }
+      if (dailyCount >= SERVER_DAILY_CAP) {
+        return json({ error: 'Daily server-brain test cap reached. Add your own free brain key in the Brain tab, or try tomorrow.', code: 'DAILY_CAP' }, 429, cors);
+      }
+      dailyCount++;
+      keyToUse = env.NVIDIA_API_KEY;
+    }
+
     let upstream;
     try {
       upstream = await fetch(NVIDIA_CHAT_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': request.headers.get('Authorization') || '',
-        },
-        body: await request.text(),
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + keyToUse },
+        body: JSON.stringify(payload),
       });
     } catch (err) {
-      return Response.json({ error: 'NVIDIA relay could not reach the NVIDIA API.' }, { status: 502, headers: cors });
+      return json({ error: 'NVIDIA relay could not reach the NVIDIA API.' }, 502, cors, { 'X-iDIRECTOR-Brain-Mode': mode });
     }
     const headers = new Headers(cors);
     const contentType = upstream.headers.get('content-type');
     if (contentType) headers.set('Content-Type', contentType);
+    headers.set('X-iDIRECTOR-Brain-Mode', mode);
+    headers.set('X-iDIRECTOR-Model', payload.model);
     return new Response(upstream.body, { status: upstream.status, headers });
   },
 };
