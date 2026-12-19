@@ -7,7 +7,7 @@
         const SEAT_MODEL_ASSIGNMENT = {
             Assistant: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-lightning-30b-a3b' },
             Operator: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3-ultra-550b-a55b' },
-            Finn: { primary: 'qwen/qwen4-35b-a3b', secondary: 'poolside/laguna-xs-2.1' },
+            Finn: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
             Maya: { primary: 'nvidia/nemotron-3.5-lightning-30b-a3b', secondary: 'nvidia/nemotron-3.5-super-vl-120b-a12b' },
             Devon: { primary: 'poolside/laguna-xs-2.1', secondary: 'qwen/qwen4-35b-a3b' },
             Leo: { primary: 'nvidia/nemotron-3.5-super-vl-120b-a12b', secondary: 'nvidia/nemotron-3.5-bolt-e4b' },
