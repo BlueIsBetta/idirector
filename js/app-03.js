@@ -776,7 +776,7 @@
         function assemblyPathError(path) {
             var p = String(path == null ? '' : path);
             if (!p) return 'empty file path';
-            if (/[^@-^_\u007f]/.test(p)) return 'control character in file path "' + p + '"';
+            if (/[\u0000-\u001f\u007f]/.test(p)) return 'control character in file path "' + p + '"';
             if (p.indexOf('\\') !== -1) return 'backslash in file path "' + p + '" (paths use forward slashes; backslash traversal is refused)';
             if (p.charAt(0) === '/' || /^[a-zA-Z]:/.test(p)) return 'absolute file path "' + p + '"';
             for (var i = 0; i < p.length; i++) {

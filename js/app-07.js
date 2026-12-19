@@ -315,7 +315,7 @@
         if (head) head.textContent = '4 hero desks shown · Assistant + Operator manage · 5 builders on the team';
         var line = document.getElementById('office-board-line');
         if (line) line.textContent = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
-        ['Finn', 'Maya', 'Zoe', 'Devon'].forEach(function (name) {
+        ['Finn', 'Maya', 'Aria', 'Devon'].forEach(function (name) {
             var mine = tasks.filter(function (t) { return t.assignee === name; });
             var cur = mine.filter(function (t) { return t.status === 'working'; })[0]
                 || mine.filter(function (t) { return t.status === 'blocked'; })[0]
