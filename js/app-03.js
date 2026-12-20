@@ -1320,6 +1320,16 @@
                 if (!rev || !rev.bundle) return null;
                 var rel = mintRelease(rev);
                 if (!rel || __relIsTerminal(rel.state)) return rel;
+                /* Migration (P1): a test-mode-15 record advanced to
+                   previewed on invented Devon widths is demoted to
+                   checked; only real room mounts re-advance it.
+                   Approved/delivered records are untouched. */
+                if (rel.state === 'previewed' && rel.preview &&
+                        rel.preview.basis === 'recorded Devon visual PASS hash-bound + frozen identity recompute') {
+                    rel.preview = null; rel.visual = null;
+                    __relAppendHistory(rel, 'previewed', 'checked', 'preview-evidence-invalidated',
+                        'system', { reason: 'previewed on invented widths (test-mode-15); real Testing Room mounts required' });
+                }
                 if (rel.state === 'candidate') {
                     var errs = Array.isArray(rev.checkErrors) ? rev.checkErrors : null;
                     if (rev.shapeError || (errs && errs.length) || rev.verified === false) {
