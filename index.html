@@ -11,18 +11,18 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261214-pixar3">
     <link rel="manifest" href="site.webmanifest?v=20261214-pixar3">
     <meta name="theme-color" content="#0B1F4B">
-    <meta name="idirector-build" content="2026-12-19-test-mode-11">
+    <meta name="idirector-build" content="2026-12-19-test-mode-12">
     <link rel="preload" as="image" href="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4">
     <link rel="preload" as="image" href="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4">
 
-    <meta name="description" content="DIRECT THE TEAM. BUILD THE THING. iDIRECTOR by Billy Fouts — direct an AI software team in plain English in your browser. Testing mode: licensing off, bring your own free brain key.">
+    <meta name="description" content="DIRECT THE TEAM. BUILD THE THING. iDIRECTOR by Billy Fouts — direct an AI software team in plain English in your browser. Testing mode 2026-12-19-test-mode-12: licensing off, server brain for testing, no key needed.">
     <meta property="og:title" content="iDIRECTOR — Studio & Command Edition">
-    <meta property="og:description" content="DIRECT THE TEAM. BUILD THE THING. Direct an AI software team in plain English. Testing mode: licensing off, bring your own free brain key. By Billy Fouts, creator of iDIRECTOR.">
+    <meta property="og:description" content="DIRECT THE TEAM. BUILD THE THING. Direct an AI software team in plain English. Testing mode 2026-12-19-test-mode-12: licensing off, server brain for testing, no key needed. By Billy Fouts, creator of iDIRECTOR.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://getidirector.com/">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="iDIRECTOR — Studio & Command Edition">
-    <meta name="twitter:description" content="DIRECT THE TEAM. BUILD THE THING. Direct an AI software team in plain English. Testing mode: licensing off, bring your own free brain key.">
+    <meta name="twitter:description" content="DIRECT THE TEAM. BUILD THE THING. Direct an AI software team in plain English. Testing mode 2026-12-19-test-mode-12: licensing off, server brain for testing, no key needed.">
 <script src="js/app-01.js?v=20261219-lockfix4"></script>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -32,7 +32,7 @@
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=20261219-garage1">
-    <link rel="stylesheet" href="ui-theme.css?v=20261219-testmode11">
+    <link rel="stylesheet" href="ui-theme.css?v=20261219-testmode12">
     <link rel="stylesheet" href="css/rift-components.css?v=20261218-rift1">
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
@@ -680,6 +680,19 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
             </div>
         </section>
 
+        <!-- TAB: TESTING ROOM (exact-build preview before Director approval) -->
+        <section id="tab-testing-room" class="tab-content h-full w-full p-6 hidden overflow-auto">
+            <div class="max-w-[860px] mx-auto">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <h2 id="tr-heading" tabindex="-1" class="text-lg font-bold text-white">Testing Room</h2>
+                    <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Test</span>
+                    <span id="tr-fingerprint" class="text-[11px] text-slate-400 font-mono">2026-12-19-test-mode-12</span>
+                </div>
+                <p class="text-xs text-slate-400 mb-4">Test the exact build here before you approve it. Preview in this room is not Open and not a download. ZIP and APK stay locked until you approve this exact version; any byte change makes a new version and locks downloads again.</p>
+                <div id="tr-host"></div>
+            </div>
+        </section>
+
         <!-- TAB: SETTINGS (team, models, keys, diagnostics, advanced) -->
         <section id="tab-settings" class="tab-content h-full w-full p-6 hidden overflow-auto">
             <div class="max-w-[860px] mx-auto">
@@ -1106,14 +1119,14 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261219-patches18" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261219-patches18'+'ipt>')}"></script>
+<script src="js/app-03.js?v=20261219-testmode12" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261219-testmode12&quot;><\/scr'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
          Operator can run the app the way a person would. Changes NO visible behavior.
          Re-apply this block if index.html is replaced by a newer rebuild. -->
 <script src="js/app-50.js?v=20261218-gapfix1"></script>
-<script src="js/app-04.js?v=20261219-testmode11"></script>
+<script src="js/app-04.js?v=20261219-testmode12"></script>
 
     <!-- COMBINE PATCH — Dec 1, 2026: the versions iDIRECTOR used to improve itself,
          combined with the Operator. (1) State persistence. (2) Real-data device
@@ -1129,13 +1142,13 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=20261219-serverbrain1"></script>
 
-<script src="js/app-07.js?v=20261219-testmode11"></script>
+<script src="js/app-07.js?v=20261219-testmode12"></script>
 
-<script src="js/app-08.js?v=20261219-testmode11"></script>
+<script src="js/app-08.js?v=20261219-testmode12"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
-<script src="js/app-11.js?v=20261219-patches18"></script>
+<script src="js/app-11.js?v=20261219-testmode12"></script>
 <script src="js/app-12.js?v=20261218-agentfs1"></script>
 <script src="js/app-13.js?v=20261218-keymig1"></script>
 <script src="js/app-14.js?v=20261219-finnlease1"></script>
@@ -1235,7 +1248,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 <script src="js/app-48.js?v=d35c8b2623"></script>
 
 
-<script src="js/app-49.js?v=20261219-serverbrain2"></script>
+<script src="js/app-49.js?v=20261219-testmode12"></script>
 <script src="js/app-51.js?v=20261218-plansched1"></script>
     <script src="ui-theme.js?v=20261218-buyerclean1" defer></script>
     <script src="js/rift-components.js?v=20261218-rift1" defer></script>

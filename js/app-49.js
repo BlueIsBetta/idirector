@@ -7,8 +7,8 @@
 (function () {
   'use strict';
   function keyPresent() {
-    try { if (typeof anyBrainKeySaved === 'function' && anyBrainKeySaved()) return true; } catch (e) {}
-    try { if (typeof hasAnyBrainKey === 'function' && hasAnyBrainKey()) return true; } catch (e) {}
+    /* Own key only: the house server brain is not a saved key. */
+    try { if (typeof window.__ownBrainKeyPresent === 'function' && window.__ownBrainKeyPresent()) return true; } catch (e) {}
     try { var s = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null');
       if (s && (s.state === 'active' || s.state === 'fallback')) return true; } catch (e) {}
     return false;
@@ -34,8 +34,8 @@
     var serverOnly = false;
     try { serverOnly = !!(window.__serverBrainOnly && window.__serverBrainOnly()); } catch (e) {}
     var brain;
-    if (rec && (rec.state === 'active' || rec.state === 'fallback') && (key || !vault || rec.engine === 'server-brain')) brain = rec.state;
-    else if (rec && rec.state === 'offline' && rec.at && (Date.now() - rec.at) <= 30 * 60 * 1000 && (key || (serverOnly && rec.engine === 'server-brain'))) brain = 'offline';
+    if (rec && (rec.state === 'active' || rec.state === 'fallback') && (key || !vault || rec.engine === 'server-brain' || serverOnly)) brain = rec.state;
+    else if (rec && rec.state === 'offline' && rec.at && (Date.now() - rec.at) <= 30 * 60 * 1000 && ((key && !serverOnly) || (serverOnly && rec.engine === 'server-brain'))) brain = 'offline';
     else if (serverOnly) brain = 'checking';
     else if (key) brain = 'unverified';
     else if (vault) brain = 'offline';

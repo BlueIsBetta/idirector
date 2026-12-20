@@ -850,12 +850,34 @@
             } catch (e) { return false; }
         }
         window.bundleGateOk = bundleGateOk;
+        /* ArtifactVersion director-approval lock (Dec 19 Testing Room):
+           preview/chair is not download. ZIP/APK/export bytes unlock
+           only when the Director approved this exact root + envelope.
+           Any byte change changes digest/content hash and invalidates. */
+        function artifactApprovalOk(rev) {
+            try {
+                if (!rev || !rev.bundle || !rev.bundle.digest) return false;
+                var a = rev.directorApproval;
+                if (a && a.approvedBy === 'Director' && (a.root === rev.bundle.digest || (rev.artifactRoot && a.root === rev.artifactRoot)) &&
+                    a.contentSha256 === sha256HexSync(rev.content || '') &&
+                    (!a.visualArtifactSha256 || (rev.visualGate && a.visualArtifactSha256 === rev.visualGate.artifactSha256))) return true;
+                /* Legacy migration: only an explicit Director ruling on a
+                   gate-clean bundle counts; Operator/chair never does. */
+                return rev.status === 'approved' && rev.decidedBy === 'Director' && bundleGateOk(rev);
+            } catch (e) { return false; }
+        }
+        function artifactDownloadOk(rev) {
+            return bundleGateOk(rev) && artifactApprovalOk(rev);
+        }
+        window.artifactApprovalOk = artifactApprovalOk;
+        window.artifactDownloadOk = artifactDownloadOk;
         /* Plain-language reason a bundle cannot be opened/downloaded
            yet — shown beside disabled controls, never internal stamps. */
         function bundleGateReason(rev) {
             try {
                 if (!rev) return 'Nothing to open yet.';
-                if (bundleGateOk(rev)) return 'Open and Download ZIP are unlocked: this exact build passed its checks and the visual gate.';
+                if (artifactDownloadOk(rev)) return 'Open and Download ZIP are unlocked: you approved this exact build and it passed its checks and the visual gate.';
+                if (bundleGateOk(rev)) return 'Test this exact build in the Testing Room, then approve it there. Download ZIP and APK unlock only for the exact version you approved.';
                 if (!rev.bundle && rev.deliveryKind !== 'bundle' && !rev.requireBundle) return '';
                 if (rev.status === 'rejected') {
                     var why = (Array.isArray(rev.checkErrors) && rev.checkErrors[0]) || rev.shapeError || 'it did not pass its checks';
@@ -869,6 +891,8 @@
                     return 'Open and Download ZIP unlock when the visual check at phone widths passes for this exact build.';
                 if (!(rev.status === 'approved' || (rev.status === 'pending' && rev.approvalChair)))
                     return 'Open and Download ZIP unlock when this build is approved.';
+                if (bundleGateOk(rev) && !artifactApprovalOk(rev))
+                    return 'Test this exact build in the Testing Room, then approve it there. Download ZIP and APK unlock only for the exact version you approved.';
                 return 'Open and Download ZIP are locked for this build — its files no longer match the reviewed bundle, or it contains something secret-shaped. Ask the team to redeliver a passing build.';
             } catch (e) { return 'Open and Download ZIP are locked for this build.'; }
         }
@@ -5682,11 +5706,13 @@
         function approveReview(id, feedbackInput) {
             const rev = appState.reviews.find(r => r.id === id);
             if (rev && rev.bundle && (rev.verified !== true || rev.shapeError || (Array.isArray(rev.checkErrors) && rev.checkErrors.length) || ((/\.html?$/i.test((rev.bundle && rev.bundle.entry) || '') && (!rev.visualGate || rev.visualGate.verdict !== 'PASS')) || (rev.visualGate && rev.visualGate.verdict !== 'PASS')))) { alert('Approve stopped: this bundle failed its checks/gate, so it cannot be approved, opened, or downloaded. Redeliver a passing bundle.'); return; }
-            if (rev && (rev.status || 'pending') === 'pending') {
+            if (rev && rev.bundle && !bundleGateOk(rev)) { alert('Approve stopped: this exact build has not passed its checks and visual gate, so it cannot be approved for download. Test it in the Testing Room and redeliver a passing build.'); return; }
+            if (rev && ((rev.status || 'pending') === 'pending' || (rev.status === 'approved' && !artifactApprovalOk(rev)))) {
                 if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
                 const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';
                 if (feedbackText) { rev.directorFeedback = feedbackText; rev.feedback = feedbackText; }
                 rev.status = 'approved';
+                if (rev.bundle && rev.bundle.digest) rev.directorApproval = { schema: 'idirector-artifact-approval/1', versionId: 'av1-' + (rev.artifactRoot || rev.bundle.digest), root: (rev.artifactRoot || rev.bundle.digest), contentSha256: sha256HexSync(rev.content || ''), visualArtifactSha256: (rev.visualGate && rev.visualGate.artifactSha256) || '', approvedAt: new Date().toISOString(), approvedBy: 'Director' };
                 rev.decidedAt = new Date().toISOString();
                 rev.decidedBy = 'Director';
                 logActivity(`Review #${id} approved.` + (feedbackText ? ` Feedback: "${feedbackText}"` : ''), 'success');
@@ -5707,6 +5733,8 @@
             const rev = appState.reviews.find(r => r.id === id);
             if (rev && (rev.status || 'pending') === 'pending') {
                 rev.status = 'rejected';
+                rev.directorApproval = null;
+                rev.directorDenial = { root: (rev.bundle && rev.bundle.digest) || '', contentSha256: sha256HexSync(rev.content || ''), deniedAt: new Date().toISOString(), deniedBy: 'Director' };
                 rev.directorFeedback = feedbackText;
                 rev.feedback = feedbackText;
                 rev.decidedAt = new Date().toISOString();
@@ -5991,7 +6019,7 @@
         // downloads nothing. Non-bundle deliveries keep the prior behavior.
         async function downloadDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (!bundleGateOk(rev)) { alert('Download stopped: only an approved verified bundle can be downloaded. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
+            if (!artifactDownloadOk(rev)) { alert('Download stopped: test this exact build in the Testing Room and approve that exact version first. Chair/Operator approval, prose, rejected, denied, or changed bytes cannot download.'); return; }
             if (!rev || !rev.content) return;
             if (!parseBundle(rev.content)) {
                 if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {
@@ -6011,6 +6039,7 @@
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
                 if (!assembledMatchesRecord(asm, rev)) throw new Error('assembled files do not match the reviewed bundle, so nothing was downloaded. Ask the team to redeliver.');
+                if (rev.directorApproval && rev.directorApproval.root && rev.directorApproval.root !== asm.record.digest && rev.directorApproval.root !== rev.bundle.digest) throw new Error('packaged files do not match the exact version you approved, so nothing was downloaded.');
                 var __secretFile = (asm.files || []).find(function (f) {
                     return (/(^|\/)[^/]*\.env(\.[^/]+)?$/i.test(f.path || '') && !/\.(example|sample|template)$/i.test(f.path || '')) ||
                         (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(f.content || '')) ||

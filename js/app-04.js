@@ -575,6 +575,7 @@
                                             { name: 'odometer', label: 'Odometer (miles)', type: 'number', required: true, min: 0 },
                                             { name: 'gallons', label: 'Gallons', type: 'number', required: false, min: 0 },
                                             { name: 'cost', label: 'Cost', type: 'number', required: false, min: 0 },
+                                            { name: 'next_service', label: 'Next service date', type: 'date', required: false },
                                             { name: 'notes', label: 'Service / notes', type: 'text', required: false, placeholder: 'e.g. Oil change' }
                                         ],
                                         filter: { field: 'type', values: ['Fuel', 'Maintenance', 'Repair'] },
@@ -613,7 +614,7 @@
                                 var plural = clean(raw.entityPlural, 34) || (entity + 's');
                                 if (!title || hero.length < 160) return null;
                                 var fields = [], names = {};
-                                for (var i = 0; i < raw.fields.length && fields.length < 7; i++) {
+                                for (var i = 0; i < raw.fields.length && fields.length < 8; i++) {
                                     var f = raw.fields[i] || {};
                                     var name = String(f.name || '').toLowerCase();
                                     if (!/^[a-z][a-z0-9_]{0,24}$/.test(name) || names[name]) continue;
@@ -656,7 +657,7 @@
                             } catch (__cpErr) {}
                             if (!__schema) {
                                 try {
-                                    var __cfgRaw = await __callBrain('You are Finn, coding seat in iDIRECTOR. Return ONLY a JSON object, no prose, no fences, describing the app in the Director order as a domain schema: {"appTitle":"...","heroSub":"180-420 chars plain English about THIS app only","entity":"Entry","entityPlural":"Entries","fields":[{"name":"vehicle","label":"Vehicle","type":"text|number|date|select","required":true,"minlength":2,"min":0,"options":["Fuel","Maintenance"],"placeholder":"..."}],"filter":{"field":"type","values":["Fuel","Maintenance"]},"totals":["gallons","cost"],"derived":{"kind":"none|ratio|mpg","label":"Miles per gallon","numerator":"odometer","denominator":"gallons","groupField":"vehicle"}}. Rules: 3-7 fields matching the order subject exactly; first field is the record title/name; one select field for filtering when the order implies categories/types/status; totals only numeric field names; derived mpg only for vehicle fuel apps, ratio only when a real division is implied, else none. NEVER mention iDIRECTOR, the team seats, any price, or any website unless the Director order itself asks for them. No invented facts.\nDirector order: ' + __orderText, {
+                                    var __cfgRaw = await __callBrain('You are Finn, coding seat in iDIRECTOR. Return ONLY a JSON object, no prose, no fences, describing the app in the Director order as a domain schema: {"appTitle":"...","heroSub":"180-420 chars plain English about THIS app only","entity":"Entry","entityPlural":"Entries","fields":[{"name":"vehicle","label":"Vehicle","type":"text|number|date|select","required":true,"minlength":2,"min":0,"options":["Fuel","Maintenance"],"placeholder":"..."}],"filter":{"field":"type","values":["Fuel","Maintenance"]},"totals":["gallons","cost"],"derived":{"kind":"none|ratio|mpg","label":"Miles per gallon","numerator":"odometer","denominator":"gallons","groupField":"vehicle"}}. Rules: 3-8 fields matching the order subject exactly; first field is the record title/name; one select field for filtering when the order implies categories/types/status; totals only numeric field names; derived mpg only for vehicle fuel apps, ratio only when a real division is implied, else none. NEVER mention iDIRECTOR, the team seats, any price, or any website unless the Director order itself asks for them. No invented facts.\nDirector order: ' + __orderText, {
                                         timeoutMs: 60000, totalTimeoutMs: 120000, maxTokens: 900, reasoningBudget: 128, maxProviders: 3,
                                         primaryModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
                                         secondaryModel: 'poolside/laguna-xs-2.1',

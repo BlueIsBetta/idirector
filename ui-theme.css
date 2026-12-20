@@ -277,3 +277,17 @@ body.pixar-theme .office-desk>div:last-child{flex-wrap:wrap;gap:4px 10px}
   body.pixar-theme #sx-header nav button{padding:8px 2px!important;gap:3px}
   body.pixar-theme #sx-header nav button#nav-decisions{flex:1.5 1 0}
 }
+
+/* Testing Room (Dec 19): scoped, production palette, 390/320 safe. */
+body.pixar-theme #tab-testing-room .tr-tab,body.pixar-theme #tab-testing-room .tr-action{min-height:44px}
+body.pixar-theme #tab-testing-room .tr-frame-wrap{margin:0 -16px;width:calc(100% + 32px)}
+body.pixar-theme #tab-testing-room .tr-frame-wrap[data-width="390"]{max-width:390px}
+body.pixar-theme #tab-testing-room .tr-frame-wrap[data-width="320"]{max-width:320px}
+body.pixar-theme #tab-testing-room iframe.tr-frame{width:100%;height:min(70dvh,720px);border:0;border-radius:14px;background:#fff;display:block}
+body.pixar-theme #tab-testing-room pre.tr-code{overflow:auto;max-height:60dvh;white-space:pre}
+body.pixar-theme #tab-testing-room .tr-files td{overflow-wrap:anywhere}
+body.pixar-theme #brain-status-badge{white-space:normal;overflow-wrap:anywhere}
+@media (max-width:640px){body.pixar-theme #brain-status-badge{max-width:100%!important}}
+body.pixar-theme #tab-testing-room{padding:16px!important;box-sizing:border-box}
+body.pixar-theme #tab-testing-room textarea,body.pixar-theme #tab-testing-room select{width:100%;box-sizing:border-box}
+body.pixar-theme #brain-status-badge{font-size:11px;line-height:1.35}

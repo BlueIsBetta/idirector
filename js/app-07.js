@@ -292,7 +292,7 @@
     function __fullDeliveryAllowed(rev) {
         if (!rev || !rev.content) return false;
         if (rev.bundle || rev.deliveryKind === 'bundle' || /<<<FILE/.test(rev.content))
-            return typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev);
+            return typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev);
         return rev.status !== 'rejected';
     }
     window.toggleDelivery = function (id) {
@@ -376,7 +376,7 @@
                 + (__chair ? '<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded uppercase font-mono">Approval Chair</span>' : '')
                 + '<span class="text-xs font-bold ' + (__sc && __sc.passed === __sc.total && rev.verified !== false && !(rev.checkErrors && rev.checkErrors.length) && !rev.shapeError ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' + (rev.verified === false ? ' · has errors — see verdict' : '') : 'Checks score: not graded yet') + '</span>'
                 + (rev.bundle ? '<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (rev.bundle.files || []).length + ' files · ' + __esc237(__zipName) + '</span>' : '')
-                + ((rev.content && (typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : (rev.bundle ? '<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed">Download ZIP</button><span class="text-[11px] text-amber-300">' + __esc237(typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : 'Open and Download ZIP unlock when this build passes its checks and is approved.') + '</span>' : ''))
+                + ((rev.content && (typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : (rev.bundle ? '<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed">Download ZIP</button><span class="text-[11px] text-amber-300">' + __esc237(typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : 'Open and Download ZIP unlock when this build passes its checks and is approved.') + '</span>' : ''))
                 + '</div>';
             item.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(rev.author) + '</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Awaiting your review</span></div>'
                 + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(rev.title) + '</h3>'
@@ -386,7 +386,7 @@
                 + '<p class="text-[11px] text-slate-500 mb-3">Approving marks this delivery accepted and records your feedback. It does not deploy or send anything.</p>'
                 + '<label class="block text-[11px] font-medium text-slate-400 mb-1">Your feedback (required to deny)</label>'
                 + '<input type="text" id="dec-feedback-' + rev.id + '" placeholder="Verdict / Works / Improve…" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 mb-3">'
-                + '<div class="flex items-center space-x-3"><button onclick="decideApprove(' + rev.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Approve</button><button onclick="decideDeny(' + rev.id + ')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Deny</button></div>';
+                + '<div class="flex flex-wrap items-center gap-3"><button onclick="openTestingRoom(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Testing Room</button><button onclick="decideApprove(' + rev.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Approve</button><button onclick="decideDeny(' + rev.id + ')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Deny</button></div>';
             var fb = item.querySelector('#dec-feedback-' + rev.id);
             var hadDraft = !!(fb && drafts[rev.id]);
             if (hadDraft) fb.value = drafts[rev.id];
@@ -485,9 +485,10 @@
         // numeric id, so only a real finite number id can enable the
         // buttons; anything else stays disabled with a matching reason.
         var ok = gateOk && typeof rev.id === 'number' && isFinite(rev.id);
+        var downloadOk = !!(rev && typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev) && typeof rev.id === 'number' && isFinite(rev.id));
         var zipLabel = (typeof window.licenseIsActive === 'function' && !window.licenseIsActive())
             ? 'Download (.txt demo)' : 'Download ZIP';
-        var zipReason = ok
+        var zipReason = downloadOk
             ? 'Approved build ready — this ZIP is the exact reviewed source.'
             : gateOk
                 ? 'Open and Download ZIP stay locked: this approved build\u2019s delivery record is incomplete, so it cannot be opened or downloaded from here. Ask the team to redeliver it.'
@@ -500,7 +501,7 @@
             zipReason += ' An earlier approved build is not presented as the current result.';
         }
         var apkReason = 'APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
-            + (ok ? ' When it is ready, it will be built from this approved ZIP source.' : '');
+            + (downloadOk ? ' When it is ready, it will be built from this approved ZIP source.' : '');
         var btnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
         var btnOff = 'bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed';
         hosts.forEach(function (host) {
@@ -509,23 +510,195 @@
                 '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-left">'
                 + '<div class="text-sm font-semibold text-white mb-1">Get your app</div>'
                 + '<p class="text-[11px] text-slate-400 mb-3">'
-                + (ok ? 'Your approved build: ' + __esc237(rev.title || 'Untitled delivery')
+                + (downloadOk ? 'Your approved build: ' + __esc237(rev.title || 'Untitled delivery')
                       : 'When the team finishes a build and you approve it, your download appears here.')
                 + '</p>'
                 + '<div class="flex flex-wrap gap-2">'
+                + '<button onclick="openTestingRoom(' + (rev && typeof rev.id === 'number' ? Number(rev.id) : 'null') + ')" class="' + btnOn + '">Testing Room</button>'
                 + (ok
                     ? '<button onclick="openDelivery(' + Number(rev.id) + ')" class="' + btnOn + '">Open</button>'
-                      + '<button onclick="downloadDelivery(' + Number(rev.id) + ')" class="' + btnOn + '">' + zipLabel + '</button>'
-                    : '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">Open</button>'
-                      + '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">' + zipLabel + '</button>')
+                    : '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">Open</button>')
+                + (downloadOk
+                    ? '<button onclick="downloadDelivery(' + Number(rev.id) + ')" class="' + btnOn + '">' + zipLabel + '</button>'
+                    : '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">' + zipLabel + '</button>')
                 + '<button disabled aria-disabled="true" aria-describedby="' + p + '-apk" class="' + btnOff + '">Download APK</button>'
                 + '</div>'
-                + '<p id="' + p + '" class="text-[11px] ' + (ok ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(zipReason) + '</p>'
+                + '<p id="' + p + '" class="text-[11px] ' + (downloadOk ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(zipReason) + '</p>'
                 + '<p id="' + p + '-apk" class="text-[11px] text-slate-400 mt-1">' + __esc237(apkReason) + '</p>'
                 + '</div>';
         });
     }
     window.renderDeliveryControls = renderDeliveryControls;
+
+
+    // ---------- Testing Room (exact-build preview, Dec 19) ----------
+    var __trState = { reviewId: null, panel: 'test', width: 'fit', identityOk: false,
+        assembledDigest: null, contentSha256: null, codePath: null, report: '', note: '' };
+    window.__testingRoom = __trState;
+    function __trReview() {
+        var reviews = [];
+        try { reviews = (typeof appState !== 'undefined' && appState.reviews) || []; } catch (e) {}
+        if (__trState.reviewId != null) {
+            var found = reviews.filter(function (r) { return r && r.id === __trState.reviewId; })[0];
+            if (found) return found;
+        }
+        return reviews.filter(function (r) { return r && r.content && (r.bundle || r.deliveryKind === 'bundle'); })[0] || null;
+    }
+    function __trDenied(rev) {
+        if (!rev) return 'No build to test yet. When the team delivers a build, it appears here for testing before approval.';
+        if (rev.status === 'rejected') return 'This build was denied, so its preview and code stay locked. Checks and file metadata below show why.';
+        if (rev.shapeError) return 'This build was refused at intake: ' + rev.shapeError;
+        if (Array.isArray(rev.checkErrors) && rev.checkErrors.length) return 'This build failed its checks, so its preview and code stay locked until a passing build is delivered.';
+        if (!rev.bundle || typeof window.parseBundle !== 'function' || !window.parseBundle(rev.content || '')) return 'This delivery has no complete app bundle to preview.';
+        try { if (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(rev.content || '')) return 'This build looks secret-shaped, so preview and code stay locked.'; } catch (e) { return 'Secret check unavailable, so preview stays locked.'; }
+        return '';
+    }
+    function __trBtn(label, onclick, enabled, primary) {
+        return '<button type="button" ' + (enabled ? 'onclick="' + onclick + '"' : 'disabled aria-disabled="true"') +
+            ' class="tr-action ' + (primary && enabled ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : enabled ? 'bg-slate-800 hover:bg-slate-700 text-slate-200' : 'bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed') +
+            ' px-4 py-2 rounded-lg text-xs font-semibold">' + label + '</button>';
+    }
+    window.openTestingRoom = function (id) {
+        __trState.reviewId = (typeof id === 'number' && isFinite(id)) ? id : null;
+        if (typeof switchTab === 'function') switchTab('testing-room');
+        var nav = document.getElementById('nav-surface');
+        if (nav) nav.classList.add('bg-indigo-600', 'text-white');
+        renderTestingRoom();
+        var h = document.getElementById('tr-heading'); if (h) h.focus();
+    };
+    window.__trBack = function () { if (typeof switchTab === 'function') switchTab('surface'); };
+    window.__trPanel = function (panel) { __trState.panel = panel; renderTestingRoom(false); };
+    window.__trWidth = function (w) { __trState.width = w; renderTestingRoom(false); };
+    window.__trReload = function () { renderTestingRoom(true); };
+    window.__trReset = function () {
+        __trState.panel = 'test'; __trState.width = 'fit'; __trState.codePath = null;
+        __trState.report = ''; __trState.note = ''; renderTestingRoom(true);
+    };
+    window.__trCode = function (sel) { __trState.codePath = sel.value; renderTestingRoom(false); };
+    window.__trReport = function () {
+        var rev = __trReview(); if (!rev) return;
+        var noteEl = document.getElementById('tr-note');
+        __trState.note = noteEl ? noteEl.value : '';
+        __trState.report = ['Testing Room report', 'Build: ' + (window.__IDIRECTOR_BUILD__ || ''),
+            'Delivery: ' + (rev.title || 'Untitled'), 'Status: ' + (rev.status || 'pending'),
+            'Identity checked: ' + (__trState.identityOk ? 'yes' : 'no'),
+            'Bundle digest: ' + ((rev.bundle && rev.bundle.digest) || 'none'),
+            'Checks: ' + ((rev.checkErrors || []).length ? rev.checkErrors.join('; ') : '0 check errors'),
+            'Visual gate: ' + ((rev.visualGate && rev.visualGate.verdict) || 'not recorded'),
+            'Director note: ' + __trState.note].join('\n');
+        __trState.panel = 'proof'; renderTestingRoom(false);
+    };
+    window.__trCopyReport = function () {
+        var el = document.getElementById('tr-report-text'); if (!el) return;
+        el.focus(); el.select();
+        try { if (navigator.clipboard) navigator.clipboard.writeText(el.value); } catch (e) {}
+    };
+    window.__trApprove = function () {
+        var rev = __trReview(); if (!rev) return;
+        var noteEl = document.getElementById('tr-note');
+        if (typeof approveReview === 'function') approveReview(rev.id, noteEl || undefined);
+        renderTestingRoom(false);
+        if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
+        if (typeof renderDecisions === 'function') renderDecisions();
+    };
+    async function renderTestingRoom(remount) {
+        var host = document.getElementById('tr-host'); if (!host) return;
+        var rev = __trReview();
+        var denied = __trDenied(rev);
+        var panels = [['test','Test'],['checks','Checks'],['code','Code'],['files','Files'],['proof','Proof']];
+        var tabs = panels.map(function (p) {
+            var on = __trState.panel === p[0];
+            return '<button type="button" role="tab" aria-selected="' + on + '" onclick="__trPanel(\'' + p[0] + '\')" class="tr-tab ' +
+                (on ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200') + ' px-4 py-2 rounded-lg text-xs font-semibold">' + p[1] + '</button>';
+        }).join('');
+        var gateOk = !!(rev && typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev));
+        var downloadOk = !!(rev && typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev));
+        var canApprove = !!(rev && gateOk && !downloadOk && rev.status !== 'rejected');
+        var reason = rev && typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : denied;
+        var head = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-3">'
+            + '<div class="text-sm font-semibold text-white mb-1">' + __esc237(rev ? (rev.title || 'Untitled delivery') : 'No build yet') + '</div>'
+            + '<p class="text-[11px] text-slate-400 mb-3">' + __esc237(rev ? ('Status: ' + (rev.status || 'pending') + ' · ' + (downloadOk ? 'You approved this exact version. ZIP is unlocked; APK still needs the Android build service.' : 'ZIP and APK stay locked until you approve this exact version here.')) : denied) + '</p>'
+            + '<div class="tr-actions flex flex-wrap gap-2">'
+            + __trBtn('Back', '__trBack()', true, false)
+            + __trBtn('Reload preview', '__trReload()', !!rev && !denied, false)
+            + __trBtn('Reset room', '__trReset()', true, false)
+            + __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true)
+            + '</div>'
+            + (rev && !downloadOk ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237(reason || '') + '</p>' : '')
+            + '<label class="block text-[11px] font-medium text-slate-400 mt-3 mb-1" for="tr-note">Director note / report</label>'
+            + '<textarea id="tr-note" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="What did you test? What broke?">' + __esc237(__trState.note || '') + '</textarea>'
+            + '<div class="mt-2">' + __trBtn('Create report', '__trReport()', !!rev, false) + '</div></div>';
+        var body = '';
+        if (__trState.panel === 'test') {
+            body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4">'
+                + '<div class="flex flex-wrap gap-2 mb-3" role="group" aria-label="Preview width">'
+                + ['fit','390','320'].map(function (w) { return '<button type="button" aria-pressed="' + (__trState.width === w) + '" onclick="__trWidth(\'' + w + '\')" class="tr-action ' + (__trState.width === w ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200') + ' px-4 py-2 rounded-lg text-xs font-semibold">' + (w === 'fit' ? 'Fit' : w + 'px') + '</button>'; }).join('')
+                + '</div><p id="tr-preview-status" aria-live="polite" class="text-[11px] text-slate-400 mb-2">'
+                + __esc237(denied || 'Checking exact-build identity before preview…') + '</p>'
+                + '<div class="tr-frame-wrap" data-width="' + __trState.width + '"><iframe id="tr-frame" class="tr-frame" sandbox="allow-scripts" title="Testing Room preview"></iframe></div></div>';
+        } else if (__trState.panel === 'checks') {
+            var rows = [];
+            rows.push(['Checker', rev && !(rev.checkErrors || []).length && !rev.shapeError ? 'PASS — 0 check errors' : 'FAIL — ' + __esc237(((rev && rev.checkErrors) || []).join('; ') || (rev && rev.shapeError) || 'not checked')]);
+            rows.push(['Verified', rev && rev.verified === true ? 'PASS' : 'FAIL / UNRUN']);
+            rows.push(['Visual gate 390/320', rev && rev.visualGate ? __esc237(rev.visualGate.verdict || 'UNRUN') : 'UNRUN — not recorded for this exact build']);
+            rows.push(['Identity', __trState.identityOk ? 'PASS — previewed digest matches reviewed digest' : 'UNRUN — open Test to check identity']);
+            rows.push(['Director approval', downloadOk ? 'PASS — exact version approved' : 'UNRUN — not approved yet']);
+            body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">' + rows.map(function (r) {
+                return '<p class="text-xs text-slate-300"><strong class="text-white">' + r[0] + ':</strong> ' + r[1] + '</p>';
+            }).join('') + '</div>';
+        } else if (__trState.panel === 'code') {
+            if (denied || !rev) body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-amber-300">' + __esc237(denied) + '</div>';
+            else {
+                var parsed = window.parseBundle(rev.content || '');
+                var files = (parsed && parsed.files) || [];
+                if (!__trState.codePath && files.length) __trState.codePath = (parsed.entry || files[0].path);
+                var cur = files.filter(function (f) { return f.path === __trState.codePath; })[0] || files[0];
+                body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4">'
+                    + '<label class="block text-[11px] text-slate-400 mb-1" for="tr-code-file">File</label>'
+                    + '<select id="tr-code-file" onchange="__trCode(this)" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 mb-3">'
+                    + files.map(function (f) { return '<option value="' + __esc237(f.path) + '"' + (cur && f.path === cur.path ? ' selected' : '') + '>' + __esc237(f.path) + '</option>'; }).join('')
+                    + '</select><pre class="tr-code text-[11px] text-slate-200 bg-slate-950 border border-slate-800 rounded-lg p-3">' + __esc237(cur ? cur.content : '') + '</pre></div>';
+            }
+        } else if (__trState.panel === 'files') {
+            var mf = (rev && rev.bundle && rev.bundle.files) || [];
+            body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 overflow-x-auto"><table class="tr-files w-full text-xs text-slate-300"><thead><tr><th class="text-left py-1">Path</th><th class="text-right py-1">Bytes</th></tr></thead><tbody>'
+                + (mf.length ? mf.map(function (f) { return '<tr><td class="py-1 pr-3">' + __esc237(f.path) + (rev.bundle.entry === f.path ? ' · entry' : '') + '</td><td class="py-1 text-right">' + Number(f.bytes || 0) + '</td></tr>'; }).join('') : '<tr><td class="py-1">No files recorded.</td><td></td></tr>')
+                + '</tbody></table></div>';
+        } else {
+            body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2 text-xs text-slate-300">'
+                + '<p><strong class="text-white">Build:</strong> ' + __esc237(window.__IDIRECTOR_BUILD__ || '') + '</p>'
+                + '<p class="break-all"><strong class="text-white">Bundle digest:</strong> ' + __esc237((rev && rev.bundle && rev.bundle.digest) || 'none') + '</p>'
+                + '<p class="break-all"><strong class="text-white">Content SHA-256:</strong> ' + __esc237(rev && typeof window.sha256HexSync === 'function' ? window.sha256HexSync(rev.content || '') : 'unavailable') + '</p>'
+                + '<p><strong class="text-white">Reviewed = previewed:</strong> ' + (__trState.identityOk ? 'PASS' : 'UNRUN — open Test') + '</p>'
+                + '<p><strong class="text-white">Packaged ZIP identity:</strong> ' + (downloadOk ? 'UNRUN until ZIP is downloaded and re-hashed' : 'LOCKED — approve exact version first') + '</p>'
+                + '<p><strong class="text-white">APK:</strong> not available yet — Android build service is not proven in product.</p>'
+                + (__trState.report ? '<label class="block text-[11px] text-slate-400" for="tr-report-text">Report</label><textarea id="tr-report-text" rows="9" readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200">' + __esc237(__trState.report) + '</textarea><div class="mt-2">' + __trBtn('Copy report', '__trCopyReport()', true, false) + '</div>' : '')
+                + '</div>';
+        }
+        host.innerHTML = head + '<div role="tablist" aria-label="Testing Room panels" class="tr-tabs flex flex-wrap gap-2 mb-3">' + tabs + '</div>' + body;
+        if (__trState.panel === 'test' && rev && !denied) {
+            try {
+                var asm = await window.assembleDelivery(rev.content);
+                var okId = !!(asm && asm.ok && typeof window.assembledMatchesRecord === 'function' && window.assembledMatchesRecord(asm, rev));
+                __trState.identityOk = okId;
+                __trState.assembledDigest = asm && asm.record ? asm.record.digest : null; if (okId && asm.record) rev.artifactRoot = asm.record.digest;
+                __trState.contentSha256 = typeof window.sha256HexSync === 'function' ? window.sha256HexSync(rev.content || '') : null;
+                var frame = document.getElementById('tr-frame');
+                var status = document.getElementById('tr-preview-status');
+                if (!okId) {
+                    if (status) status.textContent = 'Identity FAIL — assembled files do not match the reviewed bundle, so nothing was previewed.';
+                    return;
+                }
+                if (frame) frame.srcdoc = window.buildSandboxEntryHtml(asm);
+                if (status) status.textContent = 'Exact build preview · identity checked · frame ' + (frame ? frame.clientWidth : 0) + 'px wide. Test here, then approve this exact version.';
+            } catch (e) {
+                __trState.identityOk = false;
+                var st2 = document.getElementById('tr-preview-status');
+                if (st2) st2.textContent = 'Preview failed: ' + (e && e.message ? e.message : e);
+            }
+        }
+    }
+    window.renderTestingRoom = renderTestingRoom;
 
     // ---------- Home strip ----------
     function updateHomeStrip() {
@@ -558,21 +731,9 @@
 
     // ---------- Live refresh + cross-window signals ----------
     function __brainKeyPresent() {
-        try { if (typeof anyBrainKeySaved === 'function' && anyBrainKeySaved()) return true; } catch (e) {}
-        try { if (typeof activeBrainKey === 'function' && activeBrainKey().key) return true; } catch (e) {}
-        try { if (typeof hasAnyBrainKey === 'function' && hasAnyBrainKey()) return true; } catch (e) {}
-        try { if (typeof getBrainConfig === 'function' && getBrainConfig().key) return true; } catch (e) {}
-        try { if (typeof getNvidiaConfig === 'function' && getNvidiaConfig().key) return true; } catch (e) {}
-        try { if (typeof getMetaMuseConfig === 'function' && getMetaMuseConfig().key) return true; } catch (e) {}
-        // A seat's own key is a saved brain key too: own-key-only
-        // seats (Clara) must not read Brain Offline in the header.
-        try {
-            if (typeof getTeammateBrains === 'function') {
-                var __own = getTeammateBrains() || {};
-                if (Object.keys(__own).some(function (k) { return __own[k] && __own[k].key; })) return true;
-            }
-        } catch (e) {}
-        return false;
+        /* Own saved key only. The house server brain / SERVER-BRAIN
+           sentinel must never read as "Brain Key Saved". */
+        try { return __ownBrainKeyPresent(); } catch (e) { return false; }
     }
     // The badge reports OBSERVED brain state, not saved keys: a saved
     // key can still be rejected. brainGenerate records every routed
@@ -609,7 +770,10 @@
     }
     window.__ownBrainKeyPresent = __ownBrainKeyPresent;
     function __serverBrainOnly() {
-        return !!window.__IDIRECTOR_SERVER_BRAIN__ && !__ownBrainKeyPresent();
+        /* Server brain is dispatch-primary in test mode even when an
+           own key is saved, so status/probe follow the same truth.
+           Name kept for app-49 compatibility. */
+        return !!window.__IDIRECTOR_SERVER_BRAIN__;
     }
     window.__serverBrainOnly = __serverBrainOnly;
     function __brainStatus() {
@@ -639,7 +803,9 @@
                 return { state: 'unverified', engine: '', at: 0 };
             if (rec.state === 'offline' && (!rec.at || (Date.now() - rec.at) > 30 * 60 * 1000) && !vaultReady)
                 return { state: 'checking', engine: '', at: 0 };
-            if (!__brainKeyPresent() && vaultReady && rec.state !== 'offline')
+            if (__serverBrainOnly() && rec.engine !== 'server-brain' && rec.state !== 'active' && rec.state !== 'fallback')
+                return { state: 'checking', engine: 'server-brain', at: 0 };
+            if (!__brainKeyPresent() && vaultReady && rec.state !== 'offline' && !__serverBrainOnly())
                 return { state: 'offline', engine: '', at: 0 };
             return rec;
         }
