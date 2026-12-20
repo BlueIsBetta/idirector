@@ -618,8 +618,8 @@ check('release P11: IDs carry task/review/supersedes lineage', () => {
     if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
   return true;
 });
-check('release fingerprint test-mode-18, licensing OFF', () => {
-  if ((indexHtml || '').indexOf('2026-12-20-test-mode-18') === -1) return 'index fingerprint not test-mode-18';
+check('release fingerprint test-mode-19, licensing OFF', () => {
+  if ((indexHtml || '').indexOf('2026-12-20-test-mode-19') === -1) return 'index fingerprint not test-mode-19';
   if ((indexHtml || '').indexOf('test-mode-15') !== -1) return 'stale test-mode-15 in index';
   if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
   return true;
@@ -638,7 +638,9 @@ check('workspace service + client integrated', () => {
   if (intent.indexOf('UNSUPPORTED_INTENT') === -1) return 'intent has no explicit unsupported fail';
   if (/match:\s*\//.test(intent)) return 'single-keyword template routing back in intent';
   const client = fs2.readFileSync('js/app-52.js','utf8');
-  if (client.indexOf('not connected yet') === -1) return 'workspace client lost honest offline state';
+  if (client.indexOf('hash-verified') === -1 || client.indexOf('srcdoc') === -1) return 'workspace client lost hash-verified srcdoc preview';
+  if (client.indexOf('Supabase for app data/auth') !== -1) return 'workspace client claims Supabase unconditionally';
+  if (client.indexOf('qwcaedittggnpkdoqzhk.supabase.co') === -1) return 'workspace client missing Supabase Auth config';
   if ((indexHtml || '').indexOf('app-52.js') === -1) return 'index does not load workspace client';
   return true;
 });
