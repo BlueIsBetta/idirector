@@ -474,20 +474,31 @@
         var bundles = reviews.filter(function (r) {
             return r && r.content && (r.bundle || r.deliveryKind === 'bundle');
         });
-        var rev = null, ok = false;
-        for (var i = bundles.length - 1; i >= 0; i--) {
-            if (typeof window.bundleGateOk === 'function' && window.bundleGateOk(bundles[i])) {
-                rev = bundles[i]; ok = isFinite(Number(rev.id)); break;
-            }
-        }
-        if (!rev && bundles.length) rev = bundles[bundles.length - 1];
+        // Reviews are newest-first (unshifted on delivery), so the
+        // current result is bundles[0] only. Never fall back to an
+        // older approved bundle when the newest build was denied —
+        // that would present a stale build as the current result.
+        var rev = bundles.length ? bundles[0] : null;
+        var gateOk = !!(rev && typeof window.bundleGateOk === 'function'
+            && window.bundleGateOk(rev));
+        // openDelivery/downloadDelivery look the review up by strict
+        // numeric id, so only a real finite number id can enable the
+        // buttons; anything else stays disabled with a matching reason.
+        var ok = gateOk && typeof rev.id === 'number' && isFinite(rev.id);
         var zipLabel = (typeof window.licenseIsActive === 'function' && !window.licenseIsActive())
             ? 'Download (.txt demo)' : 'Download ZIP';
         var zipReason = ok
             ? 'Approved build ready — this ZIP is the exact reviewed source.'
-            : (rev && typeof window.bundleGateReason === 'function'
-                ? window.bundleGateReason(rev)
-                : 'Download ZIP unlocks when the team delivers a build that passes its checks and you approve it.');
+            : gateOk
+                ? 'Open and Download ZIP stay locked: this approved build\u2019s delivery record is incomplete, so it cannot be opened or downloaded from here. Ask the team to redeliver it.'
+                : (rev && typeof window.bundleGateOk === 'function'
+                    && typeof window.bundleGateReason === 'function'
+                    ? window.bundleGateReason(rev)
+                    : 'Download ZIP unlocks when the team delivers a build that passes its checks and you approve it.');
+        if (rev && !gateOk && typeof window.bundleGateOk === 'function'
+            && bundles.slice(1).some(function (r) { return window.bundleGateOk(r); })) {
+            zipReason += ' An earlier approved build is not presented as the current result.';
+        }
         var apkReason = 'APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
             + (ok ? ' When it is ready, it will be built from this approved ZIP source.' : '');
         var btnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
