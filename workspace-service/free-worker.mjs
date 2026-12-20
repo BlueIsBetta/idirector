@@ -35,6 +35,46 @@ const KINDS = [
   test:s=>/\bbakery\b/i.test(s)&&/\b(inventory|stock|ingredients?|flour|orders?)\b/i.test(s),
   entities:[{name:'Ingredient',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'reorderAt',type:'number'}]}]},
 ];
+
+function plainGenericIntent(order){
+ const s=String(order||'');
+ if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker)\b/i.test(s))return null;
+ if(/\b(identify|what is|how do|explain|landing page|website)\b/i.test(s))return null;
+ let seg=null;
+ const pats=[/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([a-z][a-z ]{1,30}(?:,\s*[a-z][a-z ]{1,30})+(?:,?\s+and\s+[a-z][a-z ]{1,30})?)/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
+ for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
+ if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return null; }
+ seg=seg.replace(/\s+(and )?(search|filter|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'');
+ const raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
+ if(raw.length<2||raw.length>12)return null;
+ const fields=[];const seen=new Set();
+ for(let item of raw){
+  item=item.replace(/^(a|an|the|its|their)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
+  item=item.replace(/^(who is on which|who|which)\s+/i,''); if(!/^[a-z][a-z ]{0,30}$/i.test(item))return null;
+  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for'].includes(x));
+  if(!words.length||words.length>3)return null;
+  let name=words[0]+words.slice(1).map(x=>x[0].toUpperCase()+x.slice(1)).join('');
+  if(name==='status')name='statusLabel'; if(name==='sample')name='sampleLabel';
+  if(seen.has(name))continue; seen.add(name);
+  let type='text';
+  if(/\b(date|day|expiry|expires|due|when)\b/.test(item.toLowerCase()))type='date';
+  else if(/\b(email)\b/.test(item.toLowerCase()))type='email';
+  else if(/\b(done|complete|completed|retired|active|checked|favorite|favourite|yes|no|boolean)\b/.test(item.toLowerCase()))type='boolean';
+  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp)\b/.test(item.toLowerCase()))type='number';
+  fields.push({name,type,...(/\boptional\b/.test(item.toLowerCase())?{optional:true}:{})});
+ }
+ if(fields.length<2)return null;
+ let title=null,custom=false;
+ const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40}?)(?:["']|\s+with\b|\s*:|[.;]|$)/i.exec(s);
+ const tm=cm||/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/.exec(s)||/\b(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,34}?)(?:\s+with\b|\s+on\b|\s+in\b|\s+at\b|\s*:|\s+\u2014|\s+-\s|[.;]|$)/i.exec(s)||/\b(shift rota|volunteer rota)\b/i.exec(s)||/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z0-9 ]{1,40}?)\s+(?:app|tracker|list)\b/i.exec(s)||/\b(volunteer rota|shift rota|rota)\b/i.exec(s);
+ if(tm){title=tm[1].trim().replace(/\s+/g,' ');custom=!!cm;}
+ if((!title||/^(a|an|the|app|tracker|records)$/i.test(title))&&/\b(shift rota|volunteer rota)\b/i.test(s))title=/volunteer/i.test(s)?'Volunteer Rota':'Shift Rota';
+ if(!title||/^(a|an|the|app|tracker)$/i.test(title))title='My Records';
+ title=title.replace(/\b\w/g,c=>c.toUpperCase());
+ if(!custom&&!/\b(app|tracker|list|box|ledger|inventory|log|rota)\b/i.test(title))title+=' Tracker';
+ const entity=title.replace(/\b(Tracker|App|List)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record';
+ return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-crud',layout:'fx-layout--dashboard',entities:[{name:entity.slice(0,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|out of range|overdue|total|average|summary|low stock)\b/i.test(s)};
+}
 export function parseIntent(order){
  if(typeof order==='string'&&order.trim().startsWith('{')){
   try{order=JSON.parse(order);}catch(e){return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec JSON invalid: '+e.message};}
@@ -86,8 +126,9 @@ export function parseIntent(order){
  let hits=KINDS.filter(k=>k.test(order));
  if(negKinds.size){const kept=hits.filter(k=>!negKinds.has(k.kind));
   if(kept.length===1)hits=kept;
-  else if(hits.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Order negates a matched category ('+[...negKinds].join(', ')+') without one clear alternative; restate what to build. Refusing to guess.'};}
- if(hits.length!==1)return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'Ambiguous: '+hits.map(h=>h.kind).join(', ')+' — restate which one to build.':'No domain schema matched. Refusing template substitution. Describe the app plainly, or paste a structured CRUD spec: {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"}]}]}'};
+  else if(hits.length){const gen=plainGenericIntent(order);if(gen)return gen;return{ok:false,error:'CLARIFY_INTENT',detail:'That says what not to build without naming the alternative clearly. Name the app and its fields, for example: build a shift rota app with person, shift and date.'};}}
+ if(hits.length===1){const gen=plainGenericIntent(order);if(gen){const kindFields=new Set(hits[0].entities[0].fields.map(f=>f.name));const genFields=gen.entities[0].fields.map(f=>f.name);const bait=/\b(on|in|at) the (pantry|garage|kitchen|salon) (shelf|room|corner)\b/i.test(order);if(bait||genFields.filter(f=>!kindFields.has(f)).length>=3)return gen;}}
+ if(hits.length!==1){const gen=hits.length?null:plainGenericIntent(order);if(gen)return gen;return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'That could be more than one kind of app. Restate which one to build, with its fields.':'I could not tell what records this app should keep. Name the app and its fields plainly, for example: build a Fishing Lures tracker with name, color and weight. No substitute app was built.'};}
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
  let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities};
@@ -688,7 +729,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:36*/
+const CLIENT_COMMON = `/*idirector-client-gen:37*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
@@ -788,6 +829,13 @@ const GEN = {
    <div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
    function render(){const q=($('#q').value||'').toLowerCase();
+     const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
+     const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
+     if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
+      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&Number(r.ammonia)>0.25)||(dateF&&r[dateF.name]&&String(r[dateF.name])<localDay())).length;
+      if(flagged){gd.textContent=flagged;if(gl)gl.textContent='Flagged / overdue';}
+      else if(numF){gd.textContent=all.reduce((n,r)=>n+(Number(r[numF.name])||0),0);if(gl)gl.textContent='Total '+numF.name;}
+      else{gd.textContent=all.length;if(gl)gl.textContent='Records';}}
     const rows=all.filter(e=>searchAll(e,q));
     const cost=all.reduce((n,e)=>n+Number(e.cost||0),0);
     const byVeh={};for(const e of all.filter(e=>e.type==='fuel'&&Number(e.gallons)>0)){const k=String(e.vehicle).trim().toLowerCase();(byVeh[k]=byVeh[k]||[]).push(e);}
@@ -1037,6 +1085,13 @@ const GEN = {
    <div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
    function render(){const q=($('#q').value||'').toLowerCase();
+     const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
+     const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
+     if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
+      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&Number(r.ammonia)>0.25)||(dateF&&r[dateF.name]&&String(r[dateF.name])<localDay())).length;
+      if(flagged){gd.textContent=flagged;if(gl)gl.textContent='Flagged / overdue';}
+      else if(numF){gd.textContent=all.reduce((n,r)=>n+(Number(r[numF.name])||0),0);if(gl)gl.textContent='Total '+numF.name;}
+      else{gd.textContent=all.length;if(gl)gl.textContent='Records';}}
     const rows=all.filter(r=>searchAll(r,q));
     $('#count').textContent=all.length;$('#quick').textContent=all.filter(r=>Number(r.minutes)<30).length;
     $('#rows').innerHTML=rows.length?rows.map(r=>'<article class="fx-entry"><div class="fx-grow"><b>'+esc(r.title)+'</b><small>'+esc(r.category)+' · '+esc(r.minutes)+' min</small><p>'+esc(r.ingredients)+'</p><p class="fx-muted">'+esc(r.steps)+'</p></div>'+rowBtns(r)+'</article>').join('')
@@ -1112,9 +1167,17 @@ const GEN = {
    sub:e.name+' records — create, edit, search all fields and delete, saved on this device.',
    body:'<form id="f" class="fx-card"><h2>Add '+esc(human(e.name))+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
+    +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">0</b><span id="gderivedlabel">Summary</span></div></div>'
     +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
    js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
+     const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
+     const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
+     if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
+      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&Number(r.ammonia)>0.25)||(dateF&&r[dateF.name]&&String(r[dateF.name])<localDay())).length;
+      if(flagged){gd.textContent=flagged;if(gl)gl.textContent='Flagged / overdue';}
+      else if(numF){gd.textContent=all.reduce((n,r)=>n+(Number(r[numF.name])||0),0);if(gl)gl.textContent='Total '+numF.name;}
+      else{gd.textContent=all.length;if(gl)gl.textContent='Records';}}
      const low=document.querySelector('#lowonly');const rows=all.filter(r=>searchAll(r,q)&&(!low||!low.checked||Number(r.quantity)<=1));const lc=document.querySelector('#lowcount');if(lc)lc.textContent=rows.length+' shown · '+all.filter(r=>Number(r.quantity)<=1).length+' low-stock (quantity \u22641).';
      $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow">'
       +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+(Number(r.quantity)<=1&&'quantity' in r?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
@@ -1360,7 +1423,7 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS bridge_idempotency(ws TEXT,idem TEXT,response TEXT,created INTEGER,request_hash TEXT,exp INTEGER,PRIMARY KEY(ws,idem))`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
- for(const col of ['manifest_json TEXT','owner TEXT']){
+ for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER']){
   try{await db.prepare('ALTER TABLE workspaces ADD COLUMN '+col).run();}catch{}
  }
  for(const col of ['request_hash TEXT','exp INTEGER']){
@@ -1377,7 +1440,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-36',clientGen:36,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-37',clientGen:37,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,
@@ -1397,6 +1460,15 @@ export default{async fetch(req,env){
  const me=await principal(req,env);
  if(url.pathname==='/api/entitlement'){if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);if(!me)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));return json({ok:true,owner:me.sub||me.id||null,plan:'test',licensed:false,sellingPaused:true,licenceGate:false,priceUsd:14.99,perpetual:true,note:'Licensing off in test mode; entitlement is server truth when selling resumes.'},200,corsFor(req));}
  let m;
+ if(url.pathname==='/api/workspaces/latest-approved'&&req.method==='GET'){
+  if(!me)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));
+  const row=await env.DB.prepare("SELECT * FROM workspaces WHERE owner=? AND state='approved' ORDER BY COALESCE(approved_at,created) DESC,created DESC LIMIT 1").bind(me.sub).first();
+  if(!row)return json({ok:true,approvedRelease:null},200,corsFor(req));
+  const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=? ORDER BY path').bind(row.id).all();
+  const manifest=await manifestOf(f.results);
+  if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored approved bytes drifted; recovery refused, never rebuilt.'},409,corsFor(req));
+  return json({ok:true,approvedRelease:{workspace:row.id,kind:row.kind,title:row.title,manifestDigest:row.manifest,zipSha256:await shaHex(zipStored(f.results)),sealed:true,approved:true,manifest:manifest.entries,approvedAt:row.approved_at||null}},200,corsFor(req));
+ }
  if(url.pathname==='/api/workspaces'&&req.method==='POST'){
   if(!me)return json({ok:false,error:'AUTH_REQUIRED',detail:'Bearer WORKSPACE_TOKEN (server secret) or Supabase JWT required. Fail closed; no token is baked into client code.'},401);
   if(await rateLimited(env.DB,ip,'create',20))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
@@ -1708,7 +1780,7 @@ export default{async fetch(req,env){
    {const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=?').bind(id).all();
     if(!timingSafeEq(String(b.zipSha256),await shaHex(zipStored(f.results))))
      return json({ok:false,error:'ZIP_DIGEST_MISMATCH'},409);}
-   await env.DB.prepare("UPDATE workspaces SET state='approved' WHERE id=?").bind(id).run();
+   await env.DB.prepare("UPDATE workspaces SET state='approved',approved_at=? WHERE id=?").bind(Date.now(),id).run();
    await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'approved digest='+row.manifest+' actor='+me.sub).run();
    return json({ok:true,state:'approved',manifestDigest:row.manifest,zipSha256:b.zipSha256});
   }

@@ -707,10 +707,11 @@
             if (/FINAL CHECKLIST|\bL40\b|all[- ]seat|each seat|every seat|individual jobs?|solo bundle/i.test(t)) return false;
             if (typeof opIsLandingPageOrder === 'function' && opIsLandingPageOrder(t)
                 && !/\b(fully functional|functional app|tracker|save|persist|browser|refresh|filter tasks|assign)\b/i.test(t)) return false;
-            return /\b(build|create|make|implement|develop|code)\b/i.test(t)
+            if (/\b(identify|what is|how do|explain)\b/i.test(t)) return false;
+            return (/\b(build|create|make|implement|develop|code|need|want|give me)\b/i.test(t) || /^\s*(an?|the)\s+app\b/i.test(t))
                 && (/\b(fully functional app|functional app|working app|web app|app)\b/i.test(t)
-                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal|game|booking|reservation)\b/i.test(t))
-                && /\b(save|saved|persist|browser|refresh|localStorage|track|assign|filter|status|add|edit|delete|form|login|account|data|play|book|score)\b/i.test(t);
+                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal|game|booking|reservation|rota|log)\b/i.test(t))
+                && /\b(save|saved|persist|browser|refresh|localStorage|track|log|record|assign|filter|status|add|edit|delete|form|login|account|data|play|book|score|who is on|fields?)\b/i.test(t);
         }
         window.opIsFunctionalAppOrder = opIsFunctionalAppOrder;
         function opIsAllSeatOrder(order) {
@@ -927,7 +928,7 @@
             Leo: ['Design a UI layout', 'MOTION + RESPONSIVE system: responsive 390/320 no h-scroll/occlusion, one column <=640px, tap >=48px, nav closed by default, type/spacing scale per width. Motion grammar: hover/press micro-interactions, transform-only transitions, IntersectionObserver reveal (never opacity-hidden), card tilt, animated counters/gauges where subject fits; @media (prefers-reduced-motion: reduce) stills all of it. Interactions app.js must wire: nav toggle, menu filter, add-to-order cart count/total, form validation+on-page success. Every button visible effect, no dead controls.'],
         };
         var FUNCTIONAL_SEAT_BRIEFS = {
-            Maya: ['Write the app spec', 'Spec with unknowns named: user flows, data model (browser-local first, Worker+D1 only when accounts truly required), validation rules, loading/empty/error/success states, mobile 390/320 acceptance. RIFT ACCEPTANCE RUBRIC: subject dashboard over real records (stat cards/totals/derived values), depth/lighting/materials/typography/motion floors, reduced-motion, buyer-clean (no stamps/teammate labels/branding unless order explicitly asks to show them); flat form+list template FAILS. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
+            Maya: ['Write the app spec', 'END your reply with exactly one line: SPEC_JSON: {"title":"App Title","entities":[{"name":"Record","fields":[{"name":"name","type":"text"}]}]} — one entity, up to 12 fields derived only from the order (types text|number|date|boolean|email, optional:true for blanks, never field names sample/status). This spec builds the app deterministically in the workspace; unknowns omitted, never invented. ' + 'Spec with unknowns named: user flows, data model (browser-local first, Worker+D1 only when accounts truly required), validation rules, loading/empty/error/success states, mobile 390/320 acceptance. RIFT ACCEPTANCE RUBRIC: subject dashboard over real records (stat cards/totals/derived values), depth/lighting/materials/typography/motion floors, reduced-motion, buyer-clean (no stamps/teammate labels/branding unless order explicitly asks to show them); flat form+list template FAILS. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
             Aria: ['Write a design spec', 'RIFT VISUAL SYSTEM for the functional app IN THE ORDER: subject-specific dashboard identity (e.g. Garage Ledger = vehicle/fuel/maintenance language: odometer/MPG gauges, fuel-cost stat cards, ledger rows — never a generic task board), palette + lighting (layered gradients, glow, contrast >=4.5), depth (planes/shadows/CSS-3D tilt), materials (glossy rounded cards/inputs/buttons), typography (>=3-size hierarchy, clamp headline, tabular numerals for totals), painted subject scene in filled shapes. Flat slop, stick figures, generic template FAIL. No iDIRECTOR branding/teammate labels unless order explicitly asks to show them. Motion + reduced-motion. No emoji, no stock claims, no internal stamps.'],
             Leo: ['Design the app architecture + UI layout', 'Architecture: exact-3 files, domain schema (entity/fields/filter/totals/derived), state shape, localStorage save/restore + in-memory fallback, render/filter/form wiring, edit/delete delegation, clear/reset. MOTION + RESPONSIVE: dashboard layout 390/320 no h-scroll/occlusion, one column <=640px, tap >=48px, nav closed by default; micro-interactions on add/edit/delete/filter (transform-only transitions, animated totals/gauges from real data, IntersectionObserver reveal never opacity-hidden), reduced-motion stills animation. Every button visible effect, no dead controls.'],
         };
@@ -1235,10 +1236,30 @@
             var seatOutputs = created.map(function (t) {
                 var r = reviewFor(t);
                 window.__lastLandingChain.seats.push({ seat: t.assignee, status: t.status, reviewStatus: r ? r.status : null });
-                return '### ' + t.assignee + ' (' + t.status + (r ? '/' + r.status : '/no review') + ')\n' + String(r ? r.content || '' : '(no delivery)').slice(0, 800);
+                return '### ' + t.assignee + ' (' + t.status + (r ? '/' + r.status : '/no review') + ')\n' + String(r ? r.content || '' : '(no delivery)').slice(0, t.assignee === 'Maya' ? 2400 : 800);
             }).join('\n\n');
             var doneCount = created.filter(function (t) { return t.status === 'done'; }).length;
             opLog('Landing seats finished: ' + doneCount + '/3 prose seats done. Finn aggregating bundle.');
+            if (__functionalMode) {
+                var __specMatch = /SPEC_JSON:\s*(\{[^\n]+\})/.exec(seatOutputs);
+                var __wsOrder = null, __wsRoute = '';
+                if (__specMatch) { try { __wsOrder = JSON.parse(__specMatch[1]); __wsRoute = 'Maya SPEC_JSON'; } catch (e) { __wsOrder = null; } }
+                if (!__wsOrder) { __wsOrder = order; __wsRoute = 'plain-words workspace intent'; }
+                if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
+                    var __wsRes = await window.IDirectorWorkspace.build(__wsOrder);
+                    if (__wsRes && __wsRes.ok) {
+                        var __wsMsg = 'Built ' + __wsRes.title + ' in the Execution Workspace via ' + __wsRoute + ' — Finn workspace build receipt, Devon spec-contract: fields/search/edit/delete generated from the spec, no skeleton lookup. Manifest SHA-256 ' + __wsRes.manifestDigest + '. Test the exact app in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
+                        opLog(__wsMsg); opSetReport(__wsMsg);
+                        if (window.openTestingRoom) window.openTestingRoom(null);
+                        return;
+                    }
+                    var __crudShaped = true; /* functional app orders never fall through to Finn bundle/skeleton */
+                    if (__crudShaped) {
+                        var __refMsg = 'Build refused honestly: ' + ((__wsRes && __wsRes.error) || 'workspace builder refused') + ' No substitute app was built and no prior approved ZIP was replaced. Restate the fields plainly (for example: build a Fishing Lures tracker with name, color and weight) or sign in and try again.';
+                        opLog(__refMsg); opSetReport(__refMsg); return;
+                    }
+                }
+            }
             var buildReview = null, critiqueText = '';
             /* Run30 validity-first strict-improvement Operator merge:
                Run29 equal-score retention accepted broken JS, unlinked
@@ -2434,6 +2455,7 @@
             var __flywheelOrder2 = window.__isFlywheelBuildText('', order);
             var __policyOrder = window.__isPolicyBuildText('', order);
             var __directSkeleton = window.__planApprovedSkeleton ? window.__planApprovedSkeleton(order) : '';
+            if (__directSkeleton && !window[__directSkeleton]) { logActivity('Skeleton ' + __directSkeleton + ' unavailable for this order — routing to Maya spec / workspace builder, not denying.', 'error'); __directSkeleton = ''; }
             var lead = (__iDirectorBotOrder2 || __iDirectorBuildOrder2 || __directorCodeOrder2 || __selfImproveOrder2 || __selfPatchOrder2 || __triageOrder2 || __distillOrder2 || __canaryOrder2 || __flywheelOrder2 || __policyOrder || __directSkeleton) ? opSeatByRole('Software Engineer', 'Finn') : opSeatByRole('Software Engineer', named || 'Finn');
             var spec = __directSkeleton ? null : opSeatByRole('Product Manager', 'Maya');
             var qa = __directSkeleton ? null : opSeatByRole('QA Engineer', 'Devon');
@@ -2717,6 +2739,21 @@
                 opLog(__stop.report); opSetReport(__stop.report);
                 renderOperatorTab(); renderReviews(); renderDispatchBoard();
                 return;
+            }
+            if (/^\s*\{/.test(order) && /"(entities|fields)"/.test(order)) {
+                if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
+                    var __directRes = await window.IDirectorWorkspace.build(order);
+                    if (__directRes && __directRes.ok) {
+                        var __dMsg = 'Built ' + __directRes.title + ' from your structured spec in the Execution Workspace. Manifest SHA-256 ' + __directRes.manifestDigest + '. Test it in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
+                        opLog(__dMsg); opSetReport(__dMsg);
+                        if (window.openTestingRoom) window.openTestingRoom(null);
+                    } else {
+                        var __dRef = 'Structured spec refused: ' + ((__directRes && __directRes.error) || 'workspace builder refused') + ' Your spec is restored below; no substitute app was built and no prior approved ZIP was replaced.';
+                        if (input) input.value = order;
+                        opLog(__dRef); opSetReport(__dRef);
+                    }
+                } else { if (input) input.value = order; opSetReport('Workspace builder not loaded yet — your spec is restored below. Open the Testing Room once, then send it again.'); }
+                renderOperatorTab(); renderReviews(); return;
             }
             var brainKey = activeBrainKey();
             if (!(window.NanoOperator && NanoOperator.enabled()) && !brainKey.key && !hasAnyBrainKey()) {
