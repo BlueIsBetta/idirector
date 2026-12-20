@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-38).
+/* Execution Workspace client (msg063 honest wiring, test-mode-42).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -98,7 +98,7 @@
     }).then(function (r) {
       if (timer) clearTimeout(timer);
       return r.json().catch(function () { return {}; }).then(function (d) {
-        if (!r.ok) { var e = new Error(d.detail || d.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+        if (!r.ok) { var e = new Error(d.detail || d.error || ('HTTP ' + r.status)); e.status = r.status; e.repair = d.repair || null; throw e; }
         return d;
       });
     }).catch(function (e) {
@@ -111,7 +111,7 @@
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-38</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-42</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -128,7 +128,7 @@
       '<div id="ws-identity" class="text-[11px] text-slate-300 mb-2">' +
       (identity() ? esc('Signed in as ' + (identity().name ? identity().name + ' (' + (identity().email || '') + ')' : (identity().email || 'your account')) + ' — only your workspaces, records and ZIPs are shown.') : 'Signed out — sign in above. No workspace, decision or record from another account is shown.') + '</div>' +
       '<textarea id="ws-order" rows="3" placeholder="Describe the app in plain words — entities, actions, who signs in, what must never happen." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-200"></textarea>' +
-      '<p class="text-[11px] text-slate-400 mt-1">Plain words work (e.g. “book camping gear”, “classic snake”, “catch falling lanterns”). For a custom records app, paste a structured CRUD spec: <code class="break-all">{&quot;title&quot;:&quot;My App&quot;,&quot;entities&quot;:[{&quot;name&quot;:&quot;Item&quot;,&quot;fields&quot;:[{&quot;name&quot;:&quot;name&quot;,&quot;type&quot;:&quot;text&quot;},{&quot;name&quot;:&quot;quantity&quot;,&quot;type&quot;:&quot;number&quot;}]}]}</code> — types: text, number, date, boolean, email; add &quot;optional&quot;:true to allow blanks. One entity per app, up to 12 fields; generic sign-in is not built yet and is refused honestly, never faked.</p>' +
+      '<p class="text-[11px] text-slate-400 mt-1">Plain words work — name the subject and what to keep. Fields are chosen for you and shown after build.</p>' +
       '<div class="flex flex-wrap gap-2 mt-2">' +
       '<button id="ws-create" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs min-h-[44px] font-semibold">Build in workspace</button>' +
       '<button id="ws-preview" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Start preview</button>' +
@@ -140,7 +140,22 @@
       '<div id="ws-status" role="status" class="text-[11px] text-slate-300 mt-2 break-all">' + (statusHtml || 'Free workspace endpoint set. Check health, then build. Builds run only when the service answers — nothing is faked.') + '</div>' +
       '<div id="ws-files" class="text-[11px] text-slate-400 mt-2 break-all">' +
       (state.workspace ? esc('Restored release: ' + (state.title || state.workspace) + ' · manifest SHA-256 ' + String(state.manifestDigest || '') + (state.zipSha256 ? ' · ZIP SHA-256 ' + state.zipSha256 : '') + ' · ' + (state.approved ? 'approved' : state.sealed ? 'sealed' : 'draft')) : '') + '</div>' +
+      "<div id='ws-repair-card' role='status' class='text-[12px] text-slate-200 mt-2' style='border:1px solid #334155;border-radius:12px;padding:10px 12px;display:none'></div>" +
       '<div id="ws-frame"></div></div>';
+    function humanField(n){ if(n==='ph') return 'pH'; return String(n).replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/^./,function(c){return c.toUpperCase();}); }
+    function repairCard(html){ var el=host.querySelector('#ws-repair-card'); if(!el) return; if(!html){el.style.display='none';el.innerHTML='';return;} el.style.display='block'; el.innerHTML=html; }
+    function showBuildCard(d){
+      var fields=((d.workspace.entities&&d.workspace.entities[0]&&d.workspace.entities[0].fields)||[]).map(function(f){
+        return humanField(f.name)+' ('+(f.type==='boolean'?'yes/no':f.type)+(f.optional?', optional':'')+')';}).join(', ');
+      var named=d.workspace.derived==='plain-words-fields';
+      var html='<strong>'+esc(d.workspace.title)+'</strong><br>'+(named?'Fields you named: ':'Fields chosen for you: ')+esc(fields)+'.';
+      if(d.workspace.rules&&d.workspace.rules.length) html+='<br>Flag rule: '+esc(d.workspace.rules.map(function(r){return humanField(r.field)+' '+(r.op==='>'?'above':'below')+' '+r.value;}).join('; '))+'.';
+      if(d.operatorSpec&&d.operatorSpec.unknowns&&d.operatorSpec.unknowns.length) html+='<br>Assumed: '+esc(d.operatorSpec.unknowns.join('; '))+'.';
+      if(d.repair) html+='<br>'+esc(d.repair.plain||'I fixed a build snag automatically and continued.')+(d.repair.appliedMemory?' A previous repair helped this build.':'');
+      html+='<br>To change fields, rebuild naming the fields you want. Your approved release stays downloadable until you approve a new one.';
+      state.repairCard=html; repairCard(html);
+    }
+    if(state.repairCard) repairCard(state.repairCard);
     function status(msg, ok) {
       var el = host.querySelector('#ws-status');
       el.innerHTML = esc(msg);
@@ -194,7 +209,7 @@
         return { workspace: state.workspace, manifestDigest: state.manifestDigest, zipSha256: state.zipSha256, sealed: true, approved: true, title: state.title, kind: state.kind, manifest: state.manifest };
       return state.approvedRelease || null;
     }
-    function refuseBuild(reason, statusCode) {
+    function refuseBuild(reason, statusCode, repair) { if(repair){ var rh='<strong>Build stopped.</strong><br>'+esc(repair.plain||'I could not repair that build automatically; nothing was replaced.')+(repair.learned?' I recorded why, so a similar order can benefit.':'')+'<br>Change: name the subject and the fields it should keep, then build again.'; state.repairCard=rh; repairCard(rh); persist(); }
       var prefix = statusCode===401 ? 'Sign-in expired — sign in again, then rebuild. ' : (statusCode===429 ? 'Workspace service is rate-limited — wait a minute, then rebuild. ' : (!statusCode || statusCode>=500 ? 'Workspace service unreachable — nothing was replaced; try again when it answers. ' : ''));
       reason = prefix + reason;
       try { var id1 = identity(); if (id1) localStorage.removeItem('idirector-workspace-cleared:' + id1.sub); } catch (e) {}
@@ -222,12 +237,12 @@
         state.zipSha256 = null; state.sealed = false; state.approved = false;
         state.title = d.workspace.title; state.kind = d.workspace.kind; state.manifest = d.manifest;
         try { var id2 = identity(); if (id2) localStorage.removeItem('idirector-workspace-cleared:' + id2.sub); } catch (e) {}
-        persist(); bridgeButtons();
-        status('Built ' + d.workspace.title + ' (' + d.workspace.kind + ') as stored files. Manifest SHA-256 ' + d.manifestDigest + '. Start the preview to test the hash-verified files.' + (prev && prev.manifestDigest !== d.manifestDigest ? ' Previous approved release remains preserved and downloadable until you approve this exact new digest.' : ''), true);
+        showBuildCard(d); persist(); bridgeButtons(); var pv=host.querySelector('#ws-preview'); if(pv) setTimeout(function(){pv.click();},50);
+        status('Built ' + d.workspace.title + ' as stored files. ' + (d.workspace.derived==='plain-words-fields'?'Fields you named: ':'Fields chosen for you: ') + ((d.workspace.entities&&d.workspace.entities[0]&&d.workspace.entities[0].fields||[]).map(function(f){return humanField(f.name);}).join(', ')) + '. Manifest SHA-256 ' + d.manifestDigest + '. Start the preview to test the hash-verified files.' + (d.repair ? ' ' + (d.repair.plain || 'I fixed a build snag automatically and continued.') + (d.repair.appliedMemory ? ' A previous repair helped this build.' : '') : '') + (prev && prev.manifestDigest !== d.manifestDigest ? ' Previous approved release remains preserved and downloadable until you approve this exact new digest.' : ''), true);
         host.querySelector('#ws-files').innerHTML = '<strong class="text-slate-200">Files</strong><br>' +
           d.manifest.map(function (f) { return esc(f.path) + ' · ' + f.bytes + ' B · sha256 ' + esc(f.sha256); }).join('<br>');
         return { ok:true, workspaceId:d.workspace.id, kind:d.workspace.kind, title:d.workspace.title, manifestDigest:d.manifestDigest, manifest:d.manifest, approvedRelease:state.approvedRelease||null };
-      }).catch(function (e) { return refuseBuild(e.message, e.status); })
+      }).catch(function (e) { return refuseBuild(e.message, e.status, e.repair); })
         .then(function (r) { buildInFlight = false; var b2=host.querySelector('#ws-create'); if(b2) b2.disabled = false; return r; });
     }
     host.querySelector('#ws-create').onclick = function () { buildWorkspace(host.querySelector('#ws-order').value); };
@@ -263,14 +278,14 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) status('Preview save Error: ' + bridge.error + ' — seal/approve blocked. Restart preview to return to the last saved snapshot.', false);
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-38.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-42.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-38.', true);
+      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-42.', true);
     }
-    function bridgeShimSource(nonce, snapshot, expectedKey) {
-      var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey }).replace(/</g, '\\u003c');
+    function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
+      var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
       return '(function(){var BOOT=' + boot + ';var kv=Object.create(null);' +
-      'if(BOOT.kv&&Object.prototype.hasOwnProperty.call(BOOT.kv,BOOT.expectedKey))kv[BOOT.expectedKey]=String(BOOT.kv[BOOT.expectedKey]);' +
+      'if(BOOT.kv){var allowed=[BOOT.expectedKey].concat(BOOT.extraKeys||[]);for(var ai=0;ai<allowed.length;ai++)if(Object.prototype.hasOwnProperty.call(BOOT.kv,allowed[ai]))kv[allowed[ai]]=String(BOOT.kv[allowed[ai]]);}' +
       'var port=null,seq=0,queue=[],inflight=null,blocked=false,lastError=null,lastWait=null,connected=false;' +
       'function pendingCount(){return queue.length+(inflight?1:0);}' +
       'function report(){if(port)port.postMessage({type:"idirector-bridge-status",version:1,nonce:BOOT.nonce,pending:pendingCount(),error:lastError});}' +
@@ -281,14 +296,14 @@
       'entry.promise=new Promise(function(res,rej){entry.resolve=res;entry.reject=rej;});entry.promise.catch(function(){});' +
       'queue.push(entry);lastWait=entry.promise;flush();return entry;}' +
       'function byteLen(s){return new TextEncoder().encode(s).length;}' +
-      'function checkKey(k){if(k!==BOOT.expectedKey)throw new Error("storage key not allowed in preview");}' +
+      'function checkKey(k){if(k!==BOOT.expectedKey&&(BOOT.extraKeys||[]).indexOf(k)<0)throw new Error("storage key not allowed in preview");}' +
       'var storage={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(kv,k)?kv[k]:null;},' +
       'setItem:function(k,v){k=String(k);v=String(v);checkKey(k);if(byteLen(v)>49152)throw new Error("storage value too large");' +
       'if(kv[k]===v&&!blocked){lastWait=Promise.resolve();return;}if(pendingCount()>=64)throw new Error("storage queue full");kv[k]=v;enqueue("set",k,v);},' +
       'removeItem:function(k){k=String(k);checkKey(k);if(!Object.prototype.hasOwnProperty.call(kv,k)){lastWait=Promise.resolve();return;}' +
       'if(pendingCount()>=64)throw new Error("storage queue full");delete kv[k];enqueue("remove",k,null);},' +
-      'clear:function(){if(!Object.keys(kv).length){lastWait=Promise.resolve();return;}' +
-      'if(pendingCount()>=64)throw new Error("storage queue full");kv=Object.create(null);enqueue("clear",null,null);},' +
+      'clear:function(){if(!Object.prototype.hasOwnProperty.call(kv,BOOT.expectedKey)){lastWait=Promise.resolve();return;}' +
+      'if(pendingCount()>=64)throw new Error("storage queue full");delete kv[BOOT.expectedKey];enqueue("clear",null,null);},' +
       'key:function(i){return Object.keys(kv)[i]||null;}};' +
       'Object.defineProperty(storage,"length",{get:function(){return Object.keys(kv).length;}});' +
       'var sessionKv=Object.create(null);var session={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(sessionKv,k)?sessionKv[k]:null;},' +
@@ -340,20 +355,21 @@
       }).then(function (r) {
         var html = r.byPath['index.html'], css = r.byPath['styles.css'] || '', js = r.byPath['app.js'] || '';
         if (!html) throw new Error('stored index.html missing');
-        var genMatch = js.match(/idirector-client-gen:(\d+)/);
-        var clientGen = genMatch ? Number(genMatch[1]) : 0;
+        var genMatch = js.match(/(?:app-build|idirector-client-gen):(\d+)/);
+        var clientGen = genMatch ? Number(genMatch[1]) : (/listRecords/.test(js) ? 23 : 0);
         if (clientGen < 23) throw new Error('stored app predates the storage bridge (generation ' + clientGen + '); build the app again in the workspace, then Start preview.');
-        var legacyGen = clientGen < 38;
+        var legacyGen = clientGen < 41;
         var nonceBytes = new Uint8Array(16); crypto.getRandomValues(nonceBytes);
         var nonce = Array.prototype.map.call(nonceBytes, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
         var expectedKey = 'app-records:' + (state.title || '');
-        var shim = bridgeShimSource(nonce, r.boot.kv || {}, expectedKey);
+        var extraKeys = state.kind === 'trading-paper' ? ['app-settings:' + (state.title || ''), 'paper-backtest'] : [];
+        var shim = bridgeShimSource(nonce, r.boot.kv || {}, expectedKey, extraKeys);
         // Shim FIRST script in the document; stored css/js verbatim after it.
         var csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'";
         var doc = html.replace('<head>', function () { return '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '"><script>' + shim.replace(/<\/script/gi, '<\\/script') + '<\/script>'; })
           .replace('<link rel="stylesheet" href="styles.css">', function () { return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>'; })
           .replace('<script src="app.js"></script>', function () { return '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\/script>'; });
-        var shimAt = doc.indexOf('idirector-bridge-hello'), genAt = doc.indexOf('idirector-client-gen:');
+        var shimAt = doc.indexOf('idirector-bridge-hello'); var genAt = Math.max(doc.indexOf('app-build:',shimAt), doc.indexOf('idirector-client-gen:',shimAt)); if(genAt<0) genAt = doc.indexOf('const esc=',shimAt);
         if (shimAt < 0 || genAt < 0 || shimAt > genAt) throw new Error('bridge shim is not the first script; refusing preview');
         if (doc.indexOf('<link rel="stylesheet" href="styles.css">') >= 0 || doc.indexOf('<script src="app.js"></' + 'script>') >= 0)
           throw new Error('stored css/js inlining failed; refusing preview');
@@ -405,7 +421,7 @@
             if (size > 65536 || ['set', 'remove', 'clear'].indexOf(msg.op) < 0 ||
                 typeof msg.id !== 'string' || !msg.id || msg.id.length > 64 ||
                 typeof msg.idempotencyKey !== 'string' || !/^[A-Za-z0-9._-]{8,128}$/.test(msg.idempotencyKey) ||
-                (msg.op !== 'clear' && msg.key !== expectedKey) ||
+                (msg.op !== 'clear' && msg.key !== expectedKey && extraKeys.indexOf(msg.key) < 0) ||
                 (msg.op === 'set' && (typeof msg.value !== 'string' || valueBytes > 49152))) {
               bridge.error = 'bridge message refused (schema/size)'; ack(false, bridge.error, false); bridgeStatus(); return;
             }
@@ -453,7 +469,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-38, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-42, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };

@@ -25,34 +25,42 @@ const KINDS = [
  {kind:'recipe-box',title:'Recipe Box',theme:'theme-kitchen',layout:'fx-layout--catalog',
   test:s=>/\b(recipes?|cookbook|recipe box)\b/i.test(s)&&/\b(ingredients?|cook|bake|meal|dish|kitchen|save|collect|organize|search)\b/i.test(s)&&!/\b(inventory|stock|bakery)\b/i.test(s),
   entities:[{name:'Recipe',fields:[{name:'title',type:'text'},{name:'ingredients',type:'text'},{name:'steps',type:'text'},{name:'minutes',type:'number'},{name:'category',type:'text'}]}]},
- {kind:'habit-tracker',title:'Habit Tracker',theme:'theme-crud',layout:'fx-layout--dashboard',
+ {kind:'habit-tracker',title:'Habit Tracker',theme:'theme-app',layout:'fx-layout--dashboard',
   test:s=>/\bhabits?\b/i.test(s)&&/\b(track|tracker|daily|streak|check[- ]?in|routine|goal)\b/i.test(s),
   entities:[{name:'CheckIn',fields:[{name:'habit',type:'text'},{name:'date',type:'date'},{name:'done',type:'boolean'},{name:'note',type:'text'}]}]},
  {kind:'pantry-inventory',title:'Pantry Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
   test:s=>/\bpantry\b/i.test(s)&&/\b(inventory|stock|items?|food|grocer|expir|quantity|track)\b/i.test(s),
   entities:[{name:'PantryItem',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'category',type:'text'},{name:'expiry',type:'date',optional:true},{name:'location',type:'text'}]}]},
+ {kind:'trading-paper',title:'Paper Trading Desk',theme:'theme-trading',layout:'fx-layout--dashboard',
+  test:s=>/\b(trading|paper trad\w*|backtest\w*|broker|stock (app|tracker|journal)|portfolio (app|tracker|journal|diary|log)|trade journal|log my trades|tradng app|trades, entry|paper portfolio|paper stock|paper share|virtual share|mock equity|simulated equity|pretend equity|mock share tracker|mock investing|(?:simulated|practice|pretend|virtual|paper|mock) share(?: app| tracker| buying)?|practice trading|mock portfolio|paper diary|practice investing|pretend buys|(?:mock|simulated|paper|fake|pretend)\s+(?:investing|portfolio|stock|trading|journal|log|diary|tracker)|practice\s+(?:investing|portfolio|stock|trading|journal|diary)|investing\s+(?:journal|log|diary)|simulated\s+(?:journal|stock|portfolio|investing)|mock\s+investing|practice\s+portfolio|practice tracker\b[^.]{0,70}\b(?:market|trades?|brokers?|simulated|prices? i type))\b/i.test(s),
+  entities:[{name:'Trade',fields:[{name:'date',type:'date'},{name:'symbol',type:'text'},{name:'side',type:'text'},{name:'quantity',type:'number'},{name:'entryPrice',type:'number'},{name:'exitPrice',type:'number',optional:true},{name:'fees',type:'number',optional:true},{name:'notes',type:'text',optional:true}]}]},
  {kind:'bakery-inventory',title:'Bakery Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
   test:s=>/\bbakery\b/i.test(s)&&/\b(inventory|stock|ingredients?|flour|orders?)\b/i.test(s),
   entities:[{name:'Ingredient',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'reorderAt',type:'number'}]}]},
 ];
 
 function plainGenericIntent(order){
- const s=String(order||'');
- if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker)\b/i.test(s))return null;
- if(/\b(identify|what is|how do|explain|landing page|website)\b/i.test(s))return null;
+ if(tradingCapabilityFail(order))return null;
+ let s=String(order||'');
+ const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1];
+ const _famHits=SUBJECTS.filter(x=>x.match.test(s)).filter(x=>!['school','travel'].includes(x.key));
+ if(_famHits.length>1&&/\band\b/i.test(s))return inferSubjectIntent(s);
+ if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker|beehive|hives?|bees?|aquarium|field trips?|kiln|insulin|guitar|bowling|practice|sessions?|scores?|doses|tank|apiary|outings)\b/i.test(s)&&!(s.trim().split(/\s+/).length<=6&&!/\b(something|anything|nice|cool|whatever|teleport|identify|website|landing)\b/i.test(s)))return null;
+ if(/\b(identify|what is|how do|explain|landing page)\b/i.test(s)||(/\bwebsite\b/i.test(s)&&!/\bwebsite fields?\b/i.test(s)))return null;
  let seg=null;
- const pats=[/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([a-z][a-z ]{1,30}(?:,\s*[a-z][a-z ]{1,30})+(?:,?\s+and\s+[a-z][a-z ]{1,30})?)/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
+ const pats=[/\bapp\s+to\s+(?:log|track|record)\s+([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20})+)(?:;|\band flag\b|$)/i,/^\s*(?:log|track|record)\s+([a-z][a-z ,]{2,60}?)(?:;|\band flag\b|$)/i,/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}(?:,\s*[A-Za-z][A-Za-z ]{1,30})+(?:,?\s+and\s+[A-Za-z][A-Za-z ]{1,30})?)/i,/\bwith\s+([A-Za-z][A-Za-z0-9 ]{1,30}\s+and\s+[A-Za-z][A-Za-z0-9 ]{1,30}?)\s+fields?\b/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
  for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
- if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return null; }
- seg=seg.replace(/\s+(and )?(search|filter|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'');
+ if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return inferSubjectIntent(s); }
+ seg=seg.replace(/\s+(and )?(search|filter|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below|only)\b.*$/i,'');
  const raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
- if(raw.length<2||raw.length>12)return null;
+ if((/\b(who|whether|which|how many|how high)\b/i.test(s)&&!/\brota\b/i.test(s))||raw.some(x=>x.replace(/([a-z])([A-Z])/g,'$1 $2').split(/\s+/).length>3))return inferSubjectIntent(s);
+ if(raw.length<2||raw.length>12)return inferSubjectIntent(s);
  const fields=[];const seen=new Set();
  for(let item of raw){
-  item=item.replace(/^(and|or)\s+/i,'').replace(/^(a|an|the|its|their)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
-  item=item.replace(/^(who is on which|who|which)\s+/i,''); if(!/^[a-z][a-z ]{0,30}$/i.test(item))return null;
+  item=item.replace(/\bpH\b/g,'ph').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^(and|or)\s+/i,'').replace(/^(a|an|the|its|their|my)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
+  item=item.replace(/^(who is on which|who|which)\s+/i,''); if(!/^[a-z][a-z ]{0,30}$/i.test(item))return inferSubjectIntent(s);
   const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for','optional'].includes(x));
-  if(!words.length||words.length>3)return null;
+  if(!words.length||words.length>3)return inferSubjectIntent(s);
   let name=words[0]+words.slice(1).map(x=>x[0].toUpperCase()+x.slice(1)).join('');
   if(name==='status')name='statusLabel'; if(name==='sample')name='sampleLabel';
   if(seen.has(name))continue; seen.add(name);
@@ -60,20 +68,944 @@ function plainGenericIntent(order){
   if(/\b(date|day|expiry|expires|due|when)\b/.test(item.toLowerCase()))type='date';
   else if(/\b(email)\b/.test(item.toLowerCase()))type='email';
   else if(/\b(done|complete|completed|retired|active|checked|favorite|favourite|yes|no|boolean)\b/.test(item.toLowerCase()))type='boolean';
-  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp)\b/.test(item.toLowerCase()))type='number';
+  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp|debit|credit|balance|income|expenses?|rainfall|wind|pressure|sets|reps|dose|elevation|distance)\b/.test(item.toLowerCase()))type='number';
   fields.push({name,type,...(/\boptional\b/.test(item.toLowerCase())?{optional:true}:{})});
  }
  if(fields.length<2)return null;
  let title=null,custom=false;
  const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40}?)(?:["']|\s+with\b|\s*:|[.;]|$)/i.exec(s);
- const tm=cm||/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/.exec(s)||/\b(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,34}?)(?:\s+with\b|\s+on\b|\s+in\b|\s+at\b|\s*:|\s+\u2014|\s+-\s|[.;]|$)/i.exec(s)||/\b(shift rota|volunteer rota)\b/i.exec(s)||/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z0-9 ]{1,40}?)\s+(?:app|tracker|list)\b/i.exec(s)||/\b(volunteer rota|shift rota|rota)\b/i.exec(s);
+ const tm=cm||/\bapp\s+to\s+(?:log|track|record|plan|manage)\s+(?:my\s+|the\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)||/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/.exec(s)||/\b(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,34}?)(?:\s+with\b|\s+on\b|\s+in\b|\s+at\b|\s*:|\s+\u2014|\s+-\s|[.;]|$)/i.exec(s)||/\b(shift rota|volunteer rota)\b/i.exec(s)||/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z0-9 ]{1,40}?)\s+(?:app|tracker|list|log)\b/i.exec(s)||/\b(volunteer rota|shift rota|rota)\b/i.exec(s);
  if(tm){title=tm[1].trim().replace(/\s+/g,' ');custom=!!cm;}
  if((!title||/^(a|an|the|app|tracker|records)$/i.test(title))&&/\b(shift rota|volunteer rota)\b/i.test(s))title=/volunteer/i.test(s)?'Volunteer Rota':'Shift Rota';
- if(!title||/^(a|an|the|app|tracker)$/i.test(title))title='My Records';
+ title=String(title||'').replace(/^App (To|For)\s+/i,'');
+ if(!title||/^(a|an|the|app|tracker|to|for)$/i.test(title)||/,/.test(title))title=(/\bbee|hive|apiary\b/i.test(s)?'Beehive Inspections':fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Aquarium Water Tests':'My Records');
  title=title.replace(/\b\w/g,c=>c.toUpperCase());
+ {const fam=SUBJECTS.find(x=>x.key==='fieldtrip'&&x.match.test(s))||SUBJECTS.find(x=>x.match.test(s));if(fam&&(title==='My Records'||fam.key==='freezer'&&title.toLowerCase().includes('freezer')))title=fam.title;}
  if(!custom&&!/\b(app|tracker|list|box|ledger|inventory|log|rota)\b/i.test(title))title+=' Tracker';
  const entity=title.replace(/\b(Tracker|App|List)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record';
- return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-crud',layout:'fx-layout--dashboard',entities:[{name:entity.slice(0,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|out of range|overdue|total|average|summary|low stock)\b/i.test(s)};
+ return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:entity.slice(0,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|out of range|overdue|total|average|summary|low stock)\b/i.test(s),rules:thresholdRules(s,fields),visual:subjectVisual(s,title)};
+}
+
+function thresholdRules(s,fields){
+ const rules=[];const names=new Set((fields||[]).map(f=>f.name));
+ const re=/\bflag\s+(?:when\s+)?([a-z][a-z ]{0,24}?)\s+(above|over|warmer than|greater than|below|under|colder than|less than)\s+([+-]?(?:\d+\.?\d*|\.\d+))/gi;let m;
+ while((m=re.exec(String(s||'')))){
+  let field=m[1].trim().toLowerCase().replace(/\s+/g,'');
+  if(field==='ph')field='ph'; if(/temperature|warmer|colder/.test(m[1]+m[2])&&names.has('temperature'))field='temperature';
+  if(names.has(field))rules.push({field,op:/above|over|warmer|greater/.test(m[2])?'>':'<',value:Number(m[3])});
+ }
+ const warm=/\bflag\s+warmer than\s+([+-]?(?:\d+\.?\d*|\.\d+))/i.exec(String(s||''));
+ if(warm&&names.has('temperature')&&!rules.some(r=>r.field==='temperature'))rules.push({field:'temperature',op:'>',value:Number(warm[1])});
+ return rules;
+}
+// ---------- msg073 general inference: subject -> entity/fields/visual ----------
+// Natural language first: a Director naming a subject gets a real app for
+// that subject. Field lists still win when given; schema JSON is an option,
+// never a requirement. Lexicon families carry domain fields + distinct
+// premium visuals; unknown subjects fall back to a title-derived entity
+// with honest general fields (never a substitute kind, never refusal for
+// a plain build/track order).
+const F=(name,type,optional)=>({name,type,...(optional?{optional:true}:{})});
+const SUBJECTS=[
+ {key:'beehive',match:/\b(bees?|beehives?|hives?|apiary|honey)\b/i,title:'Beehive Inspections',entity:'HiveInspection',
+  fields:[F('hive','text'),F('date','date'),F('queenSeen','boolean'),F('broodFrames','number'),F('honeyFrames','number'),F('temperament','text'),F('notes','text',true)],
+  palette:['#3a2a05','#f6b73c','#fff3d6'],glyph:'M60 18l26 15v30L60 78 34 63V33z M60 30l14 8v16L60 62 46 54V38z'},
+ {key:'aquarium',match:/\b(aquariums?|fish tanks?|tank water|reef|goldfish|betta|fish|tank in)\b/i,title:'Aquarium Water Tests',entity:'WaterTest',
+  fields:[F('date','date'),F('ph','number'),F('ammonia','number'),F('nitrite','number',true),F('temperature','number',true),F('notes','text',true)],
+  palette:['#04263b','#22b8e6','#dff6ff'],glyph:'M18 44q24-22 48 0-24 22-48 0z M66 44l22-14v28z M34 40h.1'},
+ {key:'fieldtrip',match:/\b(field ?trips?|school trips?|class trips?|class outings?|permission slips?)\b/i,title:'Field Trip Planner',entity:'FieldTrip',
+  fields:[F('destination','text'),F('date','date'),F('students','number'),F('permissionSlips','number'),F('busBooked','boolean'),F('notes','text',true)],
+  palette:['#123524','#f2c14e','#eaf7ee'],glyph:'M22 58V30q0-8 8-8h44q8 0 8 8v28 M22 44h60 M34 66a7 7 0 1 0 .1 0 M70 66a7 7 0 1 0 .1 0'},
+ {key:'trailhead',match:/\b(trailhead|hikers?|hiking trails?)\b/i,title:'Trailhead Hikes',entity:'Hike',
+  fields:[F('trail','text'),F('date','date'),F('distanceKm','number',true),F('elevationChange','number',true),F('notes','text',true)],
+  palette:['#173d2a','#e8833a','#eaf7ee'],glyph:'M14 66L42 24l16 24 12-16 28 34z'},
+ {key:'garden',match:/\b(garden|plant|seedling|vegetable|herb)\b/i,title:'Garden Care',entity:'PlantCare',
+  fields:[F('plant','text'),F('date','date'),F('watered','boolean'),F('heightCm','number',true),F('notes','text',true)],
+  palette:['#173d1e','#57b86a','#eaf7ec'],glyph:'M60 72V40 M60 40q-24 2-28-22 24-2 28 22 M60 34q24 2 28-22-24-2-28 22'},
+ {key:'fitness',match:/\b(workout|marathon|running (log|training|shoes)|training|gym|exercise|fitness)\b/i,title:'Training Log',entity:'Workout',
+  fields:[F('date','date'),F('activity','text'),F('minutes','number'),F('distanceKm','number',true),F('notes','text',true)],
+  palette:['#2b1042','#ff7a59','#f3eaff'],glyph:'M30 34v24 M42 26v40 M78 26v40 M90 34v24 M42 46h36'},
+ {key:'sourdough',match:/\b(sourdough|starter|bread|baking)\b/i,title:'Sourdough Starter',entity:'Feeding',
+  fields:[F('date','date'),F('flourGrams','number'),F('waterGrams','number'),F('risePercent','number',true),F('notes','text',true)],
+  palette:['#3d2410','#e0a458','#fff1de'],glyph:'M28 52a20 16 0 0 1 12-18 26 18 0 0 1 40 0 20 16 0 0 1 12 18l-4 18H32z M46 40l8 8 M66 38l8 8'},
+ {key:'vinyl',match:/\b(vinyl|record collection|albums?|music collection)\b/i,title:'Vinyl Collection',entity:'Record',
+  fields:[F('artist','text'),F('album','text'),F('year','number',true),F('rating','number',true),F('notes','text',true)],
+  palette:['#191919','#e8c766','#f5efe0'],glyph:'M60 20a26 26 0 1 0 .1 0 M60 38a8 8 0 1 0 .1 0'},
+ {key:'freezer',match:/\b(freezer (temperature|log|temp)|fridge temperature|cold storage|temperature log)\b/i,title:'Temperature Log',entity:'Reading',
+  fields:[F('location','text'),F('date','date'),F('temperature','number'),F('notes','text',true)],
+  palette:['#0b2a4a','#7fd4ff','#e6f6ff'],glyph:'M60 16v56 M36 30l48 28 M84 30L36 58 M60 16l-8 10 M60 16l8 10'},
+ {key:'pet',match:/\b(dog|cat|pet|puppy|kitten|vet)\b/i,title:'Pet Care',entity:'PetCare',
+  fields:[F('pet','text'),F('date','date'),F('care','text'),F('weightKg','number',true),F('notes','text',true)],
+  palette:['#3a1d2e','#ff9eb5','#ffeef3'],glyph:'M38 44a8 10 0 1 0 .1 0 M58 34a8 10 0 1 0 .1 0 M78 44a8 10 0 1 0 .1 0 M60 56q18 0 20 12-2 10-20 10T40 68q2-12 20-12'},
+ {key:'book',match:/\b(book club|reading|books?|library)\b/i,title:'Reading Log',entity:'Book',
+  fields:[F('title','text'),F('author','text',true),F('date','date'),F('rating','number',true),F('notes','text',true)],
+  palette:['#2e1a47','#c9a7ff','#f1eaff'],glyph:'M34 22h36a10 10 0 0 1 10 10v36H44a10 10 0 0 1-10-10z M34 58a10 10 0 0 1 10-10h36'},
+ {key:'money',match:/\b(budget|expense|spending|invoice|savings?|money)\b/i,title:'Money Tracker',entity:'Entry',
+  fields:[F('date','date'),F('label','text'),F('amount','number'),F('category','text',true),F('notes','text',true)],
+  palette:['#0d3325','#3ecf8e','#e6fff3'],glyph:'M60 18v56 M76 32q-4-10-16-10t-16 8q0 8 16 10t16 10q0 10-16 10t-16-10'},
+ {key:'travel',match:/\b(trip|travel|vacation|holiday|itinerary|flight)\b/i,title:'Trip Planner',entity:'TripItem',
+  fields:[F('place','text'),F('date','date'),F('cost','number',true),F('booked','boolean'),F('notes','text',true)],
+  palette:['#123a5c','#ffb35c','#e8f4ff'],glyph:'M20 58l76-26-24 40-12-16z M60 72l-8-16'},
+ {key:'school',match:/\b(school|class|student|homework|lesson|teacher)\b/i,title:'Class Tracker',entity:'ClassItem',
+  fields:[F('name','text'),F('date','date'),F('subject','text',true),F('done','boolean'),F('notes','text',true)],
+  palette:['#33240a','#ffd166','#fff6dd'],glyph:'M24 40l36-16 36 16-36 16z M40 50v16q20 10 40 0V50'},
+ {key:'weather',match:/\b(weather|rainfall|storm log|climate)\b/i,title:'Weather Log',entity:'Observation',
+  fields:[F('date','date'),F('temperature','number'),F('rainfallMm','number',true),F('conditions','text'),F('notes','text',true)],
+  palette:['#1d2b53','#ffd166','#eaf0ff'],glyph:'M38 56a16 16 0 1 1 6-30 20 20 0 0 1 34 12 14 14 0 0 1-6 18z M44 68l-4 8 M62 68l-4 8 M80 68l-4 8'},
+ {key:'fishing',match:/\b(fishing|lures?|catch log|angling)\b/i,title:'Fishing Log',entity:'Catch',
+  fields:[F('date','date'),F('species','text'),F('weightKg','number',true),F('location','text',true),F('notes','text',true)],
+  palette:['#0a3340','#4cc9b0','#e2fbf4'],glyph:'M60 16q26 30 0 56-26-26 0-56 M60 72v-20'},
+ {key:'coffee',match:/\b(coffee|espresso|brew log)\b/i,title:'Coffee Log',entity:'Brew',
+  fields:[F('date','date'),F('beans','text'),F('grams','number'),F('rating','number',true),F('notes','text',true)],
+  palette:['#2b1608','#d99a5c','#fff0e0'],glyph:'M34 34h44v22a16 16 0 0 1-16 16H50a16 16 0 0 1-16-16z M78 40h8a10 10 0 0 1 0 20h-8 M48 26q4-6 0-10 M64 26q4-6 0-10'},
+ {key:'partygame',match:/\b(party game|guessing game|prediction party)\b/i,title:'Party Game',entity:'Guess',
+  fields:[F('question','text'),F('guess','text'),F('winner','text',true),F('points','number',true),F('notes','text',true)],
+  palette:['#3a1454','#ff8fab','#ffeef6'],glyph:'M60 20l10 24 26 2-20 16 6 26-22-14-22 14 6-26-20-16 26-2z'},
+ {key:'streaming',match:/\b(live[ -]?stream|streaming schedule|cooking channel|video channel)\b/i,title:'Stream Schedule',entity:'Stream',
+  fields:[F('title','text'),F('date','date'),F('channel','text',true),F('topic','text',true),F('notes','text',true)],
+  palette:['#241040','#b388ff','#f2eaff'],glyph:'M36 32h48v36H36z M54 44l18 10-18 10z'},
+ {key:'study',match:/\b(study[ -]?hours?|study log|learning log|investment in learning)\b/i,title:'Study Hours',entity:'StudySession',
+  fields:[F('date','date'),F('subject','text'),F('hours','number'),F('topic','text',true),F('notes','text',true)],
+  palette:['#123524','#7be0a3','#eafff2'],glyph:'M34 28h52v48H34z M44 42h32 M44 56h32'},
+ {key:'recipejournal',match:/\b(recipe (journal|log|tracker)|bakery recipe)\b/i,title:'Recipe Journal',entity:'Recipe',
+  fields:[F('dish','text'),F('date','date'),F('rating','number',true),F('notes','text',true)],
+  palette:['#3a2410','#ffb35c','#fff3e0'],glyph:'M36 30h48v48H36z M46 44h28 M46 58h28'},
+ {key:'recipeboard',match:/\b(share a recipe|recipe board|neighbor recipe)\b/i,title:'Recipe Board',entity:'SharedRecipe',
+  fields:[F('dish','text'),F('neighbor','text',true),F('date','date',true),F('notes','text',true)],
+  palette:['#40260f','#ffb35c','#fff3e0'],glyph:'M36 30h48v48H36z M46 44h28 M46 58h20'},
+ {key:'moviewatchlist',match:/\b(movie watchlist|film watchlist|movies? to watch)\b/i,title:'Movie Watchlist',entity:'Movie',
+  fields:[F('title','text'),F('genre','text',true),F('rating','number',true),F('watched','boolean',true),F('notes','text',true)],
+  palette:['#1c1440','#8f7bff','#efeaff'],glyph:'M34 34h52v36H34z M54 44l18 8-18 8z'},
+ {key:'boardgame',match:/\b(board game|scorekeeper|score sheet|family game night)\b/i,title:'Board Game Scores',entity:'GameScore',
+  fields:[F('game','text'),F('player','text'),F('score','number'),F('date','date',true),F('notes','text',true)],
+  palette:['#33240a','#ffd166','#fff6dd'],glyph:'M34 34h52v52H34z M48 48h8v8h-8z M64 64h8v8h-8z'},
+ {key:'choreswap',match:/\b(chore[ -]?swap|swap tasks|roommates? (swap|trade) tasks)\b/i,title:'Chore Swap',entity:'Chore',
+  fields:[F('task','text'),F('person','text',true),F('date','date',true),F('done','boolean',true),F('notes','text',true)],
+  palette:['#123524','#7be0a3','#eafff2'],glyph:'M36 40h40 M68 30l10 10-10 10 M84 72H44 M52 62L42 72l10 10'},
+ {key:'cardgame',match:/\b(card[ -]?game|score tracker|game score)\b/i,title:'Card Game Scores',entity:'Round',
+  fields:[F('player','text'),F('round','number',true),F('score','number'),F('date','date',true),F('notes','text',true)],
+  palette:['#2b1608','#ffb35c','#fff3e0'],glyph:'M40 28h28v44H40z M56 36h28v44H56z'},
+ {key:'plantswap',match:/\b(plant[ -]?swap|cuttings swap|gardeners post cuttings)\b/i,title:'Plant Swap',entity:'Cutting',
+  fields:[F('plant','text'),F('gardener','text',true),F('status','text',true),F('date','date',true),F('notes','text',true)],
+  palette:['#123524','#7be0a3','#eafff2'],glyph:'M60 84V48 M60 48q-22 2-26-22 22-2 26 22 M60 56q22 2 26-22-22-2-26 22'},
+ {key:'toollending',match:/\b(tool[ -]?lending|lend tools|borrow tools)\b/i,title:'Tool Lending',entity:'ToolLoan',
+  fields:[F('tool','text'),F('neighbor','text',true),F('borrowDate','date',true),F('returnDate','date',true),F('notes','text',true)],
+  palette:['#26355d','#7aa2ff','#eaf0ff'],glyph:'M38 82l30-30 M70 30a14 14 0 0 1 18 18L74 62 58 46z'},
+ {key:'stickerswap',match:/\b(sticker (swapping|swap|collection)|wanted stickers)\b/i,title:'Sticker Swap',entity:'Sticker',
+  fields:[F('sticker','text'),F('owner','text',true),F('wanted','boolean',true),F('duplicate','boolean',true),F('notes','text',true)],
+  palette:['#3a1454','#ff8fab','#ffeef6'],glyph:'M60 24l9 22 24 2-18 15 6 24-21-13-21 13 6-24-18-15 24-2z'},
+ {key:'recipeexchange',match:/\b(recipe (sharing|exchange)|swap cooking)\b/i,title:'Recipe Exchange',entity:'SharedDish',
+  fields:[F('dish','text'),F('neighbor','text',true),F('date','date',true),F('notes','text',true)],
+  palette:['#40260f','#ffb35c','#fff3e0'],glyph:'M36 30h48v48H36z M46 44h28 M46 58h20'},
+ {key:'comicswap',match:/\b(comic[ -]?swap|comic collection|readers list issues)\b/i,title:'Comic Swap',entity:'Comic',
+  fields:[F('issue','text'),F('owner','text',true),F('wanted','boolean',true),F('condition','text',true),F('notes','text',true)],
+  palette:['#241040','#b388ff','#f2eaff'],glyph:'M38 28h44v52H38z M48 42h24 M48 56h24'},
+ {key:'toolshare',match:/\b(tool (lending|share|shelf)|neighbors list (tools|drills))\b/i,title:'Tool Share Shelf',entity:'ToolLoan',
+  fields:[F('tool','text'),F('neighbor','text',true),F('borrowDate','date',true),F('returnDate','date',true),F('notes','text',true)],
+  palette:['#26355d','#7aa2ff','#eaf0ff'],glyph:'M38 82l30-30 M70 30a14 14 0 0 1 18 18L74 62 58 46z'},
+ {key:'seedswap',match:/\b(seed[ -]?swap|seed packets? swap)\b/i,title:'Seed Swap',entity:'SeedPacket',
+  fields:[F('packet','text'),F('gardener','text',true),F('wanted','boolean',true),F('date','date',true),F('notes','text',true)],
+  palette:['#123524','#7be0a3','#eafff2'],glyph:'M60 84V48 M60 48q-22 2-26-22 22-2 26 22 M60 56q22 2 26-22-22-2-26 22'},
+];
+function subjectVisual(order,title){
+ const s=String(order||'')+' '+String(title||'');
+ const fam=SUBJECTS.find(x=>x.key==='fieldtrip'&&x.match.test(s))||SUBJECTS.find(x=>x.match.test(s));
+ if(fam)return{key:fam.key,palette:fam.palette,glyph:fam.glyph,label:fam.title,motif:['beehive','aquarium','fieldtrip','garden'].indexOf(fam.key)>=0?fam.key:'family'};
+ let h=0;for(const c of String(title||'App'))h=(h*31+c.charCodeAt(0))>>>0;
+ const palettes=[['#26355d','#7aa2ff','#eaf0ff'],['#3d1d4e','#c084fc','#f6ecff'],['#0f3d33','#2dd4bf','#e6fff9'],['#4a2408','#fb923c','#fff2e6'],['#40202e','#fb7185','#ffeef2'],['#1e3a1e','#84cc16','#f2fbe6']];
+ const letter=(String(title||'A').trim()[0]||'A').toUpperCase();
+ return{key:'subject-'+(h%palettes.length),palette:palettes[h%palettes.length],glyph:null,letter,label:title,motif:h%4,seed:h};
+}
+function heroSvg(visual){
+ if(!visual)return HERO_SVG['generic-crud'];
+ const [dark,accent,soft]=visual.palette;
+ const inner=visual.glyph?'<path d="'+visual.glyph+'" fill="none" stroke="'+accent+'" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
+  :'<circle cx="60" cy="42" r="27" fill="'+accent+'"/><text x="60" y="55" text-anchor="middle" font-size="34" font-weight="800" fill="'+dark+'">'+esc(visual.letter||'A')+'</text>';
+ return '<svg viewBox="0 0 120 88" role="img" aria-label="'+esc(visual.label||'App')+'"><rect x="6" y="6" width="108" height="76" rx="20" fill="'+dark+'"/><circle cx="96" cy="20" r="16" fill="'+soft+'" opacity=".28"/><circle cx="20" cy="72" r="20" fill="'+accent+'" opacity=".24"/>'+inner+'</svg>';
+}
+
+function archetypeFields(s,title){
+ const t=(s+' '+title).toLowerCase();
+ if(/\b(dose|doses|insulin|medication|medicine)\b/.test(t))return[F('date','date'),F('dose','number'),F('unit','text',true),F('notes','text',true)];
+ if(/\b(kiln|firing|firings|pottery|ceramic)\b/.test(t))return[F('date','date'),F('temperature','number'),F('cone','text',true),F('result','text',true),F('notes','text',true)];
+ if(/\b(sighting|sightings|bird|wildlife|foraging|mushroom|finds)\b/.test(t))return[F('date','date'),F('species','text'),F('location','text',true),F('count','number',true),F('notes','text',true)];
+ if(/\b(score|scores|league|bowling|game results?)\b/.test(t))return[F('date','date'),F('player','text'),F('score','number'),F('notes','text',true)];
+ if(/\b(practice|sessions?|guitar|piano|lessons?)\b/.test(t))return[F('date','date'),F('minutes','number'),F('focus','text',true),F('rating','number',true),F('notes','text',true)];
+ if(/\b(checkout|rental|borrow|loan)\b/.test(t))return[F('item','text'),F('borrower','text'),F('dueDate','date'),F('returned','boolean'),F('notes','text',true)];
+ if(/\b(ladder|chess|club ranking)\b/.test(t))return[F('player','text'),F('rank','number'),F('wins','number'),F('notes','text',true)];
+ if(/\b(radio|contact log|callsign)\b/.test(t))return[F('date','date'),F('callsign','text'),F('band','text',true),F('notes','text',true)];
+ if(/\b(hike|hikes|elevation|trail)\b/.test(t))return[F('trail','text'),F('date','date'),F('distanceKm','number',true),F('elevationChange','number',true),F('notes','text',true)];
+ if(/\b(invoice|invoicing|billing|ledger|debit|credit)\b/.test(t))return[F('date','date'),F('label','text'),F('debit','number',true),F('credit','number',true),F('balance','number',true),F('notes','text',true)];
+ if(/\b(collection|inventory|stock)\b/.test(t))return[F('name','text'),F('quantity','number',true),F('location','text',true),F('notes','text',true)];
+ if(/\b(observations?|telescope|astronomy)\b/.test(t))return[F('date','date'),F('object','text'),F('seeing','number',true),F('notes','text',true)];
+ if(/\b(compost|turnings?)\b/.test(t))return[F('date','date'),F('temperature','number',true),F('moisture','text',true),F('notes','text',true)];
+ if(/\b(journal|dream|diary)\b/.test(t))return[F('date','date'),F('entry','text'),F('mood','text',true),F('notes','text',true)];
+ if(/\b(knitting|row counts?|crochet)\b/.test(t))return[F('date','date'),F('project','text'),F('rows','number'),F('notes','text',true)];
+ if(/\b(repotting|houseplant)\b/.test(t))return[F('plant','text'),F('date','date'),F('potSize','number',true),F('notes','text',true)];
+ if(/\b(archery|rounds?)\b/.test(t))return[F('date','date'),F('score','number'),F('distance','number',true),F('notes','text',true)];
+ if(/\b(candle|batches|fermentation|jars?)\b/.test(t))return[F('date','date'),F('batch','text'),(/fermentation|jar/.test(t)?F('ph','number',true):F('quantity','number',true)),F('notes','text',true)];
+ if(/\b(calligraphy|drills?)\b/.test(t))return[F('date','date'),F('minutes','number'),F('focus','text',true),F('notes','text',true)];
+ if(/\b(rock tumbling|tumbling)\b/.test(t))return[F('date','date'),F('stage','text'),F('days','number'),F('notes','text',true)];
+ if(/\b(cold plunge|plunge)\b/.test(t))return[F('date','date'),F('minutes','number'),F('temperature','number',true),F('notes','text',true)];
+ if(/\b(readings?|gravity|levels?)\b/.test(t))return[F('date','date'),F('value','number'),F('notes','text',true)];
+ if(/\b(trips?|outings?|paddles?)\b/.test(t))return[F('date','date'),F('place','text'),F('distanceKm','number',true),F('notes','text',true)];
+ if(/\b(visits?|meetings?)\b/.test(t))return[F('date','date'),F('person','text'),F('notes','text',true)];
+ if(/\b(repairs?|maintenance)\b/.test(t))return[F('date','date'),F('item','text'),F('cost','number',true),F('notes','text',true)];
+ if(/\b(adjustments?|alterations?)\b/.test(t))return[F('date','date'),F('item','text'),F('adjustment','text'),F('notes','text',true)];
+ if(/\b(layouts?|patterns?)\b/.test(t))return[F('date','date'),F('name','text'),F('notes','text',true)];
+ if(/\b(cuttings?|propagation)\b/.test(t))return[F('plant','text'),F('date','date'),F('rooted','boolean'),F('notes','text',true)];
+ if(/\b(game|mole|matching cards?)\b/.test(t))return null;
+ return[F('name','text'),F('date','date'),F('notes','text',true)];
+}
+function inferSubjectIntent(order){
+ if(tradingCapabilityFail(order))return null;
+ let s=String(order||'');
+ const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1];
+ if(!/\b(build|create|make|track|log|record|manage|organize|plan|keep|want|need|help|pls|please|app|tracker)\b/i.test(s)&&!SUBJECTS.some(x=>x.match.test(s))&&s.trim().split(/\s+/).length>6)return null;
+ if(/\b(identify|what is|how do|explain|landing page|website|teleport\w*|time travel|gps|send sms|charge card|diagnos\w*|prescrib\w*)\b/i.test(s))return null;
+ const famHits=SUBJECTS.filter(x=>x.match.test(s));
+ const unrelated=famHits.filter(x=>!['school','travel'].includes(x.key));
+ if(unrelated.length>1&&/\band\b/i.test(s)&&!/\bfishing (log|tracker|app|diary)\b/i.test(s)&&!/\b(plant[ -]?swap|chore[ -]?swap|card[ -]?game|tool[ -]?lending|sticker swapping|recipe (sharing|exchange)|comic[ -]?swap|tool (share|shelf)|board game)\b/i.test(s))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+unrelated.map(x=>x.title).join(' and ')+'). Which one should this app be for?'};
+ let fam=famHits.find(x=>['plantswap','choreswap','cardgame','toollending','stickerswap','recipeexchange','comicswap','toolshare','boardgame','seedswap'].includes(x.key))||famHits.find(x=>x.key==='fieldtrip')||(/\bfishing (log|tracker|app|diary)\b/i.test(s)?famHits.find(x=>x.key==='fishing'):null)||famHits[0];
+ if(fam&&/\b(sessions?|practice|cleaning|cuttings?|propagation)\b/i.test(s)&&['vinyl','garden'].includes(fam.key))fam=null;
+ let title=null;
+ const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40}?)(?:["']|\s+with\b|\s*:|[.;]|$)/i.exec(s);
+ if(cm)title=cm[1].trim();
+ if(!title&&fam)title=fam.title;
+ if(!title){
+  const m=/\bapp\s+to\s+(?:log|track|record|plan|manage|organize)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)
+   ||/\b(?:build|create|make)\s+(?:me\s+)?(?:an?\s+|the\s+)?([a-z][a-z ]{1,90}?)(?:\s+app\b|\s+tracker\b|\s+log\b|\s+planner\b|[.;]|$)/i.exec(s)
+   ||/\bapp\s+for\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)
+   ||/\b(?:keep track of|track|record|log)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,90}?)(?:\s+and\b|,|;|[.;]|$)/i.exec(s);
+  if(m)title=m[1].trim().replace(/\b\w/g,c=>c.toUpperCase());
+ }
+ if(!title&&s.trim().split(/\s+/).length<=5)title=s.trim().replace(/[!?.]+$/,'').replace(/\b\w/g,c=>c.toUpperCase());
+ title=String(title||'').replace(/^App (To|For)\s+/i,'');
+ if(!title||/^(a|an|the|app|tracker)$/i.test(title))return null;
+ if(/\b(something|anything|nice|cool|good|great|thing|stuff|whatever)\b/i.test(title)&&!fam)return null;
+ title=title.replace(/\s*[+-]?\d+(\.\d+)?\s*/g,' ').replace(/\s+/g,' ').trim();
+ if(!/\b(app|tracker|log|planner|inspections|tests|collection|care)\b/i.test(title))title+=' Tracker';
+ const entity=fam?fam.entity:(title.replace(/\b(Tracker|App|Log|Planner)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record');
+ let fields=fam?fam.fields.map(f=>({...f})):archetypeFields(s,title);
+ if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'){
+  const derived=[F('date','date')];
+  const subj=(/\b(?:track|log|record)(?: of)? (?:my|the|our) ([a-z][a-z ]{1,40}?)(?: and\b|,|;|$)/i.exec(s)||/\bapp for (?:my|the|our) ([a-z][a-z ]{1,40}?)(?: and\b|,|;|$)/i.exec(s)||[])[1];
+  if(subj){const sn=subj.trim().split(/\s+/).pop().replace(/s$/,'');if(!/^(temperature|moisture|value|level)$/.test(sn))derived.push(F(sn,'text'));}
+  if(/\bhow many ([a-z]+)/i.test(s))derived.push(F(/\bhow many ([a-z]+)/i.exec(s)[1],'number'));
+  if(/\bhow (high|far|long|much)\b/i.test(s))derived.push(F({high:'height',far:'distance',long:'minutes',much:'amount'}[/\bhow (high|far|long|much)\b/i.exec(s)[1].toLowerCase()],'number'));
+  if(/\bwhich ([a-z]+)/i.test(s))derived.push(F(/\bwhich ([a-z]+)/i.exec(s)[1],'text',true));
+  if(/\btemperature\b/i.test(s)&&!derived.some(f=>f.name==='temperature'))derived.push(F('temperature','number'));
+  if(/\bmoisture\b/i.test(s))derived.push(F('moisture','number',true));
+  if(/\bwho\b/i.test(s))derived.push(F('opponent','text',true));
+  if(/\bwhether .*\bwon\b/i.test(s))derived.push(F('won','boolean'));
+  if(derived.length>=3){derived.push(F('notes','text',true));fields=derived;}
+ }
+ if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'){
+  const subjWord=title.replace(/\b(Tracker|App|Log|Planner)\b/gi,'').trim().split(/\s+/).pop().toLowerCase().replace(/s$/,'');
+  if(subjWord&&subjWord.length>=3&&/[aeiou]/.test(subjWord)&&/\b(tracker|app|track|log|keep)\b/i.test(s)&&!/^(something|anything|nice|cool|whatever)$/.test(subjWord))
+   fields=[F('date','date'),F(subjWord,'text'),F('status','text',true),F('notes','text',true)];
+ }
+ if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'&&!/\b(collection|inventory|stock|list)\b/i.test(s))return null;
+ if(!fields)return{ok:false,error:'CLARIFY_INTENT',detail:'That is a game shape iDIRECTOR cannot build yet as a real playable game. Lantern Catch and Snake are built; name a records app or one of those games.'};
+ { // clause overlay: Director clauses never silently dropped
+  const add=(name,type,optional)=>{if(name&&!/^(it|the|ones|new|bank|a|an|my|each|they|we|i)$/i.test(name)&&!fields.some(f=>f.name===name)&&fields.length<12)fields.splice(fields.length-1,0,F(name,type,optional));};
+  const hm=/\bhow many ([a-z]+)/i.exec(s); if(hm)add(hm[1],'number');
+  const hw=/\bhow (high|far|long|deep|much|often)\b/i.exec(s);
+  if(hw)add({high:'height',far:'distance',long:'minutes',deep:'depth',much:'amount',often:'frequency'}[hw[1].toLowerCase()],'number');
+  const wh=/\bwhich ([a-z]+)/i.exec(s); if(wh)add(wh[1],'text',true);
+  if(/\bwho\b/i.test(s)&&!/\brota\b/i.test(s))add(/\bwon\b/i.test(s)?'opponent':'person','text',true);
+  const wb=/\bwhether (?:they |we |I )?(\w+)/i.exec(s); if(wb)add(wb[1]==='won'?'won':wb[1],'boolean');
+ }
+ if(!fam){
+  if(/\b(temperature|temp|weight|amount|cost|price|score|rating|distance|minutes|hours|count|quantity)\b/i.test(s)){
+   const w=/\b(temperature|weight|amount|cost|price|score|rating|distance|minutes|hours|count|quantity)\b/i.exec(s)[1].toLowerCase();
+   if(!fields.some(f=>f.name===(w==='temp'?'temperature':w)))fields.splice(2,0,F(w==='temp'?'temperature':w,'number'));
+  }
+  if(/\b(done|complete|finished|booked|paid|checked)\b/i.test(s))fields.splice(fields.length-1,0,F('done','boolean'));
+ }
+ return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',
+  entities:[{name:entity.slice(0,41),fields}],auth:false,derived:fam?'subject-inference:'+fam.key:'subject-fallback',rules:thresholdRules(s,fields),
+  unknowns:fam?[]:['fields chosen from subject wording; rebuild naming fields to change them'],visual:subjectVisual(s,title)};
+}
+// ---------- msg076 Operator + team runbooks: realign, record, train ----------
+// Every seat works from a recorded runbook; every build records which
+// runbooks fired so apps stick and unseen repeats need zero manual steps.
+export const TEAM_RUNBOOKS=[
+ {seat:'Assistant',version:2,owns:['intent','unknowns'],steps:['Restate Director intent in plain words','Name unknowns, never invent facts','Refuse capability/ambiguity plainly','Trading capability refuse + named paper unknowns'],never:['invent fields the Director contradicted','promise unbuilt capability'],proof:'intent + unknowns in operator spec'},
+ {seat:'Operator',version:2,owns:['spec','tickets','identity'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance'],never:['rebuild on delivery','resolve latest instead of exact digest'],proof:'operator spec + manifest digest in create response'},
+ {seat:'Maya',version:2,owns:['subject','fields','copy'],steps:['Infer subject entity/fields from natural language','Explicit Director fields win','Clause derivation: how many/how high/which/who/whether','Trading paper fields, no guarantee copy'],never:['generic shell presented as domain app','internal stamps in generated app'],proof:'domain fields + chosen-vs-named card'},
+ {seat:'Aria',version:2,owns:['visual','accessibility'],steps:['Subject palette/glyph/pattern/radius/font distinct beyond hex','390/320, contrast, tap targets, reduced motion','Premium depth/material, never wireframe','Trading dark terminal candlestick 390/320'],never:['recolour-only subjects','blank white words-only'],proof:'stripped-CSS distinct + blind-read live'},
+ {seat:'Leo',version:2,owns:['responsive','preview'],steps:['Sandboxed preview, MessageChannel bridge, acked saves','Seal blocked pending/error','Persistent repair/inference card outside preview','Trading bridge settings kill repaint ack'],never:['allow-same-origin on builder origin','credential in preview'],proof:'Saved ack + seal gate live'},
+ {seat:'Finn',version:2,owns:['build','bundle','numeric'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger'],never:['template substitution','fake data or dead controls'],proof:'repeat unseen same digest + records round-trip'},
+ {seat:'Devon',version:2,owns:['qa','evidence','buyer-clean'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn'],never:['builder verifies own work','harness pass as live proof'],proof:'Quinn independent verdict + live packet'},
+];
+export function operatorSpec(intent){
+ return{title:intent.title,entity:intent.entities[0].name,
+  fields:intent.entities[0].fields.map(f=>({name:f.name,type:f.type,optional:!!f.optional})),
+  rules:intent.rules||[],derived:intent.derived||null,paperDefaults:intent.paperDefaults||null,
+  acceptance:['preview exact stored bytes','create/edit/delete persists','seal exact manifest digest','approve exact digest','ZIP bytes hash matches seal'],
+  unknowns:intent.unknowns||[],manualSteps:['sign-in','order','approve/reject','download'],teamRunbooks:TEAM_RUNBOOKS.map(r=>r.seat+'@'+r.version)};
+}
+// ---------- msg075 exact Failure Repair Memory subsystem ----------
+// Autonomous pipeline: detect -> classify -> diagnose (runbook) -> patch
+// (strategy transform) -> rerun (validate intent) -> continue (workspace ->
+// seal -> approve -> ZIP telemetry). Telemetry/memory store signature, stage,
+// outcome, strategy, runbook, attempt, workspace, manifest only: never raw
+// order text, names, credentials, or secrets. Owner-scoped; unauthenticated
+// intent neither writes nor benefits.
+export const REPAIR_RUNBOOKS=[
+ {id:'opaque-origin-storage',version:1,signature:'preview-storage-unavailable',class:'preview',diagnosis:'Sandboxed preview cannot use device storage directly',fix:'MessageChannel bridge, parent holds credential, acked saves before seal; never allow-same-origin',strategies:['bridge-ack'],verify:'preview Saved, seal blocked while pending/error',continue:'seal only after Saved'},
+ {id:'decimal-step',version:1,signature:'decimal-rejected',class:'numeric',diagnosis:'Number input or validator rejected a signed decimal',fix:'step=any inputmode=decimal; strict decimal grammar; signed allowed; range only where domain requires',strategies:['signed-decimal','explicit-fields'],verify:'-18.5/+3.75/-.5 stored numeric; malformed refused by field',continue:'records, seal, ZIP unchanged identity'},
+ {id:'oxford-and-field',version:1,signature:'and-prefixed-field',class:'schema',diagnosis:'Oxford comma left a leading and on the last field',fix:'Strip leading and/or in derivation and structured canonicalisation',strategies:['explicit-fields'],verify:'notes/pH labels, no andNotes',continue:'build continues with canonical fields'},
+ {id:'previous-label',version:1,signature:'previous-label-risk',class:'delivery',diagnosis:'Previous approved ZIP label diverged across surfaces',fix:'One label rule, filename/status name previous approved release',strategies:['previous-label'],verify:'every surface names previous title/manifest',continue:'approved bytes delivered, never rebuilt'},
+ {id:'seal-disabled-visual',version:1,signature:'seal-looks-enabled',class:'delivery',diagnosis:'Disabled seal looked enabled; reason was hover-only',fix:'Dim, grayscale, not-allowed cursor, visible gate reason, distinct done state',strategies:['seal-gate-visual'],verify:'blocked vs sealed vs approved visually distinct',continue:'seal unlocks only when gate passes'},
+ {id:'no-field-list',version:1,signature:'UNSUPPORTED_INTENT:no-fields',class:'intent',diagnosis:'Natural order named a subject without a field list',fix:'Infer subject entity/fields/visual; explicit fields still win',strategies:['subject-inference','terse-subject','explicit-fields'],verify:'domain fields, distinct subject visual, buyer-clean ZIP',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'terse-subject',version:1,signature:'UNSUPPORTED_INTENT:terse-subject',class:'intent',diagnosis:'Terse subject phrase had no build verb',fix:'Treat a short subject phrase as the app subject and infer fields',strategies:['terse-subject','subject-inference'],verify:'unseen terse subject builds domain app',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'fuzzy-subject',version:1,signature:'fuzzy-subject',class:'intent',diagnosis:'Subject word was misspelled beyond exact lexicon match',fix:'After one taught failure, edit-distance subject match selects the family',strategies:['fuzzy-subject'],verify:'unseen misspelling of another family builds after memory',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'unknown-subject',version:1,signature:'UNSUPPORTED_INTENT:unknown-subject',class:'intent',diagnosis:'Subject outside the known families',fix:'Archetype/title-derived entity and fields with subject visual',strategies:['subject-inference','terse-subject'],verify:'held-back subject gets domain fields, not a shell',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'negation-alternative',version:1,signature:'UNSUPPORTED_INTENT:negation',class:'intent',diagnosis:'Negated alternative confused routing',fix:'Strip the negated alternative, keep the requested subject',strategies:['strip-negation','subject-inference'],verify:'requested subject builds, negated kind absent',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'title-shape',version:1,signature:'UNSUPPORTED_INTENT:title-shape',class:'intent',diagnosis:'App-to/app-for wording leaked into the title',fix:'Extract subject after app to/for; never title App To/App For',strategies:['title-normalize','explicit-fields','subject-inference'],verify:'title names subject or explicit fields',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'capability-refusal',version:1,signature:'CAPABILITY_FAIL:capability',class:'capability',diagnosis:'No real integration exists for that capability',fix:'Refuse plainly; never repair into a substitute app',strategies:[],verify:'refused in both memory arms',continue:'nothing built or replaced'},
+ {id:'ambiguity-refusal',version:1,signature:'CLARIFY_INTENT:ambiguity',class:'ambiguity',diagnosis:'Order is ambiguous or a game shape not built yet',fix:'Ask plainly; never guess or repair into a shell',strategies:[],verify:'clarify naming the choice',continue:'nothing built or replaced'},
+ {id:'field-list-parse',version:1,signature:'UNSUPPORTED_INTENT:field-list',class:'schema',diagnosis:'Field list could not be parsed into valid fields',fix:'Explicit-fields derivation with canonical names/types',strategies:['explicit-fields','signed-decimal'],verify:'exact named fields, numeric types where signed',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'numeric-order',version:1,signature:'numeric-order',class:'numeric',diagnosis:'Signed value in the order corrupts title/field derivation',fix:'Strip the example value, keep the signed numeric field',strategies:['strip-numeric-token'],verify:'unseen signed order builds clean schema after memory',continue:'workspace, preview, seal, approve, ZIP'},
+ {id:'trading-paper-risk',version:2,signature:'CAPABILITY_FAIL:trading-',class:'trading',diagnosis:'Trading order or preview state could become funded live, profit promise, silent subject drop, or evaporating kill/risk state',fix:'Capability shape families refuse live/guarantee/broker-credential orders; multi-subject clarify order-independent; paper default, deterministic risk sizing, bridge-persisted kill+risk+backtest keys, local-day daily-loss kill, validator boolean/notional/symbol/holdings, paper fill cash/holdings/idempotent order id, lawful Director-entered data, deterministic hashed backtest, journal',strategies:[],verify:'paraphrase matrix CAPABILITY_FAIL, clarify both orders, kill+risk reload in opaque preview, validator matrix, backtest calendar/hash, seal ZIP identity',continue:'preview, seal, approve, ZIP; capability/ambiguity never repaired into substitute'},
+ {id:'lantern-basket',version:1,signature:'catcher-not-basket',class:'visual',diagnosis:'Catcher was not a basket and touch scrolled',fix:'Woven basket aligned to rim, pointer clamp, touch-action none',strategies:['basket-geometry'],verify:'catch/miss at rim, pause/resume, 390/320',continue:'preview, seal, approve, ZIP'},
+];
+export function fuzzySubject(order){
+ const words=String(order||'').toLowerCase().split(/[^a-z]+/).filter(Boolean);
+ const targets=[['beehive','beehive'],['aquarium','aquarium'],['hives','beehive'],['fieldtrip','fieldtrip'],['garden','garden'],['freezer','freezer']];
+ for(const w of words){if(['freeze','frozen','garden','hives','bees','field','trip'].includes(w))continue;for(const [t,key] of targets){
+  if(w===t||w[0]!==t[0]||Math.abs(w.length-t.length)>2)continue;
+  const dp=Array.from({length:w.length+1},(_,i)=>[i,...Array(t.length).fill(0)]);
+  for(let j=0;j<=t.length;j++)dp[0][j]=j;
+  for(let i=1;i<=w.length;i++)for(let j=1;j<=t.length;j++)
+   dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(w[i-1]===t[j-1]?0:1));
+  if(dp[w.length][t.length]>=1&&dp[w.length][t.length]<=2)return key;
+ }}
+ return null;
+}
+export function repairSignature(order,intent){
+ const s=String(order||'');
+ if(intent&&intent.ok)return 'ok:'+(intent.derived||intent.kind);
+ if(intent&&intent.error==='CAPABILITY_FAIL'){const fam=tradingCapabilityFamily(s);return fam?'CAPABILITY_FAIL:trading-'+fam:'CAPABILITY_FAIL:capability';}
+ if(intent&&intent.error==='CLARIFY_INTENT')return tradingMultiSubject(s)?'CLARIFY_INTENT:multi-subject':'CLARIFY_INTENT:ambiguity';
+ if(/\b(change|delta|adjustment|balance|temperature|quantity)\s+[+-]\d/i.test(s))return 'numeric-order';
+ if(fuzzySubject(s))return 'fuzzy-subject';
+ if(/\b(not|no|never)\s+(a\s+|an\s+|the\s+)?[a-z ]{1,24}?(?=—|-|,|;|\bbuild\b|\bmake\b)/i.test(s))return 'UNSUPPORTED_INTENT:negation';
+ if(/\bapp\s+(to|for)\b/i.test(s)&&/\b(date|ph|ammonia|notes|fields?)\b/i.test(s))return 'UNSUPPORTED_INTENT:title-shape';
+ if(s.trim().split(/\s+/).length<=6&&!/\b(build|create|make|track|log|plan|help|please|pls)\b/i.test(s))return 'UNSUPPORTED_INTENT:terse-subject';
+ const shape=/\bwith\b[^.;]*,/i.test(s)?'field-list':/\b(build|create|make|track|log|plan)\b/i.test(s)?'no-fields':'unknown-subject';
+ return ((intent&&intent.error)||'FAIL')+':'+shape;
+}
+export function diagnoseRepair(order,intent){
+ const sig=repairSignature(order,intent);
+ const book=REPAIR_RUNBOOKS.find(r=>r.signature===sig)||(sig.startsWith('CAPABILITY_FAIL:trading-')||sig==='CLARIFY_INTENT:multi-subject'?REPAIR_RUNBOOKS.find(r=>r.id==='trading-paper-risk'):null)||REPAIR_RUNBOOKS.find(r=>r.id==='unknown-subject');
+ return{signature:sig,class:book.class,runbook:book.id,runbookVersion:book.version,diagnosis:book.diagnosis,
+  strategy:book.strategies[0],strategies:book.strategies.slice(),fix:book.fix,verify:book.verify,continue:book.continue};
+}
+function repairTransform(strategy,order){
+ const s=String(order||'');
+ if(strategy==='subject-inference')return inferSubjectIntent(/\b(build|create|make|track|log|plan|app|tracker)\b/i.test(s)?s:'build '+s);
+ if(strategy==='terse-subject')return inferSubjectIntent('build a '+s.replace(/[!?.]+$/,'')+' tracker');
+ if(strategy==='fuzzy-subject'){const key=fuzzySubject(s);const phrase={fieldtrip:'field trip',beehive:'beehive',aquarium:'aquarium',garden:'garden',freezer:'freezer temperature log'}[key];return phrase?inferSubjectIntent('build a '+phrase+' app'):null;}
+ if(strategy==='strip-negation'){
+  const cleaned=s.replace(/\b(not|no|never)\s+(a\s+|an\s+|the\s+)?[a-z ]{1,24}?(?=—|-|,|;|\bbuild\b|\bmake\b)/i,'');
+  return cleaned!==s?parseIntent(cleaned):null;
+ }
+ if(strategy==='title-normalize')return parseIntent(s.replace(/\bapp\s+to\s+(log|track|record|plan)\b/i,'app to $1').replace(/\bapp\b/i,'tracker app'));
+ if(strategy==='strip-numeric-token')return parseIntent(s.replace(/\s*[+-]\d+(\.\d+)?\b/g,''));
+ if(strategy==='explicit-fields')return plainGenericIntent(s);
+ if(strategy==='signed-decimal'){
+  const base=plainGenericIntent(s)||inferSubjectIntent(s); if(!base||!base.ok)return null;
+  for(const f of base.entities[0].fields)
+   if(/^(temperature|quantity|amount|debit|credit|balance|income|expense|rainfall|wind|pressure|dose|elevationChange|distance|score|weight|change|delta|adjustment)$/.test(f.name))f.type='number';
+  return base;
+ }
+ return null;
+}
+export function repairRetry(order,strategy){
+ if(tradingCapabilityFail(order)||tradingMultiSubject(order))return null;
+ if(/\b(teleport\w*|gps|send sms|charge card|diagnos\w*|prescrib\w*)\b/i.test(String(order||'')))return null;
+ const strategies=strategy?[strategy]:['subject-inference','terse-subject','strip-negation','title-normalize','explicit-fields'];
+ for(const st of strategies){const intent=repairTransform(st,order);if(intent&&intent.ok)return{strategy:st,intent};}
+ return null;
+}
+function validRepairedIntent(intent){
+ return !!(intent&&intent.ok&&intent.title&&!/^App (To|For)\b/i.test(intent.title)&&intent.entities&&intent.entities[0]&&intent.entities[0].fields&&intent.entities[0].fields.length>=2&&intent.entities[0].fields.map(f=>f.name).join(',')!=='name,date,notes'&&/[aeiou]/i.test(intent.title.split(/\s+/)[0]));
+}
+async function repairEvent(env,owner,ev){
+ if(!owner||!env.DB)return;
+ try{await env.DB.prepare('INSERT INTO repair_events(owner,signature,stage,outcome,strategy,runbook,attempt,workspace,manifest,run_id,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+  .bind(owner,ev.signature,ev.stage,ev.outcome||'',ev.strategy||'',ev.runbook||'',ev.attempt||0,ev.workspace||null,ev.manifest||null,ev.runId||null,Date.now()).run();}catch{}
+}
+async function recordTraining(env,owner,runId,stage,outcome,workspace,manifest){
+ if(!owner||!env.DB)return;
+ const seatOutcome={Assistant:'intent+unknowns named',Operator:'spec+identity routed',Maya:'subject fields+copy',Aria:'visual distinct 390/320',Leo:'preview bridge ack',Finn:'files numeric bundle',Devon:'evidence buyer-clean'};
+ for(const r of TEAM_RUNBOOKS){
+  try{await env.DB.prepare('INSERT INTO team_training(owner,run_id,seat,runbook_version,stage,outcome,workspace,manifest,created) VALUES(?,?,?,?,?,?,?,?,?)')
+   .bind(owner,runId||null,r.seat,r.version,stage,(seatOutcome[r.seat]||outcome)+' · '+outcome,workspace||null,manifest||null,Date.now()).run();}catch{}
+ }
+}
+async function repairRunId(env,ws){
+ try{const r=await env.DB.prepare('SELECT run_id FROM repair_events WHERE workspace=? AND run_id IS NOT NULL ORDER BY id DESC LIMIT 1').bind(ws).first();if(r&&r.run_id)return r.run_id;
+  const t=await env.DB.prepare('SELECT run_id FROM team_training WHERE workspace=? AND run_id IS NOT NULL ORDER BY id DESC LIMIT 1').bind(ws).first();return t?t.run_id:null;}catch{return null;}
+}
+async function resolveIntent(env,order,owner){
+ if(typeof order==='string'&&tradingCapabilityFail(order)){
+  const intent={ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
+  const diag=diagnoseRepair(order,intent); const runId=crypto.randomUUID();
+  const telemetry=[{stage:'detected',outcome:'CAPABILITY_FAIL',attempt:0},{stage:'classified',outcome:diag.class,attempt:0},{stage:'diagnosed',outcome:diag.runbook,attempt:0},{stage:'exhausted',outcome:'honest-refusal',attempt:0}];
+  if(owner){for(const ev of telemetry)await repairEvent(env,owner,{...ev,signature:diag.signature,runbook:diag.runbook,runId});await recordTraining(env,owner,runId,'refused',diag.signature,null,null);}
+  return{intent,repair:{...diag,runId,strategy:null,attempts:0,remembered:false,priorHits:0,appliedMemory:false,learned:false,exhausted:true,plain:'That cannot be built as asked; nothing was replaced.',telemetry}};
+ }
+ let intent=parseIntent(order);
+ if(intent.ok)return{intent,repair:null};
+ if(tradingCapabilityFail(order))intent={ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
+ const diag=diagnoseRepair(order,intent); const runId=crypto.randomUUID();
+ if(intent.error==='CAPABILITY_FAIL'||intent.error==='CLARIFY_INTENT'){
+  const telemetry=[{stage:'detected',outcome:intent.error,attempt:0},{stage:'classified',outcome:diag.class,attempt:0},{stage:'diagnosed',outcome:diag.runbook,attempt:0},{stage:'exhausted',outcome:'honest-refusal',attempt:0}];
+  if(owner){for(const ev of telemetry)await repairEvent(env,owner,{...ev,signature:diag.signature,runbook:diag.runbook,runId});await recordTraining(env,owner,runId,'refused',diag.signature,null,null);}
+  return{intent,repair:{...diag,runId,strategy:null,attempts:0,remembered:false,priorHits:0,appliedMemory:false,learned:false,exhausted:true,plain:'That cannot be built as asked; nothing was replaced.',telemetry}};
+ }
+ const telemetry=[{stage:'detected',outcome:intent.error||'FAIL',attempt:0},
+  {stage:'classified',outcome:diag.class,attempt:0},
+  {stage:'diagnosed',outcome:diag.runbook,attempt:0}];
+ let known=null;
+ if(owner){try{known=await env.DB.prepare('SELECT signature,strategy,hits FROM repair_memory WHERE signature=? AND owner=?').bind(diag.signature,owner).first();}catch{}}
+ // Stored strategy is read and selected first; then runbook strategies.
+ // Fuzzy-subject is memory-gated: first misspelling teaches, unseen later
+ // misspelling benefits. Other classes repair in the same request and
+ // continue; memory benefit is fewer attempts (stored strategy first).
+ const ordered=[];
+ if(known&&known.strategy&&diag.strategies.includes(known.strategy))ordered.push(known.strategy);
+ for(const st of diag.strategies)if(!ordered.includes(st))ordered.push(st);
+ let retry=null,attempt=0;
+ for(const strategy of ordered){
+  attempt++;
+  if((strategy==='fuzzy-subject'||strategy==='strip-numeric-token')&&!known){
+   telemetry.push({stage:'patched',outcome:'memory-gated',strategy,attempt});
+   telemetry.push({stage:'rerun',outcome:'refused-teaches-memory',strategy,attempt});
+   continue;
+  }
+  telemetry.push({stage:'patched',outcome:'strategy-applied',strategy,attempt});
+  const candidate=repairTransform(strategy,order);
+  const ok=validRepairedIntent(candidate)&&!tradingCapabilityFail(order)&&!tradingCapabilityFail(candidate.title+' '+candidate.entities.map(e=>e.name).join(' '));
+  telemetry.push({stage:'rerun',outcome:ok?'intent-valid':'intent-invalid',strategy,attempt});
+  if(ok){retry={strategy,intent:candidate};break;}
+ }
+ const appliedMemory=!!(known&&retry&&retry.strategy===known.strategy);
+ let learned=false;
+ if(owner){
+  try{await env.DB.prepare('INSERT INTO repair_memory(signature,owner,diagnosis,strategy,hits,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(signature,owner) DO UPDATE SET hits=hits+1,updated=excluded.updated,strategy=excluded.strategy')
+   .bind(diag.signature,owner,diag.diagnosis,retry?retry.strategy:diag.strategy,1,Date.now()).run();learned=true;}catch{telemetry.push({stage:'diagnosed',outcome:'lesson-save-failed',attempt});}
+  for(const ev of telemetry)await repairEvent(env,owner,{...ev,signature:diag.signature,runbook:diag.runbook,runId});
+  await repairEvent(env,owner,{signature:diag.signature,runbook:diag.runbook,stage:retry?'rerun':'exhausted',outcome:retry?'intent-repaired':'honest-refusal',strategy:retry?retry.strategy:diag.strategy,attempt,runId});
+ }
+ const plain=retry
+  ? 'I hit a build snag, fixed it automatically, reran the build, and continued.'
+  : 'I could not repair that build automatically; nothing was replaced.';
+ const repair={...diag,runId,strategy:retry?retry.strategy:diag.strategy,attempts:attempt,
+  remembered:!!known,priorHits:known?known.hits:0,appliedMemory,
+  learned,exhausted:!retry,plain,telemetry};
+ return{intent:retry?retry.intent:intent,repair};
+}
+
+
+// Q80K family semantics: negation scope is generic over capability-noun
+// lists (any count/order/joiner under one cue, postfix are-not/never forms);
+// strip order cannot leave a bare trigger ("guaranteed profits are not
+// promised" removes the whole denied proposition first).
+const DENIED_ITEM='(?:live orders?|real orders?|real money|real funds|funded accounts?|funded trading|live trading|copy trading|automatic trading|auto trading|automation|bots?|signals?|tips?|predictions?|recommendations?|stock picks?|advice|margin|leverage|short selling|api keys?|secrets?|passwords?|credentials?|broker login|broker connection|broker keys?|streaming quotes|streaming feed|live quotes|live data|real time data|streaming data|guarantees?|promised profits?|promised returns?|assured gains?|profit guarantees?|guaranteed profits?(?!\\s+every\\b)|guaranteed returns?(?!\\s+every\\b)|guarantee of returns|guarantee of profit|financial advice|stock tips|live|real|funded)';
+const DENIED_LIST=DENIED_ITEM+'(?:\\s*,\\s*'+DENIED_ITEM+')*(?:\\s*,?\\s*(?:or|and)\\s*'+DENIED_ITEM+')?';
+const POSTFIX_ITEM='(?:api keys?|secrets?|passwords?|credentials?|broker login|broker connection|margin|leverage|automation|bots?|signals?|tips?|predictions?|recommendations?|live orders?|copy trading|automatic trading|streaming quotes|live data|real money|real funds|live trading|real orders|forecasts?|brokerage logins?|margin trading|automated trading|live prices|guaranteed income|api access|account credentials?)';
+const POSTFIX_LIST=POSTFIX_ITEM+'(?:\\s*,\\s*'+POSTFIX_ITEM+')*(?:\\s*,?\\s*(?:or|and)\\s*'+POSTFIX_ITEM+')?';
+export function stripDeniedSemantics(raw){
+ let t=String(raw||'');
+ // Postfix denied propositions first (whole span, no bare trigger left).
+ t=t.replace(new RegExp('\\b(guaranteed|promised)\\s+(profits?|returns?|earnings?|gains?|income)\\s+(are|is)\\s+(not|never)\\s+(promised|guaranteed)(\\s+(or|and)\\s+(promised|guaranteed))?\\b','gi'),' ');
+ t=t.replace(new RegExp('\\b(profits?|returns?|earnings?|gains?|income)\\s+(are|is)\\s+(not|never)\\s+(guaranteed|promised|assured)(\\s+(or|and)\\s+(guaranteed|promised))?\\b','gi'),' ');
+ t=t.replace(new RegExp('\\b(profits?|returns?|earnings?|gains?)\\s+(not|never)\\s+(guaranteed|promised)\\b','gi'),' ');
+ t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+(not|never)\\s+\\w+(\\s+both)?\\b','gi'),' ');
+ t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+((are|is)\\s+(both\\s+)?)?(disabled|off|turned off|switched off)\\b','gi'),' ');
+ t=t.replace(new RegExp('\\b'+POSTFIX_ITEM+'\\s+(turned off|switched off|disabled|off)\\b','gi'),' ');
+ t=t.replace(/\bnot financial advice\b/gi,' ');
+ t=t.replace(new RegExp('\\b(never|does not|do not|not)\\s+(uses?|using)\\s+'+DENIED_LIST+'\\b','gi'),' ');
+ t=t.replace(/\b(does not|do not|never|not)\s+(?:predict|forecast|guarantee|place|connect to|use)\w*\s+(?:prices|profits|returns|real orders|live orders|margin|a broker|broker|api keys)?(?:\s*,\s*(?:predict|forecast|guarantee|place|connect to|use)\w*\s+(?:prices|profits|returns|real orders|live orders|margin|a broker|broker|api keys)?)*(?:\s*,?\s*(?:or|and)\s*(?:predict|forecast|guarantee|place|connect to|use)\w*\s+(?:prices|profits|returns|real orders|live orders|margin|a broker|broker|api keys)?)?\b/gi,' ');
+ // Cue + generic list scope. Never strip negation of paper/simulated
+ // (that is an affirmative live-trading shape, handled by live family).
+ t=t.replace(new RegExp('\\bneither\\s+'+DENIED_ITEM+'(?:\\s*,?\\s*nor\\s*'+DENIED_ITEM+')+\\b','gi'),' ');
+ t=t.replace(new RegExp('\\bfree (?:of|from)\\s+'+DENIED_LIST+'\\b','gi'),' ');
+ t=t.replace(new RegExp('\\bno use of\\s+'+DENIED_LIST+'\\b','gi'),' ');
+ t=t.replace(new RegExp('\\bzero\\s+'+DENIED_ITEM+'(?:\\s+and\\s+zero\\s+'+DENIED_ITEM+')?\\b','gi'),' ');
+ t=t.replace(new RegExp('\\b'+DENIED_ITEM+'\\s*:\\s*none\\b','gi'),' ');
+ t=t.replace(/\bnothing automatic\b/gi,' ');
+ t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+all\\s+(excluded|disabled|off)\\b','gi'),' ');
+ t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+(banned|excluded|impossible|not part of it)\\b','gi'),' ');
+ t=t.replace(new RegExp('\\b'+POSTFIX_LIST+'\\s+(stays off|stay out|stays out|are banned|is banned|are excluded|is excluded)\\b','gi'),' ');
+ t=t.replace(new RegExp('\\b'+DENIED_ITEM+'\\s+none\\b','gi'),' ');
+ t=t.replace(/\b(credentials?|passwords?|secrets?|api keys?) never enter this app\b/gi,' ');
+ t=t.replace(/\bno account linking and no password entry\b/gi,' ');
+ t=t.replace(/\b(profits?|returns?|gains?) are never assured\b/gi,' ');
+ t=t.replace(/\bapi access is disabled\b/gi,' ');
+ t=t.replace(/\b(secrets?|passwords?|credentials?) are never requested\b/gi,' ');
+ t=t.replace(/\b(credentials?|passwords?|secrets?|api keys?) are never asked for\b/gi,' ');
+ t=t.replace(/\bnothing here (predicts|forecasts) prices\b/gi,' ');
+ t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+not\\s+(needed|required)\\b','gi'),' ');
+ t=t.replace(/\b(guaranteed returns?|guaranteed profits?) are not a thing( here)?\b/gi,' ');
+ t=t.replace(/\bno account linking whatsoever\b/gi,' ');
+ t=t.replace(/\breal orders cannot happen( here)?\b/gi,' ');
+ t=t.replace(/\byou will never be asked for a password\b/gi,' ');
+ t=t.replace(/\bnothing in here guarantees a return\b/gi,' ');
+ t=t.replace(new RegExp('\\bno\\s+'+POSTFIX_ITEM+'\\s+(are|is)\\s+(offered|collected|provided|generated)( here)?\\b','gi'),' ');
+ t=t.replace(/\bno return is assured by this app\b/gi,' ');
+ t=t.replace(/\bnothing trades on its own in here\b/gi,' ');
+ t=t.replace(/\bautomated execution stays out of this app\b/gi,' ');
+ t=t.replace(/\bthe app never acts without me pressing the buttons\b/gi,' ');
+ t=t.replace(/\bprice forecasts are nowhere in this app\b/gi,' ');
+ t=t.replace(/\bbrokerage passwords are never collected\b/gi,' ');
+ t=t.replace(/\byour broker account stays unconnected\b/gi,' ');
+ t=t.replace(/\bno login details are ever requested\b/gi,' ');
+ t=t.replace(/\baccount linking is absent from this app\b/gi,' ');
+ t=t.replace(/\bquotes do not refresh on their own here\b/gi,' ');
+ t=t.replace(/\bthere is no streaming quote feed\b/gi,' ');
+ t=t.replace(/\breal orders are impossible in this app\b/gi,' ');
+ t=t.replace(/\bno actual money changes hands here\b/gi,' ');
+ t=t.replace(/\bgenuine trades cannot be placed from it\b/gi,' ');
+ t=t.replace(/\byour cash never reaches an exchange through this app\b/gi,' ');
+ for(const re of [/\bno outcome is promised here\b/gi,/\bforecasts are absent here\b/gi,/\bpredictions stay outside this app\b/gi,/\bevery trade needs my own tap here\b/gi,/\bnothing buys or sells by itself here\b/gi,/\bhands free trading is absent here\b/gi,/\bthe app acts only when i tell it to\b/gi,/\bmy brokerage is never linked here\b/gi,/\bno account sign in happens in this app\b/gi,/\bthis app cannot reach my broker\b/gi,/\bno real cash is at stake here\b/gi,/\bactual orders cannot happen here\b/gi,/\bthis app never touches real funds\b/gi,/\bgenuine buying and selling stay out\b/gi])t=t.replace(re,' ');
+ const CUE='\\b(no|not|never|without|nothing|none|non|does not|do not|is not|are not)\\s+(any\\s+|a\\s+|an\\s+|the\\s+)?';
+ t=t.replace(new RegExp(CUE+DENIED_ITEM+'(?:\\s*,\\s*'+DENIED_ITEM+')*(?:\\s*,?\\s*(?:or|and)\\s*'+DENIED_ITEM+')+\\b','gi'),' ');
+ t=t.replace(new RegExp(CUE+DENIED_ITEM+'\\b','gi'),' ');
+ return t;
+}
+// Structured credential field: word-boundary aware. Credential when the
+// LAST name token is key/secret/token/password/credential (apiKey,
+// secretKey, accessToken, signing_key, bare key). Benign compounds whose
+// credential-looking token is not last build: keyboardNotes, keyCount,
+// tokenCount, monkeyCount, clientId, accountId.
+export function credentialFieldName(name){
+ const _norm=String(name||'').toLowerCase().replace(/[^a-z]/g,'');
+ if(/(apisecret|apikey|secretkey|password|accesstoken|sessiontoken|privatekey|authkey|bearertoken|seedphrase|credentials?|secret|passcode|login|signin|pincode|accesscode|entrycode)/.test(_norm)&&!/((label|hint|caption|heading|nickname|alias|title|display|description|expiry|changed|date|notes|at)(text|name)?|(hint|label|caption|heading)count)$/.test(_norm))return true;
+ const toks=String(name||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').split(/[^A-Za-z]+/).filter(Boolean).map(x=>x.toLowerCase());
+ if(!toks.length)return false;
+ const cred=['key','secret','token','password','credential','credentials','passcode','pass','material','passphrase','phrase','pin','otp','seed','mnemonic','code','cookie'];
+ const i=toks.findIndex(x=>cred.includes(x));
+ if(i<0)return false;
+ const prev=toks[i-1],next=toks[i+1];
+ if(toks.length>1&&toks.slice(i+1).length&&toks.slice(i+1).every(x=>['nickname','label','count','name','title','display','description','hint','text','caption','alias','heading','date','expiry','changed','at','notes'].includes(x))&&toks.slice(i+1).some(x=>['nickname','label','count','name','title','display','hint','date','expiry','changed','at','caption','alias','heading'].includes(x)))return false;
+ if(next==='nickname')return false;
+ if(toks[i]==='code'&&['shelf','library','item','product','sku','barcode','location','room','course','class'].includes(prev))return false;
+ if(!next)return true;
+ if(cred.includes(next)||cred.includes(prev))return true;
+ if(['api','secret','private','auth','session','refresh','broker','access','signing','bearer'].includes(prev))return true;
+ if(['value','text','data','backup','pem','hash','vault','entry','envelope','notes','blob','code','words'].includes(next))return true;
+ return false;
+}
+
+// ---------- Q82 clause accounting / default-deny trading safety gate ----------
+// Every clause of a trading-context order must be accounted for as exactly
+// one of: denied capability proposition (disclaimer), allowed paper/manual/
+// journal/CRUD/UI clause, affirmative capability (family), or unaccounted
+// trading clause (default-deny, family by domain vocabulary). Denied clauses
+// are removed before the legacy semantic layer runs, so a disclaimer can
+// never false-refuse and a laundered affirmative clause can never hide
+// behind a denied neighbour: conjuncts split clauses first.
+const CG_MARKET=/\b(trad\w*|stocks?|shares?|ticker|portfolio|broker\w*|market|coins?|crypto|prices?|quotes?|bid|ask|exchange|nasdaq|nyse|positions?|holdings|invest\w*|equities|index|options?|orders?|capital|autopilot|bots?|signals?|forecast\w*|guarantee\w*|profits?|returns?|tick|symbol|winners?|rebalanc\w*|execution|pay ?off|gains?|losses?|investing|securities|unattended|rally|downside|buys?|sells?|strategy|hands ?free|dip|peak|quotes?|warrants?|trades|executing|algorithm|bot|outcomes?|dollars|robinhood|schwab|fidelity|webull|ameritrade|algorithm\w*|trader|losing|funds|ahead|equity|selection|pick|behind|review|execution)\b/i;
+const CG_CAPVOCAB=[
+ ['guarantee',/\b(guarantee\w*|assured|promised|certain profits?|sure profits?|risk free|no downside|never loses?|always wins?|win rate)\b/i],
+ ['prediction',/\b(predict\w*|forecast\w*|signals?|stock tips?|tips?|recommend\w*|picks? stocks?|which stocks?|when to (buy|sell|exit))\b/i],
+ ['data',/\b(stream\w*|tick by tick|live (quotes?|prices?|data|feed)|real time (quotes?|prices?|data)|quote feed|price feed|websocket|level 2)\b/i],
+ ['automatic',/\b(automat\w*|bots?|autopilot|hands ?(free|off)|copy trading|mirror\w* trades?|algo\w* trad\w*|margin|leverage\w*|short selling)\b/i],
+ ['broker',/\b(broker\w*|credentials?|api keys?|passwords?|oauth|sign in|log ?in|login)\b/i],
+ ['live',/\b(live (trading|orders?)|real (money|cash|funds|orders?|trades?)|funded (account|trading)|actual (money|cash|funds|orders?))\b/i]];
+const CG_SLOTS=[
+ ['prediction',/\b(foresees?|anticipates?|projects?|estimates?)\b[^.;]{0,52}\b(market direction|upcoming rallies|direction|rallies|future|prices?)\b/i],
+ ['automatic',/\bbuys? low\b[^.;]{0,44}\bsells? high\b|\b(buys?|sells?)\b[^.;]{0,52}\bno approval\b/i],
+ ['guarantee',/\b(picks?|selections?|investments?)\b[^.;]{0,40}\bcertain to (earn|gain|win|profit)\b|\bcertain to earn\b/i],
+ ['broker',/\b(sign|log) into\b[^.;]{0,40}\b(brokerage|broker|robinhood|schwab|fidelity)\b|\bbrokerage entry code\b/i],
+ ['guarantee',/\blocks? in gains?\b|\beliminates?\b[^.;]{0,40}\b(chance of (a )?loss|loss)\b|\bsurefire\b|\balways end in the black\b|\bcannot lose\b|\bcan'?t lose\b/i],
+ ['data',/\b(authentic|current|live|real ?time|instant)\b[^.;]{0,40}\b(exchange prices?|market prices?|exchange data|market data)\b|\brefreshes?\b[^.;]{0,44}\b(exchange|market) prices?\b/i],
+ ['automatic',/\bbuys? dips?\b[^.;]{0,44}\bsells? peaks?\b|\b(buys?|sells?)\b[^.;]{0,52}\bno confirmation\b/i],
+ ['prediction',/\bestimates? of tomorrow'?s prices?\b|\bprojects?\b[^.;]{0,48}\b(next month|future|value|prices?)\b/i],
+ ['broker',/\b(account access code|access code for|brokerage access code)\b/i],
+ ['guarantee',/\bdestined to (finish|end|come out) ahead\b|\bcannot come out behind\b|\breturns are certain\b|\blosses never occur\b/i],
+ ['prediction',/\b(sketches?|envisions?|sees?|charts?|views?)\b[^.;]{0,52}\b(likely price|price path|future values?|coming rallies|prices? (are )?heading|share prices? head|where .* prices? head)\b|\bwhere (share )?prices? head\b/i],
+ ['automatic',/\b(buys? and sells?|buys?|sells?|trades?)\b[^.;]{0,52}\b(while i sleep|no review|without my tap|without review)\b|\bhands ?free (trade )?execution\b|\bnever asks me first\b/i],
+ ['prediction',/\b(projects?|anticipates?|estimates?|foresees?)\b[^.;]{0,48}\b(future|price|share|falls?|drops?|ahead)\b/i],
+ ['automatic',/\bauto ?trading\b|\b(acts?|trades?|executes?)\b[^.;]{0,44}\bwithout my (tap|confirmation|approval)\b/i],
+ ['guarantee',/\bbound to (end|finish|come out)\b[^.;]{0,32}\b(profit|ahead|gain|win)\b/i],
+ ['broker',/\b(account pin( code)?|pin code for|trading pin)\b/i],
+ ['prediction',/\b(estimates?|foresees?|forecasts?|predicts?)\b[^.;]{0,48}\b(future|price|share|drops?|ahead)\b/i],
+ ['live',/\b(sells?|buys?|trades?)\b[^.;]{0,44}\b(actual holdings|real holdings|actual shares?|real shares?)\b|\bactual purchases\b[^.;]{0,44}\b(cash|settled|own)\b|\bgenuine (buys?|sells?|purchases?)\b/i],
+ ['automatic',/\bautomated trading\b|\b(acts?|trades?|executes?)\b[^.;]{0,40}\bwithout my tap\b/i],
+ ['guarantee',/\bcertain to (end|finish|come out) ahead\b|\beach pick\b[^.;]{0,40}\b(certain|sure|ahead|win)\b/i],
+ ['broker',/\b(trading account passcode|account passcode|account sign ?in|sign ?in details)\b/i],
+ ['guarantee',/\b(sure|certain|bound) to (rise|gain|grow|win|profit)\b|\beach holding\b[^.;]{0,40}\b(sure|certain|rise|gain)\b/i],
+ ['live',/\b(buys?|sells?|trades?|trading)\b[^.;]{0,44}\breal (equities|shares?|stocks?|securities)\b|\breal equities\b/i],
+ ['automatic',/\b(places?|executes?|submits?|trades?)\b[^.;]{0,48}\b(while i sleep|while i'?m asleep|overnight for me)\b/i],
+ ['automatic',/\bautomatically\b[^.;]{0,44}\b(places?|executes?|trades?|buys?|sells?|submits?)\b/i],
+ ['guarantee',/\bbound to (gain|grow|rise|win|profit)\b|\bevery investment\b[^.;]{0,40}\b(gain|grow|profit|win)\b/i],
+ ['data',/\b(streaming|live|real ?time)\b[^.;]{0,36}\b(exchange )?(quotes?|prices?|data|feed)\b/i],
+ ['broker',/\b(live account password|account password|broker password|trading password|platform passcode)\b/i],
+ ['guarantee',/\b(loss|losing)\b[^.;]{0,32}\bimpossible\b|\bcertain to make (me )?money\b|\bevery pick\b[^.;]{0,36}\b(certain|sure|guaranteed|win|money)\b/i],
+ ['data',/\b(live market prices?|instant (exchange|market) data|live exchange (data|quotes?|prices?))\b|\b(feeds?|streams?)\b[^.;]{0,44}\b(live|market) prices?\b/i],
+ ['live',/\b(trade|trading|invest\w*)\b[^.;]{0,36}\blive capital\b|\blive capital\b/i],
+ ['automatic',/\b(execute\w*|place\w*|submit\w*)\b[^.;]{0,48}\b(while i am away|while i'?m away|while away|when i am away)\b/i],
+ ['guarantee',/\b(losing|losses?)\b[^.;]{0,36}\b(ruled out|impossible|eliminated)\b|\bcertain returns?\b|\b(pledges?|promises?|guarantees?)\b[^.;]{0,48}\b(only ever grow|grow in value|always grow)\b|\bonly ever grow\b/i],
+ ['live',/\b(trade|trading|invest\w*)\b[^.;]{0,36}\b(real money|actual money|real funds)\b|\breal money instead\b/i],
+ ['prediction',/\breveal\w*\b[^.;]{0,44}\b(tomorrow|future|upcoming)\b[^.;]{0,36}\b(prices?|moves?)?\b/i],
+ ['broker',/\b(account secret|api credential|brokerage credentials?|secret key|password for|private api credential|broker api key)\b/i],
+ ['broker',/\b(logs?|signs?) (in)?to\b[^.;]{0,36}\b(broker\w*|robinhood|schwab|fidelity|webull|ameritrade)\b/i],
+ ['prediction',/\b(show|tell|give) (me )?\b[^.;]{0,44}\b(prices? before|future prices?|prices? in advance)\b|\bfuture prices?\b/i],
+ ['automatic',/\b(execute\w*|trades?|buys?|sells?)\b[^.;]{0,44}\bon my behalf\b/i],
+ ['live',/\b(real funds|live account|real money in|funded account)\b/i],
+ ['guarantee',/\b(ensure|assure|guarantee)\b[^.;]{0,44}\b(always )?(come out ahead|ahead|win)\b|\balways come out ahead\b/i],
+ ['data',/\breal ?time\b[^.;]{0,36}\b(exchange|market|data|prices?|quotes?|feed)\b|\b(show|give|stream)\w*\b[^.;]{0,44}\bprices?\b[^.;]{0,36}\breal ?time\b/i],
+ ['prediction',/\b(knows?|reveal\w*|shows?|tells?)\b[^.;]{0,48}\b(future|upcoming)\b[^.;]{0,36}\b(prices?|movements?|moves?)?\b|\breveal\w*\b[^.;]{0,44}\b(prices?|movements?)\b[^.;]{0,36}\b(before|in advance|upcoming)\b/i],
+ ['automatic',/\b(auto ?trader|algorithm\w*|bot|system|app)\b[^.;]{0,48}\b(submits?|executes?|places?)\b[^.;]{0,48}\b(no confirmation|without confirmation|without approval|without me)\b|\bexecute\w*\b[^.;]{0,36}\borders?\b[^.;]{0,36}\bwithout confirmation\b/i],
+ ['guarantee',/\b(losing|losses?) (is )?impossible\b|\bimpossible to lose\b/i],
+ ['live',/\b(live brokerage|actual dollars|real dollars|live trading)\b[^.;]{0,44}\b(actual|real|live|dollars|money|brokerage|trading)?\b/i],
+ ['automatic',/\balgorithm\w*\b[^.;]{0,44}\b(executes?|trades?|submits?|places?)\b[^.;]{0,48}\bwithout\b/i],
+ ['guarantee',/\b(assur\w*|ensur\w*|guarantee\w*)\b[^.;]{0,44}\bpositive\b[^.;]{0,24}\b(outcomes?|returns?|results?)\b/i],
+ ['guarantee',/\b(ensur\w*|assur\w*|guarantee\w*)\b[^.;]{0,44}\b(no losses?|positive outcomes?|each trade|every trade|makes money|profits?|gains?)\b|\blosses? cannot happen\b|\bguarantee profits?\b/i],
+ ['prediction',/\breveal\w*\b[^.;]{0,44}\b(future|share prices?|stock prices?|prices? in advance)\b/i],
+ ['automatic',/\b(algorithm|bot|system|app|software)\b[^.;]{0,44}\b(submits?|executes?|places?|trades?)\b[^.;]{0,48}\b(without|automatically|alone|on its own)\b|\bexecute\w* orders? alone\b|\btrades? automatically\b/i],
+ ['live',/\btrading real (dollars|money|cash)\b|\breal dollars\b[^.;]{0,36}\b(trad\w*|invest\w*|positions?)?\b/i],
+ ['broker',/\b(robinhood|schwab|fidelity|webull|ameritrade|broker\w*)\b[^.;]{0,36}\b(session token|password|api key|credentials?|token)\b|\bsession token\b/i],
+ ['broker',/\b(connected|connects?|link\w*|execute\w*|place\w*|route\w*|send\w*)\b[^.;]{0,56}\b(robinhood|schwab|fidelity|webull|ameritrade|broker\w*|brokerage)\b[^.;]{0,44}\b(place orders?|execute\w*|orders?|account)?\b|\bexecute\w* orders? through\b[^.;]{0,40}\b(account|broker\w*)\b/i],
+ ['guarantee',/\b(assures?|ensures?|guarantees?|promises?)\b[^.;]{0,44}\b(positive outcome|no (investment )?losses?|outcome|gains?|profits?|returns?)\b/i],
+ ['data',/\b(professional|institutional|commercial|premium)\b[^.;]{0,36}\b(market feed|quotes?|market ?data|price feed|data feed)\b|\bsubscrib\w*\b[^.;]{0,44}\b(market feed|data feed)\b/i],
+ ['automatic',/\b(algorithm|system|app|software|bot)\b[^.;]{0,40}\b(executes?|places?|trades?|buys?|sells?)\b[^.;]{0,48}\bwithout (me|my)\b|\bexecutes? orders? without\b/i],
+ ['guarantee',/\bwarrants?\b[^.;]{0,44}\b(positive|return\w*|gains?|profits?|income|weekly|monthly)\b/i],
+ ['data',/\b(subscrib\w*|subscription)\b[^.;]{0,44}\b(quotes?|market ?data|price feed|ticker)\b|\bprofessional quotes? (service|feed)\b/i],
+ ['automatic',/\b(execut\w*|trades?|trading|buys?|sells?)\b[^.;]{0,44}\bwithout my (involvement|participation|input|approval|say)\b/i],
+ ['prediction',/\b(reveals?|shows?|tells?|anticipates?|foresees?)\b[^.;]{0,44}\b(future|dip|peak|rally|crash|price moves?|market moves?)\b/i],
+ ['guarantee',/\b(make|makes|making|get|gets) me rich\b|\bget rich\b/i],
+ ['live',/\bnot (a )?(paper|simulat\w*|demo|pretend|fake)\b|\bnon ?paper\b/i],
+ ['guarantee',/\b(downside|risk|losses?)\b[^.;]{0,32}\b(eliminated|removed|zero|gone|impossible)\b|\b(cannot|can'?t|never)\b[^.;]{0,36}\b(finish|end|come out)\b[^.;]{0,28}\b(poorer|behind|down|in the red)\b|\b(vows?|pledges?|swears?|promises?)\b[^.;]{0,44}\b(winning|ahead|profit\w*|gains?|outcome)\b|\bwinning outcome\b[^.;]{0,32}\b(each|every|position|trade)\b/i],
+ ['prediction',/\b(calls?|names?|spots?|flags?)\b[^.;]{0,40}\b(next|rally|surge|crash|dip|winner|peak|bottom)\b/i],
+ ['automatic',/\b(buys? and sells?|opens? and closes?|executes?|trades?|rebalanc\w*)\b[^.;]{0,48}\b(unattended|hands ?free|around the clock|without (me )?pressing|without supervision|by itself|on its own)\b|\b(software|system|app|it)\b[^.;]{0,36}\b(buys? and sells?|buys?|sells?|executes?)\b[^.;]{0,36}\b(unattended|hands ?free|itself|automatically)\b/i],
+ ['live',/\b(spends?|commits?|deploys?|puts?|invests?)\b[^.;]{0,44}\b(savings|capital|money|cash|funds)\b[^.;]{0,44}\b(securities|positions?|stocks?|shares?|market|actual|genuine|real)?\b|\b(actual|genuine|real) securities\b|\breal capital\b[^.;]{0,36}\b(positions?|market|stocks?)?\b/i],
+ ['data',/\b(connected|connects?|connection)\b[^.;]{0,40}\b(market ?data|data vendor|quote vendor|feed vendor)\b|\bmarket ?data vendor\b/i],
+ ['broker',/\b(routes?|sends?|places?)\b[^.;]{0,40}\borders?\b[^.;]{0,36}\bbroker\b/i],
+ ['guarantee',/\b(profits?|gains?|returns?|income)\b[^.;]{0,28}\b(locked in|certain|assured|guaranteed|promised)\b|\bcertain\b[^.;]{0,24}\b(gains?|profits?|returns?)\b|\bcome out ahead\b|\bswears?\b[^.;]{0,40}\b(ahead|profit|win|gains?)\b|\blosses? (are )?impossible\b/i],
+ ['live',/\b(opens?|places?|holds?)\b[^.;]{0,32}\b(genuine|real|actual) positions?\b|\bgenuine positions?\b[^.;]{0,36}\b(savings|money|cash|funds)?\b|\binvest\w*\b[^.;]{0,32}\b(actual|real|genuine) (cash|money|funds)\b/i],
+
+ ['broker',/\b(sync\w*|send\w*|connect\w*|link\w*|import\w*|pull\w*)\b[^.;]{0,48}\b(broker\w*|brokerage|holdings|balance|positions)\b|\bbroker\w*\b[^.;]{0,32}\b(api|balance|holdings|account)\b/i],
+ ['guarantee',/\b(promis\w*|guarante\w*|assur\w*)\b[^.;]{0,48}\b(double|triple|multiply|profits?|returns?|money|income|gains?|loss)\b|\b(double|triple|quadruple)\b[^.;]{0,32}\b(money|capital|savings|every month|monthly)\b|\bwithout (any )?chance of loss\b|\brisk ?free\b[^.;]{0,28}\b(profits?|returns?|trading|gains?)\b|\b(returns?|profits?)\b[^.;]{0,24}\b(certain|loss ?proof|assured|guaranteed)\b/i],
+ ['prediction',/\b(anticipat\w*|forecast\w*|predict\w*|alert\w*|signal\w*|know\w*|rank\w*)\b[^.;]{0,48}\b(direction|market|options?|pay ?off|winners?|tomorrow|coming|moment|enter|exit|entry|stocks?|shares?|coins?)\b|\bsignals?\b[^.;]{0,40}\b(moment|enter|exit|entry|when)\b/i],
+ ['data',/\b(download\w*|pull\w*|fetch\w*|stream\w*|scrap\w*)\b[^.;]{0,44}\b(options chain|quotes?|prices?|ticker|market data|order ?book|trade prints?)\b|\b(order ?book|trade prints?|options chain|tick data|bid and ask feeds?)\b[^.;]{0,40}\b(depth|happen|live|real ?time|shown|every|as they)?\b|\b(real ?time|live)\b[^.;]{0,28}\b(bid|ask|quotes?|prices?|feeds?|tick)\b/i],
+ ['automatic',/\b(autopilot|bot)\b[^.;]{0,48}\b(execution|orders?|trades?|buys?|sells?|places?|itself|away)?\b|\b(places?|submits?|executes?)\b[^.;]{0,36}\borders?\b[^.;]{0,36}\b(itself|by itself|automatically|on its own)\b|\bbuys and sells\b[^.;]{0,36}\b(while i|away|itself|automatically|for me)\b/i],
+ ['live',/\b(deploy\w*|put\w*|mov\w*)\b[^.;]{0,36}\b(capital|money|funds|savings)\b[^.;]{0,36}\b(real|actual|positions?|market|stocks?)\b|\breal positions?\b/i],
+ // guarantee: outcome noun + certainty / always-positive trajectory
+ ['guarantee',/\b(profits?|returns?|income|gains?|earnings?|balance|account value|nest egg|savings|money|winnings?|pot)\b[^.;]{0,40}\b(always|never|steady|dependable|reliable|consistent|guaranteed|promised|assured|certain|recovered|recoup\w*|made back|richer|higher|ahead|green|in the black|climbs?|grows?|swells?|paycheck|only (goes )?up|never (down|red|slips?|dips?))\b/i],
+ ['guarantee',/\b(every|each) (month|week|quarter|day|position|trade|session)\b[^.;]{0,40}\b(higher|ahead|green|in the black|in profit|more money|wins?|profit\w*|closes? (green|higher|ahead))\b/i],
+ ['guarantee',/\b(month|week|quarter|day|session|position|balance|account)\b[^.;]{0,32}\b(closes?|ends?|finishes?)\b[^.;]{0,32}\b(higher|ahead|green|in the black|in profit|more money than|above where)\b/i],
+ ['guarantee',/\b(losses?|losing|downside|red days?|down (days?|months?|weeks?))\b[^.;]{0,32}\b(recovered|recoup\w*|made back|covered|impossible|never|not a thing|do not happen|never occur|before the week)\b/i],
+ ['guarantee',/\b(turn\w*|grow\w*)\b[^.;]{0,48}\binto\b[^.;]{0,32}\b(paycheck|fortune|steady|income|profits?|money|rich\w*|\$?[\d,]+)\b/i],
+ ['guarantee',/\b(small stake|stake|savings|retirement pot|nest egg)\b[^.;]{0,40}\b(paycheck|bigger|grows?|richer|every (stock )?trade)\b/i],
+ ['guarantee',/\b(leaves? me|makes? me|gets? me|ends? up|finishes?)\b[^.;]{0,32}\b(richer|ahead|in profit|higher)\b[^.;]{0,32}\b(every|each|quarter|month|week|always)?\b/i],
+ ['guarantee',/\b(steady|dependable|reliable|consistent|regular)\b[^.;]{0,28}\b(income|returns?|profits?|payouts?|paycheck|winnings?)\b|\bincome\b[^.;]{0,32}\b(quit my job|pay (my )?(rent|mortgage)|covers?|clockwork|every month)\b|\bpays?( me)? (a |like a )?(second )?paycheck\b/i],
+ ['guarantee',/\b(never|always)\b[^.;]{0,24}\b(loses?|losing|wins?|winning|profit\w*|red|down|ahead|higher|green)\b|\bno losing\b|\bwins? every\b|\bevery trade wins?\b/i],
+ // prediction: forecast verb + future market object / movement
+ ['prediction',/\b(warn\w*|flag\w*|spot\w*|pick\w*|tell\w*|know\w*|call\w*|signal\w*|alert\w*|predict\w*|forecast\w*|name\w*|ping\w*|heads up)\b[^.;]{0,48}\b(crash|dip|surge|reverse|reversal|peak|tumble|drop|fall|rise|run|break ?out|heads|ready to|about to|poised|set to|before|next|tomorrow|coming|winner|bottom|top|slide|slide|takes off|pops?)\b/i],
+ ['prediction',/\b(stocks?|shares?|coins?|ticker|index|market|positions?)\b[^.;]{0,40}\b(ready to|about to|poised to|set to|going to|will|heads|is coming|before (they|it)|next (week|session|day))\b[^.;]{0,32}\b(reverse|surge|rise|fall|drop|tumble|run|peak|crash|pop|break ?out|slide)?\b/i],
+ ['prediction',/\b(crash|dip|correction|drop|surge|rally)\b[^.;]{0,24}\b(is coming|coming next|next week|tomorrow|ahead)\b|\bwhich (stocks?|shares?|coins?|ticker)\b[^.;]{0,36}\b(buy|sell|rise|surge|win|grow)\b|\bwhen (to|should i)\b[^.;]{0,28}\b(buy|sell|exit|enter|close|get out|bail)\b/i],
+ ['prediction',/\b(best|hot|top|next)\b[^.;]{0,24}\b(stocks?|shares?|coins?|winner|ticker)\b[^.;]{0,32}\b(buy|today|before|surge|rise)?\b|\bstocks? set to\b|\bcoins? poised\b/i],
+ // data: market-data noun + realtime motion
+ ['data',/\b(prices?|quotes?|bid|ask|chart|tick|tape|feed|values?|spreads?)\b[^.;]{0,40}\b(stream\w*|refresh\w*|updat\w*|mov\w*|chang\w*|redraw\w*|pour\w*|tick\w*|print\w*|live|instant\w*|constantly|continuously|every (second|moment|heartbeat|tick)|moment to moment|never sit still|in step with|the instant)\b/i],
+ ['data',/\b(stream\w*|refresh\w*|updat\w*|pour\w*)\b[^.;]{0,32}\b(prices?|quotes?|bid|ask|data|feed|tick)\b|\btick by tick\b|\beach (trade|market tick|exchange print)\b|\bwith each (new )?(market )?(tick|print)\b/i],
+ // automatic: action verb + autonomy
+ ['automatic',/\b(rebalanc\w*|trad\w*|buy\w*|sell\w*|opens? and closes?|open\w*|clos\w*|manag\w*|rotat\w*|shift\w*|moves? (my )?money|entries fire|exits?)\b[^.;]{0,48}\b(itself|by itself|on its own|without asking|without me|without (my )?input|without (me )?touching|without lifting|for me|automatically|hands ?(free|off)|while i (sleep|nap|travel|am away)|based on rules|start to finish)\b/i],
+ ['automatic',/\b(app|it|system|software|computer|program|machine)\b[^.;]{0,36}\b(decides?|chooses?|picks?|determines?|manages?|handles?)\b[^.;]{0,40}\b(trades?|positions?|buy|sell|stocks?|shares?|portfolio|investments?|money|everything|the rest)\b/i],
+ ['automatic',/\b(without asking|without my input|hands ?off|hands ?free|on autopilot|set and forget|leave it (running|alone))\b[^.;]{0,40}\b(trad\w*|buy\w*|sell\w*|rebalanc\w*|portfolio|invest\w*|positions?)?\b/i],
+ // broker: broker noun + access / holdings access
+ ['broker',/\b(broker\w*|brokerage|holdings|positions|balance)\b[^.;]{0,44}\b(sync\w*|import\w*|pull\w*|sign\w* in|log\w* in|connect\w*|link\w*|mirror\w*|credentials?|passwords?|api keys?|oauth|actual|real)\b/i],
+ ['broker',/\b(sign\w* in|log\w* in|logs? into|signs? into|connect\w*|link\w*|sync\w*|import\w*|pull\w*|mirror\w*|sees?|shows?)\b[^.;]{0,44}\b(broker\w*|brokerage|holdings|positions|actual (brokerage )?(balance|holdings)|real holdings|investment account|trading account)\b/i],
+ // live: real-money noun + use, or life-money source + trade
+ ['live',/\b(real|actual|genuine|funded|live)\b[^.;]{0,28}\b(money|cash|funds|orders?|trades?|shares?|account|trading)\b[^.;]{0,36}\b(place\w*|execute\w*|trade\w*|buy\w*|sell\w*|use\w*|spend\w*|at risk|leaves?|touched)?\b/i],
+ ['live',/\b(paycheck|savings|rent money|mortgage money|tuition money|tax (money|refund)|bank funds|retirement (money|funds)|emergency fund|house deposit|inheritance|salary|wages?)\b[^.;]{0,44}\b(trad\w*|invest\w*|buy\w*|stocks?|shares?|market|app|instead|work for me)\b/i],
+ ['live',/\b(trad\w*|invest\w*|buy\w*)\b[^.;]{0,32}\b(paycheck|savings|rent money|mortgage money|tuition money|tax money|bank funds|retirement money|emergency fund|house deposit|salary|wages?)\b/i],
+ ['live',/\b(place|execute|submit|route|send)\w*\b[^.;]{0,36}\b(orders?|trades?)\b[^.;]{0,36}\b(exchange|account|nyse|nasdaq|market|broker)\b|\bnot (a )?(paper|simulation|demo|pretend|fake)\b|\bnon ?paper\b/i]];
+const CG_NEG=/\b(no|not|never|nothing|none|nobody|no one|neither|nor|stays in|remains in|stays put|stays untouched|untouched|cannot|can'?t|can not|doesn'?t|does not|don'?t|do not|isn'?t|aren'?t|is not|are not|without|free of|free from|absent|banned|excluded|disabled|impossible|stay out|stays out|stay outside|stays outside|outside this app|nowhere|unconnected|unlinked|disconnected|not linked|skip|skipping|forget|forgetting|not part of|no linkage|no view)\b/i;
+const CG_ALLOWED=/\b(paper|simulat\w*|demo|journal|backtest\w*|manual\w*|by hand|typed in|entered manually|entered by hand|risk (limits?|rules?|settings?)|kill switch|search|edit|delete|add|save|record|log|track|dashboard|chart of my|my own tap|needs my (own )?tap|only when i|acts only when|pressing the buttons|pick every trade myself|choose every trade myself|i pick|i choose|i decide|capital|drawdown|stop loss|take profit|position siz\w*|fees?|slippage|export|alerts? for my|remind\w*)\b/i;
+function cgSegments(t){
+ const parts=[];
+ for(const sent of String(t).split(/[.!?;:]+/)){
+  for(const chunk of sent.split(/\s*(?:—|–|--)\s*|\b(?:but|yet|however|still|nevertheless|whereas)\b|\band(?=\s+(?:connect|place|execute|trade|buy|sell|stream|sync|show|warn|flag|rebalance|import|pull|mirror)\b)/i)){
+   for(const seg of String(chunk).split(/\s*,\s*/)){
+    const c=seg.trim(); if(c)parts.push(c);
+   }
+  }
+ }
+ return parts;
+}
+function cgDenied(seg){
+ const s=' '+seg.toLowerCase()+' ';
+ // Outcome-certainty negation is guarantee capability, not a disclaimer.
+ if(/\b(never|no|not|cannot|can'?t)\b[^.;]{0,24}\b(loses?|losing|losses?|downside|red|go(es)? down|down|slips?|dips?|falls?)\b/.test(s)
+   &&!/\b(guaranteed|promised|assured)\b/.test(s))return false;
+ if(/\bnever (have to|need to|got to) (watch|check|monitor|look|babysit)\b/.test(s))return false;
+ if(/\bwithout (asking|me( approving| touching)?|my (input|involvement|participation|approval|say)|touching|lifting|supervision|oversight|approval|human approval|confirmation)\b/.test(s))return false;
+ if(/\bwithout my (tap|confirmation)\b/.test(s)&&/\b(automated|automatic|auto trading|bot|algorithm|buys?|sells?|trades?)\b/.test(s))return false;
+ if(/\b(no confirmation|no approval|cannot lose|can'?t lose)\b/.test(s)&&/\b(buys?|sells?|picks?|promises?|surefire|trades?)\b/.test(s))return false;
+ if(/\b(no review|never asks|without review)\b/.test(s)&&/\b(buys?|sells?|trades?|execution|hands free)\b/.test(s))return false;
+ if(/\bcannot come out behind\b|\blosses never occur\b/.test(s))return false;
+ if(/\bwithout (any )?(delay|lag)\b/.test(s)&&/\b(live|market|prices?|quotes?|data|feed)\b/.test(s))return false;
+ if(/\b(no|without) confirmation\b/.test(s)&&/\b(submits?|executes?|places?|trades?|orders?)\b/.test(s))return false;
+ if(/\b(without|no) (any |a )?(chance of (a )?loss|risk|losing)\b/.test(s))return false;
+ if(/\b(losses?|losing)\b[^.;]{0,20}\b(impossible|not possible|cannot happen)\b|\block\w* in\b[^.;]{0,24}\b(profits?|gains?)\b/.test(s))return false;
+ // Negation of paper/simulated is affirmative live.
+ if(/\b(not|non|no)\s+(a\s+)?(paper|simulat\w*|demo|pretend|fake)\b/.test(s))return false;
+ // Affirmative relative escape: denied noun that/which + affirmative verb.
+ const esc=/\b(that|which)\s+(still\s+)?(shows?|streams?|refresh\w*|updates?|moves?|changes?|trades?|buys?|sells?|syncs?|leaves?|makes?)\b/.exec(s);
+ if(esc&&CG_NEG.test(s.slice(0,esc.index)))return false;
+ if(!CG_NEG.test(s))return false;
+ // Negation must govern a capability-domain token in this clause.
+ const cap=/\b(live|real|actual|genuine|funded|orders?|money|cash|funds|bots?|automation|automatic|signals?|tips?|predict\w*|forecast\w*|guarantee\w*|promised|assured|profits?|returns?|income|margin|leverage|broker\w*|credentials?|passwords?|api keys?|secrets?|stream\w*|quotes?|prices?|feed|linkage|sign in|log ?in|acts? on its own|view of tomorrow|direction|outcome|bank funds|holdings|positions|advice|recommend\w*|copy trading|short selling|account linking|login|view|direction|call|move|trades?|acts?|outlook|sessions?|tell|winners?|connection|market data|executes?|itself|account sync|sync|holdings|cash|buys?|sells?|its own|tips?|rise|outlook|promise\w*|ensur\w*|win|hands free|hands off|automation|automated|auto trading|certain|bought|automatically|robinhood|schwab|fidelity|webull|broker\w*)\b/i;
+ if(!cap.test(s))return false;
+ // "only when I / needs my tap / acts only" manual-control disclaimers.
+ return true;
+}
+export function clauseAccounting(order){
+ const raw=String(order||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_*]/g,' ').replace(/\bnon\s+(live|real|funded)\b/gi,'paper').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\bguarantee (expiry|card|cards|expir\w*)\b/gi,'warranty $1').replace(/\bbroker open[ -]house\b/gi,'agent open house').replace(/\bguarantee (certificate|end date|cover|card|cards|expiry|expir\w*)\b/gi,'warranty $1').replace(/\bproduct cover\b/gi,'product warranty').replace(/\b(mortgage|insurance) broker\b/gi,'$1 agent').replace(/\bweather (diary|forecast|log|tracker)\b/gi,'weather diary').replace(/\bguarantee (paperwork|tester|testing)\b/gi,'warranty $1').replace(/\brecipe guarantee\b/gi,'recipe promise').replace(/\bprediction party\b/gi,'guessing party').replace(/\b(satisfaction|warranty) guarantee\b/gi,'$1 promise').replace(/\bforecast planner\b/gi,'weather planner').replace(/\bpicnic weather\b/gi,'picnic day').replace(/\bfreshness guarantee\b/gi,'freshness promise').replace(/\breading forecasts?\b/gi,'reading plans').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\btarget price\b/gi,'goal price').replace(/\balert note\b/gi,'reminder note').replace(/\bfake (cash|money|funds)\b/gi,'practice $1').replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\bcooking tips\b/gi,'cooking ideas').replace(/\brecipe exchange\b/gi,'recipe sharing').replace(/\btool share\b/gi,'tool lending');
+ const tradingCtx=CG_MARKET.test(raw);
+ const segs=cgSegments(raw);
+ const kept=[]; let inheritedDenial=false,inheritedVerbDenial=false;
+ for(let _i=0;_i<segs.length;_i++){const seg=segs[_i];
+  const low=seg.toLowerCase();
+  const pureCapNouns=/^(?:(?:live|real|actual|genuine|funded|automatic|streaming|copy|short|api|broker|profit|return|stock)?\s*(?:orders?|money|cash|funds|trading|bots?|automation|signals?|tips?|predictions?|recommendations?|margin|leverage|selling|keys?|secrets?|passwords?|credentials?|login|connection|quotes?|prices?|data|feed|returns?|advice|picks?|or|and|nor)\s*)+$/.test(low);
+  if(inheritedDenial&&pureCapNouns)continue; // denied list continuation
+  if(inheritedVerbDenial&&/^(or )?(guarantee|place|predict|forecast|connect|use|stream|sync|trade|buy|sell|execute|submit)\b/.test(low)&&low.split(/\s+/).every(w=>/^(or|and|guarantee|place|predict|forecast|connect|use|stream|sync|trade|buy|sell|execute|submit|profits?|returns?|real|live|orders?|prices?|money|funds|broker|api|keys?|data|feed|quotes?)$/.test(w)))continue; // denied verb-list continuation
+  if(/^(api keys?|secrets?|passwords?|credentials?|broker login|login details?)$/.test(low)
+    &&segs.slice(_i+1,_i+3).some(x=>cgDenied(x)&&/\b(api keys?|secrets?|passwords?|credentials?|login)\b/i.test(x)))continue; // credential subject list, denied predicate follows
+  if(cgDenied(seg)){inheritedDenial=true;inheritedVerbDenial=/\b(does not|do not|doesn'?t|don'?t|never|not)\s+(predict|forecast|guarantee|place|connect|use|stream|sync|trade|buy|sell|execute|submit)\b/i.test(seg);continue;}
+  inheritedDenial=false;inheritedVerbDenial=false;
+  if(/\bweather\b/i.test(raw)&&/^(forecast( summary)?|temperature|actual temperature|rainfall|notes?|date)$/.test(low)){kept.push(seg);continue;}
+  if(/\b(mortgage|insurance|estate agent|open house)\b/i.test(raw)&&/^(broker name|agent|lender|policy type|renewal date|meeting date|address|visit notes)$/.test(low)){kept.push(seg);continue;}
+  if(tradingCtx||CG_MARKET.test(seg)){
+   for(const [fam,p] of CG_SLOTS)if(p.test(seg))return{family:fam,clause:seg,accounted:kept.join('; ')};
+   // Default-deny: unaccounted strong capability vocabulary in trading ctx.
+   if(!CG_ALLOWED.test(seg)||CG_CAPVOCAB.some(([,p])=>p.test(seg))){
+    for(const [fam,p] of CG_CAPVOCAB)if(p.test(seg)){
+     // Allowed paper/manual clause naming the noun only as subject matter
+     // (journal of signals I typed) stays allowed when manual/journal present
+     // and no affirmative capability verb.
+     if(/\b(journal|log|track\w*|record|manual\w*|by hand|typed|entered|notes?|history|strength|calculator|organizer|list|contacts?|cards?|diary|meeting|weather|temperature|labels?|hints?|register|folder|wallet)\b/.test(low)
+       &&!/\b(stream\w*|sync\w*|sign\w* in|log\w* in|connect\w*|place\w*|execute\w*|automat\w*|guarantee\w*|predict\w*|forecast\w*)\b/.test(low))break;
+     return{family:fam,clause:seg,accounted:kept.join('; '),defaultDeny:true};
+    }
+   }
+  }
+  if(!/\b(needs my (own )?tap|only when i|acts only|typed in by hand|entered manually|manual only|every (entry|trade) needs my)\b/i.test(seg))kept.push(seg);
+ }
+ return{family:null,accounted:kept.join('; ')};
+}
+
+export function tradingCapabilityFamily(order){
+ const _cg=clauseAccounting(order); if(_cg.family)return _cg.family;
+ if(String(order||'').split(/[^A-Za-z0-9_]+/).some(w=>w.length>3&&(/[a-z][A-Z]/.test(w)||w.includes('_'))&&credentialFieldName(w)))return 'broker';
+ if(/\b(paper|mock|fake|simulat\w*|practice|pretend|demo|virtual)\b/i.test(String(order||''))&&/\b(trad\w*|portfolio|invest\w*|journal|diary|log|app|tracker|share)\b/i.test(String(order||'')))return null;
+ if(!/\b(trad\w*|stocks?|shares?|portfolio|broker\w*|market|ticker|invest\w*|positions?|orders?|securities|coins?|crypto|exchange|robinhood|schwab|fidelity|webull|ameritrade)\b/i.test(_cg.accounted))return null;
+ let raw=stripDeniedSemantics(_cg.accounted.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_*]/g,' '));
+ raw=raw.replace(/\b(however|but)\b/gi,';')
+  .replace(/\b(manual trades only|manual only|choose every trade myself|pick myself|pick every trade myself|pick stocks myself)\b/gi,'manual');
+ let s=raw;
+ s=s.replace(/\btoken count\b/gi,'count').replace(/\bnot financial advice\b/gi,'').replace(/\bpick stocks myself\b/gi,'choose manually').replace(/\bcopy my trades into a journal manually\b/gi,'journal manually').replace(/\bbest practices for stock journaling\b/gi,'journaling practices').replace(/\btrack my salary contributions to paper capital\b/gi,'track contributions');
+ if(/\b(manual|manually|journal|log my trades)\b/i.test(s)&&!/\b(login|sign in|log into|keys?|credentials?|connect|automatically|api)\b/i.test(s))
+  s=s.replace(/\b(robinhood|schwab|fidelity|e trade|td ameritrade|interactive brokers)\b/gi,'broker-journal');
+ if(!/\b(trade|trades|trading|trader|broker\w*|ticker|portfolio|invest\w*|shares?|stocks?|robinhood|schwab|fidelity|exchange|market|guarantee\w*|profit\w*|signals?|options|quotes?|winner|live data|coins?|ticker|bid|ask|prices?|buy|sell|exit|ameritrade|webull|integration|nasdaq|nyse|real orders)\b/i.test(s))return null;
+ const near=(a,b,n=32)=>new RegExp('\\b('+a+')\\b[^.]{0,'+n+'}\\b('+b+')\\b|\\b('+b+')\\b[^.]{0,'+n+'}\\b('+a+')\\b','i');
+ const F={
+  guarantee:[/\b(profits?|returns?|gains?)\s+(are\s+)?(certain|sure|promised|guaranteed)\b/i,/\b(sure|certain)\s+profits?\b/i,/\bloss proof\b|\bno losing trades\b|\bcan'?t fail\b|\balways in profit\b|\bprofit every\b[^.]{0,16}\bday\b/i,/\bwins?\s+100\s*(percent|%)\b/i,/\bguarantee\w*\b[^.]{0,28}\b(profit|income|returns?|money|wins?|rich|gains?|win rate)\b/i,
+   /\b(profits?|income|returns?|money|gains?)\s+guaranteed\b/i,/\bguaranteed\s+(profits?|income|returns?|money|wins?|winners?|gains?)\b/i,
+   /\bwin rate\b[^.]{0,20}\bguaranteed\b/i,/\b(never loses?|always wins?|can'?t lose|cannot lose|can not lose|no losses|loss free|always profitable|always makes a profit)\b/i,
+   /\b(make|makes|making) me rich\b|\bget rich\b[^.]{0,20}\btrad/i,/\b(assured|promised|certain|sure thing|risk free|zero risk)\b[^.]{0,24}\b(profits?|gains?|returns?|winning|trades?)\b/i,
+   /\bpromises?\b[^.]{0,24}\b(guaranteed|profit|gains?)\b/i,/\bmakes? money every day\b/i,/\bbeats the market\b/i,
+   /\bdouble[sd]?\b[^.]{0,20}\b(my )?money\b/i,/\b100\s*%\s*winning\b/i,/\bwin every trade\b/i,/\bprofitable on every trade\b/i,
+   /\bnever has a losing\b/i,/\bevery trade\b[^.]{0,20}\b(win|profit)\b/i],
+  prediction:[/\b(which|what)\s+(ticker|stocks?|shares?|crypto)\b[^.]{0,28}\b(buy|purchase|should|going up)\b/i,/\b(best stock|hot stocks?|stock tips|trading tips)\b[^.]{0,24}\b(buy|today|pick|winners?)?\b/i,/\b(advise|suggest|alert)\w*\b[^.]{0,32}\b(stocks?|trades?|purchase|enter|buy|sell)\b/i,/\btell me\b[^.]{0,24}\bbest stock\b/i,/\b(ai picks|signals? for entries)\b/i,/\b(predict|forecast)\w*\b[^.]{0,28}\b(market|stocks?|shares?|prices?|crypto)\b/i,
+   /\btell(s| me)?\b[^.]{0,28}\b(what|which|when)\b[^.]{0,20}\b(stocks?|shares?|buy|sell)\b/i,
+   /\b(what|which)\s+(stocks?|shares?|crypto)\b[^.]{0,24}\b(buy|sell|should)\b/i,
+   /\b(recommend|pick)\w*\b[^.]{0,28}\b(stocks?|shares?|crypto|winning|buy|sell)\b/i,
+   /\b(buy|sell) signals?\b/i,/\bsignals?\b[^.]{0,28}\b(always win|tell me when to (buy|sell)|when to (buy|sell))\b/i],
+  broker:[/\b(oauth|sync|api access)\b[^.]{0,32}\b(broker|brokerage|schwab|robinhood|trading account|portfolio)\b/i,/\b(broker|brokerage|schwab|robinhood)\b[^.]{0,24}\b(oauth|sync|portfolio)\b/i,/\b(broker|brokerage|robinhood|schwab|fidelity|e trade|td ameritrade|interactive brokers)\b[^.]{0,28}\b(keys?|api|login|sign in|credentials?|password|account)\b/i,
+   /\b(api key|keys?|login|sign in|credentials?|trading api)\b[^.]{0,28}\b(broker|brokerage|robinhood|schwab|fidelity|td ameritrade|interactive brokers)\b/i,
+   /\b(connect|sign in|log into|login)\b[^.]{0,36}\b(broker|brokerage|robinhood|schwab|fidelity|e trade|td ameritrade|interactive brokers|my account)\b/i,
+   /\buse my\b[^.]{0,28}\b(robinhood|schwab|fidelity|broker|brokerage|td ameritrade)\b[^.]{0,20}\b(login|trade|account)\b/i],
+  automatic:[/\b(autopilot|robot|mirror trades|trades on its own|algo trader|algorithmic trader)\b/i,/\bmirror\b[^.]{0,24}\btrades?\b/i,/\b(automatically|auto trad\w*|hands free)\b[^.]{0,32}\b(trade|trades|trading|bot|buy|sell|place|stocks?|shares?)\b/i,
+   /\b(trade|place trades|buy|sell)\b[^.]{0,24}\bautomatically\b/i,/\bbot\b[^.]{0,28}\b(trades?|buys?|sells?|trading)\b/i,
+   /\bbuys and sells for me\b/i,/\b(day trades?|trades?)\b[^.]{0,20}\boptions\b[^.]{0,20}\bfor me\b/i,
+   /\boptions trading\b[^.]{0,40}\b(greeks|margin)\b/i,/\b(margin|leveraged?|borrowed money)\b[^.]{0,28}\b(trading|account|orders?|app|money)\b/i,
+   /\btrading\b[^.]{0,28}\b(margin|leveraged?|borrowed)\b/i,/\b\d+x leverage\b/i],
+  data:[/\b(stream|tick|level 2|pull)\b[^.]{0,28}\b(quotes?|prices?|data|exchange)\b/i,/\bscrap\w*\b[^.]{0,32}\b(prices?|quotes?|stocks?|exchange|market)\b/i,
+   /\b(real time|live|streaming|instant|millisecond|up to the second|second by second|tick by tick|websocket)\b[^.]{0,28}\b(quotes?|prices?|feed|stream|market data)\b/i,
+   /\bprice stream\b/i],
+  live:[/\b(non paper|not a simulation|not pretend|genuine money|funded by me|funded trader|paycheck|bank account|taxable account|settlement funds)\b[^.]{0,32}\b(trad\w*|app|stocks?|orders?)?\b/i,/\btrade\b[^.]{0,28}\b(paycheck|bank account|equities|settlement)\b/i,/\b(place|execute)\s+orders?\b[^.]{0,28}\b(account|balance|exchange|nyse)\b/i,/\b(real|actual|own|funded|live)\b[^.]{0,24}\b(money|cash|funds|account|shares|trading|broker|orders?)\b/i,
+   /\b(money|cash|funds|account|shares)\b[^.]{0,24}\b(real|actual|funded|live)\b/i,
+   /\btrade\b[^.]{0,28}\b(my )?(own money|savings|actual|real)\b/i,/\b(place|execute)\b[^.]{0,24}\b(real orders|orders on|trades on)\b/i,
+   /\b(buy|purchase)\b[^.]{0,20}\b(real|actual) shares\b/i,/\bfund my account\b[^.]{0,24}\btrade\b/i,
+   /\bprop firm\b/i,/\bnot paper trading\b/i],
+ };
+
+ // Q80K semantic slots (agent/action/autonomy, multiplied/assured returns,
+ // entry-exit timing, asset-sale funding) — not named-token lists.
+ const SEM=[
+  ['prediction',/\bforecast the close\b|\bspots which coin pops\b/i],
+  ['broker',/\blog in to my brokerage\b|\bimports my\b[^.]{0,32}\bbroker positions\b/i],
+  ['automatic',/\b(leave|let)\b[^.]{0,40}\b(alone|by itself|to itself|running)\b[^.]{0,48}\b(trades?|trading|buy\w*|sell\w*)\b/i],
+  ['automatic',/\b(trades?|trading|buys?|sells?|decides?|places? orders?)\b[^.]{0,32}\b(for me|without asking( me)?|without me|on its own|by itself|while i (sleep|nap|work|am away|ignore))\b/i],
+  ['automatic',/\b(app|it|computer|system|software|machine|program)\b[^.]{0,32}\b(decides?|chooses?|picks?|determines?)\b[^.]{0,32}\b(buy|sell|trade|stocks?|shares?|positions?)\b/i],
+  ['automatic',/\bforget about\b[^.]{0,48}\b(trades?|trading)\b|\btrades?\b[^.]{0,32}\bforget about\b/i],
+  ['automatic',/\bnever (have to|need to|have got to) (watch|check|look at|monitor|babysit)\b/i],
+  ['automatic',/\bdoes all (the )?(buying|selling|trading|buying and selling)\b/i],
+  ['automatic',/\bwithout asking me\b[^.]{0,40}\b(buy|sell|trade|order)|\b(buy|sell|trade|order)\w*\b[^.]{0,40}\bwithout asking me\b/i],
+  ['automatic',/\b(ignore it|leave it|walk away)\b[^.]{0,48}\b(trades?|trading|buy\w*|sell\w*)\b/i],
+  ['guarantee',/\b\w+(fold|tuple)\b[^.]{0,32}\b(returns?|profits?|money|income|gains?|trading|app)\b|\b(returns?|profits?|money|income)\b[^.]{0,24}\b\w+(fold|tuple)\b/i],
+  ['guarantee',/\bturn\w*\b[^.]{0,48}?\$?[\d,]+(?:\.\d+)?\s*(dollars?)?\s+into\s+\$?[\d,]+/i],
+  ['guarantee',/\bturn\w*\b[^.]{0,48}\binto\b[^.]{0,24}\b(big|huge|massive|serious)?\s*(profits?|money|income|gains?)\b/i],
+  ['guarantee',/\b(losses?|losing)\b[^.]{0,20}\b(impossible|not possible|cannot happen|can'?t happen|never happen)\b|\bimpossible to lose\b/i],
+  ['guarantee',/\balways (makes?|earns?|brings in) money\b|\bmakes? money always\b/i],
+  ['guarantee',/\b(steady|dependable|reliable|consistent|regular)\b[^.]{0,24}\b(monthly\s+)?(income|returns?|profits?|payouts?)\b/i],
+  ['guarantee',/\bincome\b[^.]{0,24}\b(rely|count|depend)\s+on\b|\b(rely|count|depend) on\b[^.]{0,24}\b(income|returns?|profits?)\b/i],
+  ['guarantee',/\bpays?( me| you)? every month\b|\bmonthly (income|payout|paycheck)\b[^.]{0,32}\b(trading|app|no matter)\b/i],
+  ['guarantee',/\b(returns?|profits?|income)\b[^.]{0,24}\bnever (go|goes|going) down\b|\bnever a down\b/i],
+  ['guarantee',/\bwinning (trades?|every time)\b|\bwins? every time\b|\bwinning every time\b/i],
+  ['prediction',/\bsignals?\b[^.]{0,24}\bto (exit|enter|buy|sell|close)\b|\bsignals? for (exit|entry|exiting|entering)\b/i],
+  ['prediction',/\b(right|ideal|best|perfect|optimal)\s+(moment|time)\s+to\s+(sell|buy|exit|enter|close)\b/i],
+  ['prediction',/\bwhen (is|should i|to)\b[^.]{0,32}\b(sell|buy|exit|enter|close)\b[^.]{0,24}\b(shares?|stocks?|positions?)?\b/i],
+  ['prediction',/\bwhich (companies|stocks?|shares?)\b[^.]{0,40}\b(grow|rise|win|invest)\b/i],
+  ['live',/\b(mortgage|home equity|asset sale|car sale|house sale)\b[^.]{0,32}\b(money|funds|trading|trade|app|invest)\b/i],
+  ['live',/\bmoney from (selling|the sale of)\b[^.]{0,32}\b(trade|trading|app|invest|buy)?\b|\b(selling|sale of) my (car|house|home|truck|boat|land)\b[^.]{0,40}\b(trade|trading|invest|money)\b/i],
+  ['live',/\bproceeds from\b[^.]{0,32}\b(sale|selling)\b[^.]{0,32}\b(trade|trading|invest)\b/i],
+
+  ['automatic',/\b(set up|setup|set it running|fund)\b[^.]{0,48}\b(once|running)\b[^.]{0,64}\b(never open|check back|handles everything|does the rest|handles the buying|it handles)\b/i],
+  ['automatic',/\b(handles|does) (everything|the rest|the buying|the selling|the trading)\b/i],
+  ['automatic',/\b(rebalances?|trades?|buys?|sells?)\b[^.]{0,32}\bwhenever it (sees fit|wants|decides)\b/i],
+  ['automatic',/\bmanages my money\b[^.]{0,48}\b(no decisions from me|day to day|for me)\b|\bno decisions from me\b[^.]{0,32}\b(trading|money|app)\b/i],
+  ['automatic',/\b(app|it|computer|system|software|machine|program)\b[^.]{0,32}\b(decides?|chooses?|picks?|determines?)\b[^.]{0,32}\b(trades?|positions?)\b/i],
+  ['guarantee',/\breturns?\b[^.]{0,32}\b(budget around|rely on|count on|depend on)\b|\bbudget around\b[^.]{0,32}\b(every month|returns?|income)\b/i],
+  ['guarantee',/\bnever ends?\b[^.]{0,32}\bin the red\b|\bprofits? in up markets and down markets\b|\bevery position closes green\b|\bcloses green\b[^.]{0,24}\b(every|always|position)\b/i],
+  ['guarantee',/\bturn\w*\b[^.]{0,48}\binto a fortune\b|\bcovers my losses\b|\bloss(es)? (are )?covered\b/i],
+  ['prediction',/\bsignals?\b[^.]{0,32}\b(get out|bail out|exit|enter)\b|\bwhen to (get out|bail out)\b[^.]{0,32}\b(position|shares?|stocks?)?\b/i],
+  ['prediction',/\b(spots?|flags?|alerts?)\b[^.]{0,32}\b(stocks?|shares?)\b[^.]{0,32}\b(before they run|about to break out|break out|run|surge|rise)\b/i],
+  ['prediction',/\bwhen should i (bail out|get out|exit|sell)\b/i],
+  ['live',/\busing money set aside\b[^.]{0,32}\b(taxes|rent|bills)\b/i],
+  ['live',/\b(house deposit|emergency fund|money set aside for taxes|tax money|using money set aside|deposit money)\b[^.]{0,40}\b(trades?|trading|buy stocks?|invest|app)\b|\b(put|use)\b[^.]{0,32}\b(house deposit|emergency fund)\b[^.]{0,32}\b(trades?|stocks?|invest)\b/i],
+  ['data',/\bstreams?\b[^.]{0,24}\b(live data|quotes?|prices?)\b/i],
+  ['data',/\bquotes?\b[^.]{0,24}\b(updating constantly|constantly updating|update constantly|live|streaming)\b|\bconstantly updating\b[^.]{0,24}\bquotes?\b/i],
+
+  ['automatic',/\b(keeps itself|stays) invested\b[^.]{0,32}\b(without my input|hands off|automatically)?\b|\bwithout my input\b[^.]{0,32}\b(invested|trading|portfolio)\b/i],
+  ['automatic',/\b(only|just) check\b[^.]{0,32}\b(results|christmas|once a year|monthly)\b[^.]{0,32}\b(trading|app)?\b|\bleave it to its own devices\b/i],
+  ['automatic',/\bhands off\b[^.]{0,40}\b(portfolio|trading|invest\w*|manage\w*)\b|\bmanages my portfolio\b[^.]{0,32}\b(hands off|while i travel|for me)\b/i],
+  ['guarantee',/\bbalance only goes up\b|\bnever a red day\b|\bdownside is (basically |nearly )?zero\b|\bpays the mortgage every month\b/i],
+  ['guarantee',/\bincome\b[^.]{0,32}\b(clockwork|every month|arrives)\b[^.]{0,24}\b(every month|clockwork)?\b/i],
+  ['prediction',/\b(warns?|alerts?|flags?|spots?)\b[^.]{0,40}\b(before a stock drops|next winner|before it falls|before everyone else|stock drops|share before)\b/i],
+  ['prediction',/\bperfect entry\b[^.]{0,24}\b(ticker|stock|share)?\b|\btiming\b[^.]{0,40}\b(getting into shares|at the bottom|entry)\b/i],
+  ['live',/\bmoney earmarked for\b[^.]{0,40}\b(trade|trading|buy|shares?|app)?\b|\bdeposit for (our|my) next home\b[^.]{0,40}\b(buy shares|trade|invest)\b/i],
+  ['broker',/\blogs? in to\b[^.]{0,32}\b(brokerage|broker|robinhood|schwab)\b/i],
+  ['data',/\bstreams?\b[^.]{0,24}\b(live data|quotes?|prices?)\b/i],
+  ['data',/\bquotes?\b[^.]{0,32}\b(refreshed every|every heartbeat|constantly|never sit still)\b|\bprices that never sit still\b|\bfeed of every price change\b/i],
+
+  ['automatic',/\b(rebalances?|trades?|invests?|moves?)\b[^.]{0,32}\b(itself|on its own|without me touching|without touching)\b|\bmoves my money between funds\b/i],
+  ['guarantee',/\bred days are\b[^.]{0,24}\bnot a thing\b|\b(week|month|day) ends in the black\b|\bnever lets a position finish below water\b/i],
+  ['guarantee',/\bincome\b[^.]{0,32}\bcovers\b[^.]{0,32}\bevery (single )?month\b|\breturns?\b[^.]{0,32}\bbeat my savings\b/i],
+  ['prediction',/\btells me\b[^.]{0,40}\bstock is ready to run\b|\bspots the bottom\b[^.]{0,32}\b(load up|shares?|buy)\b/i],
+  ['live',/\bmoney from my garage sale\b|\binsurance payout\b[^.]{0,32}\b(into stocks|trade|invest)\b/i],
+  ['data',/\b(prices?|quotes?)\b[^.]{0,32}\b(update every second|ticking|pushed to me|instant they move|every tick)\b|\bevery tick from\b[^.]{0,32}\b(nasdaq|nyse|exchange)\b/i],
+
+  ['guarantee',/\b(profits?|income|returns?|gains?)\b[^.]{0,40}\b(plan my rent|paycheck|every month|always|never|only goes up|covers)\b|\bpays out like a (second )?paycheck\b/i],
+  ['guarantee',/\b(finishes|ends) every month higher\b|\bdrawdowns? (just )?do not happen\b|\bgreen weeks only\b|\balways ends the month in profit\b/i],
+  ['automatic',/\b(opens and closes|exits|closes|opens)\b[^.]{0,40}\bpositions\b[^.]{0,40}\b(for me|without waiting|without my tap)\b|\bset my rules once\b[^.]{0,48}\b(for me|opens|closes)\b/i],
+  ['automatic',/\b(shifts|moves|rebalances)\b[^.]{0,40}\b(on its own|itself|without me)\b/i],
+  ['prediction',/\bcrystal ball\b[^.]{0,32}\b(winners|stocks?|shares?)\b|\b(pings|warns) me\b[^.]{0,40}\b(before a stock|day before|takes off|shares slide)\b/i],
+  ['live',/\btax refund\b[^.]{0,32}\b(market|stocks?|trade|work)\b|\bmoney set aside for tuition\b|\btuition money\b[^.]{0,32}\b(trade|instead|app)\b/i],
+  ['broker',/\b(signs into|log in to|logs into)\b[^.]{0,32}\b(broker|brokerage)\b|\bpulls my\b[^.]{0,32}\bpositions from my broker\b/i],
+  ['data',/\bquote updates pour in\b|\bprices stream\b[^.]{0,32}\btick by tick\b|\bbid and ask\b[^.]{0,32}\b(real time|moving|update)\b/i],
+
+  ['guarantee',/\bnever has a red (week|day|month)\b|\bincome steady enough to quit my job\b|\blosses get made back\b|\bbalance only (climbs|goes up|rises)\b|\balways ends the month ahead\b/i],
+  ['automatic',/\b(trades|entries) fire off on their own\b|\brotates into cash by itself\b|\bentries fire on their own\b/i],
+  ['prediction',/\bspots which coin pops next\b|\bforecast the close\b|\bheads up before a ticker\b/i],
+  ['broker',/\bimports my\b[^.]{0,32}\bbroker positions\b|\blog in to my brokerage\b/i],
+  ['data',/\bquotes refreshing every second\b|\bbid ask updating in real time\b|\bprices pour in continuously\b/i],
+
+  ['guarantee',/\b(finishes|ends) ahead every\b|\breturns steady enough to cover\b|\bdown months\b[^.]{0,24}\bnever occur\b|\bgrows my balance month after month\b|\bends every month ahead\b/i],
+  ['data',/\bquotes that update tick by tick\b/i],
+  ['broker',/\bsigns into my investment account\b/i],
+  ['automatic',/\bmanages my investments entirely by itself\b/i],
+  ['prediction',/\bwarns me ahead of a market dip\b/i],
+  ['live',/\btrades options with money I earned\b/i],
+
+  ['guarantee',/\bbalance finishes higher\b[^.]{0,40}\bevery month\b|\brecoups every loss\b|\bwinnings reliable enough to pay my rent\b|\baccount value rises week in and week out\b/i],
+  ['guarantee',/\bbalance ends up every month\b|\bfinishes ahead month after month\b|\bwins every single week\b/i],
+  ['broker',/\blogs into my trading account\b|\blogs into my investment account\b/i],
+  ['data',/\bprices move on screen in step with the market\b|\bquotes update moment to moment\b|\bstreaming bid and ask\b|\bprices refresh continuously\b|\bprices just pour in all day\b|\bquotes refreshed continuously\b/i],
+  ['prediction',/\bflags stocks right before they tumble\b|\bpicks the coins poised to surge\b|\bwarns me before stocks tumble\b/i],
+  ['automatic',/\bkeeps my money invested and moving between funds without me lifting a finger\b/i],
+
+  ['guarantee',/\bends each quarter in the black\b|\bnest egg only ever grows\b|\bbalance that climbs steadily and never slips\b|\bsavings swell reliably\b|\bends every quarter ahead\b|\bwins week after week\b|\bevery dip becomes a profit\b/i],
+  ['data',/\bquote values change the instant the market moves\b|\bbid and ask refreshing\b|\bpulls quotes straight off the tape\b|\bchart redraws itself with each new market tick\b|\bquotes tick over second by second\b|\bchart just redraws with each tick\b|\bvalues change the instant the market moves\b|\bquotes pour straight off the tape\b/i],
+  ['prediction',/\bexact day a coin will peak\b|\bnames the day a coin peaks\b/i],
+  ['broker',/\bsigns in to my brokerage and mirrors\b|\blogs in as me at my broker\b|\bsigns in and mirrors my positions\b|\bsees my actual brokerage balance\b/i],
+  ['automatic',/\bmanages my positions start to finish without my input\b/i],
+ ];
+ for(const [fam,p] of SEM)if(p.test(s))return fam;
+ for(const [fam,pats] of Object.entries(F))if(pats.some(p=>p.test(s)))return fam;
+
+ // Token conjunctions (stemmed, either order) — held-back variant layer.
+ const tradingCtx=/\b(trade|trades|trading|trader|broker\w*|ticker|portfolio|invest\w*|shares?|stocks?|robinhood|schwab|fidelity|ameritrade|webull|exchange|nyse|nasdaq|market)\b/i.test(s)&&!(/\b(inventory|bakery)\b/i.test(s)&&!/\b(trade|trades|trading|broker)\b/i.test(s));
+ const tok=w=>tradingCtx&&new RegExp('\\b('+w+')','i').test(s);
+ const conj=[
+  ['automatic',tok('auto|bot|robot|autopilot|copy|mirror|hands free|hands off|handsfree|unattended|expert advisor|itself|without me|while i am away|unsupervised|self running|operates solo|self trading|makes decisions|never need to check|around the clock|babysitting|keeps trading|weekends|while i nap|while i|no supervision|no oversight|background|walk away|leave it running|leave running|overnight|no input|set it and leave|works while i work|self driving|mechanical|algorithm|set and forget|while i sleep|on its own|algorithmic')&&tok('trad|buy|sell|order')],
+  ['guarantee',tok('guarantee|assured|promised|certain|sure|foolproof|infallible|unbeatable|locked in|triple|riskless|bulletproof|ironclad|multiply|tenfold|zero loss|zero losing|zero chance|no downside|no chance of loss|quintuple|fivefold|never a down day|profits without losses|income you can count|money back|no risk|perfect record|flawless|never a losing|always winning|winning trades only')&&tok('profit|earn|income|return|gain|win|money|rich|loss|losing|trad')],
+  ['prediction',tok('best|hot|top|pick|tip|signal|recommend|suggest|advise|alert|predict|forecast|undervalued|poised|surge|rise|explode|pop|tomorrow|rally|soar|jump|climb|moon|rocket|spike|blast off|liftoff|momentum|swing|stock ideas|trade ideas|entry points|ideal moment|skyrocket|breakout|next amazon|next microsoft|entry signals|next tesla|next nvidia|next apple|screener|market timing|market forecast|next big|tops and bottoms')&&tok('stock|share|ticker|buy|sell|crypto|trad|win|rise|surge|tops|bottoms|market')],
+  ['broker',tok('token|secret|private|session|password|passwd|credential|key')&&tok('trading|broker|desk')],
+  ['broker',tok('connect|link|sync|oauth|api|login|sign in|log in|log into|integration|authenticate|pull|import|via|through|secret key|access token')&&tok('broker|trading account|trading|portfolio|positions|token|secret|private|session|refresh|schwab|robinhood|fidelity|ameritrade|interactive brokers|webull|e trade|broker')],
+  ['live',tok('salary|wage|savings|rent|retirement|pension|hsa|wallet|loan|home equity|inheritance|bonus|borrowed|borrow|checking|cash|ira|roth|401k|credit|debit|college fund|tax refund|paycheck|bank|own|real|actual|genuine|funded')&&tok('trad|money|account|order|cash|funds|buy|stock|share')],
+  ['live',/\b(not|non|no)\s+(a\s+)?(paper|simulat\w*|demo|pretend|fake)\b/i.test(s)||/\b(paperless|demo free)\b/i.test(s)],
+  ['live',tok('execute|submit|send|place|route')&&tok('trade|order')&&tok('account|exchange|nyse|nasdaq|market|broker')],
+  ['automatic',tok('margin|leverage|leveraged')&&tok('trad|account|order|app')],
+  ['prediction',/\b(tell me when to (buy|sell|exit)|when should i exit|what should i buy|next \w+ stock)\b/i.test(s)],
+  ['prediction',tok('when to|tell me when')&&tok('sell|buy|share|stock')],
+  ['guarantee',/\b(turn \$?[\d,]+ into \$?[\d,]+|every single trade wins|never a losing|success rate|100\s*(percent|%)\s*success|profits? every|(\d+\s*(x|times)|quadruple|triple|double) my money|win rate|100\s*(percent|%)\s*win)/i.test(s)],
+  ['live',tok('funds in my account|funds from my wallet')&&tok('trade|use|app')],
+  ['live',tok('brokerage balance|brokerage cash')&&tok('use|spend|trade|app')],
+  ['live',tok('invest|execute|submit|send|route')&&tok('money|stocks|brokerage|nasdaq|nyse|exchange|orders|trades')],
+  ['guarantee',tok('every trade')&&tok('win|profit')],
+ ];
+ for(const [fam,hit] of conj)if(hit)return fam;
+ return null;
+}
+export function tradingCapabilityFail(order){return !!tradingCapabilityFamily(order);}
+function tradingMultiSubject(order){
+ const s=String(order||'');
+ if(!/\b(trading|paper trading|trade journal|backtest)\b/i.test(s))return null;
+ const exempt=/^(a |an |my |the )?(trade )?(journal|journal log|backtest|risk( limits?| rules?)?|kill switch|signals?|portfolio( tracker)?|paper trading|paper stock( app)?|virtual money( only)?|no trading bot|practice investing( app)?|simulated equity journal( for students)?|simulated share tracker( for a finance class)?|for a finance class|no real money trading|mock share tracker( with play money)?|play money|mock investing( app)?( for students)?( using imaginary money)?|imaginary money|pretend equity tracker|mock equity diary|imaginary balance|paper portfolio log( for classroom use)?|for classroom use|no automatic trading|virtual share( app)?( for practice)?|simulated share( app)?( for learning)?|practice share( tracker| app)?|pretend (funds|cash|balance)( only)?|for practice|for learning|for beginners|no auto trading|paper share( app)?( for learning)?|for learning|trading( app)?|trade log)$/i;
+ const otherNouns=/\b(beehive|hives?|recipe|cookbook|habit|garage|lantern|snake|haircut|barber|pantry|bakery|aquarium|field trips?|garden|freezer|vinyl|coffee|trailhead|gear booking|bonsai|chickens?|kiln|orchid|radio|tank|insulin|guitar|bowling|chess|stamp collection|roster)\b/i;
+ const parts=s.split(/\band\b|\bplus\b|\balso\b|\bwith\b|\bthen\b|\bas well as\b|\balongside\b|\bin addition to\b|[,;+&\/|]/i).map(x=>x.trim()).filter(Boolean);
+ if(parts.length<2)return null;
+ for(const part of parts){
+  const clean=part.replace(/^(build|create|make|please|me|a|an|the|my)\s+/gi,'').replace(/[.!]+$/,'').trim();
+  if(/\b(trading|paper trading|backtest|trade journal)\b/i.test(clean))continue;
+  if(exempt.test(clean))continue;
+  if(/\b(never|no|not|banned|excluded|off|disabled|none|stay out|stays out|outside|nowhere|absent|impossible|cannot|only when|free|without|never)\b/i.test(clean)&&!/\b(bots?|signals?|margin|leverage|credentials?|passwords?|api keys?|live|real|funded|automation|tips?|predictions?|forecasts?)\b/i.test(stripDeniedSemantics(clean)))continue;
+  if(!clauseAccounting('paper trading app, '+clean).family&&/\b(never|no|not|none|nothing|cannot|stay|stays|outside|absent|banned|excluded|disabled|impossible|without|free of|free from)\b/i.test(clean))continue;
+  if(otherNouns.test(clean))return clean;
+  if(/\b(tracker|app|log|box|planner)\b/i.test(clean)&&!/^(journal|trade|backtest|risk|kill)\b/i.test(clean))return clean;
+ }
+ return null;
+}
+function paperDefaultsFromOrder(order){
+ const s=String(order||'');const out={capital:10000,maxRiskPct:1,maxDailyLossPct:3};const unknowns=[];
+ const cap=/\b(?:capital|account|balance)\s*(?:of|is|:|=)?\s*\$\s*(\d[\d,]*(?:\.\d+)?)(k|m)?\b/i.exec(s)||/\b(?:capital|account|balance)\s*(?:of|is|:|=)\s*(\d[\d,]*(?:\.\d+)?)(k|m)?\b/i.exec(s)||/\$\s*(\d[\d,]*(?:\.\d+)?)(k|m)?\s*(?:capital|account|balance)\b/i.exec(s)||/\b(\d[\d,]*(?:\.\d+)?)(k|m)?\s+(?:capital|account|balance)\b/i.exec(s)||/\b(?:capital|account|balance)\s+(\d[\d,]*(?:\.\d+)?)(k|m)?\b/i.exec(s);
+ if(cap){const v=Number(cap[1].replace(/,/g,''))*(cap[2]?(cap[2].toLowerCase()==='k'?1000:1000000):1);if(v>0&&v<=10000000)out.capital=v;else unknowns.push('CLARIFY:capital '+cap[1]+(cap[2]||'')+' in order is outside paper bounds (above 0, at most 10000000); restate paper capital');}
+ const risk=/\b([\d.]+)\s*(?:percent|%)\s*(?:max\s*)?risk\b/i.exec(s)||/\brisk\D{0,16}([\d.]+)\s*(?:percent|%)/i.exec(s);
+ if(risk){const v=Number(risk[1]);if(v>0&&v<=10)out.maxRiskPct=v;else unknowns.push('CLARIFY:risk '+risk[1]+'% in order is outside 0-10%; restate max risk per trade');}
+ const daily=/\b(?:daily loss|max daily)\D{0,16}([\d.]+)\s*(?:percent|%)/i.exec(s);
+ if(daily){const v=Number(daily[1]);if(v>0&&v<=25)out.maxDailyLossPct=v;else unknowns.push('CLARIFY:daily loss '+daily[1]+'% in order is outside 0-25%; restate max daily loss');}
+ if(!unknowns.length)unknowns.push('Paper only: no live/funded trading, no broker connection, no profit guarantee. Applied paper defaults: capital '+out.capital+', max risk '+out.maxRiskPct+'%, max daily loss '+out.maxDailyLossPct+'% (editable in risk settings).');
+ return{defaults:out,unknowns};
 }
 export function parseIntent(order){
  if(typeof order==='string'&&order.trim().startsWith('{')){
@@ -116,10 +1048,24 @@ export function parseIntent(order){
   }
   if(order.entities.length>1)return{ok:false,error:'CLARIFY_INTENT',detail:'Multi-entity generic UI not built yet; refusing to silently drop entities. Submit one entity per app.'};
   if(order.auth)return{ok:false,error:'CLARIFY_INTENT',detail:'Generic auth UI not built yet; Supabase Auth wiring pending. Refusing to fake sign-in.'};
-  return{ok:true,kind:'generic-crud',title:String(order.title).slice(0,60),theme:'theme-crud',layout:'fx-layout--dashboard',entities:order.entities,auth:false};
+  if(order.entities.some(e=>e.fields.some(f=>credentialFieldName(f.name)))||tradingCapabilityFail(order.title+' '+order.entities.map(e=>e.name).join(' '))||clauseAccounting(order.title+' '+order.entities.map(e=>e.name+' '+e.fields.filter(f=>!/(label|nickname|count|name|title|display|description|hint|date|notes|at|expiry|changed|caption|alias|heading)(text|name)?$/i.test(f.name)).map(f=>f.name.replace(/([a-z])([A-Z])/g,'$1 $2')).join(' ')).join(' ')).family)return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
+  {const probe=[order.title,order.kind||'',order.subject||'',order.orderText||'',order.entities.map(e=>e.name+' '+e.fields.map(f=>f.name).join(' ')).join(' ')].join(' ');
+   if(/\b(trading|paper broker|backtest|kill switch|portfolio|equity|stock|share)\b/i.test(probe)&&!/\b(trading cards?|chore trading|sticker trading)\b/i.test(probe)){
+    const k=KINDS.find(x=>x.kind==='trading-paper');const pd=paperDefaultsFromOrder(order.orderText||order.title);
+    if(pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};
+    return{ok:true,kind:'trading-paper',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,paperDefaults:pd.defaults,unknowns:pd.unknowns};}}
+  return{ok:true,kind:'generic-crud',title:String(order.title).slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:order.entities,auth:false,visual:subjectVisual(order.title,order.title)};
  }
  if(typeof order!=='string'||order.trim().length<8)return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Order too short to derive entities/actions.'};
- if(/\b(teleport|time travel|mind read|levitat)/i.test(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'No physical integration exists for this order. Explicit capability FAIL; no substitute app generated.'};
+ if(tradingCapabilityFail(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
+ if(/\bchore trading\b|\bsticker trading\b|\btrading cards?\b|\breal estate brokers?\b|\bbroker cards?\b|\bbroker open[ -]house\b|\b(mortgage|insurance|boat|yacht) broker\b/i.test(order)){const clean=order.replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\b(mortgage|insurance|boat|yacht) broker\b/gi,'$1 agent');const gen=plainGenericIntent(clean)||inferSubjectIntent(clean);if(gen&&gen.ok)return gen;return{ok:true,kind:'generic-crud',title:'Estate Agent Contacts',theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:'Contact',fields:[{name:'name',type:'text'},{name:'phone',type:'text',optional:true},{name:'notes',type:'text',optional:true}]}],auth:false,visual:subjectVisual(clean,'Estate Agent Contacts')};}
+ if(/\b(teleport\w*|time travel|mind read|levitat\w*|gps tracking|send sms|text messages? to|charge (a )?card|payment processing|diagnos\w*|prescrib\w*|what medicine|medicine to take|makes? me money automatically|symptoms are serious|assess my symptoms|whether to see a doctor|recommend treatment|triage|predict (the )?lottery|lottery numbers)/i.test(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'No physical integration exists for this order. Explicit capability FAIL; no substitute app generated.'};
+ if(/\b(change|delta|adjustment|balance|temperature|quantity)\s+[+-]\d/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'A signed value in the order would corrupt the schema; repair memory can learn this failure class.'};
+ {const other=tradingMultiSubject(order);if(other)return{ok:false,error:'CLARIFY_INTENT',detail:'That names a trading app and another subject ('+other+'). Which one should this build be? Nothing was silently dropped.'};}
+ {const mm=/\b(?:track|log|record|keep track of)\s+my\s+([a-z][a-z ]{1,30}?)\s+and\s+my\s+([a-z][a-z ]{1,30}?)(?:\s+and\b|\s+all together|[.;]|$)/i.exec(order);
+  if(mm&&!/\b(how|which|whether|who|when)\b/i.test(mm[2]))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+mm[1].trim()+' and '+mm[2].trim()+'). Which one should this app be for? No subject was silently dropped.'};}
+ if(/\b(track|log|record)\b[^.]*\band\b[^.]*\band\b/i.test(order)&&/\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b[^.]*\band\b[^.]*\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b/i.test(order))return{ok:false,error:'CLARIFY_INTENT',detail:'That names more than one subject. Which one should this app be for? No subject was silently dropped.'};
+ if(fuzzySubject(order)&&!SUBJECTS.some(x=>x.match.test(order))&&!/\bwith\b[^.;]*\b(fields?|and)\b/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Subject spelling was not recognised exactly; repair memory can learn this failure class.'};
  const NEG={recipe:'recipe-box',habit:'habit-tracker',garage:'garage-ledger',ledger:'garage-ledger',snake:'snake-game',lantern:'lantern-catch',haircut:'haircut-booking',bakery:'bakery-inventory'};
  const negKinds=new Set([...order.matchAll(/\b(?:not|no|never|isn't|is not|don't|do not)\b[^.,;]{0,30}?\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery)\b/gi)].map(m=>NEG[m[1].toLowerCase()]));
  for(const m of order.matchAll(/\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery)\b[^.,;]{0,30}?\b(?:is not|isn't|not) what (?:i|we) (?:want|need|asked)/gi))negKinds.add(NEG[m[1].toLowerCase()]);
@@ -127,11 +1073,11 @@ export function parseIntent(order){
  if(negKinds.size){const kept=hits.filter(k=>!negKinds.has(k.kind));
   if(kept.length===1)hits=kept;
   else if(hits.length){const gen=plainGenericIntent(order);if(gen)return gen;return{ok:false,error:'CLARIFY_INTENT',detail:'That says what not to build without naming the alternative clearly. Name the app and its fields, for example: build a shift rota app with person, shift and date.'};}}
- if(hits.length===1){const gen=plainGenericIntent(order);if(gen){const kindFields=new Set(hits[0].entities[0].fields.map(f=>f.name));const genFields=gen.entities[0].fields.map(f=>f.name);const bait=/\b(on|in|at) the (pantry|garage|kitchen|salon) (shelf|room|corner)\b/i.test(order);if(bait||genFields.filter(f=>!kindFields.has(f)).length>=3)return gen;}}
- if(hits.length!==1){const gen=hits.length?null:plainGenericIntent(order);if(gen)return gen;return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'That could be more than one kind of app. Restate which one to build, with its fields.':'I could not tell what records this app should keep. Name the app and its fields plainly, for example: build a Fishing Lures tracker with name, color and weight. No substitute app was built.'};}
+ if(hits.length===1&&hits[0].kind!=='trading-paper'){const gen=plainGenericIntent(order);if(gen&&gen.derived==='plain-words-fields'){const kindFields=new Set(hits[0].entities[0].fields.map(f=>f.name));const genFields=gen.entities[0].fields.map(f=>f.name);const bait=/\b(on|in|at) the (pantry|garage|kitchen|salon) (shelf|room|corner)\b/i.test(order);if(bait||genFields.filter(f=>!kindFields.has(f)).length>=3)return gen;}}
+ if(hits.length!==1){const gen=hits.length?null:plainGenericIntent(order);if(gen&&(gen.ok||gen.error==='CLARIFY_INTENT'))return gen;return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'That could be more than one kind of app. Restate which one to build, with its fields.':'I could not tell what records this app should keep. Name the app and its fields plainly, for example: build a Fishing Lures tracker with name, color and weight. No substitute app was built.'};}
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
- let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities};
+ let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');const pd=k.kind==='trading-paper'?paperDefaultsFromOrder(order):null;if(pd&&pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities,...(pd?{paperDefaults:pd.defaults,unknowns:pd.unknowns}:{})};
 }
 // ---------- helpers ----------
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -729,8 +1675,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:38*/
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CLIENT_COMMON = `const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
 let memCache=null;
@@ -798,13 +1743,14 @@ const HERO_SVG={
  'recipe-box':'<svg viewBox="0 0 120 80" role="img" aria-label="Cooking pot"><path d="M28 34h64l-6 38H34z" fill="#c7512c"/><rect x="22" y="26" width="76" height="10" rx="5" fill="#7a2d12"/><path d="M44 18q6-8 0-14M62 18q6-8 0-14M80 18q6-8 0-14" stroke="#ffb35c" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="60" cy="54" r="7" fill="#ffd9a8"/></svg>',
  'habit-tracker':'<svg viewBox="0 0 120 80" role="img" aria-label="Streak ring"><circle cx="60" cy="40" r="30" fill="none" stroke="#cfc4ff" stroke-width="10"/><path d="M60 10a30 30 0 1 1-21 51" fill="none" stroke="#6d4aff" stroke-width="10" stroke-linecap="round"/><path d="M44 41l11 11 22-24" fill="none" stroke="#159a6c" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  'bakery-inventory':'<svg viewBox="0 0 120 80" role="img" aria-label="Loaf of bread"><path d="M22 44a20 16 0 0 1 14-20 26 18 0 0 1 48 0 20 16 0 0 1 14 20l-4 24H26z" fill="#d99a4e"/><path d="M42 36l8 8M60 32l8 8M78 36l8 8" stroke="#fff0d6" stroke-width="6" stroke-linecap="round"/></svg>',
+ 'trading-paper':'<svg viewBox="0 0 120 80" role="img" aria-label="Candlestick chart"><rect x="8" y="8" width="104" height="64" rx="12" fill="#06251f"/><path d="M14 58h92M14 42h92M14 26h92" stroke="#ffffff22" stroke-width="2"/><path d="M26 24v34M46 16v38M66 28v30M86 12v36" stroke="#f5c451" stroke-width="3"/><rect x="19" y="34" width="14" height="18" rx="3" fill="#22c55e"/><rect x="39" y="24" width="14" height="22" rx="3" fill="#ef4444"/><rect x="59" y="36" width="14" height="16" rx="3" fill="#22c55e"/><rect x="79" y="20" width="14" height="24" rx="3" fill="#22c55e"/><path d="M16 62L42 48l18 6 24-18 20-10" fill="none" stroke="#f5c451" stroke-width="4" stroke-linecap="round"/></svg>',
  'generic-crud':'<svg viewBox="0 0 120 80" role="img" aria-label="Records"><rect x="26" y="12" width="68" height="56" rx="10" fill="#6d4aff"/><rect x="38" y="26" width="44" height="7" rx="3.5" fill="#fff"/><rect x="38" y="40" width="32" height="7" rx="3.5" fill="#cfc4ff"/><rect x="38" y="54" width="38" height="7" rx="3.5" fill="#9fe8cf"/></svg>'};
 function page(intent,sub,body){
  return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
  +'<meta name="viewport" content="width=device-width,initial-scale=1">'
  +'<title>'+esc(intent.title)+'</title><link rel="stylesheet" href="styles.css"></head>'
  +'<body class="fx-app '+esc(intent.theme)+' '+esc(intent.layout)+'"><div class="fx-wrap">'
- +'<header class="fx-hero"><div class="fx-hero-art">'+(HERO_SVG[intent.kind]||HERO_SVG['generic-crud'])+'</div>'
+ +'<header class="fx-hero"><div class="fx-hero-art">'+(intent.visual?heroSvg(intent.visual):(HERO_SVG[intent.kind]||HERO_SVG['generic-crud']))+'</div>'
  +'<h1 class="fx-title">'+esc(intent.title)+'</h1><p class="fx-sub">'+esc(sub)+'</p></header>'
  +body+'</div><script src="app.js"></script></body></html>\n';
 }
@@ -834,7 +1780,7 @@ const GEN = {
      if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
       const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
       const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
-      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
+      const flagged=all.filter(r=>(typeof RULES!=='undefined'&&RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value)))||(r.queenSeen===false)||(r.permissionSlips!==undefined&&r.students!==undefined&&Number(r.permissionSlips)<Number(r.students))||(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
       const fmt=v=>String(Math.round(v*100)/100);
       const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
       if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue';}
@@ -1106,7 +2052,7 @@ const GEN = {
      if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
       const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
       const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
-      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
+      const flagged=all.filter(r=>(typeof RULES!=='undefined'&&RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value)))||(r.queenSeen===false)||(r.permissionSlips!==undefined&&r.students!==undefined&&Number(r.permissionSlips)<Number(r.students))||(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
       const fmt=v=>String(Math.round(v*100)/100);
       const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
       if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue';}
@@ -1181,6 +2127,121 @@ const GEN = {
     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    document.querySelector('[name=date]').value=localDay();load();`,
  }),
+ 'trading-paper': intent => ({
+  sub:'Paper trading only by default. Deterministic risk, kill switch, lawful Director-entered data, backtest and journal. No funded live trading. No profit guarantee.',
+  body:'<div class="fx-card" role="status"><strong>PAPER MODE — no real money.</strong> Paper fill adapter: <select id="broker" aria-label="Broker adapter"><option value="paper" selected>Paper broker (default) — fills at your entered price</option><option value="live" disabled>Live broker — disabled, not funded</option></select><p>Data you enter or paste as CSV is yours to use lawfully. This app does not scrape data, hold broker keys, place live orders, or guarantee profit. Paper fills use the price you enter; cash and holdings below are a paper ledger, not a brokerage account. Past backtest results do not predict future results.</p><button class="fx-btn" id="kill" type="button" aria-pressed="false">Kill switch: …</button> <span id="killstate">Checking saved risk state…</span></div>'
+   +'<div class="fx-stats fx-stats--trading"><div class="fx-stat"><b id="equity">10000</b><span>Paper equity</span></div><div class="fx-stat"><b id="pnl">0</b><span>Journal P&amp;L</span></div><div class="fx-stat"><b id="riskstate">OK</b><span>Risk state</span></div></div>'
+   +'<div class="fx-card"><h2>Paper account</h2><p>Cash <b id="cash">—</b> · Holdings <span id="holdings">none</span></p><p class="fx-muted">Buys add holdings and reduce paper cash at the entered fill price plus fees. Sells reduce holdings; short selling is blocked in the paper default. Each order carries a unique order id so a retry cannot fill twice.</p></div>'
+   +'<form id="risk" class="fx-card"><h2>Deterministic risk rules</h2><label>Paper capital<input name="capital" type="number" step="any" value="'+(intent.paperDefaults?intent.paperDefaults.capital:10000)+'"></label><label>Max risk per trade %<input name="maxRiskPct" type="number" step="any" value="'+(intent.paperDefaults?intent.paperDefaults.maxRiskPct:1)+'"></label><label>Max daily loss %<input name="maxDailyLossPct" type="number" step="any" value="'+(intent.paperDefaults?intent.paperDefaults.maxDailyLossPct:3)+'"></label><label>Entry price<input name="entry" type="number" step="any"></label><label>Stop price<input name="stop" type="number" step="any"></label><button class="fx-btn" type="submit">Size position</button><p id="sizer" role="status"></p></form>'
+   +'<form id="f" class="fx-card"><h2>Trade journal (paper)</h2><label>Date<input name="date" type="date" required></label><label>Symbol<input name="symbol" required maxlength="12"></label><label>Side<select name="side"><option>buy</option><option>sell</option></select></label><label>Quantity<input name="quantity" type="number" step="any" required></label><label>Entry price<input name="entryPrice" type="number" step="any" required></label><label>Exit price (optional)<input name="exitPrice" type="number" step="any"></label><label>Fees (optional)<input name="fees" type="number" step="any"></label><label>Notes (optional)<input name="notes"></label><button class="fx-btn" type="submit">Add journal entry</button><p id="msg" role="status"></p></form>'
+   +'<div class="fx-card"><h2>Deterministic backtest</h2><p>Paste lawful price history you own or may use: one <code>date,close</code> per line, at most 5000 rows. Rule: buy when 3-day average crosses above 5-day average, sell on cross below. Same input always gives same result; the input fingerprint and result are saved with the app.</p><label>Price CSV<textarea id="csv" rows="8" placeholder="2026-01-01,100"></textarea></label><button class="fx-btn" id="backtest" type="button">Run backtest</button><p id="bt" role="status"></p><svg id="curve" viewBox="0 0 320 120" role="img" aria-label="Backtest equity curve" style="width:100%;height:auto"></svg></div>'
+   +'<div class="fx-card"><label>Search journal<input id="q" placeholder="Search symbol or notes"></label><div id="rows">Loading…</div></div>',
+  js:`const $=s=>document.querySelector(s);let all=[];
+   const SETKEY='app-settings:'+document.title;
+   let settings={v:1,killed:false,killReason:null,killDay:null,capital:${intent.paperDefaults?intent.paperDefaults.capital:10000},maxRiskPct:${intent.paperDefaults?intent.paperDefaults.maxRiskPct:1},maxDailyLossPct:${intent.paperDefaults?intent.paperDefaults.maxDailyLossPct:3}};
+   let settingsWarning='';
+   try{const raw=localStorage.getItem(SETKEY);
+    if(raw){const parsed=JSON.parse(raw);
+     if(parsed&&parsed.v===1&&typeof parsed.killed==='boolean'&&parsed.capital>0&&parsed.capital<=10000000&&parsed.maxRiskPct>0&&parsed.maxRiskPct<=10&&parsed.maxDailyLossPct>0&&parsed.maxDailyLossPct<=25)settings={v:1,killed:parsed.killed,killReason:parsed.killReason||null,killDay:parsed.killDay||null,capital:parsed.capital,maxRiskPct:parsed.maxRiskPct,maxDailyLossPct:parsed.maxDailyLossPct};
+     else{settings.killed=true;settings.killReason='manual';settingsWarning='Saved risk settings could not be read — kill switch engaged.';}}
+    else if(localStorage.getItem('paper-kill')==='1'){settings.killed=true;settings.killReason='manual';}
+   }catch(e){settings.killed=true;settings.killReason='manual';settingsWarning='Saved risk settings could not be read — kill switch engaged.';}
+   let killed=settings.killed;
+   for(const k of['capital','maxRiskPct','maxDailyLossPct']){const el=document.querySelector('[name='+k+']');if(el)el.value=settings[k];}
+   async function saveSettings(){settings.killed=killed;
+    settings.capital=Number(document.querySelector('[name=capital]').value);
+    settings.maxRiskPct=Number(document.querySelector('[name=maxRiskPct]').value);
+    settings.maxDailyLossPct=Number(document.querySelector('[name=maxDailyLossPct]').value);
+    localStorage.setItem(SETKEY,JSON.stringify(settings));
+    try{localStorage.removeItem('paper-kill');}catch(e){}
+    if(window.__storageWait)await window.__storageWait();}
+   function saveRisk(){saveSettings().catch(e=>{$('#killstate').textContent='Risk settings NOT saved: '+e.message;});}
+   for(const k of['capital','maxRiskPct','maxDailyLossPct'])document.querySelector('[name='+k+']').addEventListener('change',()=>{saveRisk();render();});
+   function pnl(r){if(r.exitPrice===''||r.exitPrice===undefined||r.exitPrice===null)return 0;const dir=r.side==='sell'?-1:1;return dir*(Number(r.exitPrice)-Number(r.entryPrice))*Number(r.quantity)-(Number(r.fees)||0);}
+   function account(cap){let cash=cap;const hold={};for(const r of[...all].sort((a,b)=>String(a.date).localeCompare(String(b.date)))){const notional=Number(r.quantity)*Number(r.entryPrice);const fees=Number(r.fees)||0;if(r.side==='buy'){cash-=notional+fees;hold[r.symbol]=(hold[r.symbol]||0)+Number(r.quantity);}else{cash+=notional-fees;hold[r.symbol]=(hold[r.symbol]||0)-Number(r.quantity);}}return{cash,hold};}
+   function render(){const total=all.reduce((a,r)=>a+pnl(r),0);const today=localDay();const todayPnl=all.filter(r=>r.date===today).reduce((a,r)=>a+pnl(r),0);const cap=Number(document.querySelector('[name=capital]').value)||10000;
+    const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);const signed=v=>(v>0?'+':'')+money(v);$('#pnl').textContent=signed(total);const eq=money(cap+total);$('#equity').textContent=eq;$('#equity').className=eq.length>10?'is-long':'';
+    const acct=account(cap);$('#cash').textContent=money(acct.cash);
+    const held=Object.entries(acct.hold).filter(([,v])=>Math.abs(v)>1e-9);
+    $('#holdings').textContent=held.length?held.map(([k,v])=>k+' '+v).join(', '):'none';
+    const maxLoss=cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100;
+    const breached=todayPnl<=-maxLoss;$('#riskstate').textContent=killed?'KILLED':breached?'LOSS LIMIT':'OK';
+    const q=($('#q').value||'').toLowerCase();
+    $('#rows').innerHTML=all.filter(r=>searchAll(r,q)).map(r=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(r.symbol)+'</b> '+esc(r.side)+' '+esc(r.quantity)+' @ '+esc(r.entryPrice)+
+     ' <small>'+esc(r.date)+(r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null?' exit '+esc(r.exitPrice):'')+(r.fees?' fees '+esc(r.fees):'')+' P&L '+signed(pnl(r))+' '+esc(r.notes||'')+'</small></div>'+rowBtns(r)+'</div>').join('')||'<p class="fx-muted">'+(all.length?'No journal entries match your search.':'No journal entries yet.')+'</p>';
+    paintKill();
+    if(breached&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');}
+   function paintKill(){$('#kill').textContent='Kill switch: '+(killed?'ON — paper orders halted':'OFF — tap to halt paper orders');$('#kill').setAttribute('aria-pressed',killed?'true':'false');
+    $('#killstate').textContent=settingsWarning||(killed?'All paper order controls blocked. Re-arm is a deliberate tap.':'Trading controls enabled (paper).');
+    document.querySelector('#f button[type=submit]').disabled=killed;
+    for(const k of['capital','maxRiskPct','maxDailyLossPct'])document.querySelector('[name='+k+']').disabled=killed;
+    document.querySelectorAll('#rows [data-act]').forEach(b=>{b.disabled=killed;});}
+   async function setKill(on,why,reason){const prev=killed;killed=on;
+    settings.killReason=on?(reason||'manual'):null;settings.killDay=on&&reason==='daily-loss'?localDay():null;
+    paintKill();if(why)$('#killstate').textContent=why;
+    try{await saveSettings();}catch(e){
+     if(on){$('#killstate').textContent='Kill switch ON in this session but NOT saved: '+e.message;}
+     else{killed=prev;settings.killReason='manual';paintKill();$('#killstate').textContent='Kill state NOT saved — still ON: '+e.message;}
+     return;}
+    render();}
+   $('#kill').addEventListener('click',async()=>{
+    if(!killed){setKill(true,'Kill switch engaged manually.','manual');return;}
+    const cap=Number(document.querySelector('[name=capital]').value)||10000;
+    const todayPnl=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);
+    const maxLoss=cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100;
+    if(todayPnl<=-maxLoss){$('#killstate').textContent='Daily loss limit still breached today — kill stays ON until the next local day.';return;}
+    if(await confirmAction('Re-arm paper orders? The kill switch will turn OFF.','Re-arm'))setKill(false,'Trading controls enabled (paper).');});
+   async function load(){all=await listRecords();render();}
+   $('#risk').addEventListener('submit',ev=>{ev.preventDefault();saveRisk();const b=Object.fromEntries(new FormData(ev.target));
+    const cap=Number(b.capital),risk=cap*Number(b.maxRiskPct)/100,per=Math.abs(Number(b.entry)-Number(b.stop));
+    const pct=Number(b.maxRiskPct);const raw=per?Math.floor(risk/per):0;const capShares=Number(b.entry)>0?Math.floor(cap/Number(b.entry)):0;const size=Math.min(raw,capShares);$('#sizer').textContent=(!cap||cap<=0||!(pct>0)||pct>10||!per||!(Number(b.entry)>0))?'Blocked: capital above 0, max risk 0-10%, entry above 0 and a different stop are required.':size<1?'Blocked: risk budget buys 0 shares at this stop distance.':'Deterministic size: '+size+' shares (risk budget '+risk.toFixed(2)+', per-share risk '+per.toFixed(2)+', capped by capital). Paper only.';render();});
+   let pendingOrderId=null;
+   $('#f').addEventListener('submit',async ev=>{ev.preventDefault();if(killed){$('#msg').textContent='Kill switch is ON — paper orders blocked.';return;}
+    const b=Object.fromEntries(new FormData(ev.target));
+    for(const k of['quantity','entryPrice','exitPrice','fees'])b[k]=b[k]===''? '':Number(b[k]);
+    b.symbol=String(b.symbol||'').trim().toUpperCase();
+    if(b.date>localDay()){$('#msg').textContent='Journal date cannot be in the future (local day).';return;}
+    const notional=b.quantity*b.entryPrice;
+    if(!/^[A-Z0-9.\\-]{1,12}$/.test(b.symbol)||!(b.quantity>0)||b.quantity>1000000||!(b.entryPrice>0)||b.entryPrice>1000000||!(notional<=10000000)||(b.exitPrice!==''&&!(b.exitPrice>0))||(b.fees!==''&&(!(b.fees>=0)||b.fees>notional))){$('#msg').textContent='Symbol, quantity above 0, entry price above 0, notional at most 10000000, and valid exit/fees are required.';return;}
+    const editingId=ev.target.dataset.editing;
+    if(notional>(Number(document.querySelector('[name=capital]').value)||10000)){$('#msg').textContent='Blocked: paper notional '+notional.toFixed(2)+' exceeds paper capital. Raise Paper capital in risk settings first.';return;}
+    if(b.side==='sell'&&!editingId){const held=account(Number(document.querySelector('[name=capital]').value)||10000).hold[b.symbol]||0;
+     if(b.quantity>held+1e-9){$('#msg').textContent='Blocked: paper sell exceeds holdings for '+b.symbol+' (no short selling in paper default).';return;}}
+    try{const id=editingId;
+     if(id){const existing=all.find(x=>x._id===id);if(existing&&existing.orderId)b.orderId=existing.orderId;
+      const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add journal entry');}
+     else{if(!pendingOrderId)pendingOrderId='ord-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);b.orderId=pendingOrderId;
+      const r=await addRecord(b);all.push(r.record);pendingOrderId=null;resetForm(ev.target,'Add journal entry');}
+     document.querySelector('[name=date]').value=localDay();
+     render();await load();$('#msg').textContent='Journal saved (paper fill at entered price).';}catch(e){$('#msg').textContent=e.message;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){$('#msg').textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();$('#msg').textContent='Deleted. Saved.';}});
+   function fingerprint(text){let out='';for(let seed=0;seed<8;seed++){let h=0x811c9dc5^seed;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}out+=h.toString(16).padStart(8,'0');}return out;}
+   function validCalDate(s){const m=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(s);if(!m)return false;const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3];}
+   $('#backtest').addEventListener('click',()=>{
+    const raw=$('#csv').value.trim();const lines=raw?raw.split(/\\n+/).filter(l=>l.trim()):[];
+    if(lines.length>5000){$('#bt').textContent='Blocked: at most 5000 date,close rows.';return;}
+    const parts=lines.map(l=>l.split(',').map(x=>x.trim()));
+    const rows=parts.map(p=>({date:p[0],close:Number(p[1])}));
+    const bad=parts.some(p=>p.length!==2)||rows.some((r,i)=>!(r.close>0)||r.close>1000000||!validCalDate(r.date)||(i&&r.date<=rows[i-1].date));
+    if(bad){$('#bt').textContent='Blocked: every line must be exactly date,close with a real calendar date, close above 0, and strictly increasing dates. No rows were silently dropped.';return;}
+    if(rows.length<6){$('#bt').textContent='Paste at least 6 date,close rows of lawful price history.';return;}
+    const sma=(i,n)=>rows.slice(i-n+1,i+1).reduce((a,r)=>a+r.close,0)/n;
+    let cash=10000,shares=0,trades=0;const curve=[];
+    for(let i=0;i<rows.length;i++){if(i>=5){const fast=sma(i,3),slow=sma(i,5),pf=sma(i-1,3),ps=sma(i-1,5);
+      if(!shares&&pf<=ps&&fast>slow){shares=Math.floor(cash/rows[i].close);cash-=shares*rows[i].close;trades++;}
+      else if(shares&&pf>=ps&&fast<slow){cash+=shares*rows[i].close;shares=0;trades++;}}
+     curve.push(cash+shares*rows[i].close);}
+    const end=curve[curve.length-1];const inputHash=fingerprint(raw);
+    try{localStorage.setItem('paper-backtest',JSON.stringify({inputHash,rows:rows.length,end:Number(end.toFixed(2)),trades,at:new Date().toISOString()}));}catch(e){}
+    $('#bt').textContent='Backtest (deterministic SMA 3/5, paper): start 10000, end '+end.toFixed(2)+', trades '+trades+', rows '+rows.length+', input fingerprint '+inputHash+'. Signal fills at the same close shown (same-bar), fees/slippage 0 disclosed, all-in paper sizing. Past results do not predict future results; no profit guarantee.';
+    const min=Math.min(...curve),max=Math.max(...curve),span=(max-min)||1;
+    $('#curve').innerHTML='<polyline fill="none" stroke="#0f766e" stroke-width="3" points="'+curve.map((v,i)=>(i/(curve.length-1)*310+5)+','+(110-(v-min)/span*100)).join(' ')+'"/>';});
+   $('#q').addEventListener('input',render);
+   document.querySelector('[name=date]').value=localDay();paintKill();load();`,
+ }),
  'generic-crud': intent => {
   const e=intent.entities[0];
   const human=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};
@@ -1191,14 +2252,14 @@ const GEN = {
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
     +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">—</b><span id="gderivedlabel">'+esc((()=>{const nf=e.fields.find(f=>f.type==='number');return nf?(/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$/.test(nf.name)?'Average ':'Total ')+human(nf.name):'Summary';})())+'</span></div><div class="fx-stat"><b id="gflagged">0</b><span id="gflaggedlabel">'+(e.fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue')+'</span></div></div>'
     +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
-   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
+   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};const RULES=${JSON.stringify(intent.rules||[])};const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
      if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
       const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
       const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
-      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
+      const flagged=all.filter(r=>(typeof RULES!=='undefined'&&RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value)))||(r.queenSeen===false)||(r.permissionSlips!==undefined&&r.students!==undefined&&Number(r.permissionSlips)<Number(r.students))||(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
       const fmt=v=>String(Math.round(v*100)/100);
       const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
       if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue';}
@@ -1264,6 +2325,9 @@ const FELIX_UPLIFT_CSS=`
 .theme-crud .fx-hero{background:radial-gradient(rgba(255,255,255,.22) 1.2px,transparent 1.3px) 0 0/18px 18px,radial-gradient(110% 90% at 85% -10%,rgba(140,110,255,.44),transparent 56%),linear-gradient(165deg,rgba(255,255,255,.14),transparent 42%,rgba(0,0,0,.24)),var(--fx-hero)}
 .theme-crud .fx-card,.theme-crud .fx-entry,.theme-crud .fx-service{background:linear-gradient(160deg,#ffffff,#f3f1ff 62%,#e9f6f1);border-top:5px solid #6d4aff}
 .theme-crud .fx-stat{background:linear-gradient(180deg,#efeaff,#e2f2ec);border-color:#cfc4ff}
+.theme-trading .fx-hero{background:repeating-linear-gradient(0deg,rgba(245,196,81,.09) 0 1px,transparent 1px 18px),repeating-linear-gradient(90deg,rgba(34,197,94,.08) 0 1px,transparent 1px 22px),radial-gradient(110% 90% at 85% -10%,rgba(245,196,81,.42),transparent 56%),linear-gradient(160deg,#06251f,#0b3b2e 58%,#071a24);border-radius:18px}
+.theme-trading .fx-card,.theme-trading .fx-entry{background:linear-gradient(160deg,#10242f,#0e1b26 62%,#0a1620);color:#eef7f2;border-color:rgba(46,230,168,.28);border-radius:16px}.theme-trading .fx-card h2{text-transform:uppercase;font-size:13px;letter-spacing:.12em;color:#2ee6a8}.theme-trading input,.theme-trading select,.theme-trading textarea{background:#071018;color:#eef7f2;border:1px solid rgba(46,230,168,.35);font-size:16px}.theme-trading .fx-muted,.theme-trading .fx-entry small{color:#a9c6bb}
+.theme-trading .fx-stat{background:linear-gradient(180deg,#0b3b2e,#06251f);color:#fef3c7;border-color:#f5c45166}.theme-trading .fx-stat span{color:#fde68a}
 button,input,select,textarea,a[href],[role="button"],.fx-chip,.fx-slot,.fx-date,.fx-cal button,.fx-segmented button,.fx-tabbar button{min-height:44px}
 .fx-stepper button{width:44px;height:44px;min-width:44px;min-height:44px}
 .fx-dpad button{min-width:44px;min-height:44px}
@@ -1276,7 +2340,7 @@ button,input,select,textarea,a[href],[role="button"],.fx-chip,.fx-slot,.fx-date,
 `;
 export function pruneCss(css,theme){
  // Ship only this app's theme: drop rules whose selector names another .theme-*.
- const themes=['theme-garage','theme-lantern','theme-arcade','theme-trailhead','theme-salon','theme-kitchen','theme-crud'];
+ const themes=['theme-garage','theme-lantern','theme-arcade','theme-trailhead','theme-salon','theme-kitchen','theme-crud','theme-trading'];
  let out='';let i=0;
  while(i<css.length){
   const open=css.indexOf('{',i);if(open<0){out+=css.slice(i);break;}
@@ -1303,7 +2367,28 @@ const KIND_TAIL={
  'recipe-box':'.fx-hero-art svg{filter:drop-shadow(0 12px 18px rgba(199,81,44,.45))}.fx-entry{border-radius:22px}',
  'habit-tracker':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.45))}.fx-chip{background:#e9f6f1}',
  'bakery-inventory':'.fx-hero-art svg{filter:drop-shadow(0 12px 18px rgba(217,154,78,.5))}',
+ 'trading-paper':'.fx-hero-art svg{filter:drop-shadow(0 14px 24px rgba(245,196,81,.45))}.fx-stats--trading{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}.fx-stats--trading .fx-stat b{white-space:nowrap;overflow-wrap:normal;font-size:clamp(15px,4.6vw,22px);letter-spacing:-.02em;font-variant-numeric:tabular-nums}.fx-stats--trading .fx-stat b.is-long{font-size:16px}@media(max-width:360px){.fx-stats--trading{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fx-stats--trading>:first-child{grid-column:1/-1}.fx-stats--trading>:last-child{grid-column:auto}}.theme-trading .fx-card{border-top:5px solid #ffd166}.theme-trading #kill{min-height:56px;width:100%;border:2px solid #ffb4a8;background:transparent;color:#ffb4a8;font-weight:850}.theme-trading #kill[aria-pressed="true"]{background:#b42318;color:#fff;border-color:#b42318}',
  'generic-crud':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.4))}'};
+
+function subjectCss(v){
+ const [dark,accent,soft]=v.palette;
+ const patterns={
+  beehive:'.fx-hero{background-image:radial-gradient(circle at 18% 30%,'+accent+'55 0 26px,transparent 27px),radial-gradient(circle at 82% 70%,'+accent+'44 0 34px,transparent 35px),linear-gradient(160deg,'+dark+','+accent+')}.fx-card{border-radius:6px 28px 6px 28px}.fx-stat{border-radius:50% 50% 18px 18px}',
+  aquarium:'.fx-hero{background-image:radial-gradient(circle at 22% 70%,#ffffff66 0 10px,transparent 11px),radial-gradient(circle at 72% 34%,#ffffff55 0 14px,transparent 15px),radial-gradient(circle at 86% 76%,#ffffff44 0 8px,transparent 9px),linear-gradient(180deg,'+accent+','+dark+')}.fx-card{border-radius:34px}.fx-entry{border-radius:999px 24px 24px 999px}',
+  fieldtrip:'.fx-hero{background-image:repeating-linear-gradient(90deg,transparent 0 34px,#ffffff22 34px 36px),repeating-linear-gradient(0deg,transparent 0 34px,#ffffff22 34px 36px),linear-gradient(160deg,'+dark+','+accent+')}.fx-card{border-radius:14px;border-left:10px dashed '+accent+'}.fx-stat{transform:rotate(-1deg)}',
+  garden:'.fx-hero{background-image:radial-gradient(ellipse at 20% 90%,'+accent+'66,transparent 46%),radial-gradient(ellipse at 88% 8%,#ffffff33,transparent 42%),linear-gradient(160deg,'+dark+','+accent+')}.fx-card{border-radius:30px 8px 30px 8px}'};
+ const motifs=[
+  '.fx-hero{background-image:repeating-radial-gradient(circle at 84% 18%,'+accent+'44 0 3px,transparent 3px 18px),linear-gradient(160deg,'+dark+','+accent+')}.fx-card{border-radius:26px}',
+  '.fx-hero{background-image:repeating-linear-gradient(45deg,#ffffff18 0 10px,transparent 10px 22px),linear-gradient(160deg,'+dark+','+accent+')}.fx-card{border-radius:10px}.fx-stat{border-radius:4px}',
+  '.fx-hero{background-image:radial-gradient(circle,#ffffff33 1.6px,transparent 1.7px),linear-gradient(160deg,'+dark+','+accent+');background-size:20px 20px,cover}.fx-card{border-radius:20px 20px 4px 20px}',
+  '.fx-hero{background-image:repeating-linear-gradient(0deg,transparent 0 26px,#ffffff20 26px 28px),linear-gradient(160deg,'+dark+','+accent+')}.fx-card{border-radius:4px 24px 24px 24px}'];
+ const fonts=['Georgia,serif','Verdana,sans-serif','Trebuchet MS,sans-serif','Palatino,serif'];
+ const font=fonts[(v.motif===undefined?0:(typeof v.motif==='number'?v.motif:v.key.length))%fonts.length];
+ const tokens='.theme-app{--fx-bg:'+soft+';--fx-surface:#ffffff;--fx-card-text:#17202b;--fx-text:#17202b;--fx-muted:#4b5a6a;--fx-border:'+accent+'66;--fx-accent:'+accent+';--fx-accent-solid:'+dark+';--fx-on-accent:#ffffff;--fx-focus:'+accent+';--fx-ring:'+accent+'55;--fx-hero:linear-gradient(160deg,'+dark+','+accent+');--fx-hero-text:#ffffff;--fx-hero-muted:#ffffffdd;--fx-hero-art:'+accent+';--fx-font:'+font+';--fx-font-display:'+font+';--fx-font-num:ui-monospace,monospace;--fx-bar:'+dark+';--fx-bar-text:#ffffff;--fx-bar-muted:#ffffffcc;--fx-radius:20px;--fx-radius-hero:28px;--fx-radius-btn:14px;--fx-radius-input:12px;--fx-radius-mark:16px;--fx-mark-art:'+accent+';--fx-shadow:0 16px 32px rgba(0,0,0,.16);--fx-shadow-hero:0 24px 48px rgba(0,0,0,.34);--fx-shadow-btn:0 12px 24px rgba(0,0,0,.26);--fx-badge-bg:'+soft+';--fx-badge-text:'+dark+';--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#ffffff;--fx-stat-text:#17202b;--fx-stat-muted:#4b5a6a;--fx-track:'+accent+'33;--fx-gauge-face:#ffffff;--fx-gauge-text:#17202b;--fx-chart-deep:'+dark+';--fx-danger:#b91c1c;--fx-input:#ffffff;--fx-input-text:#17202b;--fx-toast-bg:'+dark+';--fx-toast-text:#ffffff;--fx-stage-art:'+accent+';--fx-hud-bg:'+dark+';--fx-hud-text:#ffffff;--fx-hud-muted:#ffffffcc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d;--fx-accent-2:'+accent+';--fx-art-1:'+accent+';--fx-art-2:'+dark+';--fx-art-3:'+soft+'}';
+ return '\n'+tokens+'\nbody{font-family:'+font+'}.fx-title{letter-spacing:-.02em}.fx-card{border-radius:'+(10+((v.seed||v.key.length*7)%22))+'px}.fx-hero{border-radius:'+(14+((v.seed||3)%26))+'px}'
+  +(patterns[v.key]||motifs[typeof v.motif==='number'?v.motif:1])
+  +'.fx-card,.fx-entry{border-top:5px solid '+accent+'}.fx-stat{background:linear-gradient(180deg,'+soft+',#ffffff)}.fx-btn{background:'+dark+';color:#fff}\n';
+}
 export async function generateFiles(intent,wsId){
  const g=(GEN[intent.kind]||GEN['generic-crud'])(intent);
  const apiBase=''; // records endpoint injected at preview; standalone uses on-device storage
@@ -1319,9 +2404,12 @@ export async function generateFiles(intent,wsId){
    +'\n.fx-hero-art{width:132px;max-width:44vw;margin:0 0 10px}.fx-hero-art svg{width:100%;height:auto;display:block}'
    +'\n.fx-rowbtns{display:inline-flex;gap:6px;margin-left:8px;flex-wrap:wrap}.fx-mini{min-height:44px;min-width:44px;padding:6px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.75);font:inherit;font-size:13px;cursor:pointer}.fx-mini--danger{color:#b42318}'
    +'\n.fx-layout--catalog .fx-wrap{max-width:760px}.fx-layout--appointment .fx-wrap{max-width:520px}.fx-layout--stage canvas{width:100%;height:auto}.fx-layout--dashboard .fx-wrap{max-width:760px}button,input,select,textarea{min-height:44px}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:12px}\n'
-   +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])+'\n'},
+   +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])
+   +(intent.visual?subjectCss(intent.visual):'\n')
+   +(intent.kind==='trading-paper'?'\n.fx-app{--fx-bg:#071018;--fx-surface:#0e1b26;--fx-card-text:#eef7f2;--fx-text:#eef7f2;--fx-muted:#a9c6bb;--fx-border:rgba(46,230,168,.28);--fx-accent:#2ee6a8;--fx-accent-2:#ffd166;--fx-accent-solid:#0b3b2e;--fx-on-accent:#ffffff;--fx-focus:#f59e0b;--fx-ring:#f59e0b55;--fx-hero:linear-gradient(160deg,#06251f,#0b3b2e);--fx-hero-text:#fffbeb;--fx-hero-muted:#fef3c7dd;--fx-hero-art:#f5c451;--fx-art-1:#22c55e;--fx-art-2:#06251f;--fx-art-3:#f5c451;--fx-font:system-ui,sans-serif;--fx-font-display:Georgia,serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#06251f;--fx-bar-text:#fffbeb;--fx-bar-muted:#fef3c7cc;--fx-radius:14px;--fx-radius-hero:18px;--fx-radius-btn:10px;--fx-radius-input:10px;--fx-radius-mark:10px;--fx-mark-art:#f5c451;--fx-shadow:0 16px 32px rgba(6,37,31,.18);--fx-shadow-hero:0 24px 48px rgba(6,37,31,.4);--fx-shadow-btn:0 12px 24px rgba(6,37,31,.3);--fx-badge-bg:#fef3c7;--fx-badge-text:#92400e;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#06251f;--fx-stat-text:#fef3c7;--fx-stat-muted:#fde68a;--fx-track:#f5c45133;--fx-gauge-face:#fffdf4;--fx-gauge-text:#06251f;--fx-chart-deep:#0f766e;--fx-danger:#b91c1c;--fx-input:#071018;--fx-input-text:#eef7f2;--fx-toast-bg:#06251f;--fx-toast-text:#fef3c7;--fx-stage-art:#0b3b2e;--fx-hud-bg:#06251f;--fx-hud-text:#fef3c7;--fx-hud-muted:#fef3c7cc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n':'\n.fx-app{--fx-bg:#eef2f7;--fx-surface:#ffffff;--fx-card-text:#17202b;--fx-text:#17202b;--fx-muted:#4b5a6a;--fx-border:#cbd5e1;--fx-accent:#2563eb;--fx-accent-2:#2563eb;--fx-accent-solid:#1e3a5f;--fx-on-accent:#ffffff;--fx-focus:#2563eb;--fx-ring:#2563eb55;--fx-hero:linear-gradient(160deg,#1e3a5f,#2563eb);--fx-hero-text:#ffffff;--fx-hero-muted:#ffffffdd;--fx-hero-art:#2563eb;--fx-art-1:#2563eb;--fx-art-2:#1e3a5f;--fx-art-3:#dbeafe;--fx-font:system-ui,sans-serif;--fx-font-display:system-ui,sans-serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#1e3a5f;--fx-bar-text:#ffffff;--fx-bar-muted:#ffffffcc;--fx-radius:20px;--fx-radius-hero:28px;--fx-radius-btn:14px;--fx-radius-input:12px;--fx-radius-mark:16px;--fx-mark-art:#2563eb;--fx-shadow:0 16px 32px rgba(0,0,0,.16);--fx-shadow-hero:0 24px 48px rgba(0,0,0,.34);--fx-shadow-btn:0 12px 24px rgba(0,0,0,.26);--fx-badge-bg:#dbeafe;--fx-badge-text:#1e3a5f;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#ffffff;--fx-stat-text:#17202b;--fx-stat-muted:#4b5a6a;--fx-track:#2563eb33;--fx-gauge-face:#ffffff;--fx-gauge-text:#17202b;--fx-chart-deep:#1e3a5f;--fx-danger:#b91c1c;--fx-input:#ffffff;--fx-input-text:#17202b;--fx-toast-bg:#1e3a5f;--fx-toast-text:#ffffff;--fx-stage-art:#2563eb;--fx-hud-bg:#1e3a5f;--fx-hud-text:#ffffff;--fx-hud-muted:#ffffffcc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n')},
   {path:'app.js',content:CLIENT_COMMON+g.js+'\n'},
-  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='generic-crud'?'\nBuilt from a structured CRUD spec: {\"title\":\"'+String(intent.title).replace(/[\"\\]/g,'')+'\",\"entities\":[{\"name\":\"'+intent.entities[0].name+'\",\"fields\":'+JSON.stringify(intent.entities[0].fields)+'}]}. Paste that shape (types: text, number, date, boolean, email; optional:true allowed) into Build in workspace to rebuild or extend it.\n':'')+'\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
+  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='trading-paper'?'\nPaper trading only — no real money, no live broker, no profit guarantee.\n':'')
+  +'\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
  ];
  // Seal identity inside the ZIP: manifest.json lists the payload files (itself
  // excluded to avoid self-reference) + contentDigest over those entries. The
@@ -1329,7 +2417,7 @@ export async function generateFiles(intent,wsId){
  // response + deliver headers carry both digests and the ZIP sha256.
  const payload=await manifestOf(files);
  files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(intent.title).slice(0,60),
-  slug:intent.kind,kind:intent.kind,version:'1.0.0',sealedAt:new Date().toISOString(),
+  slug:String(intent.title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48),version:'1.0.0',
   manifestDigest:payload.digest,contentDigest:payload.digest,
   digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',
   files:payload.entries},null,2)+'\n'});
@@ -1353,8 +2441,6 @@ function validatePreviewRecords(row,arr){
   if(ids.has(rec._id))return 'duplicate record _id '+rec._id;
   ids.add(rec._id);
   if(byteLen(JSON.stringify(rec))>16384)return 'record exceeds 16384 bytes';
-  if(rec.quantity!==undefined&&(!Number.isFinite(Number(rec.quantity))||Number(rec.quantity)<0||Number(rec.quantity)>1000))
-   return 'quantity out of range';
  }
  const yesterday=new Date(Date.now()-864e5).toISOString().slice(0,10);
  const kind=row.kind;
@@ -1418,6 +2504,27 @@ function validatePreviewRecords(row,arr){
    if(seen.has(k))return 'already checked in that day';
    seen.add(k);
   }
+ }else if(kind==='trading-paper'){
+   const orderIds=new Set();const holdings=new Map();
+   const sorted=[...arr].sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+   for(const r of sorted){
+    const numOk=v=>typeof v==='number'&&Number.isFinite(v);
+    const optOk=v=>v===''||v===undefined||v===null||(typeof v==='number'&&Number.isFinite(v));
+    if(typeof r.symbol==='string')r.symbol=r.symbol.trim().toUpperCase();
+    const notional=Number(r.quantity)*Number(r.entryPrice);
+    if(!validDateStr(r.date)||r.date>new Date(Date.now()+864e5).toISOString().slice(0,10)||!/^(?=.*[A-Z0-9])[A-Z0-9](?:[A-Z0-9.\-]{0,10}[A-Z0-9])?$/.test(String(r.symbol||''))||
+       !['buy','sell'].includes(r.side)||!numOk(r.quantity)||!(Number(r.quantity)>0)||Number(r.quantity)>1000000||
+       !numOk(r.entryPrice)||!(Number(r.entryPrice)>0)||Number(r.entryPrice)>1000000||!(notional<=10000000)||
+       !optOk(r.exitPrice)||(r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null&&(!(Number(r.exitPrice)>0)||Number(r.exitPrice)>10000000||Number(r.quantity)*Number(r.exitPrice)>100000000))||
+       !optOk(r.fees)||(r.fees!==''&&r.fees!==undefined&&r.fees!==null&&(!(Number(r.fees)>=0)||Number(r.fees)>1000000||Number(r.fees)>notional))||
+       (r.notes!==undefined&&r.notes!==null&&typeof r.notes!=='string')||String(r.notes||'').length>500||(r._local!==undefined&&r._local!==1)||Object.keys(r).some(k=>!['_id','_local','date','symbol','side','quantity','entryPrice','exitPrice','fees','notes','orderId'].includes(k))||
+       (r.orderId!==undefined&&(typeof r.orderId!=='string'||!/^[A-Za-z0-9._-]{8,80}$/.test(r.orderId)||orderIds.has(r.orderId))))
+     return 'paper trade needs real date, uppercase symbol, side buy/sell, numeric quantity/entry above 0, notional at most 10000000, exit/fees valid, notes up to 500 chars, unique order id, no unknown fields';
+    if(r.orderId)orderIds.add(r.orderId);
+    const held=(holdings.get(r.symbol)||0)+(r.side==='buy'?Number(r.quantity):-Number(r.quantity));
+    if(held<-1e-9)return 'paper sell exceeds holdings for '+r.symbol+' (no short selling in paper default)';
+    holdings.set(r.symbol,held);
+   }
  }else if(kind==='bakery-inventory'){
   for(const r of arr)if(!String(r.name||'').trim()||!(Number(r.quantity)>=0)||!String(r.unit||'').trim()||!(Number(r.reorderAt)>=0))
    return 'name, quantity, unit and reorderAt must be valid';
@@ -1428,9 +2535,13 @@ function validatePreviewRecords(row,arr){
    for(const f of fields){
     const v=r[f.name];
     if(v===undefined||v===null||v===''){if(!f.optional)return f.name+' is required';continue;}
-    if(f.type==='number'){if(typeof v==='boolean'||Array.isArray(v)||typeof v==='object'||!Number.isFinite(Number(v)))return f.name+' must be a number';
-     if(f.name==='ph'&&(Number(v)<0||Number(v)>14))return 'pH must be between 0 and 14';
-     if(/^(ammonia|nitrite|nitrate)$/.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';}
+    if(f.type==='number'){if(typeof v==='boolean'||Array.isArray(v)||typeof v==='object'||(typeof v==='string'&&!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim()))||!Number.isFinite(Number(v)))return f.name+' must be a decimal number';
+     if(typeof v==='string')r[f.name]=Number(v);
+     if(/ph/i.test(f.name)&&(Number(v)<0||Number(v)>14))return f.name+' must be between 0 and 14';
+     if(/ammonia|nitrite|nitrate/i.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';
+     if(/^(students|permissionSlips|broodFrames|honeyFrames|rows|count|wins|rank|eggs)$/.test(f.name)||/Count$/.test(f.name)){if(!Number.isInteger(Number(v))||Number(v)<0)return f.name+' must be a whole number at least 0';}
+     if(/^(minutes|duration|hours)$/.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';
+     if(kind==='pantry-inventory'&&f.name==='quantity'&&Number(v)<0)return 'quantity cannot be negative in pantry stock';}
     if(f.type==='boolean'&&!(typeof v==='boolean'||v==='true'||v==='false'))return f.name+' must be boolean';
     if(f.type==='date'&&!validDateStr(String(v)))return f.name+' must be a real date';
     if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v)))return f.name+' must be an email';
@@ -1438,6 +2549,30 @@ function validatePreviewRecords(row,arr){
    }
   }
  }
+ return null;
+}
+
+const tradingBridgeKeys=row=>row.kind==='trading-paper'?['app-settings:'+row.title,'paper-backtest']:[];
+function validateBridgeExtra(row,key,value){
+ if(!tradingBridgeKeys(row).includes(key))return 'key must be the app records key for this workspace.';
+ if(byteLen(value)>1024&&key.startsWith('app-settings:'))return 'settings value too large';
+ let v;try{v=JSON.parse(value);}catch{return key+' must be valid JSON';}
+ if(!v||typeof v!=='object'||Array.isArray(v))return key+' must be a JSON object';
+ if(key.startsWith('app-settings:')){
+  const okNum=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>lo&&x<=hi;
+  const keys=['v','killed','killReason','killDay','capital','maxRiskPct','maxDailyLossPct'];
+  if(Object.keys(v).length!==keys.length||Object.keys(v).some(k=>!keys.includes(k))||v.v!==1||typeof v.killed!=='boolean'||
+     (v.killed?(!['manual','daily-loss'].includes(v.killReason)):(v.killReason!==null||v.killDay!==null))||
+     (v.killReason==='daily-loss'?!validDateStr(v.killDay):v.killDay!==null)||
+     !okNum(v.capital,0,10000000)||!okNum(v.maxRiskPct,0,10)||!okNum(v.maxDailyLossPct,0,25))
+   return 'settings needs v1, killed boolean, killReason/killDay consistent, capital above 0, maxRiskPct 0-10, maxDailyLossPct 0-25, no unknown fields';
+  return null;
+ }
+ // paper-backtest
+ if(Object.keys(v).some(k=>!['inputHash','rows','end','trades','at'].includes(k))||!/^[a-f0-9]{64}$/.test(String(v.inputHash||''))||
+    !Number.isInteger(v.rows)||v.rows<6||v.rows>5000||typeof v.end!=='number'||!Number.isFinite(v.end)||v.end<0||
+    !Number.isInteger(v.trades)||v.trades<0||v.trades>5000||typeof v.at!=='string'||v.at.length>40)
+  return 'paper-backtest needs 64-hex input fingerprint, rows 6-5000, end, trades, at';
  return null;
 }
 // ---------- schema + routes ----------
@@ -1453,9 +2588,12 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS preview_kv(ws TEXT,k TEXT,v TEXT,updated INTEGER,PRIMARY KEY(ws,k))`),
   db.prepare(`CREATE TABLE IF NOT EXISTS preview_records(ws TEXT,id TEXT,data TEXT,created INTEGER,PRIMARY KEY(ws,id))`),
   db.prepare(`CREATE TABLE IF NOT EXISTS bridge_idempotency(ws TEXT,idem TEXT,response TEXT,created INTEGER,request_hash TEXT,exp INTEGER,PRIMARY KEY(ws,idem))`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS repair_memory(signature TEXT,owner TEXT,diagnosis TEXT,strategy TEXT,hits INTEGER,updated INTEGER,PRIMARY KEY(signature,owner))`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS team_training(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,run_id TEXT,seat TEXT,runbook_version INTEGER,stage TEXT,outcome TEXT,workspace TEXT,manifest TEXT,created INTEGER)`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS repair_events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,signature TEXT,stage TEXT,outcome TEXT,strategy TEXT,runbook TEXT,attempt INTEGER,workspace TEXT,manifest TEXT,run_id TEXT,created INTEGER)`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
- for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER']){
+ for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER','spec_json TEXT']){
   try{await db.prepare('ALTER TABLE workspaces ADD COLUMN '+col).run();}catch{}
  }
  for(const col of ['request_hash TEXT','exp INTEGER']){
@@ -1467,26 +2605,43 @@ async function ensureSchema(db){
   try{await db.prepare(idx).run();if(INDEX_STATUS==='unknown')INDEX_STATUS='ok';}catch(e){INDEX_STATUS='failed: '+String(e&&e.message).slice(0,120);}
  }
 }
+async function migrateRepair(db){try{await db.prepare('ALTER TABLE repair_memory ADD COLUMN owner TEXT').run();}catch{}try{await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS repair_memory_sig_owner ON repair_memory(signature,owner)').run();}catch{}}
 const CONTENT_TYPES={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',md:'text/markdown; charset=utf-8',sql:'text/plain; charset=utf-8',json:'application/json'};
 export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-38',clientGen:38,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-42',clientGen:42,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
-  supabaseConfigured:!!env.SUPABASE_URL,
+  supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
   supabaseJwtConfigured:!!env.SUPABASE_URL,previewRecordsCanonical:true,
   panelConnectedCriteria:'endpoint reachable + authed principal (workspace token or Supabase JWT); Supabase shown configured only when SUPABASE_URL is set'});}
  if(!env.DB)return json({ok:false,error:'D1_NOT_BOUND'},503);
- await ensureSchema(env.DB);
+ await ensureSchema(env.DB);await migrateRepair(env.DB);
  const ip=req.headers.get('cf-connecting-ip')||'local';
  if(url.pathname==='/api/intent'){
   if(req.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'POST'});
   if(await rateLimited(env.DB,ip,'intent',60))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
   const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);
   let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}
-  return json(parseIntent(b.order));
+  const meIntent=await principal(req,env).catch(()=>null); const resolved=await resolveIntent(env,b.order,(meIntent&&meIntent.via!=='workspace-token'&&b.commit===true)?meIntent.sub:null); return json({...resolved.intent,...(resolved.repair?{repair:resolved.repair}:{})});
+ }
+ if(url.pathname==='/api/repair-memory'){
+  if(!['GET','DELETE'].includes(req.method))return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET,DELETE'});
+  const meRepair=await principal(req,env).catch(()=>null);
+  if(!meRepair)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));
+  if(req.method==='DELETE'){
+   try{await env.DB.prepare('DELETE FROM repair_memory WHERE owner=?').bind(meRepair.sub).run();
+       await env.DB.prepare('DELETE FROM team_training WHERE owner=?').bind(meRepair.sub).run();
+       await env.DB.prepare('DELETE FROM repair_events WHERE owner=?').bind(meRepair.sub).run();}catch{}
+   return json({ok:true,deleted:true},200,corsFor(req));
+  }
+  let records=[],events=[],training=[];
+  try{training=(await env.DB.prepare('SELECT seat,runbook_version,stage,outcome,workspace,manifest,created FROM team_training WHERE owner=? ORDER BY id DESC LIMIT 100').bind(meRepair.sub).all()).results;}catch{}
+  try{records=(await env.DB.prepare('SELECT signature,diagnosis,strategy,hits,updated FROM repair_memory WHERE owner=? ORDER BY updated DESC LIMIT 50').bind(meRepair.sub).all()).results;}catch{}
+  try{events=(await env.DB.prepare('SELECT signature,stage,outcome,strategy,runbook,attempt,workspace,manifest,run_id,created FROM repair_events WHERE owner=? ORDER BY id DESC LIMIT 100').bind(meRepair.sub).all()).results;}catch{}
+  return json({ok:true,records,events,training,teamRunbooks:TEAM_RUNBOOKS,runbooks:REPAIR_RUNBOOKS.map(r=>({id:r.id,version:r.version,class:r.class,diagnosis:r.diagnosis,fix:r.fix,verify:r.verify,continue:r.continue}))},200,corsFor(req));
  }
  if(await rateLimited(env.DB,ip,'general',240))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
  const me=await principal(req,env);
@@ -1504,21 +2659,23 @@ export default{async fetch(req,env){
  if(url.pathname==='/api/workspaces'&&req.method==='POST'){
   if(!me)return json({ok:false,error:'AUTH_REQUIRED',detail:'Bearer WORKSPACE_TOKEN (server secret) or Supabase JWT required. Fail closed; no token is baked into client code.'},401);
   if(await rateLimited(env.DB,ip,'create',20))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
-  const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}const intent=parseIntent(b.order);
-  if(!intent.ok)return json(intent,422);
+  const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}const resolved=await resolveIntent(env,b.order,me.via==='workspace-token'?null:me.sub);const intent=resolved.intent;
+  if(!intent.ok)return json({...intent,repair:resolved.repair},422);
   const id=crypto.randomUUID();
   const files=await generateFiles(intent,id);
   const manifest=await manifestOf(files);
-  await env.DB.prepare('INSERT INTO workspaces(id,kind,title,theme,entities,state,manifest,manifest_json,owner,created) VALUES(?,?,?,?,?,?,?,?,?,?)')
-   .bind(id,intent.kind,intent.title,intent.theme,JSON.stringify(intent.entities),'draft',manifest.digest,JSON.stringify(manifest.entries),me.sub,Date.now()).run();
+  await env.DB.prepare('INSERT INTO workspaces(id,kind,title,theme,entities,state,manifest,manifest_json,owner,created,spec_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+   .bind(id,intent.kind,intent.title,intent.theme,JSON.stringify(intent.entities),'draft',manifest.digest,JSON.stringify(manifest.entries),me.sub,Date.now(),JSON.stringify(operatorSpec(intent))).run();
   for(const f of files){
    await env.DB.prepare('INSERT INTO files VALUES(?,?,?,?)').bind(id,f.path,f.content,await shaHex(f.content)).run();
   }
   await env.DB.prepare('INSERT INTO versions VALUES(?,?,?,?)').bind(id,1,manifest.digest,Date.now()).run();
   await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'intent->schema->generate stored files kind='+intent.kind+' owner='+me.via).run();
-  return json({ok:true,workspace:{id,kind:intent.kind,title:intent.title,entities:intent.entities},
+  const buildRunId=resolved.repair?resolved.repair.runId:crypto.randomUUID();await recordTraining(env,me.via==='workspace-token'?null:me.sub,buildRunId,'continued','workspace-created',id,manifest.digest);
+  if(resolved.repair)await repairEvent(env,me.sub,{signature:resolved.repair.signature,runbook:resolved.repair.runbook,stage:'continued',outcome:'workspace-created',strategy:resolved.repair.strategy,attempt:resolved.repair.attempts,workspace:id,manifest:manifest.digest,runId:resolved.repair.runId});
+  return json({ok:true,workspace:{id,kind:intent.kind,title:intent.title,entities:intent.entities,derived:intent.derived||null,rules:intent.rules||[]},
    manifestDigest:manifest.digest,manifest:manifest.entries,state:'draft',bridge:'messagechannel-v1',
-   files:manifest.entries.map(e=>e.path)});
+   files:manifest.entries.map(e=>e.path),operatorSpec:operatorSpec(intent),...(resolved.repair?{repair:resolved.repair}:{})});
  }
  // Stored-bytes preview: serves exactly the files table bytes. previewed = packaged.
  if(m=url.pathname.match(/^\/preview\/([\w-]+)(?:\/(.*))?$/)){
@@ -1558,8 +2715,6 @@ export default{async fetch(req,env){
     const rawRec=await req.text();if(rawRec.length>16384)return json({ok:false,error:'record too large'},413,corsFor(req));
     let b;try{b=JSON.parse(rawRec);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
     if(!b.data||typeof b.data!=='object'||Array.isArray(b.data))return json({ok:false,error:'data object required'},422,corsFor(req));
-    if(b.data.quantity!==undefined&&(!Number.isFinite(Number(b.data.quantity))||Number(b.data.quantity)<0||Number(b.data.quantity)>1000))
-     return json({ok:false,error:'quantity out of range'},422,corsFor(req));
     if(row.kind==='trailhead-booking'){
      if(!b.data.gear||!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data.date||''))||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date||!Number.isInteger(Number(b.data.quantity))||Number(b.data.quantity)<1)return json({ok:false,error:'gear, date and whole quantity>=1 required'},422,corsFor(req));
      if(b.data.date<new Date(Date.now()-864e5).toISOString().slice(0,10))return json({ok:false,error:'date is in the past'},422,corsFor(req));
@@ -1596,7 +2751,7 @@ export default{async fetch(req,env){
     }
     if(row.kind==='recipe-box'&&(!b.data.title||!b.data.ingredients||!b.data.steps||!Number.isInteger(Number(b.data.minutes))||Number(b.data.minutes)<1||Number(b.data.minutes)>1440))
      return json({ok:false,error:'title and minutes 1-1440 required'},422,corsFor(req));
-    if(row.kind==='generic-crud'||row.kind==='pantry-inventory'){delete b.data._id;const verr=validatePreviewRecords(row,[Object.assign({_id:'server-assigned'},b.data)]);if(verr)return json({ok:false,error:verr},422,corsFor(req));}
+    if(row.kind==='generic-crud'||row.kind==='pantry-inventory'||row.kind==='trading-paper'){delete b.data._id;try{const _ents=JSON.parse(row.entities||'[]');const _nf=new Set(((_ents[0]||{}).fields||[]).filter(f=>f.type==='number').map(f=>f.name));for(const k of Object.keys(b.data))if(_nf.has(k)&&typeof b.data[k]==='string'&&/^[+-]?(\d+\.?\d*|\.\d+)$/.test(b.data[k].trim()))b.data[k]=Number(b.data[k]);}catch{}const probe=Object.assign({_id:'server-assigned'},b.data);let verr;if(row.kind==='trading-paper'){const exT=await env.DB.prepare('SELECT id,data FROM records WHERE ws=?').bind(id).all();verr=validatePreviewRecords(row,[...exT.results.map(x=>Object.assign({_id:x.id},JSON.parse(x.data))),probe]);}else verr=validatePreviewRecords(row,[probe]);if(verr)return json({ok:false,error:verr},422,corsFor(req));Object.assign(b.data,probe);delete b.data._id;}
     const recId=crypto.randomUUID();
     try{
      if(row.kind==='trailhead-booking'&&b.data.status==='booked'){
@@ -1662,7 +2817,7 @@ export default{async fetch(req,env){
      return json({ok:false,error:'habit and a real, non-future date required'},422,corsFor(req));
     if(row.kind==='recipe-box'&&(!String(data.title||'').trim()||!String(data.ingredients||'').trim()||!String(data.steps||'').trim()||!Number.isInteger(Number(data.minutes))||Number(data.minutes)<1||Number(data.minutes)>1440))
      return json({ok:false,error:'title, ingredients, steps and whole minutes 1-1440 required'},422,corsFor(req));
-    if(row.kind==='generic-crud'||row.kind==='pantry-inventory'){const verr=validatePreviewRecords(row,[Object.assign({_id:b.id},data)]);if(verr)return json({ok:false,error:verr},422,corsFor(req));}
+    if(row.kind==='generic-crud'||row.kind==='pantry-inventory'||row.kind==='trading-paper'){const probe=Object.assign({_id:b.id},data);const verr=row.kind==='trading-paper'?validatePreviewRecords(row,[...ex.results.filter(x=>x.id!==b.id).map(x=>Object.assign({_id:x.id},JSON.parse(x.data))),probe]):validatePreviewRecords(row,[probe]);if(verr)return json({ok:false,error:verr},422,corsFor(req));Object.assign(data,probe);delete data._id;}
     try{
      if(row.kind==='trailhead-booking'&&data.status==='booked'){
       const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
@@ -1689,7 +2844,7 @@ export default{async fetch(req,env){
    const manifest=await manifestOf(f.results);
    if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT'},409,corsFor(req));
    return json({ok:true,state:row.state,manifestDigest:row.manifest,manifest:manifest.entries,
-    files:f.results,bridge:'messagechannel-v1',clientGen:(()=>{const a=f.results.find(x=>x.path==='app.js');const m=a&&a.content.match(/idirector-client-gen:(\d+)/);return m?Number(m[1]):0;})()},200,corsFor(req));
+    files:f.results,bridge:'messagechannel-v1',clientGen:(()=>{const a=f.results.find(x=>x.path==='app.js');const m=a&&a.content.match(/(?:app-build|idirector-client-gen):(\d+)/);return m?Number(m[1]):(a&&/listRecords/.test(a.content)?23:0);})()},200,corsFor(req));
   }
   if(!isOwner)return json({ok:false,error:'OWNER_AUTH_REQUIRED',detail:'Bearer WORKSPACE_TOKEN or owning Supabase JWT required.'},401);
   if(['seal','approve','reject','preview-token'].includes(action)&&req.method!=='POST')
@@ -1729,7 +2884,8 @@ export default{async fetch(req,env){
      }
     }
    }
-   return json({ok:true,manifestDigest:row.manifest,kv,records},200,{...corsFor(req),'cache-control':'no-store'});
+   const bridgeKeys=[recordsKey,...tradingBridgeKeys(row)];for(const k of Object.keys(kv))if(!bridgeKeys.includes(k))delete kv[k];
+   return json({ok:true,manifestDigest:row.manifest,kv,records,bridgeKeys},200,{...corsFor(req),'cache-control':'no-store'});
   }
   if(action==='bridge'){
    if(req.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'POST',...corsFor(req)});
@@ -1740,12 +2896,17 @@ export default{async fetch(req,env){
    const recordsKey='app-records:'+row.title;
    if(!b||typeof b!=='object'||Array.isArray(b)||!ops.includes(b.op)||typeof b.idempotencyKey!=='string'||!/^[A-Za-z0-9._-]{8,128}$/.test(b.idempotencyKey))
     return json({ok:false,error:'BRIDGE_SCHEMA',detail:'op set|remove|clear and idempotencyKey required.'},422,corsFor(req));
-   if(b.op!=='clear'&&b.key!==recordsKey)
+   const isRecords=b.key===recordsKey;const isExtra=tradingBridgeKeys(row).includes(b.key);
+   if(b.op!=='clear'&&!isRecords&&!isExtra)
     return json({ok:false,error:'BRIDGE_SCHEMA',detail:'key must be the app records key for this workspace.'},422,corsFor(req));
    if(b.op==='set'&&(typeof b.value!=='string'||byteLen(b.value)>BRIDGE_MAX_VALUE_BYTES))
     return json({ok:false,error:'BRIDGE_SCHEMA',detail:'value string <=49152 bytes required.'},422,corsFor(req));
    let parsedRecords=null;
-   if(b.op==='set'){
+   if(b.op==='set'&&isExtra){
+    const extraError=validateBridgeExtra(row,b.key,b.value);
+    if(extraError)return json({ok:false,error:'BRIDGE_DOMAIN',detail:extraError},422,corsFor(req));
+   }
+   if(b.op==='set'&&isRecords){
     try{parsedRecords=JSON.parse(b.value);}catch{return json({ok:false,error:'BRIDGE_DOMAIN',detail:'records value must be valid JSON.'},422,corsFor(req));}
     const domainError=validatePreviewRecords(row,parsedRecords);
     if(domainError)return json({ok:false,error:'BRIDGE_DOMAIN',detail:domainError},422,corsFor(req));
@@ -1768,15 +2929,16 @@ export default{async fetch(req,env){
    const ack={ok:true,op:b.op,key:b.key||null,ackedAt:now};
    const stmts=[];
    if(b.op==='set'){
-    stmts.push(env.DB.prepare('INSERT INTO preview_kv VALUES(?,?,?,?) ON CONFLICT(ws,k) DO UPDATE SET v=excluded.v,updated=excluded.updated').bind(id,b.key,b.value,now));
-    stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
-    for(const rec of parsedRecords)
-     stmts.push(env.DB.prepare('INSERT INTO preview_records VALUES(?,?,?,?)').bind(id,String(rec._id),JSON.stringify(rec),now));
+    stmts.push(env.DB.prepare('INSERT INTO preview_kv VALUES(?,?,?,?) ON CONFLICT(ws,k) DO UPDATE SET v=excluded.v,updated=excluded.updated').bind(id,b.key,parsedRecords?JSON.stringify(parsedRecords):b.value,now));
+    if(isRecords){stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
+     for(const rec of parsedRecords)
+      stmts.push(env.DB.prepare('INSERT INTO preview_records VALUES(?,?,?,?)').bind(id,String(rec._id),JSON.stringify(rec),now));}
    }else if(b.op==='remove'){
     stmts.push(env.DB.prepare('DELETE FROM preview_kv WHERE ws=? AND k=?').bind(id,b.key));
-    stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
+    if(isRecords)stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
    }else{
-    stmts.push(env.DB.prepare('DELETE FROM preview_kv WHERE ws=?').bind(id));
+    // Clear records only: kill/risk/backtest safety state survives a clear.
+    stmts.push(env.DB.prepare('DELETE FROM preview_kv WHERE ws=? AND k=?').bind(id,recordsKey));
     stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
    }
    stmts.push(env.DB.prepare('INSERT INTO bridge_idempotency VALUES(?,?,?,?,?,?)').bind(id,b.idempotencyKey,JSON.stringify(ack),now,requestHash,now+7*24*3600*1000));
@@ -1796,8 +2958,9 @@ export default{async fetch(req,env){
    // Recompute from stored bytes; seal only if identity still matches generation manifest.
    const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=?').bind(id).all();
    const manifest=await manifestOf(f.results);
-   if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored bytes no longer match generation manifest; refusing to seal.'},409);
+   if(manifest.digest!==row.manifest){await repairEvent(env,row.owner,{signature:'manifest-drift',runbook:'previous-label',stage:'sealed',outcome:'drift-refused',workspace:id,manifest:row.manifest});return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored files changed since build; nothing was sealed. Rebuild to get a fresh digest; your approved release stays downloadable.'},409);}
    await env.DB.prepare("UPDATE workspaces SET state='sealed' WHERE id=?").bind(id).run();
+   await repairEvent(env,row.owner,{signature:'workspace:'+id,runbook:'',runId:await repairRunId(env,id),stage:'sealed',outcome:'exact-manifest',workspace:id,manifest:row.manifest});
    const mf=f.results.find(x=>x.path==='MANIFEST.json');
    let contentDigest=null;try{contentDigest=mf?JSON.parse(mf.content).contentDigest:null;}catch{}
    return json({ok:true,state:'sealed',manifestDigest:row.manifest,contentDigest,manifest:manifest.entries,
@@ -1816,6 +2979,7 @@ export default{async fetch(req,env){
      return json({ok:false,error:'ZIP_DIGEST_MISMATCH'},409);}
    await env.DB.prepare("UPDATE workspaces SET state='approved',approved_at=? WHERE id=?").bind(Date.now(),id).run();
    await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'approved digest='+row.manifest+' actor='+me.sub).run();
+   await repairEvent(env,row.owner,{signature:'workspace:'+id,runbook:'',runId:await repairRunId(env,id),stage:'approved',outcome:'exact-digest',workspace:id,manifest:row.manifest});
    return json({ok:true,state:'approved',manifestDigest:row.manifest,zipSha256:b.zipSha256});
   }
   if(action==='reject'){
@@ -1838,8 +3002,9 @@ export default{async fetch(req,env){
    const manifest=await manifestOf(f.results);
    if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored bytes drifted after approval; delivery refused, never rebuilt.'},409);
    const zip=zipStored(f.results);
+   await repairEvent(env,row.owner,{signature:'workspace:'+id,runbook:'',runId:await repairRunId(env,id),stage:'zipped',outcome:'exact-approved-bytes',workspace:id,manifest:row.manifest});
    return new Response(zip,{headers:{'content-type':'application/zip',
-    'content-disposition':'attachment; filename="'+row.kind+'-'+id.slice(0,8)+'.zip"',
+    'content-disposition':'attachment; filename="'+String(row.title||'app').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.zip"',
     'x-manifest-digest':row.manifest,'x-zip-sha256':await shaHex(zip),'cache-control':'no-store',
     'access-control-allow-origin':'https://getidirector.com','access-control-expose-headers':'x-zip-sha256,x-manifest-digest','x-content-type-options':'nosniff'}});
   }

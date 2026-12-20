@@ -704,14 +704,14 @@
         function opIsFunctionalAppOrder(order) {
             var t = String(order || '');
             if (!t || opWantsPlanFirst(t)) return false;
-            if (/FINAL CHECKLIST|\bL40\b|all[- ]seat|each seat|every seat|individual jobs?|solo bundle/i.test(t)) return false;
+            if (/FINAL CHECKLIST|\bL40\b|solo bundle/i.test(t)) return false; /* seat naming = one team build, never solo fan-out for app orders */
             if (typeof opIsLandingPageOrder === 'function' && opIsLandingPageOrder(t)
                 && !/\b(fully functional|functional app|tracker|save|persist|browser|refresh|filter tasks|assign)\b/i.test(t)) return false;
             if (/\b(identify|what is|how do|explain)\b/i.test(t)) return false;
             return (/\b(build|create|make|implement|develop|code|need|want|give me)\b/i.test(t) || /^\s*(an?|the)\s+app\b/i.test(t))
                 && (/\b(fully functional app|functional app|working app|web app|app)\b/i.test(t)
-                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal|game|booking|reservation|rota|log)\b/i.test(t))
-                && /\b(save|saved|persist|browser|refresh|localStorage|track|log|record|assign|filter|status|add|edit|delete|form|login|account|data|play|book|score|who is on|fields?)\b/i.test(t);
+                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal|game|booking|reservation|rota|log|trading|dashboard|backtest|kill switch|paper broker|signals?)\b/i.test(t))
+                && /\b(save|saved|persist|browser|refresh|localStorage|track|log|record|assign|filter|status|add|edit|delete|form|login|account|data|play|book|score|who is on|fields?|risk|journal|backtest|dashboard|signals?|broker)\b/i.test(t);
         }
         window.opIsFunctionalAppOrder = opIsFunctionalAppOrder;
         function opIsAllSeatOrder(order) {
@@ -725,7 +725,7 @@
             var verb = /\b(dispatch|assign|send|give|task|jobs?|work|build|create|make|write|do|run|start|put)\b/i.test(t);
             if (!verb) return false;
             var named = OP_ALL_SEATS.filter(function (name) { return new RegExp('\\b' + name + '\\b', 'i').test(t); });
-            if (named.length === OP_ALL_SEATS.length) return true;
+            if (named.length === OP_ALL_SEATS.length && /\b(each|every|individually|separately|solo)\b/i.test(t)) return true; /* naming team as process = one build */
             return /\b(?:all|every|each)(?:\s+of)?\s+(?:the\s+)?(?:15|fifteen|seats?|teammates?|team members?|crew|team)\b/i.test(t)
                 || /\b(?:15|fifteen)\s+(?:seats?|teammates?|team members?)\b/i.test(t)
                 || /\b(?:whole|entire|full)\s+team\b/i.test(t);
@@ -1243,12 +1243,23 @@
             if (__functionalMode) {
                 var __specMatch = /SPEC_JSON:\s*(\{[^\n]+\})/.exec(seatOutputs);
                 var __wsOrder = null, __wsRoute = '';
-                if (__specMatch) { try { __wsOrder = JSON.parse(__specMatch[1]); __wsRoute = 'Maya SPEC_JSON'; } catch (e) { __wsOrder = null; } }
+                var __tradingOrder = /\b(trading|paper broker|backtest|kill switch)\b/i.test(order); if (__specMatch && !__tradingOrder) { try { __wsOrder = JSON.parse(__specMatch[1]); __wsRoute = 'Maya SPEC_JSON'; } catch (e) { __wsOrder = null; } } if (__tradingOrder) { __wsOrder = order; __wsRoute = 'trading fidelity: original order to workspace trading-paper (Maya spec advisory only)'; }
                 if (!__wsOrder) { __wsOrder = order; __wsRoute = 'plain-words workspace intent'; }
+                if (window.IDirectorWorkspace && window.IDirectorWorkspace.mount) { try { window.IDirectorWorkspace.mount(); } catch (e) {} }
                 if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
+                    var __finnTask = window.iDirector.createDispatch('Finn build: ' + String(order).slice(0, 55), 'You are Finn, build seat. One build only: confirm the exact subject, files and self-contained bundle you will produce via the Execution Workspace tool for this order. No external dependencies, no CDN, no generic substitute. Reply under 500 characters.\n\nDirector order (verbatim): ' + order + '\n\nTeam inputs:\n' + seatOutputs.slice(0, 2400), 'Finn', 'Build the app bundle');
+                    __finnTask.assignee = 'Finn'; __finnTask.planRole = 'landing-seat'; __finnTask.landingChain = true; __finnTask.functionalApp = true; __finnTask.originalOrder = String(order || ''); __finnTask.handoffFrom = 'Operator'; __finnTask.handoffTo = 'Devon';
+                    var __fd = Date.now() + 600000;
+                    while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    window.__lastLandingChain.seats.push({ seat: 'Finn', status: __finnTask.status, taskId: __finnTask.id });
                     var __wsRes = await window.IDirectorWorkspace.build(__wsOrder);
                     if (__wsRes && __wsRes.ok) {
-                        var __wsMsg = 'Built ' + __wsRes.title + ' in the Execution Workspace via ' + __wsRoute + ' — Finn workspace build receipt, Devon spec-contract: fields/search/edit/delete generated from the spec, no skeleton lookup. Manifest SHA-256 ' + __wsRes.manifestDigest + '. Test the exact app in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
+                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. State PASS or FAIL with reasons: subject fidelity, self-contained files, buyer-clean, 390/320. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                        __devonTask.assignee = 'Devon'; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
+                        var __dd = Date.now() + 600000;
+                        while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                        window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonTask.status, taskId: __devonTask.id, manifestDigest: __wsRes.manifestDigest });
+                        var __wsMsg = 'Built ' + __wsRes.title + ' (' + (__wsRes.kind || 'app') + ') in the Execution Workspace via ' + __wsRoute + ' — one build, seats Maya/Aria/Leo/Finn/Devon on this chain. Manifest SHA-256 ' + __wsRes.manifestDigest + '. Test the exact app in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
                         opLog(__wsMsg); opSetReport(__wsMsg);
                         if (window.openTestingRoom) window.openTestingRoom(null);
                         return;
@@ -1295,6 +1306,7 @@
             }
             function __validityErrors(map) {
                 var errs = [], idx = map['index.html'] || '', css = map['styles.css'] || '', js = map['app.js'] || '', all = idx + '\n' + css + '\n' + js, ord = String(order || '');
+                { var __ext = all.match(/(?:src|href|action)\s*=\s*["'](?:https?:)?\/\/[^"']+|url\(\s*["']?(?:https?:)?\/\/[^)]+\)|fetch\(\s*["']https?:\/\/[^"']+/gi); if (__ext) errs.push('self-contained: external reference(s) ' + __ext.slice(0,3).join(', ') + ' — bundle must run standalone offline'); }
                 __REQ.forEach(function (p) { if (!map[p]) errs.push('merged bundle missing ' + p); else { var __len = p === 'styles.css' ? map[p].replace(/\/\*[\s\S]*?\*\//g, '').length : map[p].length; if (__len < __FLOOR[p]) errs.push('premium floor: ' + p + ' ' + __len + (p === 'styles.css' ? ' non-comment' : '') + ' chars < ' + __FLOOR[p] + ' — complete file above floor required, comments do not count, truncated/shrunk file is invalid'); } });
                 if (idx && !/<link\b[^>]*href\s*=\s*["']\.?\/?styles\.css["'][^>]*>/i.test(idx)) errs.push('validity: index.html missing <link rel="stylesheet" href="styles.css"> — unlinked page would render unstyled');
                 if (idx && !/<script\b[^>]*src\s*=\s*["']\.?\/?app\.js["'][^>]*>/i.test(idx)) errs.push('validity: index.html missing <script src="app.js" defer></script> — unlinked page interactions would be dead');
