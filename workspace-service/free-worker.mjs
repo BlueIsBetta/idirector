@@ -66,7 +66,7 @@ const enc=new TextEncoder();
 async function shaHex(data){const b=typeof data==='string'?enc.encode(data):data;const d=await crypto.subtle.digest('SHA-256',b);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
 const bytesToB64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type,x-preview-token','access-control-allow-methods':'GET,POST,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
+const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type,x-app-token,x-preview-token','access-control-allow-methods':'GET,POST,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
 // Sandboxed srcdoc preview has opaque origin (Origin: null). Records access is
 // authorized by the short-lived preview token header itself, never cookies, so
 // echoing ACAO:* (no credentials mode) for token-bearing records calls is safe:
@@ -160,9 +160,9 @@ export function zipStored(files){ // files: [{path,content:string}] -> Uint8Arra
  for(const c of chunks){out.set(c,p);p+=c.length;}
  return out;
 }
-export async function manifestOf(files){ // per-file sha256 + canonical digest
+export async function manifestOf(files){ // payload per-file sha256 + canonical digest (MANIFEST.json excluded, carries this digest)
  const entries=[];
- for(const f of[...files].sort((a,b)=>a.path<b.path?-1:1))
+ for(const f of[...files].filter(f=>f.path!=='MANIFEST.json').sort((a,b)=>a.path<b.path?-1:1))
   entries.push({path:f.path,bytes:enc.encode(f.content).length,sha256:await shaHex(f.content)});
  const digest=await shaHex(JSON.stringify(entries));
  return{entries,digest};
@@ -660,19 +660,71 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
 const CLIENT_COMMON = `
-const PT=(window.__PT__||new URLSearchParams(location.search).get('pt')||'');
+const PT='';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path,opts){opts=opts||{};opts.headers=Object.assign({'content-type':'application/json'},PT?{'x-preview-token':PT}:{},opts.headers||{});
- const r=await fetch(API+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||('HTTP '+r.status));return d;}
-async function listRecords(){return (await api('/records')).records;}
-async function addRecord(data){return api('/records',{method:'POST',body:JSON.stringify({data})});}
+const LSKEY='app-records:'+document.title;
+const localAll=()=>{try{return JSON.parse(localStorage.getItem(LSKEY)||'[]');}catch(e){return[];}};
+const localSave=r=>{try{localStorage.setItem(LSKEY,JSON.stringify(r));return true;}catch(e){return false;}};
+const uid=()=>'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+window.__inflight=0;window.__flightSeq=0;
+async function api(path,opts){if(!API)throw new Error('offline');window.__inflight++;window.__flightSeq++;try{return await apiInner(path,opts);}finally{window.__inflight--;}}
+async function apiInner(path,opts){
+ opts=opts||{};opts.cache='no-store';opts.headers=Object.assign({'content-type':'application/json'},PT?{'x-app-token':PT}:{},opts.headers||{});
+ const r=await fetch(API+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||('HTTP '+r.status));e.status=r.status;throw e;}return d;}
+async function listRecords(){try{const r=(await api('/records')).records;if(!localSave(r))window.__storageWarn=true;return r;}
+ catch(e){if(API){const m=document.querySelector('#msg,#status');
+  if(m)m.textContent='Showing on-device copy — records service unreachable.';}
+  return localAll();}}
+async function addRecord(data){try{const d=await api('/records',{method:'POST',body:JSON.stringify({data})});
+  const rec=d.record||Object.assign({_id:uid()},data);const all=localAll();all.push(rec);if(!localSave(all))window.__storageWarn=true;return{record:rec};}
+ catch(e){if(e.status)throw e;
+  const rec=Object.assign({_id:uid(),_local:1},data);const all=localAll();all.push(rec);if(!localSave(all))throw new Error('Save failed: device storage unavailable.');window.__localSave=true;return{record:rec,local:true};}}
+async function updateRecord(id,data){try{const d=await api('/records',{method:'PUT',body:JSON.stringify({id,data})});
+  const rec=d.record||Object.assign({_id:id},data);if(!localSave(localAll().map(r=>r._id===id?rec:r)))window.__storageWarn=true;return{record:rec};}
+ catch(e){if(e.status)throw e;
+  const rec=Object.assign({_id:id,_local:1},data);if(!localSave(localAll().map(r=>r._id===id?rec:r)))throw new Error('Save failed: device storage unavailable.');window.__localSave=true;return{record:rec,local:true};}}
+async function deleteRecord(id){if(!confirm('Delete this record? This cannot be undone.'))throw new Error('Delete cancelled.');
+ try{await api('/records',{method:'DELETE',body:JSON.stringify({id})});}
+ catch(e){if(e.status)throw e;}
+ if(!localSave(localAll().filter(r=>r._id!==id)))throw new Error('Delete failed: device storage unavailable.');return{ok:true};}
+document.addEventListener('submit',e=>{const b=e.target.querySelector('[type=submit]');
+ if(b){if(b.disabled){e.preventDefault();e.stopImmediatePropagation();return;}
+  b.disabled=true;const msg=document.querySelector('#msg,#status');
+  if(msg)msg.textContent='';
+  const seq0=window.__flightSeq;
+  const iv=setInterval(()=>{
+   if(window.__inflight>0)return;
+   if(window.__flightSeq>seq0){clearInterval(iv);b.disabled=false;return;}
+   if(msg&&msg.textContent&&!/Showing on-device/.test(msg.textContent)){
+    clearInterval(iv);b.disabled=false;}
+  },200);}},true);
+const typing=e=>!!(e.target&&(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable));
+const rowBtns=(r,cancel,noEdit)=>'<span class="fx-rowbtns">'+(noEdit?'':'<button type="button" class="fx-mini" data-act="edit" data-id="'+esc(r._id||'')+'">Edit</button>')
+ +(cancel?'<button type="button" class="fx-mini" data-act="cancel" data-id="'+esc(r._id||'')+'">Cancel</button>':'')
+ +'<button type="button" class="fx-mini fx-mini--danger" data-act="del" data-id="'+esc(r._id||'')+'">Delete</button></span>';
+function fillForm(form,data){for(const el of form.elements){if(el.name&&data[el.name]!==undefined)el.value=data[el.name];}
+ form.dataset.editing=data._id||'';form.scrollIntoView({behavior:'smooth',block:'start'});
+ const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';}
+function resetForm(form,label){form.reset();delete form.dataset.editing;
+ const b=form.querySelector('[type=submit]');if(b&&label)b.textContent=label;}
+const localDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 `;
+const HERO_SVG={
+ 'garage-ledger':'<svg viewBox="0 0 120 80" role="img" aria-label="Speedometer"><path d="M15 68a48 48 0 0 1 90 0" fill="none" stroke="#ffb02e" stroke-width="9" stroke-linecap="round"/><path d="M60 66L88 34" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="66" r="8" fill="#f07800"/></svg>',
+ 'lantern-catch':'<svg viewBox="0 0 120 80" role="img" aria-label="Glowing lantern"><ellipse cx="60" cy="42" rx="24" ry="30" fill="#ffd166"/><ellipse cx="60" cy="42" rx="13" ry="30" fill="#ffb02e" opacity=".65"/><rect x="48" y="6" width="24" height="8" rx="3" fill="#8a5a00"/><path d="M60 72v6" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/><circle cx="22" cy="20" r="3" fill="#fff"/><circle cx="98" cy="16" r="3" fill="#fff"/><circle cx="104" cy="52" r="2.5" fill="#fff"/></svg>',
+ 'snake-game':'<svg viewBox="0 0 120 80" role="img" aria-label="Snake and apple"><path d="M14 62h34V38h30V20h22" fill="none" stroke="#4ade80" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="102" cy="20" r="8" fill="#bbf7d0"/><circle cx="105" cy="17" r="2" fill="#052e16"/><circle cx="34" cy="18" r="9" fill="#facc15"/><path d="M34 9q4-7 11-6" stroke="#4ade80" stroke-width="4" fill="none" stroke-linecap="round"/></svg>',
+ 'trailhead-booking':'<svg viewBox="0 0 120 80" role="img" aria-label="Mountain tent"><path d="M4 72L44 18l24 34 14-18 34 38z" fill="#2e7d46" opacity=".9"/><path d="M44 18l10 14-10 4-9-5z" fill="#fffdf0"/><path d="M42 72l18-30 18 30z" fill="#e8833a"/><path d="M60 42l9 30H51z" fill="#7a3b12"/><circle cx="100" cy="16" r="9" fill="#ffd98a"/></svg>',
+ 'haircut-booking':'<svg viewBox="0 0 120 80" role="img" aria-label="Scissors"><circle cx="34" cy="62" r="11" fill="none" stroke="#c96f4a" stroke-width="6"/><circle cx="34" cy="20" r="11" fill="none" stroke="#c96f4a" stroke-width="6"/><path d="M42 55L96 16M42 27l54 37" stroke="#5b3a2e" stroke-width="6" stroke-linecap="round"/><circle cx="62" cy="41" r="4" fill="#c96f4a"/></svg>',
+ 'recipe-box':'<svg viewBox="0 0 120 80" role="img" aria-label="Cooking pot"><path d="M28 34h64l-6 38H34z" fill="#c7512c"/><rect x="22" y="26" width="76" height="10" rx="5" fill="#7a2d12"/><path d="M44 18q6-8 0-14M62 18q6-8 0-14M80 18q6-8 0-14" stroke="#ffb35c" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="60" cy="54" r="7" fill="#ffd9a8"/></svg>',
+ 'habit-tracker':'<svg viewBox="0 0 120 80" role="img" aria-label="Streak ring"><circle cx="60" cy="40" r="30" fill="none" stroke="#cfc4ff" stroke-width="10"/><path d="M60 10a30 30 0 1 1-21 51" fill="none" stroke="#6d4aff" stroke-width="10" stroke-linecap="round"/><path d="M44 41l11 11 22-24" fill="none" stroke="#159a6c" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ 'bakery-inventory':'<svg viewBox="0 0 120 80" role="img" aria-label="Loaf of bread"><path d="M22 44a20 16 0 0 1 14-20 26 18 0 0 1 48 0 20 16 0 0 1 14 20l-4 24H26z" fill="#d99a4e"/><path d="M42 36l8 8M60 32l8 8M78 36l8 8" stroke="#fff0d6" stroke-width="6" stroke-linecap="round"/></svg>',
+ 'generic-crud':'<svg viewBox="0 0 120 80" role="img" aria-label="Records"><rect x="26" y="12" width="68" height="56" rx="10" fill="#6d4aff"/><rect x="38" y="26" width="44" height="7" rx="3.5" fill="#fff"/><rect x="38" y="40" width="32" height="7" rx="3.5" fill="#cfc4ff"/><rect x="38" y="54" width="38" height="7" rx="3.5" fill="#9fe8cf"/></svg>'};
 function page(intent,sub,body){
  return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
  +'<meta name="viewport" content="width=device-width,initial-scale=1">'
  +'<title>'+esc(intent.title)+'</title><link rel="stylesheet" href="styles.css"></head>'
  +'<body class="fx-app '+esc(intent.theme)+' '+esc(intent.layout)+'"><div class="fx-wrap">'
- +'<header class="fx-hero"><div class="fx-orb" aria-hidden="true"></div>'
+ +'<header class="fx-hero"><div class="fx-hero-art">'+(HERO_SVG[intent.kind]||HERO_SVG['generic-crud'])+'</div>'
  +'<h1 class="fx-title">'+esc(intent.title)+'</h1><p class="fx-sub">'+esc(sub)+'</p></header>'
  +body+'</div><script src="app.js"></script></body></html>\n';
 }
@@ -699,23 +751,37 @@ const GEN = {
    function render(){const q=($('#q').value||'').toLowerCase();
     const rows=all.filter(e=>!q||JSON.stringify(e).toLowerCase().includes(q));
     const cost=all.reduce((n,e)=>n+Number(e.cost||0),0);
-    const fuel=all.filter(e=>e.type==='fuel'&&Number(e.gallons)>0).sort((a,b)=>a.odometer-b.odometer);
-    let mpg=null;if(fuel.length>1){const miles=fuel[fuel.length-1].odometer-fuel[0].odometer;
-     const gal=fuel.slice(1).reduce((n,e)=>n+Number(e.gallons),0);if(gal>0&&miles>0)mpg=miles/gal;}
+    const byVeh={};for(const e of all.filter(e=>e.type==='fuel'&&Number(e.gallons)>0)){const k=String(e.vehicle).trim().toLowerCase();(byVeh[k]=byVeh[k]||[]).push(e);}
+    const mpgParts=[];let mpg=null;
+    for(const v of Object.keys(byVeh)){const f=byVeh[v].sort((a,b)=>a.odometer-b.odometer);
+     if(f.length>1){const miles=f[f.length-1].odometer-f[0].odometer;const gal=f.slice(1).reduce((n,e)=>n+Number(e.gallons),0);
+      if(gal>0&&miles>0){mpgParts.push(f[0].vehicle+' '+(miles/gal).toFixed(1));if(mpg===null)mpg=miles/gal;}}}
     $('#total').textContent='$'+cost.toFixed(2);$('#count').textContent=all.length;
-    $('#mpg').textContent=mpg?mpg.toFixed(1):'—';
-    $('#rows').innerHTML=rows.length?rows.map(e=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(e.vehicle)+' · '+esc(e.type)+'</b><small>'+esc(e.date)+' · '+esc(e.odometer)+' mi · '+esc(e.notes||'')+'</small></div><span class="fx-money">$'+Number(e.cost).toFixed(2)+'</span></div>').join('')
+    $('#mpg').textContent=mpgParts.length?mpgParts.join(' · '):'—';
+    $('#rows').innerHTML=rows.length?rows.map(e=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(e.vehicle)+' · '+esc(e.type)+'</b><small>'+esc(e.date)+' · '+esc(e.odometer)+' mi · '+esc(e.notes||'')+'</small></div><span class="fx-money">$'+Number(e.cost).toFixed(2)+'</span>'+rowBtns(e)+'</div>').join('')
      :'<p class="fx-muted">No entries yet. Add your first fuel or service record above.</p>';}
-   async function load(){try{all=await listRecords();render();}catch(e){$('#rows').textContent=e.message;}}
+   async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
     for(const k of['odometer','gallons','cost'])b[k]=Number(b[k]);
-    try{await addRecord(b);$('#msg').textContent='Saved.';load();}catch(e){$('#msg').textContent=e.message;}});
+    b.vehicle=String(b.vehicle||'').trim();
+    if(!b.vehicle||!(b.odometer>=0)||!(b.gallons>=0)||!(b.cost>=0)||(b.type==='fuel'&&!(b.gallons>0)))
+     {$('#msg').textContent='Vehicle, odometer, gallons and cost must be valid (fuel needs gallons above 0).';return;}
+    const maxOdo=Math.max(0,...all.filter(x=>x._id!==ev.target.dataset.editing&&String(x.vehicle).trim().toLowerCase()===b.vehicle.toLowerCase()).map(x=>Number(x.odometer)||0));
+    if(b.odometer<maxOdo){$('#msg').textContent='Odometer regression: below existing '+maxOdo+' for that vehicle.';return;}
+    try{const id=ev.target.dataset.editing;
+     if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add entry');}
+     else{const r=await addRecord(b);all.push(r.record);}
+     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
    $('#q').addEventListener('input',render);
    $('#csv').onclick=()=>{const head='vehicle,date,type,odometer,gallons,cost,notes';
-    const cell=v=>{v=String(v??'');return /^[=+\-@]/.test(v)?"'"+v:v;};const lines=all.map(e=>[e.vehicle,e.date,e.type,e.odometer,e.gallons,e.cost,e.notes||''].map(cell).join(','));
+    const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)||v.charCodeAt(0)===9||v.charCodeAt(0)===13)v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};const lines=all.map(e=>[e.vehicle,e.date,e.type,e.odometer,e.gallons,e.cost,e.notes||''].map(cell).join(','));
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([[head].concat(lines).join('\\n')],{type:'text/csv'}));
     a.download='garage-ledger.csv';a.click();};
-   document.querySelector('[name=date]').value=new Date().toISOString().slice(0,10);load();`,
+   document.querySelector('[name=date]').value=localDay();load();`,
  }),
  'lantern-catch': intent => ({
   sub:'Slide the catcher, gather the falling lanterns, dodge the storm orbs. Three lives, rising speed.',
@@ -749,18 +815,25 @@ const GEN = {
       if(it.bad)lives--;else{score+=10;if(score%100===0)level++;}hud();if(lives<=0)end();return false;}
      if(it.y>500){if(!it.bad){lives--;hud();if(lives<=0)end();}return false;}return true;});
     draw();requestAnimationFrame(step);}
-   async function end(){state='over';$('#status').textContent='Game over — score '+score+'. Saving…';
-    try{await addRecord({player:$('#player').value.slice(0,40),score,level});}catch(e){}
-    loadScores();$('#status').textContent='Game over — score '+score+'. Press Restart.';}
+   let saved=false;
+   async function end(){if(state==='over')return;state='over';$('#status').textContent='Game over — score '+score+'. Saving…';
+    if(!saved){saved=true;try{const sv=await addRecord({player:$('#player').value.slice(0,40)||'Player',score,level});
+     $('#status').textContent='Game over — score '+score+(sv.local?' saved on this device.':' saved.')+' Press Restart.';}
+     catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+e.message;}}
+    await loadScores();}
    async function loadScores(){try{const s=(await listRecords()).sort((a,b)=>b.score-a.score).slice(0,10);
-    $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (level '+esc(r.level)+')</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
+    $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (level '+esc(r.level)+') '+rowBtns(r,false,true)+'</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
     }catch(e){$('#scores').textContent=e.message;}}
-   function reset(){score=0;lives=3;level=1;items=[];state='ready';hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
+   function reset(){score=0;lives=3;level=1;items=[];state='ready';saved=false;hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();}
+    if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
    $('#start').onclick=()=>{if(state==='over')reset();state='playing';last=performance.now();requestAnimationFrame(step);};
    $('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#status').textContent='Paused — press Start to resume.';}};
    $('#restart').onclick=reset;
    c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();catcher=(e.clientX-r.left)/r.width*640;draw();});
-   addEventListener('keydown',e=>{if(e.key==='ArrowLeft')catcher-=28;if(e.key==='ArrowRight')catcher+=28;
+   addEventListener('keydown',e=>{if(typing(e))return;
+    if(e.key==='ArrowLeft'){catcher-=28;e.preventDefault();}if(e.key==='ArrowRight'){catcher+=28;e.preventDefault();}
     catcher=Math.max(55,Math.min(585,catcher));draw();});
    reset();loadScores();`,
  }),
@@ -787,28 +860,38 @@ const GEN = {
     snake.forEach((p,i)=>{x.fillStyle=i===0?'#bbf7d0':'#4ade80';
      x.beginPath();x.roundRect(p.x*C+1,p.y*C+1,C-2,C-2,6);x.fill();});}
    function hud(){$('#score').textContent=score;$('#length').textContent=snake.length;}
-   function tick(){dir=next;const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+   let queue=[];
+   function tick(){if(queue.length)dir=queue.shift();next=dir;const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
     if(h.x<0||h.y<0||h.x>=N||h.y>=N||snake.some(p=>p.x===h.x&&p.y===h.y)){end();return;}
     snake.unshift(h);if(h.x===food.x&&h.y===food.y){score+=10;place();}else snake.pop();hud();draw();}
-   async function end(){state='over';clearInterval(timer);
-    try{await addRecord({player:$('#player').value.slice(0,40),score,length:snake.length});}catch(e){}
-    loadScores();$('#status').textContent='Game over — score '+score+'. Press Restart.';}
+   let saved=false;
+   async function end(){if(state==='over')return;state='over';clearInterval(timer);
+    if(!saved){saved=true;try{const sv=await addRecord({player:$('#player').value.slice(0,40)||'Player',score,length:snake.length});
+     $('#status').textContent='Game over — score '+score+(sv.local?' saved on this device.':' saved.')+' Press Restart.';}
+     catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+e.message;}}
+    await loadScores();}
    async function loadScores(){try{const s=(await listRecords()).sort((a,b)=>b.score-a.score).slice(0,10);
-    $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (length '+esc(r.length)+')</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
+    $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (length '+esc(r.length)+') '+rowBtns(r,false,true)+'</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
     }catch(e){$('#scores').textContent=e.message;}}
    function reset(){snake=[{x:12,y:12},{x:11,y:12},{x:10,y:12}];dir={x:1,y:0};next=dir;score=0;
-    state='ready';clearInterval(timer);place();hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
+    state='ready';saved=false;queue=[];clearInterval(timer);place();hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();}
+    if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
+   $('#speed').addEventListener('change',()=>{if(state==='playing'){clearInterval(timer);timer=setInterval(tick,Number($('#speed').value));}});
    $('#start').onclick=()=>{if(state==='over')reset();if(state==='playing')return;state='playing';
     clearInterval(timer);timer=setInterval(tick,Number($('#speed').value));};
    $('#pause').onclick=()=>{if(state==='playing'){state='paused';clearInterval(timer);$('#status').textContent='Paused — press Start to resume.';}};
    $('#restart').onclick=reset;
    const DIRS={ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}};
-   addEventListener('keydown',e=>{const d=DIRS[e.key];
-    if(d&&!(d.x===-dir.x&&d.y===-dir.y)){next=d;e.preventDefault();}});
+   addEventListener('keydown',e=>{if(typing(e))return;const d=DIRS[e.key]||DIRS[String(e.key).toLowerCase()];
+    if(!d)return;e.preventDefault();const last=queue.length?queue[queue.length-1]:dir;
+    if(!(d.x===-last.x&&d.y===-last.y)&&!(d.x===last.x&&d.y===last.y)&&queue.length<2)queue.push(d);});
    let tx=0,ty=0;c.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
    c.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
     const d=Math.abs(dx)>Math.abs(dy)?{x:Math.sign(dx),y:0}:{x:0,y:Math.sign(dy)};
-    if(!(d.x===-dir.x&&d.y===-dir.y))next=d;});
+    const last=queue.length?queue[queue.length-1]:dir;
+    if((d.x||d.y)&&!(d.x===-last.x&&d.y===-last.y)&&queue.length<2)queue.push(d);});
    reset();loadScores();`,
  }),
  'trailhead-booking': intent => ({
@@ -819,17 +902,28 @@ const GEN = {
    <label>Quantity<input name="quantity" type="number" min="1" max="10" value="1" required></label>
    <button class="fx-btn" type="submit">Reserve</button><p id="msg" role="status"></p></form>
    <div class="fx-card"><h2>Bookings</h2><div id="rows">Loading…</div></div>`,
-  js:`const $=s=>document.querySelector(s);const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
-   async function load(){try{const rows=await listRecords();
-    $('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.gear)+'</b><small>'+esc(b.date)+' · qty '+esc(b.quantity)+' · '+esc(b.status)+'</small></div></div>').join('')
-     :'<p class="fx-muted">No bookings yet.</p>';}catch(e){$('#rows').textContent=e.message;}}
+  js:`const $=s=>document.querySelector(s);const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};let all=[];
+   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.gear)+'</b><small>'+esc(b.date)+' · qty '+esc(b.quantity)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
+     :'<p class="fx-muted">No bookings yet.</p>';}
+   async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
     b.quantity=Number(b.quantity);b.status='booked';
-    const taken=(await listRecords()).filter(r=>r.gear===b.gear&&r.date===b.date&&r.status==='booked')
-     .reduce((n,r)=>n+Number(r.quantity),0);
-    if(taken+b.quantity>STOCK[b.gear]){$('#msg').textContent='Only '+(STOCK[b.gear]-taken)+' left that day.';return;}
-    try{await addRecord(b);$('#msg').textContent='Booked.';load();}catch(e){$('#msg').textContent=e.message;}});
-   document.querySelector('[name=date]').value=new Date(Date.now()+864e5).toISOString().slice(0,10);load();`,
+    if(!Number.isInteger(b.quantity)||b.quantity<1){$('#msg').textContent='Quantity must be a whole number of at least 1.';return;}
+    if(b.date<localDay()){$('#msg').textContent='Pick a date that is not in the past.';return;}
+    try{const id=ev.target.dataset.editing;const fresh=await listRecords();
+     const taken=fresh.filter(r=>r._id!==id&&r.gear===b.gear&&r.date===b.date&&r.status==='booked')
+      .reduce((n,r)=>n+Number(r.quantity),0);
+     if(taken+b.quantity>STOCK[b.gear]){$('#msg').textContent='Only '+(STOCK[b.gear]-taken)+' left that day.';window.__storageWarn=false;all=fresh;render();return;}
+     if(id){const r=await updateRecord(id,b);all=fresh.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Reserve');}
+     else{const r=await addRecord(b);all=fresh.concat(r.record);}
+     render();await load();$('#msg').textContent=window.__localSave?'Booked on this device — records service unreachable.':'Booked.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='cancel'){let r;try{r=await updateRecord(rec._id,Object.assign({},rec,{status:'cancelled'}));}catch(err){$('#msg').textContent=err.message;return;}
+     all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device — records service unreachable.':'Cancelled — stock freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+   document.querySelector('[name=date]').value=localDay(new Date(Date.now()+864e5));load();`,
  }),
  'haircut-booking': intent => ({
   sub:'Pick a service, stylist, date and time slot. A taken slot is refused — never double-booked.',
@@ -840,16 +934,26 @@ const GEN = {
    <label>Time<select name="time"><option>09:00</option><option>10:00</option><option>11:00</option><option>13:00</option><option>14:00</option><option>15:00</option></select></label>
    <button class="fx-btn" type="submit">Book</button><p id="msg" role="status"></p></form>
    <div class="fx-card"><h2>Appointments</h2><div id="rows">Loading…</div></div>`,
-  js:`const $=s=>document.querySelector(s);
-   async function load(){try{const rows=await listRecords();
-    $('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div></div>').join('')
-     :'<p class="fx-muted">No appointments yet.</p>';}catch(e){$('#rows').textContent=e.message;}}
+  js:`const $=s=>document.querySelector(s);let all=[];
+   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
+     :'<p class="fx-muted">No appointments yet.</p>';}
+   async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
     b.status='booked';
-    const clash=(await listRecords()).some(r=>r.stylist===b.stylist&&r.date===b.date&&r.time===b.time&&r.status==='booked');
-    if(clash){$('#msg').textContent='That slot is taken.';return;}
-    try{await addRecord(b);$('#msg').textContent='Booked.';load();}catch(e){$('#msg').textContent=e.message;}});
-   document.querySelector('[name=date]').value=new Date(Date.now()+864e5).toISOString().slice(0,10);load();`,
+    if(b.date<localDay()){$('#msg').textContent='Pick a date that is not in the past.';return;}
+    try{const id=ev.target.dataset.editing;const fresh=await listRecords();
+     const clash=fresh.some(r=>r._id!==id&&String(r.stylist).toLowerCase()===String(b.stylist).toLowerCase()&&r.date===b.date&&r.time===b.time&&r.status==='booked');
+     if(clash){$('#msg').textContent='That slot is taken.';window.__storageWarn=false;all=fresh;render();return;}
+     if(id){const r=await updateRecord(id,b);all=fresh.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Book');}
+     else{const r=await addRecord(b);all=fresh.concat(r.record);}
+     render();await load();$('#msg').textContent=window.__localSave?'Booked on this device — records service unreachable.':'Booked.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='cancel'){let r;try{r=await updateRecord(rec._id,Object.assign({},rec,{status:'cancelled'}));}catch(err){$('#msg').textContent=err.message;return;}
+     all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device — records service unreachable.':'Cancelled — slot freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+   document.querySelector('[name=date]').value=localDay(new Date(Date.now()+864e5));load();`,
  }),
  'bakery-inventory': intent => ({
   sub:'Ingredients, quantities and reorder points — see what is low before you run out.',
@@ -860,14 +964,21 @@ const GEN = {
    <label>Reorder at<input name="reorderAt" type="number" min="0" step="0.1" value="1"></label>
    <button class="fx-btn" type="submit">Add</button><p id="msg" role="status"></p></form>
    <div class="fx-card"><h2>Stock</h2><div id="rows">Loading…</div></div>`,
-  js:`const $=s=>document.querySelector(s);
-   async function load(){try{const rows=await listRecords();
-    $('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.name)+'</b><small>'+esc(b.quantity)+' '+esc(b.unit)+'</small></div>'
-     +(Number(b.quantity)<=Number(b.reorderAt)?'<span class="fx-badge fx-badge--out">Reorder</span>':'<span class="fx-badge fx-badge--ok">OK</span>')+'</div>').join('')
-     :'<p class="fx-muted">No ingredients yet.</p>';}catch(e){$('#rows').textContent=e.message;}}
+  js:`const $=s=>document.querySelector(s);let all=[];
+   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.name)+'</b><small>'+esc(b.quantity)+' '+esc(b.unit)+'</small></div>'
+     +(Number(b.quantity)<=Number(b.reorderAt)?'<span class="fx-badge fx-badge--out">Reorder</span>':'<span class="fx-badge fx-badge--ok">OK</span>')+rowBtns(b)+'</div>').join('')
+     :'<p class="fx-muted">No ingredients yet.</p>';}
+   async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
     b.quantity=Number(b.quantity);b.reorderAt=Number(b.reorderAt);
-    try{await addRecord(b);$('#msg').textContent='Saved.';ev.target.reset();load();}catch(e){$('#msg').textContent=e.message;}});
+    try{const id=ev.target.dataset.editing;
+     if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
+     else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
+     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
    load();`,
  }),
  'recipe-box': intent => ({
@@ -886,13 +997,23 @@ const GEN = {
   js:`const $=s=>document.querySelector(s);let all=[];
    function render(){const q=($('#q').value||'').toLowerCase();
     const rows=all.filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
-    $('#count').textContent=all.length;$('#quick').textContent=all.filter(r=>Number(r.minutes)<=30).length;
-    $('#rows').innerHTML=rows.length?rows.map(r=>'<article class="fx-entry"><div class="fx-grow"><b>'+esc(r.title)+'</b><small>'+esc(r.category)+' · '+esc(r.minutes)+' min</small><p>'+esc(r.ingredients)+'</p><p class="fx-muted">'+esc(r.steps)+'</p></div></article>').join('')
+    $('#count').textContent=all.length;$('#quick').textContent=all.filter(r=>Number(r.minutes)<30).length;
+    $('#rows').innerHTML=rows.length?rows.map(r=>'<article class="fx-entry"><div class="fx-grow"><b>'+esc(r.title)+'</b><small>'+esc(r.category)+' · '+esc(r.minutes)+' min</small><p>'+esc(r.ingredients)+'</p><p class="fx-muted">'+esc(r.steps)+'</p></div>'+rowBtns(r)+'</article>').join('')
      :'<p class="fx-muted">No recipes yet. Save your first dish above.</p>';}
-   async function load(){try{all=await listRecords();render();}catch(e){$('#rows').textContent=e.message;}}
+   async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-    b.minutes=Number(b.minutes);if(!(b.minutes>=1&&b.minutes<=1440)){$('#msg').textContent='Minutes must be 1-1440.';return;}
-    try{await addRecord(b);$('#msg').textContent='Saved.';ev.target.reset();load();}catch(e){$('#msg').textContent=e.message;}});
+    for(const k of['title','ingredients','steps'])b[k]=String(b[k]||'').trim();
+    b.minutes=Number(b.minutes);
+    if(!b.title||!b.ingredients||!b.steps){$('#msg').textContent='Title, ingredients and steps are required.';return;}
+    if(!Number.isInteger(b.minutes)||b.minutes<1||b.minutes>1440){$('#msg').textContent='Minutes must be a whole number 1-1440.';return;}
+    try{const id=ev.target.dataset.editing;
+     if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Save recipe');}
+     else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
+     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
    $('#q').addEventListener('input',render);load();`,
  }),
  'habit-tracker': intent => ({
@@ -902,27 +1023,45 @@ const GEN = {
    <label>Date<input name="date" type="date" required></label>
    <label>Note<input name="note" placeholder="optional"></label>
    <button class="fx-btn" type="submit">Mark done today</button><p id="msg" role="status"></p></form>
-   <div class="fx-stats"><div class="fx-stat"><b id="streak">0</b><span>Day streak</span></div>
+   <div class="fx-stats"><div class="fx-stat"><b id="streak">0</b><span id="streaklabel">Best day streak</span></div>
    <div class="fx-stat"><b id="today">0</b><span>Done today</span></div>
    <div class="fx-stat"><b id="total">0</b><span>Check-ins</span></div></div>
    <div class="fx-card"><h2>Recent check-ins</h2><div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
-   const dayStr=d=>d.toISOString().slice(0,10);
-   function streak(){const days=new Set(all.map(r=>r.date));let n=0;const d=new Date();
-    if(!days.has(dayStr(d)))d.setDate(d.getDate()-1);
-    while(days.has(dayStr(d))){n++;d.setDate(d.getDate()-1);}return n;}
+   const dayStr=d=>localDay(d);
+   function streak(){const byHabit={};for(const r of all){const k=String(r.habit).trim().toLowerCase();
+     (byHabit[k]=byHabit[k]||new Set()).add(r.date);}
+    let best=0,bestName='';window.__streaks={};
+    for(const k of Object.keys(byHabit)){const days=byHabit[k];let n=0;const d=new Date();
+     if(!days.has(dayStr(d)))d.setDate(d.getDate()-1);
+     while(days.has(dayStr(d))){n++;d.setDate(d.getDate()-1);}
+     window.__streaks[k]=n;if(n>best){best=n;bestName=k;}}
+    const lbl=document.querySelector('#streaklabel');
+    if(lbl)lbl.textContent=bestName?('Best streak · '+bestName):'Best day streak';
+    return best;}
    function render(){const today=dayStr(new Date());
     $('#streak').textContent=streak();$('#total').textContent=all.length;
     $('#today').textContent=all.filter(r=>r.date===today).length;
     const rows=[...all].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30);
-    $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(r.habit)+'</b><small>'+esc(r.date)+(r.note?' · '+esc(r.note):'')+'</small></div><span class="fx-chip">done</span></div>').join('')
+    $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(r.habit)+'</b><small>'+esc(r.date)+(r.note?' · '+esc(r.note):'')+'</small></div><span class="fx-chip">done</span>'+rowBtns(r)+'</div>').join('')
      :'<p class="fx-muted">No check-ins yet. Mark your first habit done above.</p>';}
-   async function load(){try{all=await listRecords();render();}catch(e){$('#rows').textContent=e.message;}}
+   async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-    b.done=true;
-    if(all.some(r=>r.habit.toLowerCase()===String(b.habit).toLowerCase()&&r.date===b.date)){$('#msg').textContent='Already checked in for that habit that day.';return;}
-    try{await addRecord(b);$('#msg').textContent='Checked in. Streak updated.';load();}catch(e){$('#msg').textContent=e.message;}});
-   document.querySelector('[name=date]').value=dayStr(new Date());load();`,
+    b.habit=String(b.habit||'').trim();b.done=true;
+    if(!b.habit){$('#msg').textContent='Habit name is required.';return;}
+    if(b.date>localDay()){$('#msg').textContent='Check-in date cannot be in the future.';return;}
+    try{const id=ev.target.dataset.editing;const fresh=await listRecords();
+     if(fresh.some(r=>r._id!==id&&String(r.habit).trim().toLowerCase()===b.habit.toLowerCase()&&r.date===b.date))
+      {$('#msg').textContent='Already checked in for that habit that day.';window.__storageWarn=false;all=fresh;render();return;}
+     if(id){const r=await updateRecord(id,b);all=fresh.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Mark done today');
+      document.querySelector('[name=date]').value=localDay();}
+     else{const r=await addRecord(b);all=fresh.concat(r.record);ev.target.reset();document.querySelector('[name=date]').value=localDay();}
+     render();await load();$('#msg').textContent=window.__localSave?'Checked in on this device — records service unreachable.':'Checked in. Streak updated.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
+   document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+    const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+    if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+   document.querySelector('[name=date]').value=localDay();load();`,
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
@@ -936,12 +1075,19 @@ const GEN = {
     function render(){const q=($('#q').value||'').toLowerCase();
      const rows=all.filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
      $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow">'
-      +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+'</div></div>').join('')
+      +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+'</div>'+rowBtns(r)+'</div>').join('')
       :'<p class="fx-muted">No records yet.</p>';}
-    async function load(){try{all=await listRecords();render();}catch(e){$('#rows').textContent=e.message;}}
+    async function load(){all=await listRecords();render();}
     $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
      for(const f of FIELDS)if(f.type==='number')b[f.name]=Number(b[f.name]);
-     try{await addRecord(b);$('#msg').textContent='Saved.';ev.target.reset();load();}catch(e){$('#msg').textContent=e.message;}});
+     try{const id=ev.target.dataset.editing;
+      if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
+      else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
+      render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
+     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
+     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
+     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
     $('#q').addEventListener('input',render);load();`,
   };
  },
@@ -993,25 +1139,69 @@ button,input,select,textarea,a[href],[role="button"],.fx-chip,.fx-slot,.fx-date,
 @media(max-width:340px){.fx-wrap{padding-inline:10px}.fx-hero{padding:19px 14px;border-radius:20px}.fx-hero--band{margin-inline:-10px;padding-inline:14px}.fx-title{font-size:26px}.fx-eyebrow{font-size:11px;letter-spacing:.11em}.fx-card,.fx-entry{padding:13px}.fx-stats{gap:6px}.fx-stat{padding:10px 5px}.fx-stat b{font-size:17px}.fx-btn{padding-inline:14px;font-size:15px}.fx-dpad{grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,48px)}}
 @media(prefers-reduced-motion:reduce){.fx-card,.fx-entry,.fx-item,.fx-service,.fx-btn{transition:none!important;transform:none!important}}
 `;
-export function generateFiles(intent,wsId){
+export function pruneCss(css,theme){
+ // Ship only this app's theme: drop rules whose selector names another .theme-*.
+ const themes=['theme-garage','theme-lantern','theme-arcade','theme-trailhead','theme-salon','theme-kitchen','theme-crud'];
+ let out='';let i=0;
+ while(i<css.length){
+  const open=css.indexOf('{',i);if(open<0){out+=css.slice(i);break;}
+  const sel=css.slice(i,open);
+  let depth=0,j=open;for(;j<css.length;j++){if(css[j]==='{')depth++;else if(css[j]==='}'){depth--;if(!depth){j++;break;}}}
+  const block=css.slice(i,j);
+  if(sel.trim().startsWith('@media')||sel.trim().startsWith('@keyframes')||sel.trim().startsWith('@supports')){
+   const inner=css.slice(open+1,j-1);
+   out+=sel+'{'+pruneCss(inner,theme)+'}';
+  }else{
+   const named=themes.filter(t=>sel.includes('.'+t));
+   if(!named.length||named.includes(theme))out+=block;
+  }
+  i=j;
+ }
+ return out;
+}
+const KIND_TAIL={
+ 'garage-ledger':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(240,120,0,.45))}.fx-entry{border-left:10px solid #d96f00}',
+ 'lantern-catch':'.fx-hero-art svg{filter:drop-shadow(0 0 22px rgba(255,209,102,.8))}.fx-stage{aspect-ratio:4/3}',
+ 'snake-game':'.fx-hero-art svg{filter:drop-shadow(0 0 18px rgba(74,222,128,.65))}.fx-stage{aspect-ratio:1/1}',
+ 'trailhead-booking':'.fx-hero-art svg{filter:drop-shadow(0 12px 18px rgba(46,125,70,.4))}.fx-entry{border-top:5px solid #2e7d46}',
+ 'haircut-booking':'.fx-hero-art svg{filter:drop-shadow(0 10px 16px rgba(201,111,74,.45))}.fx-entry{border-radius:26px}',
+ 'recipe-box':'.fx-hero-art svg{filter:drop-shadow(0 12px 18px rgba(199,81,44,.45))}.fx-entry{border-radius:22px}',
+ 'habit-tracker':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.45))}.fx-chip{background:#e9f6f1}',
+ 'bakery-inventory':'.fx-hero-art svg{filter:drop-shadow(0 12px 18px rgba(217,154,78,.5))}',
+ 'generic-crud':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.4))}'};
+export async function generateFiles(intent,wsId){
  const g=(GEN[intent.kind]||GEN['generic-crud'])(intent);
- const apiBase='/api/workspaces/'+wsId;
+ const apiBase=''; // records endpoint injected at preview; standalone uses on-device storage
  const sql='-- Supabase Postgres + RLS for '+String(intent.title).replace(/[^A-Za-z0-9 _-]/g,' ').slice(0,60)+'\n'
   +intent.entities.map(e=>'create table if not exists public.'+e.name.toLowerCase().replace(/[^a-z0-9]+/g,'_')
    +' (id uuid primary key default gen_random_uuid(), owner uuid references auth.users, data jsonb not null, created_at timestamptz default now());\n'
    +'alter table public.'+e.name.toLowerCase().replace(/[^a-z0-9]+/g,'_')+' enable row level security;\n'
    +'create policy "owner rows" on public.'+e.name.toLowerCase().replace(/[^a-z0-9]+/g,'_')
    +' for all using (auth.uid() = owner) with check (auth.uid() = owner);\n').join('');
- return [
+ const files=[
   {path:'index.html',content:page(intent,g.sub,g.body)},
-  {path:'styles.css',content:FELIX_V2_CSS.replace(/^\/\*[\s\S]*?\*\//,'')+FELIX_UPLIFT_CSS+'\n.fx-layout--catalog .fx-wrap{max-width:760px}.fx-layout--appointment .fx-wrap{max-width:520px}.fx-layout--stage canvas{width:100%;height:auto}.fx-layout--dashboard .fx-wrap{max-width:760px}button,input,select,textarea{min-height:44px}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:12px}\n'},
-  {path:'app.js',content:'const API=(window.__WS_API__||\'\')+'+JSON.stringify(apiBase)+';\n'+CLIENT_COMMON+g.js+'\n'},
-  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app. Records are saved through the workspace records API at '+apiBase+'/records.\nOptional: supabase/migrations/001_init.sql contains a Postgres + row-level-security schema you can apply to your own Supabase project; the preview does not require it. react/ is an unbuilt React/TanStack/Tailwind source skeleton for a developer to build.\n'},
-  {path:'supabase/migrations/001_init.sql',content:sql},
-  {path:'react/package.json',content:JSON.stringify({name:intent.kind,private:true,dependencies:{react:'latest','@tanstack/react-start':'latest','@supabase/supabase-js':'latest'},devDependencies:{tailwindcss:'latest'}},null,2)+'\n'},
+  {path:'styles.css',content:pruneCss(FELIX_V2_CSS.replace(/^\/\*[\s\S]*?\*\//,'')+FELIX_UPLIFT_CSS,intent.theme)
+   +'\n.fx-hero-art{width:132px;max-width:44vw;margin:0 0 10px}.fx-hero-art svg{width:100%;height:auto;display:block}'
+   +'\n.fx-rowbtns{display:inline-flex;gap:6px;margin-left:8px;flex-wrap:wrap}.fx-mini{min-height:44px;min-width:44px;padding:6px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.75);font:inherit;font-size:13px;cursor:pointer}.fx-mini--danger{color:#b42318}'
+   +'\n.fx-layout--catalog .fx-wrap{max-width:760px}.fx-layout--appointment .fx-wrap{max-width:520px}.fx-layout--stage canvas{width:100%;height:auto}.fx-layout--dashboard .fx-wrap{max-width:760px}button,input,select,textarea{min-height:44px}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:12px}\n'
+   +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])+'\n'},
+  {path:'app.js',content:'const API=\'\';\n'+CLIENT_COMMON+g.js+'\n'},
+  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. When hosted with its records service connected, the same screens save to your database instead.\n\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
  ];
+ // Seal identity inside the ZIP: manifest.json lists the payload files (itself
+ // excluded to avoid self-reference) + contentDigest over those entries. The
+ // workspace manifestDigest additionally covers manifest.json itself; seal
+ // response + deliver headers carry both digests and the ZIP sha256.
+ const payload=await manifestOf(files);
+ files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(intent.title).slice(0,60),
+  slug:intent.kind,kind:intent.kind,version:'1.0.0',sealedAt:new Date().toISOString(),
+  manifestDigest:payload.digest,contentDigest:payload.digest,
+  digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',
+  files:payload.entries},null,2)+'\n'});
+ return files;
 }
 // ---------- schema + routes ----------
+let INDEX_STATUS='unknown';
 async function ensureSchema(db){
  await db.batch([
   db.prepare(`CREATE TABLE IF NOT EXISTS workspaces(id TEXT PRIMARY KEY,kind TEXT,title TEXT,theme TEXT,entities TEXT,state TEXT,manifest TEXT,manifest_json TEXT,owner TEXT,created INTEGER)`),
@@ -1026,15 +1216,20 @@ async function ensureSchema(db){
  for(const col of ['manifest_json TEXT','owner TEXT']){
   try{await db.prepare('ALTER TABLE workspaces ADD COLUMN '+col).run();}catch{}
  }
+ for(const idx of [
+  "CREATE UNIQUE INDEX IF NOT EXISTS records_slot_unique ON records(ws,lower(json_extract(data,'$.stylist')),json_extract(data,'$.date'),json_extract(data,'$.time')) WHERE json_extract(data,'$.status')='booked' AND json_extract(data,'$.stylist') IS NOT NULL",
+  "CREATE UNIQUE INDEX IF NOT EXISTS records_habit_unique ON records(ws,lower(trim(json_extract(data,'$.habit'))),json_extract(data,'$.date')) WHERE json_extract(data,'$.habit') IS NOT NULL"]){
+  try{await db.prepare(idx).run();if(INDEX_STATUS==='unknown')INDEX_STATUS='ok';}catch(e){INDEX_STATUS='failed: '+String(e&&e.message).slice(0,120);}
+ }
 }
 const CONTENT_TYPES={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',md:'text/markdown; charset=utf-8',sql:'text/plain; charset=utf-8',json:'application/json'};
 export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-19',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-20',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
-  tokenConfigured:!!env.WORKSPACE_TOKEN,
+  tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,
   supabaseJwtConfigured:!!(env.SUPABASE_JWT_SECRET||env.SUPABASE_URL),
   panelConnectedCriteria:'endpoint reachable + authed principal (workspace token or Supabase JWT); Supabase shown configured only when SUPABASE_URL is set'});}
@@ -1057,13 +1252,12 @@ export default{async fetch(req,env){
   const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}const intent=parseIntent(b.order);
   if(!intent.ok)return json(intent,422);
   const id=crypto.randomUUID();
-  const files=generateFiles(intent,id);
+  const files=await generateFiles(intent,id);
   const manifest=await manifestOf(files);
   await env.DB.prepare('INSERT INTO workspaces(id,kind,title,theme,entities,state,manifest,manifest_json,owner,created) VALUES(?,?,?,?,?,?,?,?,?,?)')
    .bind(id,intent.kind,intent.title,intent.theme,JSON.stringify(intent.entities),'draft',manifest.digest,JSON.stringify(manifest.entries),me.sub,Date.now()).run();
   for(const f of files){
-   const entry=manifest.entries.find(e=>e.path===f.path);
-   await env.DB.prepare('INSERT INTO files VALUES(?,?,?,?)').bind(id,f.path,f.content,entry.sha256).run();
+   await env.DB.prepare('INSERT INTO files VALUES(?,?,?,?)').bind(id,f.path,f.content,await shaHex(f.content)).run();
   }
   await env.DB.prepare('INSERT INTO versions VALUES(?,?,?,?)').bind(id,1,manifest.digest,Date.now()).run();
   await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'intent->schema->generate stored files kind='+intent.kind+' owner='+me.via).run();
@@ -1080,7 +1274,7 @@ export default{async fetch(req,env){
   const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
   if(!row)return new Response('not found',{status:404});
   const cookie=(req.headers.get('cookie')||'').match(new RegExp('idirector_preview_'+id+'=([^;]+)'));
-  const pt=url.searchParams.get('pt')||req.headers.get('x-preview-token')||(cookie&&decodeURIComponent(cookie[1]));
+  const pt=url.searchParams.get('pt')||(req.headers.get('x-app-token')||req.headers.get('x-preview-token'))||(cookie&&decodeURIComponent(cookie[1]));
   if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});
   const isOwnerPrev=me&&(me.sub===row.owner||me.via==='workspace-token');
   const allowed=isOwnerPrev||await validPreviewToken(id,pt,env);
@@ -1105,14 +1299,14 @@ export default{async fetch(req,env){
   const[,id,action]=m;
   const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
   if(!row)return json({ok:false,error:'not found'},404);
-  const pt=url.searchParams.get('pt')||req.headers.get('x-preview-token');
+  const pt=url.searchParams.get('pt')||(req.headers.get('x-app-token')||req.headers.get('x-preview-token'));
   const isOwner=me&&(me.sub===row.owner||me.via==='workspace-token');
   const viaPreview=await validPreviewToken(id,pt,env);
   if(action==='records'){
    if(row.state==='rejected')return json({ok:false,error:'rejected release'},403);
    if(!isOwner&&!viaPreview)return json({ok:false,error:'RECORDS_AUTH_REQUIRED',detail:'Owner bearer or preview token required; records are never public.'},401,corsFor(req));
-   if(req.method==='GET'){const r=await env.DB.prepare('SELECT data FROM records WHERE ws=? ORDER BY created').bind(id).all();
-    return json({records:r.results.map(x=>JSON.parse(x.data))},200,corsFor(req));}
+   if(req.method==='GET'){const r=await env.DB.prepare('SELECT id,data FROM records WHERE ws=? ORDER BY created').bind(id).all();
+    return json({records:r.results.map(x=>Object.assign({_id:x.id},JSON.parse(x.data)))},200,{...corsFor(req),'cache-control':'no-store'});}
    if(req.method==='POST'){
     if(await rateLimited(env.DB,ip,'records',120))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
     const rawRec=await req.text();if(rawRec.length>16384)return json({ok:false,error:'record too large'},413,corsFor(req));
@@ -1121,7 +1315,8 @@ export default{async fetch(req,env){
     if(b.data.quantity!==undefined&&(!Number.isFinite(Number(b.data.quantity))||Number(b.data.quantity)<0||Number(b.data.quantity)>1000))
      return json({ok:false,error:'quantity out of range'},422);
     if(row.kind==='trailhead-booking'){
-     if(!b.data.gear||!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data.date||''))||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date||!(Number(b.data.quantity)>=1))return json({ok:false,error:'gear, date and quantity>=1 required'},422,corsFor(req));
+     if(!b.data.gear||!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data.date||''))||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date||!Number.isInteger(Number(b.data.quantity))||Number(b.data.quantity)<1)return json({ok:false,error:'gear, date and whole quantity>=1 required'},422,corsFor(req));
+     if(b.data.date<new Date(Date.now()-864e5).toISOString().slice(0,10))return json({ok:false,error:'date is in the past'},422,corsFor(req));
      if(!b.data.status)b.data.status='booked';
      const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
      if(!(b.data.gear in STOCK))return json({ok:false,error:'unknown gear'},422);
@@ -1130,7 +1325,11 @@ export default{async fetch(req,env){
      if(taken+Number(b.data.quantity||0)>STOCK[b.data.gear])return json({ok:false,error:'insufficient stock that day'},409);
     }
     if(row.kind==='haircut-booking'){
-     if(!b.data.stylist||!b.data.date||!b.data.time)return json({ok:false,error:'stylist, date and time required'},422,corsFor(req));
+     if(!b.data.stylist||!b.data.date||!b.data.time||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date)return json({ok:false,error:'stylist, a real date and time required'},422,corsFor(req));
+     if(String(b.data.date)<new Date(Date.now()-864e5).toISOString().slice(0,10))return json({ok:false,error:'date is in the past'},422,corsFor(req));
+     if(!['Cut','Cut + beard','Color'].includes(b.data.service)||!['Sam','Jo','Rae'].includes(b.data.stylist)||!['09:00','10:00','11:00','13:00','14:00','15:00'].includes(b.data.time))
+      return json({ok:false,error:'unknown service, stylist or time'},422,corsFor(req));
+     if(!b.data.status)b.data.status='booked';
      const ex=await env.DB.prepare('SELECT data FROM records WHERE ws=?').bind(id).all();
      if(ex.results.map(x=>JSON.parse(x.data)).some(r=>String(r.stylist).toLowerCase()===String(b.data.stylist).toLowerCase()&&r.date===b.data.date&&r.time===b.data.time&&r.status==='booked'))
       return json({ok:false,error:'slot taken'},409,corsFor(req));
@@ -1141,12 +1340,98 @@ export default{async fetch(req,env){
      if(ex.results.map(x=>JSON.parse(x.data)).some(r=>String(r.habit).toLowerCase()===String(b.data.habit).toLowerCase()&&r.date===b.data.date))
       return json({ok:false,error:'already checked in that day'},409,corsFor(req));
     }
-    if(row.kind==='recipe-box'&&(!b.data.title||!b.data.ingredients||!b.data.steps||!(Number(b.data.minutes)>=1&&Number(b.data.minutes)<=1440)))
+    if(row.kind==='garage-ledger'){
+     if(!String(b.data.vehicle||'').trim()||!(Number(b.data.odometer)>=0)||!(Number(b.data.gallons)>=0)||!(Number(b.data.cost)>=0)||(b.data.type==='fuel'&&!(Number(b.data.gallons)>0)))
+      return json({ok:false,error:'vehicle, odometer, gallons and cost must be valid'},422,corsFor(req));
+     const exG=await env.DB.prepare('SELECT data FROM records WHERE ws=?').bind(id).all();
+     const maxOdo=Math.max(0,...exG.results.map(x=>JSON.parse(x.data))
+      .filter(r=>String(r.vehicle).trim().toLowerCase()===String(b.data.vehicle).trim().toLowerCase()).map(r=>Number(r.odometer)||0));
+     if(Number(b.data.odometer)<maxOdo)return json({ok:false,error:'odometer regression: below existing '+maxOdo+' for that vehicle'},422,corsFor(req));
+    }
+    if(row.kind==='recipe-box'&&(!b.data.title||!b.data.ingredients||!b.data.steps||!Number.isInteger(Number(b.data.minutes))||Number(b.data.minutes)<1||Number(b.data.minutes)>1440))
      return json({ok:false,error:'title and minutes 1-1440 required'},422,corsFor(req));
-    await env.DB.prepare('INSERT INTO records VALUES(?,?,?,?)').bind(crypto.randomUUID(),id,JSON.stringify(b.data),Date.now()).run();
-    return json({ok:true},200,corsFor(req));
+    const recId=crypto.randomUUID();
+    try{
+     if(row.kind==='trailhead-booking'&&b.data.status==='booked'){
+      const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
+      const res=await env.DB.prepare(`INSERT INTO records(id,ws,data,created) SELECT ?,?,?,?
+       WHERE (SELECT COALESCE(SUM(CAST(json_extract(data,'$.quantity') AS INTEGER)),0) FROM records
+        WHERE ws=? AND json_extract(data,'$.gear')=? AND json_extract(data,'$.date')=? AND json_extract(data,'$.status')='booked') + ? <= ?`)
+       .bind(recId,id,JSON.stringify(b.data),Date.now(),id,b.data.gear,b.data.date,Number(b.data.quantity),STOCK[b.data.gear]).run();
+      if(!res.meta||res.meta.changes!==1)return json({ok:false,error:'insufficient stock that day'},409,corsFor(req));
+     }else{
+      await env.DB.prepare('INSERT INTO records VALUES(?,?,?,?)').bind(recId,id,JSON.stringify(b.data),Date.now()).run();
+     }
+    }catch(e){
+     if(/unique|constraint/i.test(String(e&&e.message)))return json({ok:false,error:row.kind==='habit-tracker'?'already checked in that day':'slot taken'},409,corsFor(req));
+     throw e;
+    }
+    return json({ok:true,record:Object.assign({_id:recId},b.data)},200,{...corsFor(req),'cache-control':'no-store'});
    }
-   return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET,POST',...corsFor(req)});
+   if(req.method==='PUT'||req.method==='DELETE'){
+    const rawU=await req.text();if(rawU.length>16384)return json({ok:false,error:'record too large'},413,corsFor(req));
+    let b;try{b=JSON.parse(rawU);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
+    if(!b.id)return json({ok:false,error:'id required'},422,corsFor(req));
+    const ex=await env.DB.prepare('SELECT id,data FROM records WHERE ws=?').bind(id).all();
+    const cur=ex.results.find(x=>x.id===b.id);
+    if(!cur)return json({ok:false,error:'record not found'},404,corsFor(req));
+    if(req.method==='DELETE'){
+     await env.DB.prepare('DELETE FROM records WHERE id=? AND ws=?').bind(b.id,id).run();
+     return json({ok:true,deleted:b.id},200,{...corsFor(req),'cache-control':'no-store'});
+    }
+    if(!b.data||typeof b.data!=='object'||Array.isArray(b.data))return json({ok:false,error:'data object required'},422,corsFor(req));
+    const data={...b.data};delete data._id;delete data._local;
+    const others=ex.results.filter(x=>x.id!==b.id).map(x=>JSON.parse(x.data));
+    if(row.kind==='trailhead-booking'&&data.status==='booked'){
+     const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
+     if(!(data.gear in STOCK)||!Number.isInteger(Number(data.quantity))||Number(data.quantity)<1)
+      return json({ok:false,error:'gear and whole quantity>=1 required'},422,corsFor(req));
+     const taken=others.filter(r=>r.gear===data.gear&&r.date===data.date&&r.status==='booked').reduce((n,r)=>n+Number(r.quantity||0),0);
+     if(taken+Number(data.quantity)>STOCK[data.gear])return json({ok:false,error:'insufficient stock that day'},409,corsFor(req));
+    }
+    if(row.kind==='haircut-booking'&&data.status==='booked'&&
+     others.some(r=>String(r.stylist).toLowerCase()===String(data.stylist).toLowerCase()&&r.date===data.date&&r.time===data.time&&r.status==='booked'))
+     return json({ok:false,error:'slot taken'},409,corsFor(req));
+    if(row.kind==='habit-tracker'&&
+     others.some(r=>String(r.habit).trim().toLowerCase()===String(data.habit||'').trim().toLowerCase()&&r.date===data.date))
+     return json({ok:false,error:'already checked in that day'},409,corsFor(req));
+    if(row.kind==='garage-ledger'){
+     if(!String(data.vehicle||'').trim()||!(Number(data.odometer)>=0)||!(Number(data.gallons)>=0)||!(Number(data.cost)>=0)||(data.type==='fuel'&&!(Number(data.gallons)>0)))
+      return json({ok:false,error:'vehicle, odometer, gallons and cost must be valid'},422,corsFor(req));
+     const maxOdo=Math.max(0,...others.filter(r=>String(r.vehicle).trim().toLowerCase()===String(data.vehicle).trim().toLowerCase()).map(r=>Number(r.odometer)||0));
+     if(Number(data.odometer)<maxOdo)return json({ok:false,error:'odometer regression: below existing '+maxOdo+' for that vehicle'},422,corsFor(req));
+    }
+    if(row.kind==='haircut-booking'&&
+     (!['Cut','Cut + beard','Color'].includes(data.service)||!['Sam','Jo','Rae'].includes(data.stylist)||!['09:00','10:00','11:00','13:00','14:00','15:00'].includes(data.time)||!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date||''))||isNaN(Date.parse(data.date))||new Date(data.date).toISOString().slice(0,10)!==data.date||(data.status==='booked'&&String(data.date)<new Date(Date.now()-864e5).toISOString().slice(0,10))))
+     return json({ok:false,error:'unknown service, stylist, time or past date'},422,corsFor(req));
+    if(row.kind==='trailhead-booking'){
+     const STOCK2={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
+     if(!(data.gear in STOCK2)||!Number.isInteger(Number(data.quantity))||Number(data.quantity)<1||!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date||''))||isNaN(Date.parse(data.date))||new Date(data.date).toISOString().slice(0,10)!==data.date)
+      return json({ok:false,error:'gear, whole quantity and a real date required'},422,corsFor(req));
+     if(data.status==='booked'&&String(data.date)<new Date(Date.now()-864e5).toISOString().slice(0,10))
+      return json({ok:false,error:'date is in the past'},422,corsFor(req));
+    }
+    if(row.kind==='habit-tracker'&&(!String(data.habit||'').trim()||!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date||''))||isNaN(Date.parse(data.date))||Date.parse(data.date)>Date.now()+86400000))
+     return json({ok:false,error:'habit and a real, non-future date required'},422,corsFor(req));
+    if(row.kind==='recipe-box'&&(!String(data.title||'').trim()||!String(data.ingredients||'').trim()||!String(data.steps||'').trim()||!Number.isInteger(Number(data.minutes))||Number(data.minutes)<1||Number(data.minutes)>1440))
+     return json({ok:false,error:'title, ingredients, steps and whole minutes 1-1440 required'},422,corsFor(req));
+    try{
+     if(row.kind==='trailhead-booking'&&data.status==='booked'){
+      const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
+      const res=await env.DB.prepare(`UPDATE records SET data=? WHERE id=? AND ws=?
+       AND (SELECT COALESCE(SUM(CAST(json_extract(data,'$.quantity') AS INTEGER)),0) FROM records
+        WHERE ws=? AND id<>? AND json_extract(data,'$.gear')=? AND json_extract(data,'$.date')=? AND json_extract(data,'$.status')='booked') + ? <= ?`)
+       .bind(JSON.stringify(data),b.id,id,id,b.id,data.gear,data.date,Number(data.quantity),STOCK[data.gear]).run();
+      if(!res.meta||res.meta.changes!==1)return json({ok:false,error:'insufficient stock that day'},409,corsFor(req));
+     }else{
+      await env.DB.prepare('UPDATE records SET data=? WHERE id=? AND ws=?').bind(JSON.stringify(data),b.id,id).run();
+     }
+    }
+    catch(e){if(/unique|constraint/i.test(String(e&&e.message)))
+      return json({ok:false,error:row.kind==='habit-tracker'?'already checked in that day':'slot taken'},409,corsFor(req));throw e;}
+    return json({ok:true,record:Object.assign({_id:b.id},data)},200,{...corsFor(req),'cache-control':'no-store'});
+   }
+   return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET,POST,PUT,DELETE',...corsFor(req)});
   }
   if(action==='files'){
    if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET',...corsFor(req)});
@@ -1179,7 +1464,11 @@ export default{async fetch(req,env){
    const manifest=await manifestOf(f.results);
    if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored bytes no longer match generation manifest; refusing to seal.'},409);
    await env.DB.prepare("UPDATE workspaces SET state='sealed' WHERE id=?").bind(id).run();
-   return json({ok:true,state:'sealed',manifestDigest:row.manifest,manifest:manifest.entries,zipSha256:await shaHex(zipStored(f.results))});
+   const mf=f.results.find(x=>x.path==='MANIFEST.json');
+   let contentDigest=null;try{contentDigest=mf?JSON.parse(mf.content).contentDigest:null;}catch{}
+   return json({ok:true,state:'sealed',manifestDigest:row.manifest,contentDigest,manifest:manifest.entries,
+    zipSha256:await shaHex(zipStored(f.results)),
+    identity:'manifestDigest == MANIFEST.json manifestDigest == payload digest; zipSha256 is the delivered ZIP bytes'});
   }
   if(action==='approve'){
    const rawA=await req.text();if(rawA.length>4096)return json({ok:false,error:'body too large'},413);
@@ -1193,7 +1482,7 @@ export default{async fetch(req,env){
      return json({ok:false,error:'ZIP_DIGEST_MISMATCH'},409);}
    await env.DB.prepare("UPDATE workspaces SET state='approved' WHERE id=?").bind(id).run();
    await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'approved digest='+row.manifest+' actor='+me.sub).run();
-   return json({ok:true,state:'approved',manifestDigest:row.manifest});
+   return json({ok:true,state:'approved',manifestDigest:row.manifest,zipSha256:b.zipSha256});
   }
   if(action==='reject'){
    const rawR=await req.text();if(rawR.length>4096)return json({ok:false,error:'body too large'},413);
@@ -1217,7 +1506,7 @@ export default{async fetch(req,env){
    const zip=zipStored(f.results);
    return new Response(zip,{headers:{'content-type':'application/zip',
     'content-disposition':'attachment; filename="'+row.kind+'-'+id.slice(0,8)+'.zip"',
-    'x-manifest-digest':row.manifest,'x-zip-sha256':await shaHex(zip),
+    'x-manifest-digest':row.manifest,'x-zip-sha256':await shaHex(zip),'cache-control':'no-store',
     'access-control-allow-origin':'https://getidirector.com','access-control-expose-headers':'x-zip-sha256,x-manifest-digest','x-content-type-options':'nosniff'}});
   }
  }

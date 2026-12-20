@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-19).
+/* Execution Workspace client (msg063 honest wiring, test-mode-20).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -152,11 +152,12 @@
         if (!html) throw new Error('stored index.html missing');
         // Transport shim only: inline the exact verified css/js bytes and inject
         // the API origin + short-lived preview token. Stored bytes/digest unchanged.
-        var inject = '<script>window.__WS_API__=' + JSON.stringify(cfg().endpoint.replace(/\/$/, '')) +
-          ';window.__PT__=' + JSON.stringify(r.d.previewToken || '') + ';<\/script>';
+        var apiBase = cfg().endpoint.replace(/\/$/, '') + '/api/workspaces/' + state.workspace;
+        js = js.replace("const API='';", function () { return 'const API=' + JSON.stringify(apiBase) + ';'; })
+               .replace("const PT='';", function () { return 'const PT=' + JSON.stringify(r.d.previewToken || '') + ';'; });
         var doc = html
           .replace('<link rel="stylesheet" href="styles.css">', function () { return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>'; })
-          .replace('<script src="app.js"></script>', function () { return inject + '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\/script>'; });
+          .replace('<script src="app.js"></script>', function () { return '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\/script>'; });
         host.querySelector('#ws-frame').innerHTML =
           '<div class="flex gap-2 mt-3"><button data-w="390" class="ws-w bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">390px</button>' +
           '<button data-w="320" class="ws-w bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">320px</button></div>' +
@@ -172,7 +173,7 @@
       if (!state.workspace) return status('Build a workspace first.', false);
       api('/api/workspaces/' + state.workspace + '/seal', { method: 'POST', body: {} }).then(function (d) {
         state.manifestDigest = d.manifestDigest; state.zipSha256 = d.zipSha256; state.sealed = true; persist();
-        status('Sealed. Manifest ' + d.manifestDigest.slice(0, 16) + '… ZIP sha256 ' + String(d.zipSha256 || '').slice(0, 16) + '… Approve this exact digest to unlock download.', true);
+        status('Sealed. Manifest ' + d.manifestDigest.slice(0, 16) + '… ZIP sha256 ' + String(d.zipSha256 || '').slice(0, 16) + '… MANIFEST.json inside ZIP carries this same manifest digest. Approve this exact digest to unlock download.', true);
       }).catch(function (e) { status('Seal failed: ' + e.message, false); });
     };
     host.querySelector('#ws-approve').onclick = function () {

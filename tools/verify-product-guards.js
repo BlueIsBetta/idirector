@@ -618,8 +618,8 @@ check('release P11: IDs carry task/review/supersedes lineage', () => {
     if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
   return true;
 });
-check('release fingerprint test-mode-19, licensing OFF', () => {
-  if ((indexHtml || '').indexOf('2026-12-20-test-mode-19') === -1) return 'index fingerprint not test-mode-19';
+check('release fingerprint test-mode-20, licensing OFF', () => {
+  if ((indexHtml || '').indexOf('2026-12-20-test-mode-20') === -1) return 'index fingerprint not test-mode-20';
   if ((indexHtml || '').indexOf('test-mode-15') !== -1) return 'stale test-mode-15 in index';
   if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
   return true;
