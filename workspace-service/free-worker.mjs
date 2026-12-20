@@ -11,13 +11,13 @@ const KINDS = [
   test:s=>/\b(vehicle|car|truck|garage)\b/i.test(s)&&/\b(fuel|maintenance|service|repair)\b/i.test(s)&&/\b(odometer|mpg|gallons|mileage)\b/i.test(s)&&!/\b(book|booking|reserve|appointment)\b/i.test(s),
   entities:[{name:'ServiceEntry',fields:[{name:'vehicle',type:'text'},{name:'date',type:'date'},{name:'type',type:'text'},{name:'odometer',type:'number'},{name:'gallons',type:'number'},{name:'cost',type:'number'},{name:'notes',type:'text'}]}]},
  {kind:'lantern-catch',title:'Lantern Catch',theme:'theme-lantern',layout:'fx-layout--stage',
-  test:s=>/\blanterns?\b/i.test(s)&&/\bcatch\b/i.test(s)&&/\b(falling|storm|canvas|game|score|lives)\b/i.test(s),
+  test:s=>/\blanterns?\b/i.test(s)&&/\b(catch\w*|basket|collect\w*|fall\w*|storm|canvas|game|scor\w*|lives|glow\w*|orbs?|slide|night)\b/i.test(s),
   entities:[{name:'Score',fields:[{name:'player',type:'text'},{name:'score',type:'number'},{name:'level',type:'number'}]}]},
  {kind:'trailhead-booking',title:'Trailhead Gear Booking',theme:'theme-trailhead',layout:'fx-layout--catalog',
-  test:s=>/\b(trailhead|gear)\b/i.test(s)&&/\b(book|booking|reserve|rental)\b/i.test(s)&&/\b(inventory|stock|quantity|available)\b/i.test(s),
+  test:s=>((/\btrailhead\b/i.test(s)&&/\b(gear|equipment|book\w*|reserv\w*|rent\w*|tents?|backpacks?|stoves?|camping|hiking|outdoor)\b/i.test(s))||(/\b(gear|equipment|tents?|backpacks?|stoves?|camping|hiking|outdoor)\b/i.test(s)&&/\b(book\w*|reserv\w*|rent\w*)\b/i.test(s))),
   entities:[{name:'Booking',fields:[{name:'gear',type:'text'},{name:'date',type:'date'},{name:'quantity',type:'number'},{name:'status',type:'text'}]}]},
  {kind:'snake-game',title:'Snake',theme:'theme-arcade',layout:'fx-layout--stage',
-  test:s=>/\bsnake\b/i.test(s)&&/\b(game|play|canvas|score|eat|grow|grid)\b/i.test(s),
+  test:s=>/\bsnake\b/i.test(s)&&(/\b(game|play\w*|canvas|scor\w*|eat\w*|grow\w*|grid|classic|arcade|apple|nokia|arrow|touch|controls?|yourself|longer)\b/i.test(s)||/^\s*(build|make|create)?\s*(me\s+)?(a\s+|the\s+)?snake(\s+game)?(\s+please)?\s*[.!]?\s*$/i.test(s))&&!/\b(identify|identification|species|venom|pet|feeding|terrarium|beans?)\b/i.test(s),
   entities:[{name:'Score',fields:[{name:'player',type:'text'},{name:'score',type:'number'},{name:'length',type:'number'}]}]},
  {kind:'haircut-booking',title:'Haircut Booking',theme:'theme-salon',layout:'fx-layout--appointment',
   test:s=>/\b(haircut|barber|salon|stylist)\b/i.test(s)&&/\b(book|booking|appointment|reserve|schedule)\b/i.test(s)&&/\b(time|slot|date|service|chair)\b/i.test(s),
@@ -41,20 +41,38 @@ export function parseIntent(order){
  }
  if(order&&typeof order==='object'){
   const ALIAS={string:'text',str:'text',integer:'number',int:'number',float:'number',decimal:'number',bool:'boolean',datetime:'date'};
+  // Documented structured CRUD spec (also shown in the workspace panel):
+  // {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"}]}]}
+  // Accepted aliases: title|name|app; entities[] | entity{} | fields[] at top
+  // level; field "name:type" strings; fields as {name:type} map; optional:true.
+  order.title=order.title||order.name||order.app;
+  if(!Array.isArray(order.entities)){
+   if(order.entity&&typeof order.entity==='object')order.entities=[order.entity];
+   else if(order.fields)order.entities=[{name:order.entityName||'Record',fields:order.fields}];
+  }
   if(Array.isArray(order.entities))for(const e of order.entities){
+   if(e&&e.fields&&!Array.isArray(e.fields)&&typeof e.fields==='object')
+    e.fields=Object.entries(e.fields).map(([name,type])=>({name,type:String(type)}));
    if(e&&Array.isArray(e.fields))e.fields=e.fields.map(f=>{
-    if(typeof f==='string')return{name:f.replace(/[^a-zA-Z0-9_]/g,'').replace(/^./,c=>c.toLowerCase()),type:'text'};
+    if(typeof f==='string'){const [nm,tp]=f.split(':');const clean=nm.replace(/[^a-zA-Z0-9_]/g,'');
+     return{name:clean.charAt(0).toLowerCase()+clean.slice(1),type:ALIAS[String(tp||'text').trim().toLowerCase()]||String(tp||'text').trim().toLowerCase()};}
     if(!f)return f;const nm=String(f.name||'').replace(/[^a-zA-Z0-9_]/g,'');
-    return{name:nm.charAt(0).toLowerCase()+nm.slice(1),type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase()};
+    return{name:nm.charAt(0).toLowerCase()+nm.slice(1),type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase(),...(f.optional?{optional:true}:{})};
    });
   }
-  if(!order.title||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities.'};
+  if(!String(order.title||'').trim()||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities, e.g. {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"},{"name":"quantity","type":"number"}]}]}. Types: text, number, date, boolean, email.'};
   const types=['text','number','date','boolean','email'];
   for(const e of order.entities){
    if(!e||!/^[A-Za-z][A-Za-z0-9 _-]{0,40}$/.test(e.name||'')||!Array.isArray(e.fields)||!e.fields.length||e.fields.length>12)
     return{ok:false,error:'CLARIFY_INTENT',detail:'Entity invalid: '+(e&&e.name)};
-   for(const f of e.fields)if(!f||!/^[a-z][a-zA-Z0-9_]{0,30}$/.test(f.name||'')||!types.includes(f.type))
-    return{ok:false,error:'CLARIFY_INTENT',detail:'Field invalid in '+e.name};
+   const seen=new Set();
+   for(const f of e.fields){
+    if(!f||!/^[a-z][a-zA-Z0-9_]{0,30}$/.test(f.name||'')||!types.includes(f.type))
+     return{ok:false,error:'CLARIFY_INTENT',detail:'Field invalid in '+e.name+': '+(f&&f.name)+' (types: text, number, date, boolean, email)'};
+    if(seen.has(f.name))return{ok:false,error:'CLARIFY_INTENT',detail:'Duplicate field name: '+f.name};
+    if(f.name==='sample'||f.name==='status')return{ok:false,error:'CLARIFY_INTENT',detail:'Field name reserved: '+f.name+' — rename it (e.g. '+f.name+'Label)'};
+    seen.add(f.name);
+   }
   }
   if(order.entities.length>1)return{ok:false,error:'CLARIFY_INTENT',detail:'Multi-entity generic UI not built yet; refusing to silently drop entities. Submit one entity per app.'};
   if(order.auth)return{ok:false,error:'CLARIFY_INTENT',detail:'Generic auth UI not built yet; Supabase Auth wiring pending. Refusing to fake sign-in.'};
@@ -670,7 +688,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:35*/
+const CLIENT_COMMON = `/*idirector-client-gen:36*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
@@ -699,10 +717,12 @@ const confirmAction=(message,label)=>new Promise(resolve=>{const prev=document.q
  bd.addEventListener('click',e=>{if(e.target===bd)done(false);const b=e.target.closest('[data-cf]');if(b)done(b.dataset.cf==='ok');});
  document.body.appendChild(bd);const c=bd.querySelector('[data-cf=cancel]');if(c)c.focus();});
 async function deleteRecord(id){if(!await confirmAction('Delete this record? This cannot be undone.','Delete'))throw new Error('Delete cancelled.');
+ {const f=document.querySelector('#f');if(f&&f.dataset.editing===id)resetForm(f,(f.querySelector('[type=submit]')||{}).dataset?.addLabel||'Add');}
   {const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleting… Saving…';}
   if(!localSave(localAll().filter(r=>r._id!==id)))throw new Error('Delete failed: storage unavailable.');
   try{await storageAck();}catch(e){throw new Error('Delete failed: '+(e&&e.message||'not saved'));}
   return{ok:true};}
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='q'&&typeof render==='function')render();});
 document.addEventListener('submit',e=>{const b=e.target.querySelector('[type=submit]');
  if(b){if(b.disabled){e.preventDefault();e.stopImmediatePropagation();return;}
   b.disabled=true;const msg=document.querySelector('#msg,#status');
@@ -715,13 +735,16 @@ document.addEventListener('submit',e=>{const b=e.target.querySelector('[type=sub
     clearInterval(iv);b.disabled=false;}
   },200);}},true);
 const typing=e=>!!(e.target&&(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable));
+const searchAll=(r,q)=>{if(!q)return true;const vals=Object.entries(r).filter(([k])=>!k.startsWith('_')&&k!=='sample').map(([,v])=>String(v??'').toLowerCase());return q.split(/\s+/).every(t=>vals.some(v=>v.includes(t)));};
+const searchVal=()=>{const el=document.querySelector('#q');return el?(el.value||'').trim().toLowerCase():'';};
 const rowBtns=(r,cancel,noEdit)=>'<span class="fx-rowbtns">'+(noEdit?'':'<button type="button" class="fx-mini" data-act="edit" data-id="'+esc(r._id||'')+'">Edit</button>')
  +(cancel?'<button type="button" class="fx-mini" data-act="cancel" data-id="'+esc(r._id||'')+'">Cancel</button>':'')
  +'<button type="button" class="fx-mini fx-mini--danger" data-act="del" data-id="'+esc(r._id||'')+'">Delete</button></span>';
-function fillForm(form,data){const _m=document.querySelector('#msg,#status');if(_m)_m.textContent='';for(const el of form.elements){if(el.name&&data[el.name]!==undefined)el.value=data[el.name];}
- form.dataset.editing=data._id||'';form.scrollIntoView({behavior:'smooth',block:'start'});
- const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';const h=form.querySelector('h2');if(h){if(!h.dataset.addTitle)h.dataset.addTitle=h.textContent;h.textContent=h.dataset.addTitle.replace(/^Add /,'Edit ');}}
-function resetForm(form,label){form.reset();for(const el of form.elements){if(el.name&&el.type!=='submit')el.value=el.defaultValue||'';}delete form.dataset.editing;
+function fillForm(form,data){const _m=document.querySelector('#msg,#status');if(_m)_m.textContent='';for(const el of form.elements){if(el.name&&data[el.name]!==undefined){if(el.type==='checkbox')el.checked=!!data[el.name];else el.value=data[el.name];}}
+ form.dataset.editing=data._id||'';const _sb=form.querySelector('[type=submit]');if(_sb&&!_sb.dataset.addLabel)_sb.dataset.addLabel=_sb.textContent;form.scrollIntoView({behavior:'smooth',block:'start'});
+ const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';
+ if(!form.querySelector('#cancel-edit')){const cb=document.createElement('button');cb.type='button';cb.id='cancel-edit';cb.className='fx-btn fx-btn--ghost';cb.textContent='Cancel edit';cb.onclick=()=>{const lbl=b&&b.dataset.addLabel;resetForm(form,lbl||'Add');};if(b)b.after(cb);}const h=form.querySelector('h2');if(h){if(!h.dataset.addTitle)h.dataset.addTitle=h.textContent;h.textContent=h.dataset.addTitle.replace(/^Add /,'Edit ').replace(/^Book /,'Edit ').replace(/^Reserve gear$/,'Edit booking').replace(/^Reserve /,'Edit ').replace(/^Daily check-in$/,'Edit check-in').replace(/^Save /,'Edit ');if(!/^Edit /.test(h.textContent))h.textContent='Edit — '+h.dataset.addTitle;}}
+function resetForm(form,label){const cb=form.querySelector('#cancel-edit');if(cb)cb.remove();form.reset();for(const el of form.elements){if(el.name&&el.type!=='submit')el.value=el.defaultValue||'';}delete form.dataset.editing;
  const b=form.querySelector('[type=submit]');if(b&&label)b.textContent=label;const h=form.querySelector('h2');if(h&&h.dataset.addTitle)h.textContent=h.dataset.addTitle;}
 const localDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 `;
@@ -761,11 +784,11 @@ const GEN = {
    <div class="fx-stats"><div class="fx-stat"><b id="total">$0.00</b><span>Total cost</span></div>
    <div class="fx-stat"><b id="mpg">—</b><span>Average MPG</span></div>
    <div class="fx-stat"><b id="count">0</b><span>Entries</span></div></div>
-   <div class="fx-card"><label>Search<input id="q" placeholder="vehicle, type, notes"></label>
+   <div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>
    <div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
    function render(){const q=($('#q').value||'').toLowerCase();
-    const rows=all.filter(e=>!q||JSON.stringify(e).toLowerCase().includes(q));
+    const rows=all.filter(e=>searchAll(e,q));
     const cost=all.reduce((n,e)=>n+Number(e.cost||0),0);
     const byVeh={};for(const e of all.filter(e=>e.type==='fuel'&&Number(e.gallons)>0)){const k=String(e.vehicle).trim().toLowerCase();(byVeh[k]=byVeh[k]||[]).push(e);}
     const mpgParts=[];let mpg=null;
@@ -810,7 +833,7 @@ const GEN = {
    <div class="fx-stat"><b id="level">1</b><span>Level</span></div></div>
    <p id="status" role="status">Press Start, then move with mouse, touch, or arrow keys.</p>
    <canvas id="game" class="fx-stage" width="640" height="480" aria-label="Lantern Catch game canvas"></canvas>
-   <div class="fx-card"><h2>Best scores</h2><div id="scores">Loading…</div>
+   <div class="fx-card"><h2>Best scores</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="scores">Loading…</div>
    <label>Player name<input id="player" value="Player" maxlength="40"></label></div>`,
   js:`const c=document.querySelector('#game'),x=c.getContext('2d');const $=s=>document.querySelector(s);
    let state='ready',score=0,lives=3,level=1,catcher=280,items=[],last=0,spawn=0;
@@ -837,7 +860,7 @@ const GEN = {
      $('#status').textContent='Game over — score '+score+(sv.local?' saved on this device.':' saved.')+' Press Restart.';}
      catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+String(e.message).replace(/^Save failed: /,'');}}
     await loadScores();}
-   async function loadScores(){try{const s=(await listRecords()).sort((a,b)=>b.score-a.score).slice(0,10);
+   async function loadScores(){try{const s=(await listRecords()).filter(r=>searchAll(r,searchVal())).sort((a,b)=>b.score-a.score).slice(0,10);
     $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (level '+esc(r.level)+') '+rowBtns(r,false,true)+'</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
     }catch(e){$('#scores').textContent=e.message;}}
    function reset(){score=0;lives=3;level=1;items=[];state='ready';saved=false;hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
@@ -851,7 +874,7 @@ const GEN = {
    addEventListener('keydown',e=>{if(typing(e))return;
     if(e.key==='ArrowLeft'){catcher-=28;e.preventDefault();}if(e.key==='ArrowRight'){catcher+=28;e.preventDefault();}
     catcher=Math.max(55,Math.min(585,catcher));draw();});
-   reset();loadScores();`,
+   document.querySelector('#q').addEventListener('input',loadScores);reset();loadScores();`,
  }),
  'snake-game': intent => ({
   sub:'Eat, grow, and do not bite yourself. Arrow keys, WASD, or swipe — best scores saved.',
@@ -862,7 +885,7 @@ const GEN = {
    <div class="fx-stat"><b id="length">3</b><span>Length</span></div></div>
    <p id="status" role="status">Press Start, then steer with arrow keys or swipe.</p>
    <canvas id="game" class="fx-stage" width="480" height="480" aria-label="Snake game canvas"></canvas>
-   <div class="fx-card"><h2>Best scores</h2><div id="scores">Loading…</div>
+   <div class="fx-card"><h2>Best scores</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="scores">Loading…</div>
    <label>Player name<input id="player" value="Player" maxlength="40"></label>
    <label>Speed<select id="speed"><option value="170">Gentle</option><option value="120" selected>Brisk</option><option value="80">Fast</option></select></label></div>`,
   js:`const c=document.querySelector('#game'),x=c.getContext('2d'),N=24,C=20;const $=s=>document.querySelector(s);
@@ -886,7 +909,7 @@ const GEN = {
      $('#status').textContent='Game over — score '+score+(sv.local?' saved on this device.':' saved.')+' Press Restart.';}
      catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+String(e.message).replace(/^Save failed: /,'');}}
     await loadScores();}
-   async function loadScores(){try{const s=(await listRecords()).sort((a,b)=>b.score-a.score).slice(0,10);
+   async function loadScores(){try{const s=(await listRecords()).filter(r=>searchAll(r,searchVal())).sort((a,b)=>b.score-a.score).slice(0,10);
     $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (length '+esc(r.length)+') '+rowBtns(r,false,true)+'</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
     }catch(e){$('#scores').textContent=e.message;}}
    function reset(){snake=[{x:12,y:12},{x:11,y:12},{x:10,y:12}];dir={x:1,y:0};next=dir;score=0;
@@ -894,7 +917,7 @@ const GEN = {
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();$('#status').textContent='Score deleted. Saved.';}
     if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
-   $('#speed').addEventListener('change',()=>{if(state==='playing'){clearInterval(timer);timer=setInterval(tick,Number($('#speed').value));}});
+   document.querySelector('#q').addEventListener('input',loadScores);$('#speed').addEventListener('change',()=>{if(state==='playing'){clearInterval(timer);timer=setInterval(tick,Number($('#speed').value));}});
    $('#start').onclick=()=>{if(state==='over')reset();if(state==='playing')return;state='playing';
     clearInterval(timer);timer=setInterval(tick,Number($('#speed').value));};
    $('#pause').onclick=()=>{if(state==='playing'){state='paused';clearInterval(timer);$('#status').textContent='Paused — press Start to resume.';}};
@@ -917,13 +940,13 @@ const GEN = {
    <label>Date<input name="date" type="date" required></label>
    <label>Quantity<input name="quantity" type="number" min="1" max="10" value="1" required></label>
    <button class="fx-btn" type="submit">Reserve</button><p id="msg" role="status"></p></form>
-   <div class="fx-card"><h2>Bookings</h2><div id="rows">Loading…</div></div>`,
+   <div class="fx-card"><h2>Bookings</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};let all=[];
-   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.gear)+'</b><small>'+esc(b.date)+' · qty '+esc(b.quantity)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
-     :'<p class="fx-muted">No bookings yet.</p>';}
+   function render(){const rows=all.filter(r=>searchAll(r,searchVal()));$('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.gear)+'</b><small>'+esc(b.date)+' · qty '+esc(b.quantity)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
+     :'<p class="fx-muted">'+(all.length?'No matching bookings.':'No bookings yet.')+'</p>';}
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-    b.quantity=Number(b.quantity);b.status='booked';
+    b.quantity=Number(b.quantity);b.status=(ev.target.dataset.editing?(all.find(r=>r._id===ev.target.dataset.editing)||{}).status:'booked')||'booked';
     if(!Number.isInteger(b.quantity)||b.quantity<1){$('#msg').textContent='Quantity must be a whole number of at least 1.';return;}
     if(b.date<localDay()){$('#msg').textContent='Pick a date that is not in the past.';return;}
     try{const id=ev.target.dataset.editing;const fresh=await listRecords();
@@ -950,13 +973,13 @@ const GEN = {
    <label>Date<input name="date" type="date" required></label>
    <label>Time<select name="time"><option>09:00</option><option>10:00</option><option>11:00</option><option>13:00</option><option>14:00</option><option>15:00</option></select></label>
    <button class="fx-btn" type="submit">Book</button><p id="msg" role="status"></p></form>
-   <div class="fx-card"><h2>Appointments</h2><div id="rows">Loading…</div></div>`,
+   <div class="fx-card"><h2>Appointments</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
-   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.client||'Walk-in')+' - '+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
-     :'<p class="fx-muted">No appointments yet.</p>';}
+   function render(){const rows=all.filter(r=>searchAll(r,searchVal()));$('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.client||'Walk-in')+' - '+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
+     :'<p class="fx-muted">'+(all.length?'No matching appointments.':'No appointments yet.')+'</p>';}
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-    b.status='booked';b.client=String(b.client||'').trim();
+    b.status=(ev.target.dataset.editing?(all.find(r=>r._id===ev.target.dataset.editing)||{}).status:'booked')||'booked';b.client=String(b.client||'').trim();
     if(!b.client||b.client.length>60){$('#msg').textContent='Client name is required (max 60).';return;}
     if(b.date<localDay()){$('#msg').textContent='Pick a date that is not in the past.';return;}
     try{const id=ev.target.dataset.editing;const fresh=await listRecords();
@@ -981,11 +1004,11 @@ const GEN = {
    <label>Unit<input name="unit" required value="kg"></label>
    <label>Reorder at<input name="reorderAt" type="number" min="0" step="0.1" value="1"></label>
    <button class="fx-btn" type="submit">Add</button><p id="msg" role="status"></p></form>
-   <div class="fx-card"><h2>Stock</h2><div id="rows">Loading…</div></div>`,
+   <div class="fx-card"><h2>Stock</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
-   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.name)+'</b><small>'+esc(b.quantity)+' '+esc(b.unit)+'</small></div>'
+   function render(){const rows=all.filter(r=>searchAll(r,searchVal()));$('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.name)+'</b><small>'+esc(b.quantity)+' '+esc(b.unit)+'</small></div>'
      +(Number(b.quantity)<=Number(b.reorderAt)?'<span class="fx-badge fx-badge--out">Reorder</span>':'<span class="fx-badge fx-badge--ok">OK</span>')+rowBtns(b)+'</div>').join('')
-     :'<p class="fx-muted">No ingredients yet.</p>';}
+     :'<p class="fx-muted">'+(all.length?'No matching ingredients.':'No ingredients yet.')+'</p>';}
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
     b.quantity=Number(b.quantity);b.reorderAt=Number(b.reorderAt);
@@ -1010,11 +1033,11 @@ const GEN = {
    <button class="fx-btn" type="submit">Save recipe</button><p id="msg" role="status"></p></form>
    <div class="fx-stats"><div class="fx-stat"><b id="count">0</b><span>Recipes</span></div>
    <div class="fx-stat"><b id="quick">0</b><span>Under 30 min</span></div></div>
-   <div class="fx-card"><label>Search<input id="q" placeholder="dish, ingredient, category"></label>
+   <div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>
    <div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
    function render(){const q=($('#q').value||'').toLowerCase();
-    const rows=all.filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
+    const rows=all.filter(r=>searchAll(r,q));
     $('#count').textContent=all.length;$('#quick').textContent=all.filter(r=>Number(r.minutes)<30).length;
     $('#rows').innerHTML=rows.length?rows.map(r=>'<article class="fx-entry"><div class="fx-grow"><b>'+esc(r.title)+'</b><small>'+esc(r.category)+' · '+esc(r.minutes)+' min</small><p>'+esc(r.ingredients)+'</p><p class="fx-muted">'+esc(r.steps)+'</p></div>'+rowBtns(r)+'</article>').join('')
      :'<p class="fx-muted">No recipes yet. Save your first dish above.</p>';}
@@ -1044,7 +1067,7 @@ const GEN = {
    <div class="fx-stats"><div class="fx-stat"><b id="streak">0</b><span id="streaklabel">Best day streak</span></div>
    <div class="fx-stat"><b id="today">0</b><span>Done today</span></div>
    <div class="fx-stat"><b id="total">0</b><span>Check-ins</span></div></div>
-   <div class="fx-card"><h2>Recent check-ins</h2><div id="rows">Loading…</div></div>`,
+   <div class="fx-card"><h2>Recent check-ins</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
    const dayStr=d=>localDay(d);
    function streak(){const byHabit={};for(const r of all){const k=String(r.habit).trim().toLowerCase();
@@ -1060,9 +1083,9 @@ const GEN = {
    function render(){const today=dayStr(new Date());
     $('#streak').textContent=streak();$('#total').textContent=all.length;
     $('#today').textContent=all.filter(r=>r.date===today).length;
-    const rows=[...all].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30);
+    const rows=[...all].filter(r=>searchAll(r,searchVal())).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30);
     $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(r.habit)+'</b><small>'+esc(r.date)+(r.note?' · '+esc(r.note):'')+'</small></div><span class="fx-chip">done</span>'+rowBtns(r)+'</div>').join('')
-     :'<p class="fx-muted">No check-ins yet. Mark your first habit done above.</p>';}
+     :'<p class="fx-muted">'+(all.length?'No matching check-ins.':'No check-ins yet. Mark your first habit done above.')+'</p>';}
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
     b.habit=String(b.habit||'').trim();b.done=true;
@@ -1083,21 +1106,22 @@ const GEN = {
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
-  const fields=e.fields.map(f=>f.name==='category'?'<label>category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(f.name)+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.optional?'':' required')+'></label>').join('');
+  const human=n=>String(n).replace(/([a-z])([A-Z])/g,'$1 $2');
+  const fields=e.fields.map(f=>f.type==='boolean'?'<label>'+esc(f.name)+'<input name="'+esc(f.name)+'" type="checkbox" value="true"></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(f.name)+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.optional?'':' required')+'></label>').join('');
   return {
-   sub:e.name+' records — create, search and export, saved in your database.',
-   body:'<form id="f" class="fx-card"><h2>Add '+esc(e.name)+'</h2>'+fields
+   sub:e.name+' records — create, edit, search all fields and delete, saved on this device.',
+   body:'<form id="f" class="fx-card"><h2>Add '+esc(human(e.name))+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
-    +'<div class="fx-card"><label>Search<input id="q" placeholder="name or category"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
+    +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
    js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
-     const low=document.querySelector('#lowonly');const rows=all.filter(r=>(!q||FIELDS.some(f=>String(r[f.name]||'').toLowerCase().includes(q)))&&(!low||!low.checked||Number(r.quantity)<=1));const lc=document.querySelector('#lowcount');if(lc)lc.textContent=rows.length+' shown · '+all.filter(r=>Number(r.quantity)<=1).length+' low-stock (quantity \u22641).';
+     const low=document.querySelector('#lowonly');const rows=all.filter(r=>searchAll(r,q)&&(!low||!low.checked||Number(r.quantity)<=1));const lc=document.querySelector('#lowcount');if(lc)lc.textContent=rows.length+' shown · '+all.filter(r=>Number(r.quantity)<=1).length+' low-stock (quantity \u22641).';
      $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow">'
       +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+(Number(r.quantity)<=1&&'quantity' in r?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
       :'<p class="fx-muted">'+(all.length?'No matching records.':'No records yet.')+'</p>';}
     async function load(){all=await listRecords();render();}
     $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-     for(const f of FIELDS)if(f.type==='number')b[f.name]=Number(b[f.name]);
+     for(const f of FIELDS){if(f.type==='number')b[f.name]=Number(b[f.name]);if(f.type==='boolean')b[f.name]=b[f.name]==='true';}
      try{const id=ev.target.dataset.editing;
       if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
       else{const r=await addRecord(b);all.push(r.record);resetForm(ev.target,'Add');}
@@ -1204,7 +1228,7 @@ export async function generateFiles(intent,wsId){
    +'\n.fx-layout--catalog .fx-wrap{max-width:760px}.fx-layout--appointment .fx-wrap{max-width:520px}.fx-layout--stage canvas{width:100%;height:auto}.fx-layout--dashboard .fx-wrap{max-width:760px}button,input,select,textarea{min-height:44px}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:12px}\n'
    +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])+'\n'},
   {path:'app.js',content:CLIENT_COMMON+g.js+'\n'},
-  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. When hosted with its records service connected, the same screens save to your database instead.\n\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
+  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='generic-crud'?'\nBuilt from a structured CRUD spec: {\"title\":\"'+String(intent.title).replace(/[\"\\]/g,'')+'\",\"entities\":[{\"name\":\"'+intent.entities[0].name+'\",\"fields\":'+JSON.stringify(intent.entities[0].fields)+'}]}. Paste that shape (types: text, number, date, boolean, email; optional:true allowed) into Build in workspace to rebuild or extend it.\n':'')+'\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
  ];
  // Seal identity inside the ZIP: manifest.json lists the payload files (itself
  // excluded to avoid self-reference) + contentDigest over those entries. The
@@ -1353,7 +1377,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-35',clientGen:35,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-36',clientGen:36,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,

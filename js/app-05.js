@@ -870,9 +870,9 @@
             var bits = ['status ' + rev.status, 'verified ' + String(rev.verified)];
             if (rev.bundle) {
                 if (rev.bundle.project) bits.push('project ' + rev.bundle.project);
-                if (rev.bundle.digest) bits.push('digest ' + String(rev.bundle.digest).slice(0, 16) + '…');
+                if (rev.bundle.digest) bits.push('digest ' + String(rev.bundle.digest));
                 if (rev.bundle.fileBytes && rev.bundle.fileBytes.digest)
-                    bits.push('fileBytes ' + String(rev.bundle.fileBytes.digest).slice(0, 16) + '… (' + (rev.bundle.fileBytes.files || []).length + ' files, CAS ' + rev.bundle.fileBytes.casBackend + ')');
+                    bits.push('fileBytes ' + String(rev.bundle.fileBytes.digest) + ' (' + (rev.bundle.fileBytes.files || []).length + ' files, CAS ' + rev.bundle.fileBytes.casBackend + ')');
                 var files = rev.bundle.files || rev.bundle.entries || [];
                 if (files.length) bits.push('files ' + files.map(function (f) { return f.path || f.name || String(f); }).join(', '));
             }

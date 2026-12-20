@@ -470,6 +470,28 @@
                      document.getElementById('project-delivery-controls')]
             .filter(function (h) { return !!h; });
         if (!hosts.length) return;
+        if (typeof __wsRelease !== 'undefined' && (__wsRelease || __wsCleared)) {
+            var wsBtnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
+            var wsBtnOff = 'bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed';
+            hosts.forEach(function (host) {
+                host.innerHTML = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-left break-all">'
+                    + '<div class="text-sm font-semibold text-white mb-1">Get your app</div>'
+                    + (__wsRelease
+                        ? '<p class="text-[11px] text-slate-400 mb-3">' + __esc237((__wsRelease.title || 'Workspace app') + ' \u00b7 manifest SHA-256 ' + __wsRelease.manifestDigest + (__wsRelease.zipSha256 ? ' \u00b7 ZIP SHA-256 ' + __wsRelease.zipSha256 : '')) + '</p>'
+                          + '<div class="flex flex-wrap gap-2">'
+                          + (__wsRelease.approved
+                              ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download ZIP</button>'
+                              : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download ZIP</button>')
+                          + '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download APK</button></div>'
+                          + '<p class="text-[11px] ' + (__wsRelease.approved ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(__wsRelease.approved ? 'Approved exact digest \u2014 this ZIP is the exact sealed workspace bytes.' : __wsRelease.sealed ? 'Sealed \u2014 approve the exact digest in Execution Workspace and Download ZIP unlocks.' : 'Built \u2014 preview, seal and approve in Execution Workspace and Download ZIP unlocks.') + '</p>'
+                        : '<p class="text-[11px] text-slate-400 mb-3">No current release. The last build was refused and the previous release and ZIP were cleared.</p>'
+                          + '<div class="flex flex-wrap gap-2"><button disabled aria-disabled="true" class="' + wsBtnOff + '">Download ZIP</button>'
+                          + '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download APK</button></div>'
+                          + '<p class="text-[11px] text-amber-300 mt-2">Build again in Execution Workspace; nothing stale can be downloaded.</p>')
+                    + '</div>';
+            });
+            return;
+        }
         var reviews = [];
         try { reviews = (typeof appState !== 'undefined' && appState && appState.reviews) || []; } catch (e) {}
         var bundles = reviews.filter(function (r) {
@@ -536,6 +558,14 @@
         assembledDigest: null, contentSha256: null, codePath: null, report: '', note: '',
         visualSeenKey: null, visualSeen: {}, visualMsg: '', previewSession: {} };
     window.__testingRoom = __trState;
+    var __wsRelease = null; var __wsCleared = false;
+    window.__trWsApprove = function () { var b = document.querySelector('#ws-approve'); if (b) b.click(); };
+    window.__trWsDownload = function () { var b = document.querySelector('#ws-deliver'); if (b && !b.disabled) b.click(); };
+    window.addEventListener('idirector-workspace-release', function (e) {
+        __wsRelease = (e && e.detail && e.detail.manifestDigest) ? e.detail : null; __wsCleared = !!(e && e.detail && e.detail.cleared);
+        if (document.getElementById('tr-host')) renderTestingRoom(false);
+        if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
+    });
     function __trReview() {
         var reviews = [];
         try { reviews = (typeof appState !== 'undefined' && appState.reviews) || []; } catch (e) {}
@@ -863,20 +893,33 @@
             && ((rev.status || 'pending') === 'pending' || rev.status === 'approved'));
         var reason = rev && typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : denied;
         var head = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-3">'
-            + '<div class="text-sm font-semibold text-white mb-1">' + __esc237(rev ? (rev.title || 'Untitled delivery') : 'No build yet') + '</div>'
-            + '<p class="text-[11px] text-slate-400 mb-3">' + __esc237(rev ? ('Status: ' + (rev.status || 'pending') + ' · ' + (downloadOk ? 'You approved this exact version. ZIP is unlocked; APK still needs the Android build service.' : 'ZIP and APK stay locked until you approve this exact version here.')) : denied) + '</p>'
+            + '<div class="text-sm font-semibold text-white mb-1">' + __esc237(__wsRelease ? (__wsRelease.title || 'Workspace app') : (__wsCleared ? 'No current release' : (rev ? (rev.title || 'Untitled delivery') : 'No build yet'))) + '</div>'
+            + '<p class="text-[11px] text-slate-400 mb-3 break-all">' + __esc237(__wsRelease ? ('Execution Workspace release \u00b7 manifest SHA-256 ' + __wsRelease.manifestDigest + (__wsRelease.zipSha256 ? ' \u00b7 ZIP SHA-256 ' + __wsRelease.zipSha256 : '') + ' \u00b7 ' + (__wsRelease.approved ? 'approved exact digest \u2014 Download ZIP unlocked here, in Execution Workspace and Project.' : __wsRelease.sealed ? 'sealed \u2014 approve the exact digest in Execution Workspace.' : 'built \u2014 preview, seal and approve in Execution Workspace below.')) : (__wsCleared ? 'The last build was refused and the previous release and ZIP were cleared. Build again in Execution Workspace below.' : (rev ? ('Status: ' + (rev.status || 'pending') + ' \u00b7 ' + (downloadOk ? 'You approved this exact version. ZIP is unlocked; APK still needs the Android build service.' : 'ZIP and APK stay locked until you approve this exact version here.')) : denied))) + '</p>'
             + '<div class="tr-actions flex flex-wrap gap-2">'
             + __trBtn('Back', '__trBack()', true, false)
-            + __trBtn('Reload preview', '__trReload()', !!rev && !denied, false)
+            + __trBtn('Reload preview', '__trReload()', !!rev && !denied && !__wsRelease && !__wsCleared, false)
             + __trBtn('Reset room', '__trReset()', true, false)
-            + __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true).replace('<button', '<button data-tr-approve="1"')
+            + (__wsRelease
+                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : 'Approve exact digest in Execution Workspace', '__trWsApprove()', !!__wsRelease.sealed && !__wsRelease.approved, true)
+                  + __trBtn('Download ZIP', '__trWsDownload()', !!__wsRelease.approved, false)
+                : __wsCleared
+                ? __trBtn('Download ZIP', '__trWsDownload()', false, false)
+                : __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true).replace('<button', '<button data-tr-approve="1"'))
             + '</div>'
-            + (rev && !downloadOk ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237(reason || '') + '</p>' : '')
+            + (rev && !downloadOk && !__wsRelease && !__wsCleared ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237(reason || '') + '</p>' : '')
             + '<label class="block text-[11px] font-medium text-slate-400 mt-3 mb-1" for="tr-note">Director note / report</label>'
             + '<textarea id="tr-note" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="What did you test? What broke?">' + __esc237(__trState.note || '') + '</textarea>'
-            + '<div class="mt-2">' + __trBtn('Create report', '__trReport()', !!rev, false) + '</div></div>';
+            + '<div class="mt-2">' + __trBtn('Create report', '__trReport()', !!rev && !__wsRelease && !__wsCleared, false) + '</div></div>';
         var body = '';
-        if (__trState.panel === 'test') {
+        if (__wsRelease) {
+            body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-slate-300 break-all">'
+                + '<p><strong class="text-white">' + __esc237(__wsRelease.title || 'Workspace app') + '</strong> is the current Execution Workspace release.</p>'
+                + '<p>Manifest SHA-256: ' + __esc237(__wsRelease.manifestDigest) + '</p>'
+                + '<p>ZIP SHA-256: ' + __esc237(__wsRelease.zipSha256 || 'UNRUN \u2014 seal the release first') + '</p>'
+                + '<p>Test, seal and approve this exact release in the Execution Workspace panel below; the Proof tab carries the same full hashes.</p></div>';
+        } else if (__wsCleared) {
+            body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-xs text-amber-300">No current release. The last build was refused and the previous release and ZIP were cleared, so nothing stale can be tested, sealed or downloaded. Build again in Execution Workspace below.</div>';
+        } else if (__trState.panel === 'test') {
             body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4">'
                 + '<div class="flex flex-wrap gap-2 mb-3" role="group" aria-label="Preview width">'
                 + ['fit','390','320'].map(function (w) { return '<button type="button" aria-pressed="' + (__trState.width === w) + '" onclick="__trWidth(\'' + w + '\')" class="tr-action ' + (__trState.width === w ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200') + ' px-4 py-2 rounded-lg text-xs font-semibold">' + (w === 'fit' ? 'Fit' : w + 'px') + '</button>'; }).join('')
@@ -926,6 +969,9 @@
                 + '<p class="break-all"><strong class="text-white">Manifest SHA-256:</strong> ' + __esc237((rev && rev.release && rev.release.manifestSha256) || 'none') + '</p>'
                 + '<p class="break-all"><strong class="text-white">Approved ZIP SHA-256:</strong> ' + __esc237((rev && rev.release && rev.release.approval && rev.release.approval.zipSha256) || 'UNRUN — approve exact version first') + '</p>'
                 + '<p class="break-all"><strong class="text-white">Packaged ZIP identity:</strong> ' + __esc237((rev && rev.release && rev.release.zip) ? ('delivered ' + rev.release.zip.sha256 + ' · ' + rev.release.zip.bytes + ' bytes' + (rev.release.zip.externalRehash ? ' · external re-hash PASS' : ' · external re-hash UNRUN')) : (downloadOk ? 'UNRUN until ZIP is downloaded and re-hashed' : 'LOCKED — approve exact version first')) + '</p>'
+            + (__wsRelease ? '<p class="break-all"><strong class="text-white">Execution Workspace manifest SHA-256:</strong> ' + __esc237(__wsRelease.manifestDigest) + '</p>'
+                + '<p class="break-all"><strong class="text-white">Execution Workspace ZIP SHA-256:</strong> ' + __esc237(__wsRelease.zipSha256 || 'UNRUN \u2014 seal the release first') + '</p>'
+                + '<p><strong class="text-white">Execution Workspace state:</strong> ' + __esc237(__wsRelease.approved ? 'approved exact digest' : __wsRelease.sealed ? 'sealed, awaiting approval' : 'built, not sealed') + '</p>' : '')
                 + '<p><strong class="text-white">APK:</strong> ' + __esc237((rev && rev.release && rev.release.apk) ? ('interim receipt ' + rev.release.apk.packageId + ' ' + rev.release.apk.versionName + ' (' + rev.release.apk.versionCode + ') · ' + rev.release.apk.apkSha256) : 'not available yet — Android build service is not proven in product.') + '</p>'
                 + (__trState.report ? '<label class="block text-[11px] text-slate-400" for="tr-report-text">Report</label><textarea id="tr-report-text" rows="9" readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200">' + __esc237(__trState.report) + '</textarea><div class="mt-2">' + __trBtn('Copy report', '__trCopyReport()', true, false) + '</div>' : '')
                 + '</div>';
