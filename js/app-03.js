@@ -1196,7 +1196,7 @@
            tenant wording and regression lists. SQLi denied generic. */
         function isIDirectorBuildOrderText(text) {
             var t = String(text || '');
-            return /idirector[ -]?build|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(t)
+            return /idirector[ -]?build(?![a-z])|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(t)
                 || !!(window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(t));
         }
         window.__isIDirectorBuildOrderText = isIDirectorBuildOrderText;
@@ -1525,6 +1525,33 @@
             var __canaryOrder = !__iDirectorBotOrder && !__iDirectorBuildOrder && !__directorCodeOrder && !__selfImproveOrder && !__selfPatchOrder && !__triageOrder && !__distillOrder && isCanaryOrderText(String(orderText || ''));
             var __flywheelOrder = !__iDirectorBotOrder && !__iDirectorBuildOrder && !__directorCodeOrder && !__selfImproveOrder && !__selfPatchOrder && !__triageOrder && !__distillOrder && !__canaryOrder && isFlywheelOrderText(String(orderText || ''));
             var __policyOrder = !__iDirectorBotOrder && !__iDirectorBuildOrder && !__directorCodeOrder && !__selfImproveOrder && !__selfPatchOrder && !__triageOrder && !__distillOrder && !__canaryOrder && !__flywheelOrder && isPolicyOrderText(String(orderText || ''));
+            /* Subject web-app classification guard (Dec 19, Finn
+               contract): an exact-3 web bundle for a landing/self-build/
+               functional-app order must never be re-graded as a six-file
+               Python skeleton because seat-brief wording mentions a
+               skeleton product name (the Finn brief phrase for the team
+               building apps matched the iDIRECTORBuild classifier, so
+               checker-0 in-chain became 8 six-file errors at review).
+               Explicit Test/ladder/skeleton orders still trigger every
+               six-file check, so a genuine six-file order delivering a
+               web bundle still fails. */
+            var __paths0 = b.files.map(function (f) { return f.path; });
+            var __exact3Web0 = __paths0.length === 3 && b.entry === 'index.html' &&
+                __paths0.indexOf('index.html') !== -1 && __paths0.indexOf('styles.css') !== -1 &&
+                __paths0.indexOf('app.js') !== -1;
+            var __explicitSixFile = /test 2 idirectorbuild|idirectorbuildfix|test_idirector_build\.py|replit territory|browser full-stack app builder|test 6 idirectorbot|test_idirector_bot\.py|cited research bot|test 1 directorcode|test_director_code\.py|terminal[- ]native repo|human[- ]approved self[- ]recursive|sandbox self[- ]patch|failure triage|test ladder level (24|25|26|27|28|29|30)\b|ladder l(24|25|26|27|28|29|30)\b|data flywheel|policy[- ]safety|policy engine/i.test(String(orderText || ''));
+            var __subjectWebApp = __exact3Web0 && !__explicitSixFile &&
+                (b.project === 'landing-page' ||
+                 /\b(landing page|premium website)\b/i.test(String(orderText || '')) ||
+                 /\bidirector\b[^.]{0,60}\b(itself|self-build|self build)\b/i.test(String(orderText || '')) ||
+                 /\bself-build\b/i.test(String(orderText || '')) ||
+                 /\b(web|browser|single-page|fully functional) app\b/i.test(String(orderText || '')) ||
+                 /\bbuild (an?|the) [^.]{0,40}\bapp\b/i.test(String(orderText || '')));
+            if (__subjectWebApp) {
+                __iDirectorBotOrder = __iDirectorBuildOrder = __directorCodeOrder =
+                __selfImproveOrder = __selfPatchOrder = __triageOrder = __distillOrder =
+                __canaryOrder = __flywheelOrder = __policyOrder = false;
+            }
             var kind = (__iDirectorBotOrder || __iDirectorBuildOrder || __directorCodeOrder || __selfImproveOrder || __selfPatchOrder || __triageOrder || __distillOrder || __canaryOrder || __flywheelOrder || __policyOrder) ? 'python' : bundleKindOf(b);
             add('kind', 'Known bundle language shape (web, android, node backend, or python)', kind !== 'unknown', kind === 'unknown' ? 'Unknown language "' + b.language + '". Supported shapes: html/javascript (web), android/kotlin, node (backend), python.' : '');
             var __pyBad = b.files.filter(function (f) { return /\.py$/.test(f.path) && !__pyParses(f.content); }).map(function (f) { return f.path; });
@@ -1822,7 +1849,7 @@
                (run4: merge checkErrors 0, Devon PASS text, then gate
                demoted by backend-crud revalidation). */
             if (__exact3Web && (b.project === 'landing-page' || __landingSelfBuildOrder || __appOrder)) kind = 'web';
-            if (b && (b.project === 'landing-page' || /\b(landing page|premium website)\b/i.test(String(orderText || '')))) { __isIDirectorBotBundle = __isIDirectorBuildBundle = __isDirectorCodeBundle = __isSelfImproveBundle = __isSelfPatchBundle = __isTriageBundle = __isDistillBundle = __isCanaryBundle = __isFlywheelBundle = __isPolicyBundle = __isLoraBundle = __isDistBundle = __isTenantBundle = __isOptimizeBundle = __isIngestBundle = __isWorkflowBundle = __isSandboxBundle = __isRagBundle = __isCapstoneBundle = __isSafetyBundle = __isInferenceBundle = __isEvalBundle = __isScalingBundle = __isTransformerBundle = __isDatasetBundle = __isOfflineBundle = __isRealtimeBundle = __isAuthBundle = false; }
+            if (__subjectWebApp) { __isIDirectorBotBundle = __isIDirectorBuildBundle = __isDirectorCodeBundle = __isSelfImproveBundle = __isSelfPatchBundle = __isTriageBundle = __isDistillBundle = __isCanaryBundle = __isFlywheelBundle = __isPolicyBundle = __isLoraBundle = __isDistBundle = __isTenantBundle = __isOptimizeBundle = __isIngestBundle = __isWorkflowBundle = __isSandboxBundle = __isRagBundle = __isCapstoneBundle = __isSafetyBundle = __isInferenceBundle = __isEvalBundle = __isScalingBundle = __isTransformerBundle = __isDatasetBundle = __isOfflineBundle = __isRealtimeBundle = __isAuthBundle = false; }
             if (__isIDirectorBotBundle || __isIDirectorBuildBundle || __isDirectorCodeBundle || __isSelfImproveBundle || __isSelfPatchBundle || __isTriageBundle || __isDistillBundle || __isCanaryBundle || __isFlywheelBundle || __isPolicyBundle || __isLoraBundle || __isDistBundle || __isTenantBundle || __isOptimizeBundle || __isIngestBundle || __isWorkflowBundle || __isSandboxBundle || __isRagBundle || __isCapstoneBundle || __isSafetyBundle || __isInferenceBundle || __isEvalBundle || __isScalingBundle || __isTransformerBundle || __isDatasetBundle || __isOfflineBundle || __isRealtimeBundle || __isAuthBundle || kind === 'backend' || kind === 'python' || (!__suppressBackendCrud && !/FINAL CHECKLIST/i.test(String(orderText || '')) && window.BackendCrudFix && BackendCrudFix.isBackendCrud(String(orderText || '')))) {
               if (__isIDirectorBotBundle) {
                 var __ibotFiles = ['README.md', 'idirector_bot.py', 'sources.py', 'safety.py', 'audit.py', 'test_idirector_bot.py'];

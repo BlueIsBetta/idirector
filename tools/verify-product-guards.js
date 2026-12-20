@@ -518,6 +518,70 @@ check('domain adapter: delegated data-action controls are not dead', () => {
   return !errs.some(e => /dead control/.test(e)) || 'errs=' + JSON.stringify(errs);
 });
 
+
+/* Finn builder/checker contract (Dec 19): the Finn brief phrase for the
+   team building apps must never classify a subject exact-3 web bundle
+   as the iDIRECTORBuild six-file Python skeleton. Classifier needs a
+   word boundary (verb "builds" is not the Test-2 product name), the
+   brief must not carry the poison phrase, and validateBundleDelivery
+   must suppress six-file flags for subject web apps while explicit
+   Test/ladder orders still trigger them. Skeleton CTA/filter gradient
+   stops must each clear 4.5:1 against their light text. */
+check('finn contract: classifier word boundary in every copy', () => {
+  const files = { 'app-03': app03, 'app-04': app04, 'app-05': app05,
+    'app-44': readRequired('js/app-44.js'), 'app-45': readRequired('js/app-45.js') };
+  for (const [name, src] of Object.entries(files)) {
+    if (/idirector\[ -\]\?build(?!\()/.test(src || ''))
+      return name + ' still has unbounded idirector-build classifier';
+    if ((src || '').indexOf('idirector[ -]?build(?![a-z])') === -1)
+      return name + ' missing bounded idirector-build classifier';
+  }
+  const re = /idirector[ -]?build(?![a-z])/i;
+  if (!re.test('iDIRECTORBuild') || !re.test('iDIRECTOR build'))
+    return 'bounded classifier no longer matches Test-2 name';
+  if (re.test('iDIRECTOR builds itself') || re.test('iDIRECTOR building apps'))
+    return 'bounded classifier still matches verb form';
+  return true;
+});
+check('finn contract: brief carries no poison phrase, validator suppresses six-file for subject web', () => {
+  if ((app05 || '').indexOf('iDIRECTOR builds itself') !== -1)
+    return 'Finn brief still carries poison phrase';
+  for (const needle of ['__subjectWebApp', '__explicitSixFile', '__exact3Web0'])
+    if ((app03 || '').indexOf(needle) === -1) return 'validator missing ' + needle;
+  if ((app03 || '').indexOf('if (__subjectWebApp) { __isIDirectorBotBundle') === -1)
+    return 'bundle-flag clearing not widened to subject web app';
+  return true;
+});
+check('finn contract: skeleton CTA/filter gradient contrast >= 4.5', () => {
+  const css = JSON.parse(skeletonRaw).files['styles.css'];
+  const lum = hex => {
+    const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => {
+    const x = lum(a), y = lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  for (const sel of ['.btn-solid,#orderForm button,header .header-cta',
+                     'button.filter-btn.active,.filter-btn.active,.filter-btn[aria-pressed="true"]']) {
+    let at = css.indexOf(sel), rule = '';
+    while (at !== -1) {
+      const r = css.slice(at, css.indexOf('}', at));
+      if (/linear-gradient/.test(r)) rule = r; /* final cascade rule wins */
+      at = css.indexOf(sel, at + 1);
+    }
+    if (!rule) return 'skeleton gradient rule missing: ' + sel;
+    const textCol = (rule.match(/color\s*:\s*(#[0-9a-f]{6})/i) || [])[1] || '#f8fafc';
+    const stops = rule.match(/linear-gradient\(180deg,(#[0-9a-f]{6}),(#[0-9a-f]{6})\)/i);
+    if (!stops) return 'skeleton gradient not found: ' + sel;
+    for (const stop of [stops[1], stops[2]])
+      if (ratio(stop, textCol) < 4.5)
+        return sel + ' stop ' + stop + ' contrast ' + ratio(stop, textCol).toFixed(2) + ' < 4.5 vs ' + textCol;
+  }
+  return true;
+});
+
 /* Negative / missing self-tests: each MUST be detected. A guard that
    passes these is vacuous and this run fails. */
 const negativeCases = [

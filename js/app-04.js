@@ -71,7 +71,7 @@
             if (/^\s*Plan (spec|QA|critique)\b/i.test(t)) return assignee;
             if (window.__allSeatFanOut) return assignee; /* explicit all-15-seat order: Director-named seat stands, no Finn reassignment */
             var all = t + '\n' + String(text || '');
-            var isB = /idirector[ -]?build|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(all)
+            var isB = /idirector[ -]?build(?![a-z])|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(all)
                 || !!(window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(all));
             if (!isB) return assignee;
             var names = teamNames || [];
@@ -80,7 +80,7 @@
         window.__isIDirectorBuildBuildText = function (title, text) {
             if (/^\s*Plan (spec|QA|critique)\b/i.test(String(title || ''))) return false;
             var all = String(title || '') + '\n' + String(text || '');
-            return /idirector[ -]?build|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(all)
+            return /idirector[ -]?build(?![a-z])|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(all)
                 || !!(window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(all));
         };
         /* DirectorCode2 (b20261212-directorcode3): a DirectorCode BUILD goes to Finn
@@ -250,7 +250,7 @@
             var __flywheelText = /\bl25\b|test ladder level 25\b|ladder l25\b|level 25\b|privacy[ \/-]?(preserving[ \/-]?)?data flywheel|data flywheel|privacy flywheel|flywheel\.py|test_flywheel\.py/i.test(__taskText);
             var __iDirectorBotText = /idirector[ -]?bot|test 6 idirectorbot|grokbot territory|idirectorbotfix|test_idirector_bot\.py|cited research bot/i.test(__taskText);
             var __isIDirectorBot = !__planProseTitle && !!(task.skeleton === 'IDirectorBotFix' || __iDirectorBotText || (window.IDirectorBotFix && IDirectorBotFix.isIDirectorBot(__taskText)) || (window.__isIDirectorBotOrderText && window.__isIDirectorBotOrderText(__taskText)));
-            var __iDirectorBuildText = /idirector[ -]?build|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(__taskText);
+            var __iDirectorBuildText = /idirector[ -]?build(?![a-z])|test 2 idirectorbuild|replit territory|idirectorbuildfix|test_idirector_build\.py|browser full-stack app builder/i.test(__taskText);
             var __isIDirectorBuild = !__isIDirectorBot && !__planProseTitle && !!(task.skeleton === 'IDirectorBotFix' || task.skeleton === 'IDirectorBuildFix' || __iDirectorBuildText || (window.IDirectorBuildFix && IDirectorBuildFix.isIDirectorBuild(__taskText)) || (window.__isIDirectorBuildOrderText && window.__isIDirectorBuildOrderText(__taskText)));
             var __directorCodeText = /director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|claude code territory|directorcodefix|test_director_code\.py/i.test(__taskText);
             var __isDirectorCode = !__isIDirectorBot && !__isIDirectorBuild && !__planProseTitle && !!(task.skeleton === 'IDirectorBotFix' || task.skeleton === 'IDirectorBuildFix' || task.skeleton === 'DirectorCodeFix' || __directorCodeText || (window.DirectorCodeFix && DirectorCodeFix.isDirectorCode(__taskText)) || (window.__isDirectorCodeOrderText && window.__isDirectorCodeOrderText(__taskText)));
