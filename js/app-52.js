@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-23).
+/* Execution Workspace client (msg063 honest wiring, test-mode-24).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -39,8 +39,22 @@
     });
   }
   var state = { workspace: null, manifestDigest: null, zipSha256: null, sealed: false, approved: false, title: null, kind: null, manifest: null };
-  try { var saved = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); if (saved && saved.workspace) state = saved; } catch (e) {}
-  function persist() { try { localStorage.setItem(STATE_KEY, JSON.stringify(state)); } catch (e) {} }
+  function identity() {
+    try { var sess = JSON.parse(localStorage.getItem('idirector-auth-session-v1') || 'null');
+      if (sess && sess.sub && sess.expires_at && sess.expires_at * 1000 > Date.now()) return sess; } catch (e) {}
+    return null;
+  }
+  function stateKey() { var id = identity(); return id ? STATE_KEY + ':' + id.sub : null; }
+  function loadState() {
+    state = { workspace: null, manifestDigest: null, zipSha256: null, sealed: false, approved: false, title: null, kind: null, manifest: null };
+    var k = stateKey(); if (!k) return;
+    try { var saved = JSON.parse(localStorage.getItem(k) || 'null');
+      if (saved && saved.workspace && saved.owner === identity().sub) state = saved; } catch (e) {}
+  }
+  loadState();
+  function persist() { var k = stateKey(); if (!k) return;
+    try { var out = {}; for (var f in state) out[f] = state[f]; out.owner = identity().sub;
+      localStorage.setItem(k, JSON.stringify(out)); } catch (e) {} }
   function api(path, opts) {
     opts = opts || {};
     var c = cfg();
@@ -49,7 +63,7 @@
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
     return fetch(c.endpoint.replace(/\/$/, '') + path, {
       method: opts.method || 'GET',
-      headers: opts.noAuth ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + (c.token || '') },
+      headers: opts.noAuth ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + ((identity() && identity().access_token) || '') },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
@@ -68,18 +82,21 @@
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-23</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-24</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
-      '<input id="ws-endpoint" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
-      '<input id="ws-token" type="password" placeholder="Workspace token or Supabase sign-in token" value="' + esc(c.token || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 w-44">' +
+      '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
+      '<input id="ws-token" type="hidden" placeholder="Workspace token or Supabase sign-in token" value="' + esc(c.token || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 w-44">' +
       '<button id="ws-save" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Save</button>' +
       '<button id="ws-health" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Check</button></div>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-email" type="email" placeholder="Email for workspace sign-in" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[160px] min-h-[44px]">' +
       '<input id="ws-password" type="password" placeholder="Password" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 w-36 min-h-[44px]">' +
       '<button id="ws-signin" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold min-h-[44px]">Sign in</button>' +
-      '<button id="ws-signup" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold min-h-[44px]">Create account</button></div>' +
+      '<button id="ws-signup" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold min-h-[44px]">Create account</button>' +
+      '<button id="ws-signout" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold min-h-[44px]">Sign out</button></div>' +
+      '<div id="ws-identity" class="text-[11px] text-slate-300 mb-2">' +
+      (identity() ? esc('Signed in as ' + (identity().email || identity().sub) + ' — only your workspaces, records and ZIPs are shown.') : 'Signed out — sign in above. No workspace, decision or record from another account is shown.') + '</div>' +
       '<textarea id="ws-order" rows="3" placeholder="Describe the app in plain words — entities, actions, who signs in, what must never happen." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-200"></textarea>' +
       '<div class="flex flex-wrap gap-2 mt-2">' +
       '<button id="ws-create" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs min-h-[44px] font-semibold">Build in workspace</button>' +
@@ -110,14 +127,22 @@
         .then(function (r) {
           if (r.d && r.d.access_token) {
             var c = cfg(); saveCfg({ endpoint: c.endpoint, token: r.d.access_token });
-            host.querySelector('#ws-token').value = r.d.access_token;
-            status('Signed in. Workspace calls now use your Supabase session.', true);
-          } else if (r.ok) status('Account created. Check email to confirm, then sign in.', true);
+            try { var pp = JSON.parse(atob(r.d.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+              localStorage.setItem('idirector-auth-session-v1', JSON.stringify({ access_token: r.d.access_token, refresh_token: r.d.refresh_token || null, sub: (r.d.user && r.d.user.id) || pp.sub, email: (r.d.user && r.d.user.email) || email, expires_at: pp.exp })); } catch (e) {}
+            loadState(); render(host, 'Signed in as ' + email + '. Workspace calls now use your Supabase session. Only your workspace is shown.');
+          } else if (r.ok && r.d && r.d.user && Array.isArray(r.d.user.identities) && r.d.user.identities.length === 0)
+            status('That email is already registered or invited. Sign in instead; no new account was created.', false);
+          else if (r.ok) status('Account created. If confirmation is required, confirm email, then sign in.', true);
           else status('Auth stopped: ' + ((r.d && (r.d.msg || r.d.message || r.d.error_description)) || 'unknown error'), false);
         }).catch(function (e) { status('Auth unreachable: ' + e.message, false); });
     }
     host.querySelector('#ws-signin').onclick = function () { supabaseAuth('token?grant_type=password'); };
     host.querySelector('#ws-signup').onclick = function () { supabaseAuth('signup'); };
+    host.querySelector('#ws-signout').onclick = function () {
+      saveCfg({ endpoint: cfg().endpoint, token: '' });
+      try { localStorage.removeItem('idirector-auth-session-v1'); } catch (e) {}
+      loadState(); render(host, 'Signed out. No workspace, decision or record is shown.');
+    };
     host.querySelector('#ws-save').onclick = function () {
       saveCfg({ endpoint: host.querySelector('#ws-endpoint').value.trim(), token: host.querySelector('#ws-token').value });
       status('Saved in this browser only.', true);
@@ -134,6 +159,9 @@
       if (bridgeDirty()) return status('Build blocked: preview has unsaved/Error saves. Wait for Saved or restart preview to discard to the last saved snapshot.', false);
       var order = host.querySelector('#ws-order').value.trim();
       if (!order) return status('Describe the app first.', false);
+      if (!identity()) return status('Sign in first — builds belong to your account only.', false);
+      if (order.charAt(0) === '{') { try { order = JSON.parse(order); }
+        catch (e) { return status('Structured spec is not valid JSON: ' + e.message, false); } }
       status('Building in workspace…', true);
       api('/api/workspaces', { method: 'POST', body: { order: order } }).then(function (d) {
         state.workspace = d.workspace.id; state.manifestDigest = d.manifestDigest;
@@ -164,15 +192,16 @@
     function bridgeButtons() {
       var seal = host.querySelector('#ws-seal'), approve = host.querySelector('#ws-approve');
       var gate = bridgeGate('Seal');
-      if (seal) { seal.disabled = !!gate; seal.title = gate || 'Seal the exact previewed release'; }
+      if (seal) { seal.disabled = !!gate; seal.title = gate || 'Seal the exact previewed release';
+        seal.textContent = gate ? 'Seal release (start preview first)' : 'Seal release'; }
       if (approve) { var ag = bridgeGate('Approve'); approve.disabled = !!ag || !state.sealed; approve.title = ag || 'Approve the exact sealed digest'; }
     }
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) status('Preview save Error: ' + bridge.error + ' — seal/approve blocked. Restart preview to return to the last saved snapshot.', false);
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-23.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-24.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-23.', true);
+      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-24.', true);
     }
     function bridgeShimSource(nonce, snapshot, expectedKey) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey }).replace(/</g, '\\u003c');
@@ -226,7 +255,7 @@
         return status('Preview has unsaved/Error saves. Click Start preview again to discard to the last saved snapshot and restart.', false);
       }
       bridge.restartArmed = false;
-      if (!cfg().token) return status('Sign in first — the parent panel holds your session and bridges preview saves. No token goes into the preview.', false);
+      if (!identity()) return status('Sign in first — the parent panel holds your session and bridges preview saves. No token goes into the preview.', false);
       status('Fetching stored bytes, verifying hashes, loading bridge snapshot…', true);
       var wsId = state.workspace;
       Promise.all([
@@ -263,7 +292,7 @@
         if (shimAt < 0 || genAt < 0 || shimAt > genAt) throw new Error('bridge shim is not the first script; refusing preview');
         if (doc.indexOf('<link rel="stylesheet" href="styles.css">') >= 0 || doc.indexOf('<script src="app.js"></' + 'script>') >= 0)
           throw new Error('stored css/js inlining failed; refusing preview');
-        if (cfg().token && doc.indexOf(cfg().token) >= 0) throw new Error('owner credential would leak into preview; refusing preview');
+        if (((identity() && identity().access_token) && doc.indexOf(identity().access_token) >= 0) || (cfg().token && doc.indexOf(cfg().token) >= 0)) throw new Error('owner credential would leak into preview; refusing preview');
         if (bridge.port) { try { bridge.port.close(); } catch (e) {} }
         if (bridge.helloTimer) clearTimeout(bridge.helloTimer);
         var generation = bridge.generation + 1;
@@ -359,7 +388,7 @@
 l('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files, panel test-mode-23, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files, panel test-mode-24, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
@@ -394,7 +423,7 @@ l('.ws-w').forEach(function (b) {
       var c2 = cfg();
       if (!endpointOk(c2.endpoint)) return status('Endpoint host is not allowlisted; token not sent.', false);
       fetch(c2.endpoint.replace(/\/$/, '') + '/api/workspaces/' + state.workspace + '/deliver?manifestDigest=' + encodeURIComponent(state.manifestDigest || ''), {
-        headers: { authorization: 'Bearer ' + (c2.token || '') }
+        headers: { authorization: 'Bearer ' + ((identity() && identity().access_token) || '') }
       }).then(function (r) {
         if (!r.ok) throw new Error('locked until you approve the exact sealed digest');
         var hdr = r.headers.get('x-zip-sha256');
