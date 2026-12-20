@@ -314,6 +314,29 @@
                 __isLora = __isDist = __isTenant = __isOptimize = __isIngest = __isWorkflow = __isSandbox = __isRag = __isCapstone = __isSafety = __isInference = __isEval = __isScaling = __isTransformer = __isDataset = __isOffline = __isRealtime = __isAuth = __isCalculator = false;
                 task.skeleton = '';
             }
+            /* Any-app routing guard (msg054): a build task whose Director
+               order is a functional-app order is chain work even if the
+               build-plan/JSON path created it without landingChain flags.
+               Legacy ladder seeds must never relabel a Director subject
+               app. Explicit ladder/checklist/plan-approved orders keep
+               their routes; stamped functional orders are rescued too; all-seat
+               fan-out jobs are never converted. Full 32-flag clear copied
+               from the fan-out block above (Quinn residual 1). */
+            if (!__isChecklistOrder && !task.allSeatFanOut && !task.landingChain
+                && task.planRole === 'build'
+                && window.opIsFunctionalAppOrder
+                && opIsFunctionalAppOrder(task.originalOrder || '')
+                && !/\bL2[4-9]\b|\bL30\b|test ladder|ladder level|plan approved/i.test(task.originalOrder || '')) {
+                __skeletonFix = null; __isSkeleton = false;
+                __isIDirectorBot = __isIDirectorBuild = __isDirectorCode = __isSelfImprove = __isSelfPatch = false;
+                __isTriage = __isDistill = __isCanary = __isFlywheel = __isPolicy = false;
+                __isWeather = __isSavedState = __isBackendCrud = false;
+                __isLora = __isDist = __isTenant = __isOptimize = __isIngest = __isWorkflow = __isSandbox = __isRag = __isCapstone = __isSafety = __isInference = __isEval = __isScaling = __isTransformer = __isDataset = __isOffline = __isRealtime = __isAuth = __isCalculator = false;
+                task.skeleton = '';
+                task.landingChain = true; task.functionalApp = true; task.planRole = 'build';
+                task.requireBundle = true; task.deliveryKind = 'bundle'; task.approvalChair = true;
+                logActivity('Any-app routing guard: functional Director order routed to the team chain (no legacy seed relabel) for "' + task.title + '".', 'info');
+            }
             var __landingBuild = !!(task.landingChain && task.planRole === 'build');
             var __timeoutMs = __landingBuild ? (__wdCfg.landingBuildTimeoutMs || 165000)
                 : (task.landingChain ? 120000
@@ -532,7 +555,7 @@
                     task.deadlineAt = Date.now() + 720000;
                     if (task.lease) task.lease.deadlineAt = task.deadlineAt;
                     __beat();
-                    var __functional = !!task.functionalApp || /\b(fully functional app|functional app|working app|web app|tracker|ledger|journal|inventory|records? app|list app|task tracker|track each|filter tasks|assign it to)\b/i.test((task.originalOrder || '') + ' ' + (task.title || ''));
+                    var __functional = !!task.functionalApp || /\b(fully functional app|functional app|working app|web app|tracker|ledger|journal|inventory|records? app|list app|task tracker|track each|filter tasks|assign it to|game|booking|reservation)\b/i.test((task.originalOrder || '') + ' ' + (task.title || ''));
                     var __needsLocal = __functional || /\b(save|saved|persist|remember|tracker|tracking|to-?do|task list|journal|inventory|crud|records?|notes? app|list app)\b/i.test((task.originalOrder || '') + ' ' + (task.title || ''));
                     /* Finn skeleton/config root fix (Dec 19): 0 Devon
                        PASS in 4 chunked runs — model files oversize/
@@ -603,6 +626,11 @@
                                     filter: { field: 'category', values: ['General', 'Important', 'Done'] },
                                     totals: ['amount'], derived: { kind: 'none' } };
                             };
+                            var __expectedKind = function () {
+                                if (/\b(game|arcade|playable)\b/i.test(__orderText) || (/\bscore\b/i.test(__orderText) && /\blives\b/i.test(__orderText))) return 'game';
+                                if (/\b(booking|reservation|reserve|book gear|book a)\b/i.test(__orderText)) return 'booking';
+                                return 'records';
+                            };
                             var __validateSchema = function (raw) {
                                 if (!raw || typeof raw !== 'object' || !Array.isArray(raw.fields)) return null;
                                 var banned = /idirector|getidirector|direct the team|open task board|add a task|assignee|\$14\.99/i;
@@ -631,6 +659,17 @@
                                     names[name] = field; fields.push(field);
                                 }
                                 if (fields.length < 3 || !fields.some(function (f) { return f.required; })) return null;
+                                var kind = ['records', 'game', 'booking'].indexOf(raw.kind) !== -1 ? raw.kind : 'records';
+                                if (kind !== __expectedKind()) return null;
+                                var rp = (raw.kindParams && typeof raw.kindParams === 'object') ? raw.kindParams : {};
+                                var kindParams = {};
+                                if (kind === 'game') {
+                                    kindParams.catchLabel = clean(rp.catchLabel, 30) || 'lanterns';
+                                    kindParams.avoidLabel = clean(rp.avoidLabel, 30) || 'storm orbs';
+                                } else if (kind === 'booking') {
+                                    kindParams.stockLabel = clean(rp.stockLabel, 30) || 'stock';
+                                    kindParams.slotLabel = clean(rp.slotLabel, 30) || 'start time';
+                                }
                                 var filterField = raw.filter && names[String(raw.filter.field || '').toLowerCase()];
                                 var filter = { field: fields[0].name, values: [] };
                                 if (filterField && filterField.type === 'select') filter = { field: filterField.name, values: filterField.options.slice() };
@@ -647,8 +686,10 @@
                                         numerator: String(rd.numerator).toLowerCase(), denominator: String(rd.denominator).toLowerCase() };
                                     if (rd.groupField && names[String(rd.groupField).toLowerCase()]) derived.groupField = String(rd.groupField).toLowerCase();
                                 }
-                                return { appTitle: title, heroSub: hero, entity: entity, entityPlural: plural,
+                                var schemaOut = { appTitle: title, heroSub: hero, entity: entity, entityPlural: plural,
                                     fields: fields, filter: filter, totals: totals, derived: derived };
+                                if (kind !== 'records') { schemaOut.kind = kind; schemaOut.kindParams = kindParams; }
+                                return schemaOut;
                             };
                             var __schema = null, __cfgFrom = 'default', __resumed = false;
                             try {
@@ -657,8 +698,8 @@
                             } catch (__cpErr) {}
                             if (!__schema) {
                                 try {
-                                    var __cfgRaw = await __callBrain('You are Finn, coding seat in iDIRECTOR. Return ONLY a JSON object, no prose, no fences, describing the app in the Director order as a domain schema: {"appTitle":"...","heroSub":"180-420 chars plain English about THIS app only","entity":"Entry","entityPlural":"Entries","fields":[{"name":"vehicle","label":"Vehicle","type":"text|number|date|select","required":true,"minlength":2,"min":0,"options":["Fuel","Maintenance"],"placeholder":"..."}],"filter":{"field":"type","values":["Fuel","Maintenance"]},"totals":["gallons","cost"],"derived":{"kind":"none|ratio|mpg","label":"Miles per gallon","numerator":"odometer","denominator":"gallons","groupField":"vehicle"}}. Rules: 3-8 fields matching the order subject exactly; first field is the record title/name; one select field for filtering when the order implies categories/types/status; totals only numeric field names; derived mpg only for vehicle fuel apps, ratio only when a real division is implied, else none. NEVER mention iDIRECTOR, the team seats, any price, or any website unless the Director order itself asks for them. No invented facts.\nDirector order: ' + __orderText, {
-                                        timeoutMs: 60000, totalTimeoutMs: 120000, maxTokens: 900, reasoningBudget: 128, maxProviders: 3,
+                                    var __cfgRaw = await __callBrain('You are Finn, coding seat in iDIRECTOR. Return ONLY a JSON object, no prose, no fences, describing the app in the Director order as a domain schema: {"appTitle":"...","heroSub":"180-420 chars plain English about THIS app only","entity":"Entry","entityPlural":"Entries","fields":[{"name":"vehicle","label":"Vehicle","type":"text|number|date|select","required":true,"minlength":2,"min":0,"options":["Fuel","Maintenance"],"placeholder":"..."}],"filter":{"field":"type","values":["Fuel","Maintenance"]},"totals":["gallons","cost"],"derived":{"kind":"none|ratio|mpg","label":"Miles per gallon","numerator":"odometer","denominator":"gallons","groupField":"vehicle"}}. Rules: 3-8 fields matching the order subject exactly; first field is the record title/name; one select field for filtering when the order implies categories/types/status; totals only numeric field names; derived mpg only for vehicle fuel apps, ratio only when a real division is implied, else none. Also return "kind":"records|game|booking" and "kindParams":{} — kind game ONLY when the order is a playable game (kindParams catchLabel = what the player catches, avoidLabel = what to avoid; fields = score, lives, level and the other tracked game stats), kind booking ONLY when the order is booking/reservation with stock and accounts (kindParams stockLabel, slotLabel; fields = the booked item, stock, date, start time, quantity, customer, status), otherwise kind records with empty kindParams. A wrong kind is rejected. NEVER mention iDIRECTOR, the team seats, any price, or any website unless the Director order itself asks for them. No invented facts.\nDirector order: ' + __orderText, {
+                                        timeoutMs: 60000, totalTimeoutMs: 120000, maxTokens: 1150, reasoningBudget: 128, maxProviders: 3,
                                         primaryModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
                                         secondaryModel: 'poolside/laguna-xs-2.1',
                                         legCapMs: { nvidia_primary: 60000, nvidia_secondary: 35000, gemini: 60000, own: 30000 },
@@ -724,7 +765,49 @@
                                     return 'Total ' + (f ? f.label : n) + ': 0';
                                 }).join(' · ') : '') +
                                 (__schema.derived.kind !== 'none' ? ' · Average ' + __schema.derived.label + ': add a record to calculate' : '');
-                            var __indexHtml = String(__skel.files['index.html'])
+                            var __kind = __schema.kind || 'records';
+                            var __kindMod = (__kind !== 'records' && __skel.kindModules) ? __skel.kindModules[__kind] : null;
+                            if (__kind !== 'records' && !__kindMod) throw new Error('skeleton kind module missing for ' + __kind);
+                            var __cap = function (v) { v = String(v || ''); return v.charAt(0).toUpperCase() + v.slice(1); };
+                            var __fieldLabels = __schema.fields.map(function (f) { return f.label; }).join(', ');
+                            if (__kind === 'game') {
+                                __bullets = [
+                                    'Move the basket with arrow keys or drag on touch — catch the ' + __schema.kindParams.catchLabel + ' for 10 points each and avoid the ' + __schema.kindParams.avoidLabel + '.',
+                                    'Score, lives, level and caught count update live; every 100 points raises the level and the fall speed.',
+                                    'Your best score saves in this browser and survives refresh, with start, pause and restart controls that really work.'
+                                ].map(function (b) { return '<li>' + __escCfg(b) + '</li>'; }).join('\n');
+                                __cards = [
+                                    ['Play in the browser', 'A layered night scene with glowing ' + __schema.kindParams.catchLabel + ', a tactile basket, and smooth motion that stills for reduced-motion. No download, no account — press Start and play.'],
+                                    ['Score that stays honest', 'Points, lives and level change only by the game rules you can see: catch to score, miss or touch a hazard to lose a life, reach zero lives and the game ends.'],
+                                    ['Best score saved', 'Your best score and settings persist in this browser after refresh. Restart resets score, lives and level to a fresh game any time.']
+                                ].map(function (c, i) { return '<div class="card"><h3>' + __escCfg(c[0]) + '</h3><p>' + __escCfg(c[1]) + '</p>' + (__cardSvgs[i % Math.max(1, __cardSvgs.length)] || '') + '</div>'; }).join('\n');
+                            } else if (__kind === 'booking') {
+                                __bullets = [
+                                    'Create an on-device account, sign in, and see only your own bookings — a wrong password is refused with a clear error.',
+                                    'Book gear for a date and ' + __schema.kindParams.slotLabel + '; ' + __schema.kindParams.stockLabel + ' goes down, over-booking is refused, cancelling gives it back.',
+                                    'Accounts and bookings save in this browser and survive refresh, with loading, empty, error and success states.'
+                                ].map(function (b) { return '<li>' + __escCfg(b) + '</li>'; }).join('\n');
+                                __cards = [
+                                    ['Your bookings, only yours', 'Each account sees and cancels only its own bookings. Sign out and the list hides; sign back in on this device and it returns exactly as saved.'],
+                                    ['Stock that stays honest', __cap(__schema.kindParams.stockLabel) + ' is calculated live from real bookings at each date and ' + __schema.kindParams.slotLabel + ' — never sample numbers. Ask for more than is left and the booking is refused, saving nothing.'],
+                                    ['Saved on this device', 'Accounts live on this device only and the app says so plainly. Passwords are stored hashed, never readable, and nothing is sent to a server.']
+                                ].map(function (c, i) { return '<div class="card"><h3>' + __escCfg(c[0]) + '</h3><p>' + __escCfg(c[1]) + '</p>' + (__cardSvgs[i % Math.max(1, __cardSvgs.length)] || '') + '</div>'; }).join('\n');
+                            }
+                            var __indexRaw = String(__skel.files['index.html']);
+                            if (__kindMod) {
+                                __indexRaw = __indexRaw
+                                    .replace('<li><a href="#order">Add {{ENTITY}}</a></li>', '<li><a href="#offer">' + (__kind === 'game' ? 'Play' : 'Book') + '</a></li>')
+                                    .replace('<a href="#offer" class="btn btn-solid">Open {{ENTITY_PLURAL}}</a>', '<a href="#offer" class="btn btn-solid">' + (__kind === 'game' ? 'Play now' : 'Book now') + '</a>')
+                                    .replace('<a href="#order" class="btn btn-outline">Add {{ENTITY}}</a>', '<a href="#team" class="btn btn-outline">How it works</a>')
+                                    .replace('>Efficiency<', '>' + (__kind === 'game' ? 'Score' : __cap(__schema.kindParams.stockLabel)) + '<')
+                                    .replace('>Monthly cost<', '>' + (__kind === 'game' ? 'Level' : 'Bookings') + '<')
+                                    .replace('>Next service<', '>' + (__kind === 'game' ? 'Best score' : __cap(__schema.kindParams.slotLabel)) + '<')
+                                    .replace(/<section id="offer"[\s\S]*?<section id="team"/, String(__kindMod.panel) + '<section id="team"')
+                                    .replace(/<section id="order"[\s\S]*?<\/section>\n/, '')
+                                    .replace(/<p>\{\{APP_TITLE\}\} — your records are saved only in this browser on this device\.[\s\S]*?<\/p>/,
+                                        '<p>{{APP_TITLE}} — ' + (__kind === 'game' ? 'your best score and settings are saved only in this browser on this device.' : 'accounts and bookings are saved only in this browser on this device; accounts do not work on other devices.') + '</p>');
+                            }
+                            var __indexHtml = __indexRaw
                                 .split('{{APP_TITLE}}').join(__escCfg(__schema.appTitle))
                                 .split('{{HERO_SUB}}').join(__escCfg(__schema.heroSub))
                                 .split('{{ENTITY_PLURAL_LOWER}}').join(__escCfg(__schema.entityPluralLower))
@@ -736,12 +819,20 @@
                                 .split('{{FILTER_BUTTONS}}').join(__filterBtns)
                                 .split('{{TOTALS_TEXT}}').join(__escCfg(__totalsText))
                                 .split('{{CARDS}}').join(__cards)
-                                .split('{{FORM_FIELDS}}').join(__formFields);
-                            var __appJs = String(__skel.files['app.js']).split('/*__SCHEMA__*/null').join(JSON.stringify(__schema));
-                            var __skelFiles = { 'index.html': __indexHtml, 'styles.css': String(__skel.files['styles.css']), 'app.js': __appJs };
+                                .split('{{FORM_FIELDS}}').join(__formFields)
+                                .split('{{FIELD_LABELS}}').join(__escCfg(__fieldLabels))
+                                .split('{{CATCH_LABEL_CAP}}').join(__escCfg(__cap(__schema.kindParams && __schema.kindParams.catchLabel)))
+                                .split('{{CATCH_LABEL}}').join(__escCfg(__schema.kindParams && __schema.kindParams.catchLabel))
+                                .split('{{AVOID_LABEL}}').join(__escCfg(__schema.kindParams && __schema.kindParams.avoidLabel))
+                                .split('{{STOCK_LABEL_CAP}}').join(__escCfg(__cap(__schema.kindParams && __schema.kindParams.stockLabel)))
+                                .split('{{STOCK_LABEL}}').join(__escCfg(__schema.kindParams && __schema.kindParams.stockLabel))
+                                .split('{{SLOT_LABEL_CAP}}').join(__escCfg(__cap(__schema.kindParams && __schema.kindParams.slotLabel)));
+                            var __appJs = String(__kindMod ? __kindMod.js : __skel.files['app.js']).split('/*__SCHEMA__*/null').join(JSON.stringify(__schema));
+                            var __stylesCss = String(__skel.files['styles.css']) + (__kindMod ? String(__kindMod.css || '') : '');
+                            var __skelFiles = { 'index.html': __indexHtml, 'styles.css': __stylesCss, 'app.js': __appJs };
                             task.chunkBuild = { skeleton: __skel.version || 'functional-skeleton', configFrom: __cfgFrom, checkpointResumed: __resumed,
                                 schema: { appTitle: __schema.appTitle, entity: __schema.entity, fields: __schema.fields.map(function (f) { return f.name; }),
-                                    filterField: __schema.filter.field, totals: __schema.totals, derived: __schema.derived.kind },
+                                    filterField: __schema.filter.field, totals: __schema.totals, derived: __schema.derived.kind, kind: __kind },
                                 filesFromSeed: ['index.html', 'styles.css', 'app.js'],
                                 files: ['index.html', 'styles.css', 'app.js'].map(function (path) { return { path: path, chars: __skelFiles[path].length, attempts: 0, shapeErrors: [] }; }),
                                 legReceipts: (__receiptBox.legReceipts || []).slice(), at: new Date().toISOString() };

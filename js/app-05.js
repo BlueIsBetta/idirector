@@ -708,8 +708,8 @@
                 && !/\b(fully functional|functional app|tracker|save|persist|browser|refresh|filter tasks|assign)\b/i.test(t)) return false;
             return /\b(build|create|make|implement|develop|code)\b/i.test(t)
                 && (/\b(fully functional app|functional app|working app|web app|app)\b/i.test(t)
-                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal)\b/i.test(t))
-                && /\b(save|saved|persist|browser|refresh|localStorage|track|assign|filter|status|add|edit|delete|form|login|account|data)\b/i.test(t);
+                    || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal|game|booking|reservation)\b/i.test(t))
+                && /\b(save|saved|persist|browser|refresh|localStorage|track|assign|filter|status|add|edit|delete|form|login|account|data|play|book|score)\b/i.test(t);
         }
         window.opIsFunctionalAppOrder = opIsFunctionalAppOrder;
         function opIsAllSeatOrder(order) {

@@ -583,7 +583,7 @@ check('finn contract: skeleton CTA/filter gradient contrast >= 4.5', () => {
   return true;
 });
 
-/* Release law Quinn P1/P2/P8/P11 (test-mode-16): source guards, fail-closed.
+/* Release law Quinn P1/P2/P8/P11 (test-mode-17): source guards, fail-closed.
    Behaviour proof is the Bruno harness; these stop the exact regressions
    re-entering production source. */
 check('release P1: no invented mounted/visual widths default', () => {
@@ -618,8 +618,8 @@ check('release P11: IDs carry task/review/supersedes lineage', () => {
     if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
   return true;
 });
-check('release fingerprint test-mode-16, licensing OFF', () => {
-  if ((indexHtml || '').indexOf('2026-12-19-test-mode-16') === -1) return 'index fingerprint not test-mode-16';
+check('release fingerprint test-mode-17, licensing OFF', () => {
+  if ((indexHtml || '').indexOf('2026-12-19-test-mode-17') === -1) return 'index fingerprint not test-mode-17';
   if ((indexHtml || '').indexOf('test-mode-15') !== -1) return 'stale test-mode-15 in index';
   if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
   return true;
