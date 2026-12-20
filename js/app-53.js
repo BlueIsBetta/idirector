@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-33).
+/* iDIRECTOR account isolation (msg071, test-mode-34).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -357,14 +357,14 @@
     bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
     if (s && s.sub) {
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(s.email || s.sub) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-33 · your workspace only</span>' +
+        '<span style="color:#94a3b8">test-mode-34 · your workspace only</span>' +
         (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:44px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:44px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px">Restore vaulted areas</button><button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
         '<button id="ida-google" style="min-height:44px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span><span style="color:#94a3b8">By continuing you agree to <a href="/terms.html" style="color:#7dd3fc">Terms</a> and <a href="/privacy.html" style="color:#7dd3fc">Privacy</a>.</span>' +
-        '<span style="color:#94a3b8">test-mode-33 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-34 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
