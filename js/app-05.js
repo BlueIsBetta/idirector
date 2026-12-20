@@ -1194,9 +1194,16 @@
             if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The premium landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
             if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
             var augmented = '';
+            async function intakeRetry(fn, label) { var lastErr = null;
+                for (var attempt = 1; attempt <= 3; attempt++) { try { var out = await fn();
+                    if (out && String(out).trim()) { if (attempt > 1) opLog(label + ' intake retry succeeded on attempt ' + attempt + '/3.'); return out; }
+                    lastErr = new Error(label + ' returned empty'); }
+                  catch (e) { lastErr = e; }
+                  if (attempt < 3) { opLog(label + ' intake attempt ' + attempt + '/3 failed (' + (lastErr && lastErr.message || lastErr) + ') — retrying automatically with the same order.'); await new Promise(function (r) { setTimeout(r, 800 * attempt); }); } }
+                throw lastErr || new Error(label + ' intake failed'); }
             var __asstBox = { legReceipts: [] }; /* internal receipt only — never in briefs/app/preview */
             try {
-                augmented = await brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __asstBox });
+                augmented = await intakeRetry(function () { return brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __asstBox }); }, 'Assistant');
             } catch (e) {
                 opRefuseLoudly(order, 'Assistant augmentation failed: ' + (e && e.message || e) + ' — chain held, nothing dispatched.');
                 opLog('Landing chain held: Assistant failed.'); return;
@@ -1205,7 +1212,7 @@
             window.__lastLandingChain = { order: order, mode: __functionalMode ? 'functional' : 'landing', augmented: String(augmented), seats: [], operator: null, assistant: { attempts: __asstBox.legReceipts.slice(), receipt: __asstBox.receipt || null }, at: Date.now() };
             var __opBox = { legReceipts: [] }, __opAnswer = '';
             try {
-                __opAnswer = await brainGenerate('You are the Operator of iDIRECTOR. Dispatch spec for the five-seat team (Maya spec, Aria design, Leo architecture, Finn build, Devon QA): restate the exact app ordered, the acceptance bar (checker 0, Devon PASS 390/320, APK+ZIP identity), unknowns that must stay unknown, and each seat deliverable. Under 700 characters. Invent no facts, prices, or branding the order does not name.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 800), { seat: 'Operator', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __opBox });
+                __opAnswer = await intakeRetry(function () { return brainGenerate('You are the Operator of iDIRECTOR. Dispatch spec for the five-seat team (Maya spec, Aria design, Leo architecture, Finn build, Devon QA): restate the exact app ordered, the acceptance bar (checker 0, Devon PASS 390/320, APK+ZIP identity), unknowns that must stay unknown, and each seat deliverable. Under 700 characters. Invent no facts, prices, or branding the order does not name.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 800), { seat: 'Operator', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __opBox }); }, 'Operator');
             } catch (e) { __opAnswer = ''; }
             window.__lastLandingChain.operator = { answer: String(__opAnswer || '').slice(0, 2000), attempts: __opBox.legReceipts.slice(), receipt: __opBox.receipt || null };
             if (!__opBox.legReceipts.length || !String(__opAnswer || '').trim()) {
@@ -1233,6 +1240,14 @@
             /* Exact task identity first: title+author matching picked up a
                same-title delivery from another run (off-project merge). */
             function reviewFor(task) { return appState.reviews.find(function (r) { return r.taskId != null && r.taskId === task.id; }) || appState.reviews.find(function (r) { return r.taskId == null && r.title === task.title && r.author === task.assignee; }) || null; }
+            for (var __ri = 0; __ri < created.length; __ri++) { var __rt = created[__ri]; var __rr = reviewFor(__rt);
+                var __errs = __rr ? [].concat(__rr.shapeError ? [__rr.shapeError] : [], __rr.checkErrors || []) : [];
+                if (__errs.length) { opLog(__rt.assignee + ' delivery refused at intake: ' + __errs.join('; ') + ' — retrying same seat with exact errors.');
+                    var __retry = window.iDirector.createDispatch(__rt.title + ' (intake retry)', 'Your delivery was refused at intake with exact errors: ' + __errs.join('; ') + '. Fix exactly those and redeliver.\n\nDirector order (verbatim): ' + order, __rt.assignee, 'Intake retry');
+                    __retry.assignee = __rt.assignee; __retry.planRole = 'landing-seat'; __retry.landingChain = true; __retry.originalOrder = String(order || '');
+                    var __rd = Date.now() + 600000;
+                    while (Date.now() < __rd && (__retry.status === 'queued' || __retry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    created[__ri] = __retry; } }
             var seatOutputs = created.map(function (t) {
                 var r = reviewFor(t);
                 window.__lastLandingChain.seats.push({ seat: t.assignee, status: t.status, reviewStatus: r ? r.status : null });
@@ -1247,27 +1262,43 @@
                 if (!__wsOrder) { __wsOrder = order; __wsRoute = 'plain-words workspace intent'; }
                 if (window.IDirectorWorkspace && window.IDirectorWorkspace.mount) { try { window.IDirectorWorkspace.mount(); } catch (e) {} }
                 if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
-                    var __finnTask = window.iDirector.createDispatch('Finn build: ' + String(order).slice(0, 55), 'You are Finn, build seat. One build only: confirm the exact subject, files and self-contained bundle you will produce via the Execution Workspace tool for this order. No external dependencies, no CDN, no generic substitute. Reply under 500 characters.\n\nDirector order (verbatim): ' + order + '\n\nTeam inputs:\n' + seatOutputs.slice(0, 2400), 'Finn', 'Build the app bundle');
-                    __finnTask.assignee = 'Finn'; __finnTask.planRole = 'landing-seat'; __finnTask.landingChain = true; __finnTask.functionalApp = true; __finnTask.originalOrder = String(order || ''); __finnTask.handoffFrom = 'Operator'; __finnTask.handoffTo = 'Devon';
+                    var __finnTask = window.iDirector.createDispatch('Finn build: ' + String(order).slice(0, 55), 'You are Finn, build seat. Artifact contract: approval requires the exact workspace artifact manifest; prose alone is never approved. First line exactly CONFIRMED if the subject/files are buildable self-contained, else FAIL with reason. Reply under 500 characters.\n\nDirector order (verbatim): ' + order + '\n\nTeam inputs:\n' + seatOutputs.slice(0, 2400), 'Finn', 'Build the app bundle');
+                    __finnTask.assignee = 'Finn'; __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report'; __finnTask.artifactContractAt = Date.now(); __finnTask.planRole = 'landing-seat'; __finnTask.landingChain = true; __finnTask.functionalApp = true; __finnTask.originalOrder = String(order || ''); __finnTask.handoffFrom = 'Operator'; __finnTask.handoffTo = 'Devon';
                     var __fd = Date.now() + 600000;
                     while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
-                    window.__lastLandingChain.seats.push({ seat: 'Finn', status: __finnTask.status, taskId: __finnTask.id });
+                    var __finnReview = reviewFor(__finnTask);
+                    if (__finnReview && __finnReview.status === 'approved') { __finnReview.status = 'pending'; __finnReview.approvalChair = false; __finnReview.artifactGate = 'Finn approval held: no artifact yet — approval requires the exact workspace manifest.'; opLog('Finn prose held pending: approval requires the exact artifact manifest, prose alone is never approved.'); }
+                    __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report';
+                    window.__lastLandingChain.seats.push({ seat: 'Finn', status: __finnTask.status, taskId: __finnTask.id, artifactGate: 'pending-artifact' });
                     var __wsRes = await window.IDirectorWorkspace.build(__wsOrder);
                     if (__wsRes && __wsRes.ok) {
-                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. State PASS or FAIL with reasons: subject fidelity, self-contained files, buyer-clean, 390/320. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                        __finnTask.artifactManifest = __wsRes.manifestDigest; __finnTask.artifactKind = __wsRes.kind;
+                        if (__finnReview && __finnTask.status === 'done' && /^CONFIRMED/m.test(String(__finnReview.content || ''))) { __finnReview.status = 'approved'; __finnReview.artifactAt = Date.now(); __finnReview.artifactFiles = (__wsRes.files || []).map(function(f){return f.path||f.name||String(f);}); __finnReview.artifactManifest = __wsRes.manifestDigest; __finnReview.artifactGate = 'Approved bound to exact artifact manifest ' + __wsRes.manifestDigest; }
+                        try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: 'PENDING', requiredFor: __wsRes.manifestDigest, manifestDigest: __wsRes.manifestDigest })); } catch(e) {} var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + ', files ' + JSON.stringify((__wsRes.files||[]).map(function(f){return f.path||f.name;})) + '. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: subject fidelity, self-contained files, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                         __devonTask.assignee = 'Devon'; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
                         while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
-                        window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonTask.status, taskId: __devonTask.id, manifestDigest: __wsRes.manifestDigest });
+                        var __devonReview = reviewFor(__devonTask);
+                        var __devonText = String(__devonReview ? __devonReview.content || '' : '');
+                        var __devonVerdict = (__devonTask.status === 'done' && /^VERDICT: PASS/m.test(__devonText)) ? 'PASS' : 'FAIL'; window.__devonVerdict = { verdict: __devonVerdict, manifestDigest: __wsRes.manifestDigest, at: Date.now() }; try { localStorage.setItem('idirector-devon-verdict', JSON.stringify(window.__devonVerdict)); } catch(e) {}
+                        window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonTask.status, taskId: __devonTask.id, manifestDigest: __wsRes.manifestDigest, verdict: __devonVerdict });
+                        if (__devonVerdict !== 'PASS') { var __dMsg = 'Built ' + __wsRes.title + ' manifest ' + __wsRes.manifestDigest + ' but Devon QA verdict is ' + __devonVerdict + ' — seal/ZIP not presented ready. Devon: ' + __devonText.slice(0, 400); opLog(__dMsg); opSetReport(__dMsg); if (window.openTestingRoom) window.openTestingRoom(null); return; }
                         var __wsMsg = 'Built ' + __wsRes.title + ' (' + (__wsRes.kind || 'app') + ') in the Execution Workspace via ' + __wsRoute + ' — one build, seats Maya/Aria/Leo/Finn/Devon on this chain. Manifest SHA-256 ' + __wsRes.manifestDigest + '. Test the exact app in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
                         opLog(__wsMsg); opSetReport(__wsMsg);
                         if (window.openTestingRoom) window.openTestingRoom(null);
                         return;
                     }
+                    if (__finnReview) { __finnReview.status = 'denied'; __finnReview.approvalChair = false; __finnReview.artifactGate = 'Denied: workspace build produced no artifact — Finn cannot be approved without an artifact.'; }
+                    var __devonFailTask = window.iDirector.createDispatch('Devon QA (build refused): ' + String(order).slice(0, 55), 'You are Devon, QA seat. The workspace build was refused: ' + ((__wsRes && __wsRes.error) || 'unknown') + '. Judge the refusal only: was it honest, was any substitute built, what exact restatement unblocks it? State FAIL for the build with reasons. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the refused build');
+                    __devonFailTask.assignee = 'Devon'; __devonFailTask.planRole = 'landing-seat'; __devonFailTask.landingChain = true; __devonFailTask.functionalApp = true; __devonFailTask.originalOrder = String(order || ''); __devonFailTask.handoffFrom = 'Finn'; __devonFailTask.handoffTo = 'Director'; __devonFailTask.deliveryKind = 'report';
+                    var __dfd = Date.now() + 600000;
+                    while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    var __devonFailReview = reviewFor(__devonFailTask);
+                    window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonFailTask.status, taskId: __devonFailTask.id, verdict: 'FAIL (build refused)', text: String(__devonFailReview ? __devonFailReview.content || '' : '').slice(0, 400) });
                     var __crudShaped = true; /* functional app orders never fall through to Finn bundle/skeleton */
                     if (__crudShaped) {
                         var __refMsg = 'Build refused honestly: ' + ((__wsRes && __wsRes.error) || 'workspace builder refused') + ' No substitute app was built and no prior approved ZIP was replaced. Restate the fields plainly (for example: build a Fishing Lures tracker with name, color and weight) or sign in and try again.';
-                        opLog(__refMsg); opSetReport(__refMsg); return;
+                        opLog(__refMsg); opSetReport(__refMsg + ' Your order is restored in the order box — edit and retry.'); try { var __oi = document.getElementById('op-director-input') || document.getElementById('surface-director-input'); if (__oi && !__oi.value) __oi.value = order; } catch(e) {} return;
                     }
                 }
             }
