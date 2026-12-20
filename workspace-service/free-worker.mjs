@@ -21,19 +21,33 @@ const KINDS = [
   entities:[{name:'Score',fields:[{name:'player',type:'text'},{name:'score',type:'number'},{name:'length',type:'number'}]}]},
  {kind:'haircut-booking',title:'Haircut Booking',theme:'theme-salon',layout:'fx-layout--appointment',
   test:s=>/\b(haircut|barber|salon|stylist)\b/i.test(s)&&/\b(book|booking|appointment|reserve|schedule)\b/i.test(s)&&/\b(time|slot|date|service|chair)\b/i.test(s),
-  entities:[{name:'Appointment',fields:[{name:'service',type:'text'},{name:'stylist',type:'text'},{name:'date',type:'date'},{name:'time',type:'text'},{name:'status',type:'text'}]}]},
+  entities:[{name:'Appointment',fields:[{name:'client',type:'text'},{name:'service',type:'text'},{name:'stylist',type:'text'},{name:'date',type:'date'},{name:'time',type:'text'},{name:'status',type:'text'}]}]},
  {kind:'recipe-box',title:'Recipe Box',theme:'theme-kitchen',layout:'fx-layout--catalog',
   test:s=>/\b(recipes?|cookbook|recipe box)\b/i.test(s)&&/\b(ingredients?|cook|bake|meal|dish|kitchen|save|collect|organize|search)\b/i.test(s)&&!/\b(inventory|stock|bakery)\b/i.test(s),
   entities:[{name:'Recipe',fields:[{name:'title',type:'text'},{name:'ingredients',type:'text'},{name:'steps',type:'text'},{name:'minutes',type:'number'},{name:'category',type:'text'}]}]},
  {kind:'habit-tracker',title:'Habit Tracker',theme:'theme-crud',layout:'fx-layout--dashboard',
   test:s=>/\bhabits?\b/i.test(s)&&/\b(track|tracker|daily|streak|check[- ]?in|routine|goal)\b/i.test(s),
   entities:[{name:'CheckIn',fields:[{name:'habit',type:'text'},{name:'date',type:'date'},{name:'done',type:'boolean'},{name:'note',type:'text'}]}]},
+ {kind:'pantry-inventory',title:'Pantry Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
+  test:s=>/\bpantry\b/i.test(s)&&/\b(inventory|stock|items?|food|grocer|expir|quantity|track)\b/i.test(s),
+  entities:[{name:'PantryItem',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'expiry',type:'date'},{name:'location',type:'text'}]}]},
  {kind:'bakery-inventory',title:'Bakery Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
   test:s=>/\bbakery\b/i.test(s)&&/\b(inventory|stock|ingredients?|flour|orders?)\b/i.test(s),
   entities:[{name:'Ingredient',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'reorderAt',type:'number'}]}]},
 ];
 export function parseIntent(order){
+ if(typeof order==='string'&&order.trim().startsWith('{')){
+  try{order=JSON.parse(order);}catch(e){return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec JSON invalid: '+e.message};}
+ }
  if(order&&typeof order==='object'){
+  const ALIAS={string:'text',str:'text',integer:'number',int:'number',float:'number',decimal:'number',bool:'boolean',datetime:'date'};
+  if(Array.isArray(order.entities))for(const e of order.entities){
+   if(e&&Array.isArray(e.fields))e.fields=e.fields.map(f=>{
+    if(typeof f==='string')return{name:f.replace(/[^a-zA-Z0-9_]/g,'').replace(/^./,c=>c.toLowerCase()),type:'text'};
+    if(!f)return f;const nm=String(f.name||'').replace(/[^a-zA-Z0-9_]/g,'');
+    return{name:nm.charAt(0).toLowerCase()+nm.slice(1),type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase()};
+   });
+  }
   if(!order.title||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities.'};
   const types=['text','number','date','boolean','email'];
   for(const e of order.entities){
@@ -58,7 +72,7 @@ export function parseIntent(order){
  if(hits.length!==1)return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'Ambiguous: '+hits.map(h=>h.kind).join(', '):'No domain schema matched with full evidence. Refusing template substitution; provide structured spec for custom CRUD.'};
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
- return{ok:true,kind:k.kind,title:m?m[1].trim():k.title,theme:k.theme,layout:k.layout,entities:k.entities};
+ let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities};
 }
 // ---------- helpers ----------
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -66,17 +80,27 @@ const enc=new TextEncoder();
 async function shaHex(data){const b=typeof data==='string'?enc.encode(data):data;const d=await crypto.subtle.digest('SHA-256',b);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
 const bytesToB64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type,x-app-token,x-preview-token','access-control-allow-methods':'GET,POST,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
-// Sandboxed srcdoc preview has opaque origin (Origin: null). Records access is
-// authorized by the short-lived preview token header itself, never cookies, so
-// echoing ACAO:* (no credentials mode) for token-bearing records calls is safe:
-// without a valid token the route still 401s. Owner-bearer routes keep ACAO pinned.
+const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
+// Preview iframe has no credential and makes no network calls (CSP connect-src
+// 'none'); the parent panel calls this Worker. Only the production origin (and
+// loopback test copies) get CORS echo. Opaque origin is never echoed.
 function corsFor(req,extra={}){const o=req.headers.get('origin');
- if(o==='null')return{'access-control-allow-origin':'null',...extra};
  if(o==='https://getidirector.com'||o==='https://www.getidirector.com')return{'access-control-allow-origin':o,...extra};
+ if(o&&/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o))return{'access-control-allow-origin':o,...extra};
  return extra;}
+function originAllowed(req){const o=req.headers.get('origin');if(!o)return true;
+ return o==='https://getidirector.com'||o==='https://www.getidirector.com'||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);}
 function timingSafeEq(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 // ---------- auth: WORKSPACE_TOKEN (server secret) OR Supabase JWT ----------
+const JWKS_CACHE=new Map();
+async function loadJwks(url){
+ const hit=JWKS_CACHE.get(url);
+ if(hit&&hit.exp>Date.now())return hit.data;
+ const r=await fetch(url);if(!r.ok)throw new Error('jwks fetch failed');
+ const data=await r.json();
+ JWKS_CACHE.set(url,{exp:Date.now()+10*60*1000,data});
+ return data;
+}
 async function verifySupabaseJwt(token,env){
  const parts=token.split('.');if(parts.length!==3)return null;
  let header,payload;
@@ -85,8 +109,9 @@ async function verifySupabaseJwt(token,env){
  if(!payload.sub||typeof payload.exp!=='number'||payload.exp<now)return null;
  if(payload.nbf!==undefined&&(typeof payload.nbf!=='number'||payload.nbf>now))return null;
  if(payload.aud!=='authenticated')return null;
- if(env.SUPABASE_URL){if(payload.iss!==env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1')return null;}
- else if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/auth\/v1$/.test(payload.iss||''))return null;
+ if(!env.SUPABASE_URL)return null; // fail closed: no any-project issuer acceptance
+ if(payload.iss!==env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1')return null;
+ if(!header.kid&&header.alg!=='HS256')return null;
  const signed=enc.encode(parts[0]+'.'+parts[1]);const sig=b64uToBytes(parts[2]);
  try{
   if(header.alg==='HS256'&&env.SUPABASE_JWT_SECRET){
@@ -94,9 +119,13 @@ async function verifySupabaseJwt(token,env){
    if(await crypto.subtle.verify('HMAC',key,sig,signed))return{sub:payload.sub,email:payload.email||null,via:'supabase-jwt-hs256'};
    return null;
   }
-  if((header.alg==='RS256'||header.alg==='ES256')&&env.SUPABASE_URL){
-   const jwks=await(await fetch(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/.well-known/jwks.json')).json();
+  if(header.alg==='RS256'||header.alg==='ES256'){
+   const jwks=await loadJwks(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/.well-known/jwks.json');
    const jwk=(jwks.keys||[]).find(k=>k.kid===header.kid);if(!jwk)return null;
+   if(jwk.use&&jwk.use!=='sig')return null;
+   if(jwk.alg&&jwk.alg!==header.alg)return null;
+   if(header.alg==='RS256'&&jwk.kty!=='RSA')return null;
+   if(header.alg==='ES256'&&(jwk.kty!=='EC'||jwk.crv!=='P-256'))return null;
    const alg=header.alg==='RS256'?{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'}:{name:'ECDSA',namedCurve:'P-256'};
    const key=await crypto.subtle.importKey('jwk',jwk,alg,false,['verify']);
    const verifyAlg=header.alg==='RS256'?'RSASSA-PKCS1-v1_5':{name:'ECDSA',hash:'SHA-256'};
@@ -112,24 +141,6 @@ async function principal(req,env){
  if(env.WORKSPACE_TOKEN&&timingSafeEq(token,env.WORKSPACE_TOKEN))return{sub:'workspace-token',via:'workspace-token'};
  if(token.split('.').length===3)return verifySupabaseJwt(token,env);
  return null;
-}
-// Short-lived preview token: HMAC(secret, wsId+'.'+exp) — secret is server-only
-// (WORKSPACE_TOKEN or SUPABASE_JWT_SECRET). No secret configured => no preview
-// token can be minted; preview then requires a bearer header (honest fail).
-async function previewToken(wsId,env,exp){
- // Random grant, sha256 stored in D1: no server secret required, revocable by row delete.
- const raw=crypto.getRandomValues(new Uint8Array(32));
- const tok=exp+'.'+bytesToB64u(raw);
- try{await env.DB.prepare('INSERT INTO preview_grants VALUES(?,?,?)').bind(wsId,await shaHex(tok),exp).run();}
- catch{return null;}
- return tok;
-}
-async function validPreviewToken(wsId,token,env){
- if(!token||!token.includes('.'))return false;
- const exp=Number(token.split('.')[0]);
- if(!exp||exp<Math.floor(Date.now()/1000))return false;
- try{const row=await env.DB.prepare('SELECT exp FROM preview_grants WHERE ws=? AND hash=?').bind(wsId,await shaHex(token)).first();
-  return !!row&&row.exp>=Math.floor(Date.now()/1000);}catch{return false;}
 }
 // ---------- rate limit (D1 fixed window per IP+bucket) ----------
 async function rateLimited(db,ip,bucket,limit){
@@ -659,43 +670,47 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `
-const PT='';
+const CLIENT_COMMON = `/*idirector-client-gen:25*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
-const localAll=()=>{try{return JSON.parse(localStorage.getItem(LSKEY)||'[]');}catch(e){return[];}};
-const localSave=r=>{try{localStorage.setItem(LSKEY,JSON.stringify(r));return true;}catch(e){return false;}};
+// Storage: localStorage only (device storage standalone; bridged storage in preview).
+let memCache=null;
+const storeOK=(()=>{try{localStorage.getItem('__probe');return true;}catch(e){return false;}})();
+const localAll=()=>{if(memCache)return memCache;try{return JSON.parse(localStorage.getItem(LSKEY)||'[]');}catch(e){return[];}};
+const localSave=r=>{if(!storeOK)return false;try{localStorage.setItem(LSKEY,JSON.stringify(r));memCache=r;if(!window.__bridgePreview)window.__flightSeq=(window.__flightSeq||0)+1;return true;}catch(e){return false;}};
+const storageAck=async()=>{if(window.__storageWait)await window.__storageWait();window.__flightSeq=(window.__flightSeq||0)+1;};
 const uid=()=>'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 window.__inflight=0;window.__flightSeq=0;
-async function api(path,opts){if(!API)throw new Error('offline');window.__inflight++;window.__flightSeq++;try{return await apiInner(path,opts);}finally{window.__inflight--;}}
-async function apiInner(path,opts){
- opts=opts||{};opts.cache='no-store';opts.headers=Object.assign({'content-type':'application/json'},PT?{'x-app-token':PT}:{},opts.headers||{});
- const r=await fetch(API+path,opts);const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.error||('HTTP '+r.status));e.status=r.status;throw e;}return d;}
-async function listRecords(){try{const r=(await api('/records')).records;if(!localSave(r))window.__storageWarn=true;return r;}
- catch(e){if(API){const m=document.querySelector('#msg,#status');
-  if(m)m.textContent='Showing on-device copy — records service unreachable.';}
-  return localAll();}}
-async function addRecord(data){try{const d=await api('/records',{method:'POST',body:JSON.stringify({data})});
-  const rec=d.record||Object.assign({_id:uid()},data);const all=localAll();all.push(rec);if(!localSave(all))window.__storageWarn=true;return{record:rec};}
- catch(e){if(e.status)throw e;
-  const rec=Object.assign({_id:uid(),_local:1},data);const all=localAll();all.push(rec);if(!localSave(all))throw new Error('Save failed: device storage unavailable.');window.__localSave=true;return{record:rec,local:true};}}
-async function updateRecord(id,data){try{const d=await api('/records',{method:'PUT',body:JSON.stringify({id,data})});
-  const rec=d.record||Object.assign({_id:id},data);if(!localSave(localAll().map(r=>r._id===id?rec:r)))window.__storageWarn=true;return{record:rec};}
- catch(e){if(e.status)throw e;
-  const rec=Object.assign({_id:id,_local:1},data);if(!localSave(localAll().map(r=>r._id===id?rec:r)))throw new Error('Save failed: device storage unavailable.');window.__localSave=true;return{record:rec,local:true};}}
-async function deleteRecord(id){if(!confirm('Delete this record? This cannot be undone.'))throw new Error('Delete cancelled.');
- try{await api('/records',{method:'DELETE',body:JSON.stringify({id})});}
- catch(e){if(e.status)throw e;}
- if(!localSave(localAll().filter(r=>r._id!==id)))throw new Error('Delete failed: device storage unavailable.');return{ok:true};}
+async function listRecords(){return localAll();}
+async function addRecord(data){const rec=Object.assign({_id:uid(),_local:1},data);const all=localAll().concat(rec);
+  if(!localSave(all))throw new Error('Save failed: storage unavailable.');
+  try{await storageAck();}catch(e){throw new Error('Save failed: '+(e&&e.message||'not saved'));}
+  if(!window.__bridgePreview)window.__localSave=true;return{record:rec,local:!window.__bridgePreview};}
+async function updateRecord(id,data){const rec=Object.assign({_id:id,_local:1},data);
+  if(!localSave(localAll().map(r=>r._id===id?rec:r)))throw new Error('Save failed: storage unavailable.');
+  try{await storageAck();}catch(e){throw new Error('Save failed: '+(e&&e.message||'not saved'));}
+  if(!window.__bridgePreview)window.__localSave=true;return{record:rec,local:!window.__bridgePreview};}
+const confirmAction=(message,label)=>new Promise(resolve=>{const prev=document.querySelector('.fx-confirm-backdrop');if(prev)prev.remove();
+ const bd=document.createElement('div');bd.className='fx-confirm-backdrop';bd.setAttribute('style','position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,10,20,.55)');
+ bd.innerHTML='<div role="alertdialog" aria-modal="true" aria-label="'+esc(message)+'" style="max-width:340px;width:100%;background:var(--fx-surface,#fff);color:var(--fx-card-text,#111);border-radius:18px;padding:20px;box-shadow:0 24px 48px rgba(0,0,0,.35)"><p style="margin:0 0 16px;font-weight:600">'+esc(message)+'</p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" data-cf="cancel" style="flex:1;min-height:44px;border-radius:12px">Cancel</button><button type="button" data-cf="ok" style="flex:1;min-height:44px;border-radius:12px;background:var(--fx-danger,#b42318);color:#fff;border:0;font-weight:700">'+esc(label||'Confirm')+'</button></div></div>';
+ const opener=document.activeElement;const done=v=>{document.removeEventListener('keydown',kd,true);bd.remove();if(opener&&opener.focus)opener.focus();resolve(v);};
+ const kd=e=>{if(e.key==='Escape'){e.preventDefault();done(false);}if(e.key==='Tab'){const bs=[...bd.querySelectorAll('button')];const i=bs.indexOf(document.activeElement);e.preventDefault();bs[(i+(e.shiftKey?-1:1)+bs.length)%bs.length].focus();}};
+ document.addEventListener('keydown',kd,true);
+ bd.addEventListener('click',e=>{if(e.target===bd)done(false);const b=e.target.closest('[data-cf]');if(b)done(b.dataset.cf==='ok');});
+ document.body.appendChild(bd);const c=bd.querySelector('[data-cf=cancel]');if(c)c.focus();});
+async function deleteRecord(id){if(!await confirmAction('Delete this record? This cannot be undone.','Delete'))throw new Error('Delete cancelled.');
+  if(!localSave(localAll().filter(r=>r._id!==id)))throw new Error('Delete failed: storage unavailable.');
+  try{await storageAck();}catch(e){throw new Error('Delete failed: '+(e&&e.message||'not saved'));}
+  return{ok:true};}
 document.addEventListener('submit',e=>{const b=e.target.querySelector('[type=submit]');
  if(b){if(b.disabled){e.preventDefault();e.stopImmediatePropagation();return;}
   b.disabled=true;const msg=document.querySelector('#msg,#status');
-  if(msg)msg.textContent='';
+  if(msg)msg.textContent=window.__bridgePreview?'Saving…':'';
   const seq0=window.__flightSeq;
   const iv=setInterval(()=>{
    if(window.__inflight>0)return;
    if(window.__flightSeq>seq0){clearInterval(iv);b.disabled=false;return;}
-   if(msg&&msg.textContent&&!/Showing on-device/.test(msg.textContent)){
+   if(msg&&msg.textContent&&!/Showing on-device|Saving…/.test(msg.textContent)){
     clearInterval(iv);b.disabled=false;}
   },200);}},true);
 const typing=e=>!!(e.target&&(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable));
@@ -771,7 +786,7 @@ const GEN = {
     try{const id=ev.target.dataset.editing;
      if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add entry');}
      else{const r=await addRecord(b);all.push(r.record);}
-     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
@@ -819,7 +834,7 @@ const GEN = {
    async function end(){if(state==='over')return;state='over';$('#status').textContent='Game over — score '+score+'. Saving…';
     if(!saved){saved=true;try{const sv=await addRecord({player:$('#player').value.slice(0,40)||'Player',score,level});
      $('#status').textContent='Game over — score '+score+(sv.local?' saved on this device.':' saved.')+' Press Restart.';}
-     catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+e.message;}}
+     catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+String(e.message).replace(/^Save failed: /,'');}}
     await loadScores();}
    async function loadScores(){try{const s=(await listRecords()).sort((a,b)=>b.score-a.score).slice(0,10);
     $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (level '+esc(r.level)+') '+rowBtns(r,false,true)+'</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
@@ -828,7 +843,7 @@ const GEN = {
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();}
     if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
-   $('#start').onclick=()=>{if(state==='over')reset();state='playing';last=performance.now();requestAnimationFrame(step);};
+   $('#start').onclick=()=>{if(state==='over')reset();state='playing';$('#status').textContent='Playing — catch the gold lanterns, dodge the purple storm orbs.';last=performance.now();requestAnimationFrame(step);};
    $('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#status').textContent='Paused — press Start to resume.';}};
    $('#restart').onclick=reset;
    c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();catcher=(e.clientX-r.left)/r.width*640;draw();});
@@ -868,7 +883,7 @@ const GEN = {
    async function end(){if(state==='over')return;state='over';clearInterval(timer);
     if(!saved){saved=true;try{const sv=await addRecord({player:$('#player').value.slice(0,40)||'Player',score,length:snake.length});
      $('#status').textContent='Game over — score '+score+(sv.local?' saved on this device.':' saved.')+' Press Restart.';}
-     catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+e.message;}}
+     catch(e){saved=false;$('#status').textContent='Game over — score '+score+'. Save failed: '+String(e.message).replace(/^Save failed: /,'');}}
     await loadScores();}
    async function loadScores(){try{const s=(await listRecords()).sort((a,b)=>b.score-a.score).slice(0,10);
     $('#scores').innerHTML=s.length?s.map(r=>'<p>'+esc(r.player)+' — <strong>'+esc(r.score)+'</strong> (length '+esc(r.length)+') '+rowBtns(r,false,true)+'</p>').join(''):'<p class="fx-muted">No scores yet.</p>';
@@ -916,18 +931,19 @@ const GEN = {
      if(taken+b.quantity>STOCK[b.gear]){$('#msg').textContent='Only '+(STOCK[b.gear]-taken)+' left that day.';window.__storageWarn=false;all=fresh;render();return;}
      if(id){const r=await updateRecord(id,b);all=fresh.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Reserve');}
      else{const r=await addRecord(b);all=fresh.concat(r.record);}
-     render();await load();$('#msg').textContent=window.__localSave?'Booked on this device — records service unreachable.':'Booked.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
+     render();await load();$('#msg').textContent=window.__localSave?'Booked on this device.':'Booked.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
     if(btn.dataset.act==='cancel'){let r;try{r=await updateRecord(rec._id,Object.assign({},rec,{status:'cancelled'}));}catch(err){$('#msg').textContent=err.message;return;}
-     all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device — records service unreachable.':'Cancelled — stock freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
+     all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device.':'Cancelled — stock freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
    document.querySelector('[name=date]').value=localDay(new Date(Date.now()+864e5));load();`,
  }),
  'haircut-booking': intent => ({
   sub:'Pick a service, stylist, date and time slot. A taken slot is refused — never double-booked.',
   body:`<form id="f" class="fx-card"><h2>Book appointment</h2>
+   <label>Client name<input name="client" required placeholder="Your name" maxlength="60"></label>
    <label>Service<select name="service"><option>Cut</option><option>Cut + beard</option><option>Color</option></select></label>
    <label>Stylist<select name="stylist"><option>Sam</option><option>Jo</option><option>Rae</option></select></label>
    <label>Date<input name="date" type="date" required></label>
@@ -935,23 +951,24 @@ const GEN = {
    <button class="fx-btn" type="submit">Book</button><p id="msg" role="status"></p></form>
    <div class="fx-card"><h2>Appointments</h2><div id="rows">Loading…</div></div>`,
   js:`const $=s=>document.querySelector(s);let all=[];
-   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
+   function render(){$('#rows').innerHTML=all.length?all.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.client||'Walk-in')+' - '+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
      :'<p class="fx-muted">No appointments yet.</p>';}
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-    b.status='booked';
+    b.status='booked';b.client=String(b.client||'').trim();
+    if(!b.client||b.client.length>60){$('#msg').textContent='Client name is required (max 60).';return;}
     if(b.date<localDay()){$('#msg').textContent='Pick a date that is not in the past.';return;}
     try{const id=ev.target.dataset.editing;const fresh=await listRecords();
      const clash=fresh.some(r=>r._id!==id&&String(r.stylist).toLowerCase()===String(b.stylist).toLowerCase()&&r.date===b.date&&r.time===b.time&&r.status==='booked');
      if(clash){$('#msg').textContent='That slot is taken.';window.__storageWarn=false;all=fresh;render();return;}
      if(id){const r=await updateRecord(id,b);all=fresh.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Book');}
      else{const r=await addRecord(b);all=fresh.concat(r.record);}
-     render();await load();$('#msg').textContent=window.__localSave?'Booked on this device — records service unreachable.':'Booked.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
+     render();await load();$('#msg').textContent=window.__localSave?'Booked on this device.':'Booked.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
     if(btn.dataset.act==='cancel'){let r;try{r=await updateRecord(rec._id,Object.assign({},rec,{status:'cancelled'}));}catch(err){$('#msg').textContent=err.message;return;}
-     all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device — records service unreachable.':'Cancelled — slot freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
+     all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device.':'Cancelled — slot freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
    document.querySelector('[name=date]').value=localDay(new Date(Date.now()+864e5));load();`,
  }),
@@ -974,7 +991,7 @@ const GEN = {
     try{const id=ev.target.dataset.editing;
      if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
      else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
-     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
@@ -1009,7 +1026,7 @@ const GEN = {
     try{const id=ev.target.dataset.editing;
      if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Save recipe');}
      else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
-     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+     render();await load();$('#msg').textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
@@ -1056,7 +1073,7 @@ const GEN = {
      if(id){const r=await updateRecord(id,b);all=fresh.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Mark done today');
       document.querySelector('[name=date]').value=localDay();}
      else{const r=await addRecord(b);all=fresh.concat(r.record);ev.target.reset();document.querySelector('[name=date]').value=localDay();}
-     render();await load();$('#msg').textContent=window.__localSave?'Checked in on this device — records service unreachable.':'Checked in. Streak updated.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
+     render();await load();$('#msg').textContent=window.__localSave?'Checked in on this device.':'Checked in. Streak updated.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;await load();window.__storageWarn=false;}});
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
@@ -1083,7 +1100,7 @@ const GEN = {
      try{const id=ev.target.dataset.editing;
       if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
       else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
-      render();await load();$('#msg').textContent=window.__localSave?'Saved on this device — records service unreachable.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
+      render();await load();$('#msg').textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
     document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
      const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
      if(btn.dataset.act==='edit')fillForm($('#f'),rec);
@@ -1185,7 +1202,7 @@ export async function generateFiles(intent,wsId){
    +'\n.fx-rowbtns{display:inline-flex;gap:6px;margin-left:8px;flex-wrap:wrap}.fx-mini{min-height:44px;min-width:44px;padding:6px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.75);font:inherit;font-size:13px;cursor:pointer}.fx-mini--danger{color:#b42318}'
    +'\n.fx-layout--catalog .fx-wrap{max-width:760px}.fx-layout--appointment .fx-wrap{max-width:520px}.fx-layout--stage canvas{width:100%;height:auto}.fx-layout--dashboard .fx-wrap{max-width:760px}button,input,select,textarea{min-height:44px}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:12px}\n'
    +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])+'\n'},
-  {path:'app.js',content:'const API=\'\';\n'+CLIENT_COMMON+g.js+'\n'},
+  {path:'app.js',content:CLIENT_COMMON+g.js+'\n'},
   {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. When hosted with its records service connected, the same screens save to your database instead.\n\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
  ];
  // Seal identity inside the ZIP: manifest.json lists the payload files (itself
@@ -1200,6 +1217,109 @@ export async function generateFiles(intent,wsId){
   files:payload.entries},null,2)+'\n'});
  return files;
 }
+
+// ---------- preview bridge domain validation (phase 1) ----------
+// preview_records is canonical for preview data. A bridge set of the app's
+// records key is validated as a whole array against the workspace kind before
+// any byte is written; invalid sets are rejected with kv unchanged.
+const BRIDGE_MAX_KEYS=256, BRIDGE_MAX_TOTAL_BYTES=262144, BRIDGE_MAX_VALUE_BYTES=49152;
+const byteLen=s=>enc.encode(s).length;
+function validDateStr(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;}
+function validatePreviewRecords(row,arr){
+ if(!Array.isArray(arr))return 'records value must be a JSON array';
+ if(arr.length>1000)return 'records array exceeds 1000';
+ const ids=new Set();
+ for(const rec of arr){
+  if(!rec||typeof rec!=='object'||Array.isArray(rec))return 'each record must be an object';
+  if(typeof rec._id!=='string'||!rec._id||rec._id.length>128)return 'each record needs a string _id';
+  if(ids.has(rec._id))return 'duplicate record _id '+rec._id;
+  ids.add(rec._id);
+  if(byteLen(JSON.stringify(rec))>16384)return 'record exceeds 16384 bytes';
+  if(rec.quantity!==undefined&&(!Number.isFinite(Number(rec.quantity))||Number(rec.quantity)<0||Number(rec.quantity)>1000))
+   return 'quantity out of range';
+ }
+ const yesterday=new Date(Date.now()-864e5).toISOString().slice(0,10);
+ const kind=row.kind;
+ if(kind==='garage-ledger'){
+  const maxByVehicle=new Map();
+  for(const r of arr){
+   if(!String(r.vehicle||'').trim()||!validDateStr(r.date)||!String(r.type||'').trim()||
+      !(Number(r.odometer)>=0)||!(Number(r.gallons)>=0)||!(Number(r.cost)>=0)||
+      (r.type==='fuel'&&!(Number(r.gallons)>0)))
+    return 'vehicle, date, type, odometer, gallons and cost must be valid (fuel needs gallons above 0)';
+   const v=String(r.vehicle).trim().toLowerCase();
+   if(Number(r.odometer)<(maxByVehicle.get(v)||0))return 'odometer regression for '+r.vehicle;
+   maxByVehicle.set(v,Number(r.odometer));
+  }
+ }else if(kind==='lantern-catch'){
+  for(const r of arr)if(!String(r.player||'').trim()||String(r.player).length>60||!(Number(r.score)>=0)||!Number.isInteger(Number(r.level))||Number(r.level)<1)
+   return 'player, score and level must be valid';
+ }else if(kind==='snake-game'){
+  for(const r of arr)if(!String(r.player||'').trim()||String(r.player).length>60||!(Number(r.score)>=0)||!Number.isInteger(Number(r.length))||Number(r.length)<1)
+   return 'player, score and length must be valid';
+ }else if(kind==='trailhead-booking'){
+  const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
+  const taken=new Map();
+  for(const r of arr){
+   const status=r.status||'booked';
+   if(!(r.gear in STOCK)||!validDateStr(r.date)||!Number.isInteger(Number(r.quantity))||Number(r.quantity)<1||!['booked','cancelled'].includes(status))
+    return 'gear, date, whole quantity>=1 and status booked/cancelled required';
+   if(status==='booked'){
+    if(r.date<yesterday)return 'booked date is in the past';
+    const k=r.gear+'|'+r.date;const n=(taken.get(k)||0)+Number(r.quantity);
+    if(n>STOCK[r.gear])return 'insufficient stock that day for '+r.gear;
+    taken.set(k,n);
+   }
+  }
+ }else if(kind==='haircut-booking'){
+  const slots=new Set();
+  for(const r of arr){
+   const status=r.status||'booked';
+   if(!String(r.client||'').trim()||String(r.client).trim().length>60||
+      !['Cut','Cut + beard','Color'].includes(r.service)||!['Sam','Jo','Rae'].includes(r.stylist)||
+      !['09:00','10:00','11:00','13:00','14:00','15:00'].includes(r.time)||!validDateStr(r.date)||
+      !['booked','cancelled'].includes(status))
+    return 'client (max 60), known service/stylist/time, real date and status required';
+   if(status==='booked'){
+    if(r.date<yesterday)return 'booked date is in the past';
+    const k=String(r.stylist).toLowerCase()+'|'+r.date+'|'+r.time;
+    if(slots.has(k))return 'slot taken';
+    slots.add(k);
+   }
+  }
+ }else if(kind==='recipe-box'){
+  for(const r of arr)if(!String(r.title||'').trim()||!String(r.ingredients||'').trim()||!String(r.steps||'').trim()||
+      !Number.isInteger(Number(r.minutes))||Number(r.minutes)<1||Number(r.minutes)>1440)
+   return 'title, ingredients, steps and whole minutes 1-1440 required';
+ }else if(kind==='habit-tracker'){
+  const seen=new Set();
+  for(const r of arr){
+   if(!String(r.habit||'').trim()||!validDateStr(r.date)||Date.parse(r.date)>Date.now()+86400000)
+    return 'habit and a real, non-future date required';
+   const k=String(r.habit).trim().toLowerCase()+'|'+r.date;
+   if(seen.has(k))return 'already checked in that day';
+   seen.add(k);
+  }
+ }else if(kind==='bakery-inventory'){
+  for(const r of arr)if(!String(r.name||'').trim()||!(Number(r.quantity)>=0)||!String(r.unit||'').trim()||!(Number(r.reorderAt)>=0))
+   return 'name, quantity, unit and reorderAt must be valid';
+ }else{ // generic-crud: validate against the stored entity schema
+  let entities=[];try{entities=JSON.parse(row.entities||'[]');}catch{}
+  const fields=(entities[0]&&entities[0].fields)||[];
+  for(const r of arr){
+   for(const f of fields){
+    const v=r[f.name];
+    if(v===undefined||v===null||v==='')continue;
+    if(f.type==='number'&&!Number.isFinite(Number(v)))return f.name+' must be a number';
+    if(f.type==='boolean'&&!(typeof v==='boolean'||v==='true'||v==='false'))return f.name+' must be boolean';
+    if(f.type==='date'&&!validDateStr(String(v)))return f.name+' must be a real date';
+    if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v)))return f.name+' must be an email';
+    if(f.type==='text'&&typeof v==='object')return f.name+' must be text';
+   }
+  }
+ }
+ return null;
+}
 // ---------- schema + routes ----------
 let INDEX_STATUS='unknown';
 async function ensureSchema(db){
@@ -1210,11 +1330,16 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS logs(ws TEXT,at INTEGER,line TEXT)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,ws TEXT,data TEXT,created INTEGER)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS rate(ip TEXT,bucket TEXT,win INTEGER,count INTEGER,PRIMARY KEY(ip,bucket,win))`),
-  db.prepare(`CREATE TABLE IF NOT EXISTS preview_grants(ws TEXT,hash TEXT,exp INTEGER,PRIMARY KEY(ws,hash))`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS preview_kv(ws TEXT,k TEXT,v TEXT,updated INTEGER,PRIMARY KEY(ws,k))`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS preview_records(ws TEXT,id TEXT,data TEXT,created INTEGER,PRIMARY KEY(ws,id))`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS bridge_idempotency(ws TEXT,idem TEXT,response TEXT,created INTEGER,request_hash TEXT,exp INTEGER,PRIMARY KEY(ws,idem))`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
  for(const col of ['manifest_json TEXT','owner TEXT']){
   try{await db.prepare('ALTER TABLE workspaces ADD COLUMN '+col).run();}catch{}
+ }
+ for(const col of ['request_hash TEXT','exp INTEGER']){
+  try{await db.prepare('ALTER TABLE bridge_idempotency ADD COLUMN '+col).run();}catch{}
  }
  for(const idx of [
   "CREATE UNIQUE INDEX IF NOT EXISTS records_slot_unique ON records(ws,lower(json_extract(data,'$.stylist')),json_extract(data,'$.date'),json_extract(data,'$.time')) WHERE json_extract(data,'$.status')='booked' AND json_extract(data,'$.stylist') IS NOT NULL",
@@ -1227,11 +1352,11 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-20',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-25',clientGen:25,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,
-  supabaseJwtConfigured:!!(env.SUPABASE_JWT_SECRET||env.SUPABASE_URL),
+  supabaseJwtConfigured:!!env.SUPABASE_URL,previewRecordsCanonical:true,
   panelConnectedCriteria:'endpoint reachable + authed principal (workspace token or Supabase JWT); Supabase shown configured only when SUPABASE_URL is set'});}
  if(!env.DB)return json({ok:false,error:'D1_NOT_BOUND'},503);
  await ensureSchema(env.DB);
@@ -1261,11 +1386,8 @@ export default{async fetch(req,env){
   }
   await env.DB.prepare('INSERT INTO versions VALUES(?,?,?,?)').bind(id,1,manifest.digest,Date.now()).run();
   await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'intent->schema->generate stored files kind='+intent.kind+' owner='+me.via).run();
-  const exp=Math.floor(Date.now()/1000)+900;
-  const pt=await previewToken(id,env,exp);
   return json({ok:true,workspace:{id,kind:intent.kind,title:intent.title,entities:intent.entities},
-   manifestDigest:manifest.digest,manifest:manifest.entries,state:'draft',
-   preview:'/preview/'+id+'/'+(pt?'?pt='+pt:''),previewTokenMinted:!!pt,
+   manifestDigest:manifest.digest,manifest:manifest.entries,state:'draft',bridge:'messagechannel-v1',
    files:manifest.entries.map(e=>e.path)});
  }
  // Stored-bytes preview: serves exactly the files table bytes. previewed = packaged.
@@ -1273,15 +1395,12 @@ export default{async fetch(req,env){
   const id=m[1];const rel=(m[2]||'index.html').replace(/^\/+/,'')||'index.html';
   const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
   if(!row)return new Response('not found',{status:404});
-  const cookie=(req.headers.get('cookie')||'').match(new RegExp('idirector_preview_'+id+'=([^;]+)'));
-  const pt=url.searchParams.get('pt')||(req.headers.get('x-app-token')||req.headers.get('x-preview-token'))||(cookie&&decodeURIComponent(cookie[1]));
   if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});
   const isOwnerPrev=me&&(me.sub===row.owner||me.via==='workspace-token');
-  const allowed=isOwnerPrev||await validPreviewToken(id,pt,env);
-  if(allowed&&!isOwnerPrev&&!['index.html','styles.css','app.js'].includes(rel))
-   return json({ok:false,error:'PREVIEW_SCOPE',detail:'Preview grant covers web files only.'},403);
-  if(!allowed)return json({ok:false,error:'PREVIEW_AUTH_REQUIRED',detail:'Owner bearer (token/Supabase JWT) or short-lived preview token required.'},401);
+  const allowed=isOwnerPrev;
+  if(!allowed)return json({ok:false,error:'PREVIEW_AUTH_REQUIRED',detail:'Owner bearer (token/Supabase JWT) required. Preview runs in Testing Room via MessageChannel bridge; no token is placed in preview.'},401);
   if(row.state==='rejected')return new Response('rejected release is not previewable',{status:403});
+  if(rel==='index.html')return json({ok:false,error:'BRIDGE_REQUIRED',detail:'Open this app in the Testing Room preview (MessageChannel storage bridge). Direct preview would fall back to device storage.'},409);
   const f=await env.DB.prepare('SELECT content,sha FROM files WHERE ws=? AND path=?').bind(id,rel).first();
   if(!f)return new Response('not found',{status:404});
   const manifestEntry=(JSON.parse(row.manifest_json||'[]')).find(e=>e.path===rel);
@@ -1292,40 +1411,37 @@ export default{async fetch(req,env){
    'x-content-sha256':f.sha,'x-manifest-digest':row.manifest,'x-content-type-options':'nosniff','x-robots-tag':'noindex',
    'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors https://getidirector.com",
    'cache-control':'no-store'};
-  if(pt&&await validPreviewToken(id,pt,env))headers['set-cookie']='idirector_preview_'+id+'='+encodeURIComponent(pt)+'; Path=/preview/'+id+'/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=900';
   return new Response(f.content,{headers});
  }
- if(m=url.pathname.match(/^\/api\/workspaces\/([\w-]+)\/(records|logs|seal|approve|reject|deliver|manifest|preview-token|files)$/)){
+ if(m=url.pathname.match(/^\/api\/workspaces\/([\w-]+)\/(records|logs|seal|approve|reject|deliver|manifest|preview-token|files|bootstrap|bridge)$/)){
   const[,id,action]=m;
   const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
-  if(!row)return json({ok:false,error:'not found'},404);
-  const pt=url.searchParams.get('pt')||(req.headers.get('x-app-token')||req.headers.get('x-preview-token'));
+  if(!row)return json({ok:false,error:'not found'},404,corsFor(req));
   const isOwner=me&&(me.sub===row.owner||me.via==='workspace-token');
-  const viaPreview=await validPreviewToken(id,pt,env);
   if(action==='records'){
-   if(row.state==='rejected')return json({ok:false,error:'rejected release'},403);
-   if(!isOwner&&!viaPreview)return json({ok:false,error:'RECORDS_AUTH_REQUIRED',detail:'Owner bearer or preview token required; records are never public.'},401,corsFor(req));
+   if(row.state==='rejected')return json({ok:false,error:'rejected release'},403,corsFor(req));
+   if(!isOwner)return json({ok:false,error:'RECORDS_AUTH_REQUIRED',detail:'Owner bearer required; records are never public.'},401,corsFor(req));
    if(req.method==='GET'){const r=await env.DB.prepare('SELECT id,data FROM records WHERE ws=? ORDER BY created').bind(id).all();
     return json({records:r.results.map(x=>Object.assign({_id:x.id},JSON.parse(x.data)))},200,{...corsFor(req),'cache-control':'no-store'});}
    if(req.method==='POST'){
-    if(await rateLimited(env.DB,ip,'records',120))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
+    if(await rateLimited(env.DB,ip,'records',120))return json({ok:false,error:'RATE_LIMITED'},429,{...corsFor(req),'retry-after':'60'});
     const rawRec=await req.text();if(rawRec.length>16384)return json({ok:false,error:'record too large'},413,corsFor(req));
     let b;try{b=JSON.parse(rawRec);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
     if(!b.data||typeof b.data!=='object'||Array.isArray(b.data))return json({ok:false,error:'data object required'},422,corsFor(req));
     if(b.data.quantity!==undefined&&(!Number.isFinite(Number(b.data.quantity))||Number(b.data.quantity)<0||Number(b.data.quantity)>1000))
-     return json({ok:false,error:'quantity out of range'},422);
+     return json({ok:false,error:'quantity out of range'},422,corsFor(req));
     if(row.kind==='trailhead-booking'){
      if(!b.data.gear||!/^\d{4}-\d{2}-\d{2}$/.test(String(b.data.date||''))||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date||!Number.isInteger(Number(b.data.quantity))||Number(b.data.quantity)<1)return json({ok:false,error:'gear, date and whole quantity>=1 required'},422,corsFor(req));
      if(b.data.date<new Date(Date.now()-864e5).toISOString().slice(0,10))return json({ok:false,error:'date is in the past'},422,corsFor(req));
      if(!b.data.status)b.data.status='booked';
      const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
-     if(!(b.data.gear in STOCK))return json({ok:false,error:'unknown gear'},422);
+     if(!(b.data.gear in STOCK))return json({ok:false,error:'unknown gear'},422,corsFor(req));
      const ex=await env.DB.prepare('SELECT data FROM records WHERE ws=?').bind(id).all();
      const taken=ex.results.map(x=>JSON.parse(x.data)).filter(r=>r.gear===b.data.gear&&r.date===b.data.date&&r.status==='booked').reduce((n,r)=>n+Number(r.quantity||0),0);
-     if(taken+Number(b.data.quantity||0)>STOCK[b.data.gear])return json({ok:false,error:'insufficient stock that day'},409);
+     if(taken+Number(b.data.quantity||0)>STOCK[b.data.gear])return json({ok:false,error:'insufficient stock that day'},409,corsFor(req));
     }
     if(row.kind==='haircut-booking'){
-     if(!b.data.stylist||!b.data.date||!b.data.time||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date)return json({ok:false,error:'stylist, a real date and time required'},422,corsFor(req));
+     if(!String(b.data.client||'').trim()||String(b.data.client).trim().length>60||!b.data.stylist||!b.data.date||!b.data.time||isNaN(Date.parse(b.data.date))||new Date(b.data.date).toISOString().slice(0,10)!==b.data.date)return json({ok:false,error:'client name (max 60), stylist, a real date and time required'},422,corsFor(req));
      if(String(b.data.date)<new Date(Date.now()-864e5).toISOString().slice(0,10))return json({ok:false,error:'date is in the past'},422,corsFor(req));
      if(!['Cut','Cut + beard','Color'].includes(b.data.service)||!['Sam','Jo','Rae'].includes(b.data.stylist)||!['09:00','10:00','11:00','13:00','14:00','15:00'].includes(b.data.time))
       return json({ok:false,error:'unknown service, stylist or time'},422,corsFor(req));
@@ -1402,7 +1518,7 @@ export default{async fetch(req,env){
      if(Number(data.odometer)<maxOdo)return json({ok:false,error:'odometer regression: below existing '+maxOdo+' for that vehicle'},422,corsFor(req));
     }
     if(row.kind==='haircut-booking'&&
-     (!['Cut','Cut + beard','Color'].includes(data.service)||!['Sam','Jo','Rae'].includes(data.stylist)||!['09:00','10:00','11:00','13:00','14:00','15:00'].includes(data.time)||!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date||''))||isNaN(Date.parse(data.date))||new Date(data.date).toISOString().slice(0,10)!==data.date||(data.status==='booked'&&String(data.date)<new Date(Date.now()-864e5).toISOString().slice(0,10))))
+     (!String(data.client||'').trim()||String(data.client).trim().length>60||!['Cut','Cut + beard','Color'].includes(data.service)||!['Sam','Jo','Rae'].includes(data.stylist)||!['09:00','10:00','11:00','13:00','14:00','15:00'].includes(data.time)||!/^\d{4}-\d{2}-\d{2}$/.test(String(data.date||''))||isNaN(Date.parse(data.date))||new Date(data.date).toISOString().slice(0,10)!==data.date||(data.status==='booked'&&String(data.date)<new Date(Date.now()-864e5).toISOString().slice(0,10))))
      return json({ok:false,error:'unknown service, stylist, time or past date'},422,corsFor(req));
     if(row.kind==='trailhead-booking'){
      const STOCK2={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
@@ -1435,14 +1551,13 @@ export default{async fetch(req,env){
   }
   if(action==='files'){
    if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET',...corsFor(req)});
-   if(!isOwner)return json({ok:false,error:'FILES_AUTH_REQUIRED',detail:'Stored files (incl. README/SQL) are owner-only; preview token cannot read them.'},401,corsFor(req));
+   if(!isOwner)return json({ok:false,error:'FILES_AUTH_REQUIRED',detail:'Stored files (incl. README/SQL) are owner-only.'},401,corsFor(req));
    if(row.state==='rejected')return json({ok:false,error:'rejected release'},403,corsFor(req));
    const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=?').bind(id).all();
    const manifest=await manifestOf(f.results);
    if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT'},409,corsFor(req));
-   const exp=Math.floor(Date.now()/1000)+900;const tok=await previewToken(id,env,exp);
    return json({ok:true,state:row.state,manifestDigest:row.manifest,manifest:manifest.entries,
-    files:f.results,previewToken:tok,previewExpiresAt:tok?exp:null},200,corsFor(req));
+    files:f.results,bridge:'messagechannel-v1',clientGen:(()=>{const a=f.results.find(x=>x.path==='app.js');const m=a&&a.content.match(/idirector-client-gen:(\d+)/);return m?Number(m[1]):0;})()},200,corsFor(req));
   }
   if(!isOwner)return json({ok:false,error:'OWNER_AUTH_REQUIRED',detail:'Bearer WORKSPACE_TOKEN or owning Supabase JWT required.'},401);
   if(['seal','approve','reject','preview-token'].includes(action)&&req.method!=='POST')
@@ -1451,10 +1566,97 @@ export default{async fetch(req,env){
    return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});
   if(action==='logs'){const r=await env.DB.prepare('SELECT at,line FROM logs WHERE ws=? ORDER BY at').bind(id).all();return json({logs:r.results});}
   if(action==='manifest')return json({ok:true,state:row.state,manifestDigest:row.manifest,manifest:JSON.parse(row.manifest_json||'[]')});
-  if(action==='preview-token'){if(row.state==='rejected')return json({ok:false,error:'rejected release'},403);
-   const exp=Math.floor(Date.now()/1000)+900;const tok=await previewToken(id,env,exp);
-   if(!tok)return json({ok:false,error:'NO_SERVER_SECRET',detail:'Preview grant storage unavailable.'},503);
-   return json({ok:true,preview:'/preview/'+id+'/?pt='+tok,expiresAt:exp});
+  if(action==='preview-token')return json({ok:false,error:'BRIDGE_REQUIRED',detail:'Preview tokens are retired. Testing Room preview uses the MessageChannel storage bridge; parent holds the JWT.'},410);
+  if(action==='bootstrap'||action==='bridge'){
+   // Bridge surface: parent panel only, owning Supabase JWT verified via JWKS.
+   // No workspace token, no token in preview, no Origin:null.
+   if(!originAllowed(req))return json({ok:false,error:'ORIGIN_NOT_ALLOWED'},403,corsFor(req));
+   if(!me||me.via!=='supabase-jwt-jwks'||me.sub!==row.owner)
+    return json({ok:false,error:'BRIDGE_AUTH_REQUIRED',detail:'Owning Supabase JWT (JWKS-verified) required; parent panel holds the session.'},401,corsFor(req));
+   if(row.state==='rejected')return json({ok:false,error:'rejected release'},403,corsFor(req));
+  }
+  if(action==='bootstrap'){
+   if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET',...corsFor(req)});
+   const kvRows=await env.DB.prepare('SELECT k,v FROM preview_kv WHERE ws=?').bind(id).all();
+   const kv=Object.create(null);let total=0;
+   for(const r of kvRows.results){kv[r.k]=r.v;total+=byteLen(r.k)+byteLen(r.v);}
+   if(kvRows.results.length>BRIDGE_MAX_KEYS||total>BRIDGE_MAX_TOTAL_BYTES)
+    return json({ok:false,error:'BRIDGE_SNAPSHOT_TOO_LARGE',detail:'Preview snapshot exceeds phase-1 caps; refusing to inject an oversized snapshot.'},413,corsFor(req));
+   const recRows=await env.DB.prepare('SELECT id,data FROM preview_records WHERE ws=? ORDER BY created').bind(id).all();
+   let records=recRows.results.map(x=>Object.assign({_id:x.id},JSON.parse(x.data)));
+   const recordsKey='app-records:'+row.title;
+   if(!(recordsKey in kv)){
+    // Legacy seed: pre-bridge owner records appear once, only until the first
+    // bridge write (idempotency row) makes preview_records canonical.
+    const bridged=await env.DB.prepare('SELECT idem FROM bridge_idempotency WHERE ws=? LIMIT 1').bind(id).first();
+    if(!bridged){
+     const legacy=await env.DB.prepare('SELECT id,data FROM records WHERE ws=? ORDER BY created').bind(id).all();
+     if(legacy.results.length){
+      records=legacy.results.map(x=>Object.assign({_id:x.id},JSON.parse(x.data)));
+      kv[recordsKey]=JSON.stringify(records);
+     }
+    }
+   }
+   return json({ok:true,manifestDigest:row.manifest,kv,records},200,{...corsFor(req),'cache-control':'no-store'});
+  }
+  if(action==='bridge'){
+   if(req.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'POST',...corsFor(req)});
+   if(await rateLimited(env.DB,ip,'bridge',240))return json({ok:false,error:'RATE_LIMITED'},429,{...corsFor(req),'retry-after':'60'});
+   const raw=await req.text();if(byteLen(raw)>65536)return json({ok:false,error:'BRIDGE_TOO_LARGE'},413,corsFor(req));
+   let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
+   const ops=['set','remove','clear'];
+   const recordsKey='app-records:'+row.title;
+   if(!b||typeof b!=='object'||Array.isArray(b)||!ops.includes(b.op)||typeof b.idempotencyKey!=='string'||!/^[A-Za-z0-9._-]{8,128}$/.test(b.idempotencyKey))
+    return json({ok:false,error:'BRIDGE_SCHEMA',detail:'op set|remove|clear and idempotencyKey required.'},422,corsFor(req));
+   if(b.op!=='clear'&&b.key!==recordsKey)
+    return json({ok:false,error:'BRIDGE_SCHEMA',detail:'key must be the app records key for this workspace.'},422,corsFor(req));
+   if(b.op==='set'&&(typeof b.value!=='string'||byteLen(b.value)>BRIDGE_MAX_VALUE_BYTES))
+    return json({ok:false,error:'BRIDGE_SCHEMA',detail:'value string <=49152 bytes required.'},422,corsFor(req));
+   let parsedRecords=null;
+   if(b.op==='set'){
+    try{parsedRecords=JSON.parse(b.value);}catch{return json({ok:false,error:'BRIDGE_DOMAIN',detail:'records value must be valid JSON.'},422,corsFor(req));}
+    const domainError=validatePreviewRecords(row,parsedRecords);
+    if(domainError)return json({ok:false,error:'BRIDGE_DOMAIN',detail:domainError},422,corsFor(req));
+    const kvRows=await env.DB.prepare('SELECT k,v FROM preview_kv WHERE ws=?').bind(id).all();
+    let count=0,total=0,seen=false;
+    for(const r of kvRows.results){count++;if(r.k===b.key){seen=true;total+=byteLen(r.k)+byteLen(b.value);}else total+=byteLen(r.k)+byteLen(r.v);}
+    if(!seen){count++;total+=byteLen(b.key)+byteLen(b.value);}
+    if(count>BRIDGE_MAX_KEYS||total>BRIDGE_MAX_TOTAL_BYTES)
+     return json({ok:false,error:'BRIDGE_QUOTA',detail:'Preview storage cap exceeded (256 keys / 256 KiB per workspace).'},413,corsFor(req));
+   }
+   const now=Date.now();
+   const requestHash=await shaHex(JSON.stringify({op:b.op,key:b.key||null,value:b.value??null}));
+   await env.DB.prepare('DELETE FROM bridge_idempotency WHERE ws=? AND exp<?').bind(id,now).run();
+   const prior=await env.DB.prepare('SELECT response,request_hash,exp FROM bridge_idempotency WHERE ws=? AND idem=?').bind(id,b.idempotencyKey).first();
+   if(prior){
+    if(prior.request_hash!==requestHash)
+     return json({ok:false,error:'IDEMPOTENCY_MISMATCH',detail:'Idempotency key was already used for a different bridge write.'},409,corsFor(req));
+    return json(Object.assign(JSON.parse(prior.response),{idempotentReplay:true}),200,corsFor(req));
+   }
+   const ack={ok:true,op:b.op,key:b.key||null,ackedAt:now};
+   const stmts=[];
+   if(b.op==='set'){
+    stmts.push(env.DB.prepare('INSERT INTO preview_kv VALUES(?,?,?,?) ON CONFLICT(ws,k) DO UPDATE SET v=excluded.v,updated=excluded.updated').bind(id,b.key,b.value,now));
+    stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
+    for(const rec of parsedRecords)
+     stmts.push(env.DB.prepare('INSERT INTO preview_records VALUES(?,?,?,?)').bind(id,String(rec._id),JSON.stringify(rec),now));
+   }else if(b.op==='remove'){
+    stmts.push(env.DB.prepare('DELETE FROM preview_kv WHERE ws=? AND k=?').bind(id,b.key));
+    stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
+   }else{
+    stmts.push(env.DB.prepare('DELETE FROM preview_kv WHERE ws=?').bind(id));
+    stmts.push(env.DB.prepare('DELETE FROM preview_records WHERE ws=?').bind(id));
+   }
+   stmts.push(env.DB.prepare('INSERT INTO bridge_idempotency VALUES(?,?,?,?,?,?)').bind(id,b.idempotencyKey,JSON.stringify(ack),now,requestHash,now+7*24*3600*1000));
+   try{await env.DB.batch(stmts);}
+   catch(e){
+    const again=await env.DB.prepare('SELECT response,request_hash,exp FROM bridge_idempotency WHERE ws=? AND idem=?').bind(id,b.idempotencyKey).first();
+    if(again&&again.request_hash===requestHash)
+     return json(Object.assign(JSON.parse(again.response),{idempotentReplay:true}),200,corsFor(req));
+    if(again)return json({ok:false,error:'IDEMPOTENCY_MISMATCH',detail:'Idempotency key was already used for a different bridge write.'},409,corsFor(req));
+    throw e;
+   }
+   return json(ack,200,corsFor(req));
   }
   if(action==='seal'){
    if(row.state==='rejected')return json({ok:false,error:'rejected release cannot seal'},409);

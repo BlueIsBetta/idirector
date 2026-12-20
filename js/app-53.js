@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-24).
+/* iDIRECTOR account isolation (msg071, test-mode-25).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -85,22 +85,88 @@
       if (kk && isScoped(kk) && kk.indexOf(':') === -1) return true; }
     return false;
   }
-  function claimLegacy() {
-    var s = session(); if (!s || !s.sub) return;
-    var counts = 0; for (var i = 0; i < localStorage.length; i++) { var kk = localStorage.key(i); if (kk && isScoped(kk) && kk.indexOf(':') === -1) counts++; }
-    if (!confirm('Claim the earlier workspace on this browser (' + counts + ' stored areas, incl. any saved keys) into account ' + (s.email || s.sub) + '? Only claim if it is yours. This cannot be undone.')) return;
+  function legacyKeys() {
     var keys = [];
     for (var i = 0; i < localStorage.length; i++) { var kk = localStorage.key(i);
       if (kk && isScoped(kk) && kk.indexOf(':') === -1) keys.push(kk); }
-    keys.forEach(function (b) {
-      var v = raw.get(b);
-      if (v !== null) {
-        if (raw.get(b + ':' + s.sub) === null) { raw.set(b + ':' + s.sub, v); raw.remove(b); }
-        else raw.set(b + ':legacy-quarantine:' + s.sub, v), raw.remove(b);
-      }
+    return keys;
+  }
+  function claimRecord() { try { return JSON.parse(raw.get(CLAIM_KEY) || '{}'); } catch (e) { return {}; } }
+  function isEmptyShell(v) {
+    if (v === null) return true;
+    var s = String(v).trim();
+    if (!s || s === 'null' || s === '{}' || s === '[]' || s === '""') return true;
+    try { var o = JSON.parse(s);
+      if (Array.isArray(o)) return o.length === 0;
+      if (o && typeof o === 'object') return Object.keys(o).every(function (k) {
+        var x = o[k]; return x === null || x === '' || x === 0 || x === false ||
+          (Array.isArray(x) && x.length === 0) ||
+          (x && typeof x === 'object' && Object.keys(x).length === 0); });
+    } catch (e) {}
+    return false;
+  }
+  function claimPlan(sub) {
+    var plan = { importable: [], conflict: [], identical: [] };
+    legacyKeys().forEach(function (b) {
+      var v = raw.get(b), dest = raw.get(b + ':' + sub);
+      if (dest === null || isEmptyShell(dest)) plan.importable.push(b);
+      else if (dest === v) plan.identical.push(b);
+      else plan.conflict.push(b);
     });
-    raw.set(CLAIM_KEY, JSON.stringify({ sub: s.sub, email: s.email, at: new Date().toISOString() }));
-    location.reload();
+    return plan;
+  }
+  // In-page two-step confirm: native dialog is dismissed in some
+  // browsers/sandboxes, which left the prompt stuck with no import.
+  function claimLegacy() {
+    var s = session(); if (!s || !s.sub) return;
+    var keys = legacyKeys(); var plan = claimPlan(s.sub);
+    var bar = document.getElementById('idirector-account-bar');
+    var slot = document.getElementById('ida-claim-confirm');
+    if (!bar) return;
+    if (slot) slot.remove();
+    slot = document.createElement('span');
+    slot.id = 'ida-claim-confirm'; slot.setAttribute('role', 'alertdialog');
+    slot.setAttribute('aria-label', 'Confirm claiming earlier workspace');
+    slot.setAttribute('style', 'display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1e293b;border:1px solid #f59e0b;border-radius:10px;padding:8px');
+    slot.innerHTML = '<span>Claim ' + keys.length + ' earlier stored area(s) on this browser (incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + plan.importable.length + ' import, ' + plan.conflict.length + ' conflict-quarantine (not overwritten), ' + plan.identical.length + ' identical. Only if it is yours.</span>' +
+      '<button id="ida-claim-yes" style="min-height:44px;font-weight:700">Yes, claim it</button>' +
+      '<button id="ida-claim-no" style="min-height:44px">Cancel</button>';
+    bar.appendChild(slot);
+    document.getElementById('ida-claim-no').onclick = function () { slot.remove(); var m=document.getElementById('ida-msg'); if(m)m.textContent='Claim cancelled — nothing moved.'; }; slot.onkeydown=function(e){if(e.key==='Escape')document.getElementById('ida-claim-no').click();};
+    document.getElementById('ida-claim-yes').onclick = function () {
+      var now = session(); if (!now || now.sub !== s.sub) { slot.innerHTML = '<span role="alert">Claim stopped: the signed-in account changed. Nothing was imported.</span>'; return; }
+      var imported = 0, quarantined = 0, identical = 0, stamp = Date.now();
+      try {
+        legacyKeys().forEach(function (b) {
+          var v = raw.get(b); if (v === null) return;
+          var destKey = b + ':' + s.sub, dest = raw.get(destKey);
+          if (dest !== null && dest === v) { identical++; raw.remove(b); return; }
+          if (dest === null || isEmptyShell(dest)) {
+            raw.set(destKey, v);
+            if (raw.get(destKey) !== v) throw new Error('verify failed for ' + b);
+            imported++;
+          } else {
+            var qk = b + ':legacy-quarantine:' + s.sub + ':' + stamp;
+            if (raw.get(qk) !== null) qk += ':' + Math.random().toString(36).slice(2, 8);
+            raw.set(qk, v);
+            if (raw.get(qk) !== v) throw new Error('verify failed for ' + b);
+            quarantined++;
+          }
+          raw.remove(b);
+        });
+        var rec = claimRecord();
+        rec.claims = rec.claims || {}; rec.claims[s.sub] = { email: s.email, imported: imported, quarantined: quarantined, identical: identical, at: new Date().toISOString() };
+        rec.sub = s.sub; rec.email = s.email; rec.at = rec.claims[s.sub].at;
+        raw.set(CLAIM_KEY, JSON.stringify(rec));
+      } catch (e) {
+        slot.innerHTML = '<span role="alert">Claim stopped: ' + esc(e.message || e) + ' — imported ' + imported + ', quarantined ' + quarantined + ' so far; remaining earlier areas are untouched and the prompt stays for retry.</span>';
+        return;
+      }
+      slot.innerHTML = '<span role="status">Claimed: ' + imported + ' imported, ' + quarantined + ' quarantined as conflicts (not overwritten), ' + identical + ' identical.</span>' +
+        '<button id="ida-claim-reload" style="min-height:44px;font-weight:700">Reload to use imported workspace</button>';
+      document.getElementById('ida-claim-reload').onclick = function () { location.reload(); };
+    };
+    var no = document.getElementById('ida-claim-no'); if (no) no.focus();
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function auth(path, email, password, msg) {
@@ -134,12 +200,12 @@
     bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
     if (s && s.sub) {
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(s.email || s.sub) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-24 · your workspace only</span>' +
-        (legacyPresent() && !(JSON.parse(raw.get(CLAIM_KEY) || '{}').declinedBy === s.sub) && !(JSON.parse(raw.get(CLAIM_KEY) || '{}').sub) ? '<button id="ida-claim" style="min-height:36px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:36px">Not mine — hide it</button>' : '') +
+        '<span style="color:#94a3b8">test-mode-25 · your workspace only</span>' +
+        (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:36px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:36px">Not mine — hide it</button>' : '') +
         '<button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
-        '<span style="color:#94a3b8">test-mode-24 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-25 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
@@ -164,7 +230,7 @@
     var cl = document.getElementById('ida-claim');
     if (cl) cl.onclick = claimLegacy;
     var nm = document.getElementById('ida-notmine');
-    if (nm) nm.onclick = function () { var prev = {}; try { prev = JSON.parse(raw.get(CLAIM_KEY) || '{}'); } catch (e) {} prev.declinedBy = (session() || {}).sub || null; prev.at = new Date().toISOString(); raw.set(CLAIM_KEY, JSON.stringify(prev)); location.reload(); };
+    if (nm) nm.onclick = function () { var prev = {}; try { prev = JSON.parse(raw.get(CLAIM_KEY) || '{}'); } catch (e) {} prev.declined = prev.declined || {}; prev.declined[(session() || {}).sub || ''] = true; prev.declinedBy = (session() || {}).sub || null; prev.at = new Date().toISOString(); raw.set(CLAIM_KEY, JSON.stringify(prev)); location.reload(); };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountBar);
   else mountBar();

@@ -13,7 +13,7 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-20-test-mode-24';
+        var BUILD_FINGERPRINT = '2026-12-20-test-mode-25';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
         // Server test brain (Billy Dec 19): relay holds the house key;
         // no browser key needed in test mode. Shared server brain wins in test mode (Dec 19).
@@ -186,7 +186,7 @@
             b.id = 'test-mode-banner';
             b.setAttribute('role', 'status');
             b.style.cssText = 'position:relative;z-index:70;background:#f59e0b;color:#0b1d3a;font:600 12px/1.45 system-ui;padding:7px 12px;text-align:center;flex:none';
-            b.textContent = 'Testing mode 2026-12-20-test-mode-24 \u2014 licensing is off while we prove the product. Server brain is the test brain \u2014 no key needed; the brain status at the top shows whether it answered its check. A saved own key is kept and answers after the server brain. Test output is labelled test, not buyer proof.';
+            b.textContent = 'Testing mode 2026-12-20-test-mode-25 \u2014 licensing is off while we prove the product. Server brain is the test brain \u2014 no key needed; the brain status at the top shows whether it answered its check. A saved own key is kept and answers after the server brain. Test output is labelled test, not buyer proof.';
             if (document.body.firstChild) document.body.insertBefore(b, document.body.firstChild);
             else document.body.appendChild(b);
         }
