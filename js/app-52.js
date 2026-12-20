@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-27).
+/* Execution Workspace client (msg063 honest wiring, test-mode-28).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -56,7 +56,7 @@
     try {
       var label = state.workspace ? (state.title || state.kind || 'Workspace app') : null;
       var detail = label ? label + ' · manifest ' + String(state.manifestDigest || '').slice(0,16) + '… · ' +
-        (state.approved ? 'approved exact digest — ZIP unlocked in Execution Workspace below' : state.sealed ? 'sealed — approve exact digest in Execution Workspace below' : 'built — preview, seal and approve in Execution Workspace below') : '';
+        (state.approved ? 'approved exact digest — Download ZIP is unlocked here and in Execution Workspace' : state.sealed ? 'sealed — approve exact digest in Execution Workspace' : 'built — preview, seal and approve in Execution Workspace') : '';
       [['tr-host','ws-tr-sync'],['project-delivery-controls','ws-project-sync']].forEach(function(pair){
         var hostEl=document.getElementById(pair[0]); if(!hostEl) return;
         var el=document.getElementById(pair[1]);
@@ -66,8 +66,8 @@
           hostEl.parentNode.insertBefore(el,hostEl); }
         el.textContent='Execution Workspace release: '+detail;
       });
-      document.querySelectorAll('#tab-project button').forEach(function(b){
-        if(/Download ZIP|Get your app/.test(b.textContent||'') && state.approved && !b.dataset.wsWired){ b.dataset.wsWired='1'; b.removeAttribute('onclick'); b.disabled=false; b.removeAttribute('aria-disabled'); b.title='Download approved workspace ZIP (exact digest)'; b.addEventListener('click',function(ev){ var d=document.querySelector('#ws-deliver'); if(d){ ev.preventDefault(); ev.stopPropagation(); d.click(); } }); }
+      document.querySelectorAll('#tab-project button,#tab-home button,#home-delivery-controls button,#project-delivery-controls button').forEach(function(b){
+        if(/Download ZIP|Get your app/.test(b.textContent||'') && state.approved){ b.removeAttribute('onclick'); b.disabled=false; b.removeAttribute('aria-disabled'); b.title='Download approved workspace ZIP (exact digest)'; b.onclick=function(ev){ var d=document.querySelector('#ws-deliver'); if(d){ ev.preventDefault(); ev.stopPropagation(); d.click(); } }; }
       });
       window.dispatchEvent(new CustomEvent('idirector-workspace-release',{detail:{title:state.title,kind:state.kind,manifestDigest:state.manifestDigest,zipSha256:state.zipSha256,sealed:state.sealed,approved:state.approved}}));
     } catch(e) {}
@@ -102,7 +102,7 @@
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-27</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-28</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -212,16 +212,17 @@
     function bridgeButtons() {
       var seal = host.querySelector('#ws-seal'), approve = host.querySelector('#ws-approve');
       var gate = bridgeGate('Seal');
-      if (seal) { seal.disabled = !!gate; seal.title = gate || 'Seal the exact previewed release';
-        seal.textContent = gate ? 'Seal release (start preview first)' : 'Seal release'; }
-      if (approve) { var ag = bridgeGate('Approve'); approve.disabled = !!ag || !state.sealed; approve.title = ag || 'Approve the exact sealed digest'; }
+      if (seal) { seal.disabled = !!gate || state.sealed || state.approved; seal.title = state.approved ? 'Already approved exact digest' : state.sealed ? 'Already sealed' : (gate || 'Seal the exact previewed release');
+        seal.textContent = state.approved ? 'Sealed + approved' : state.sealed ? 'Sealed' : gate ? 'Seal release (start preview first)' : 'Seal release'; }
+      if (approve) { var ag = bridgeGate('Approve'); approve.disabled = !!ag || !state.sealed || state.approved; approve.title = state.approved ? 'Already approved exact digest' : (ag || 'Approve the exact sealed digest'); approve.textContent = state.approved ? 'Approved exact digest' : 'Approve exact digest'; }
+      var reject = host.querySelector('#ws-reject'); if (reject) { reject.disabled = state.approved; reject.title = state.approved ? 'Approved release cannot be rejected; build a new version' : 'Reject this release'; } var deliver = host.querySelector('#ws-deliver'); if (deliver) { deliver.disabled = !state.approved; deliver.title = state.approved ? 'Download approved exact ZIP' : 'Approve exact digest first'; }
     }
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) status('Preview save Error: ' + bridge.error + ' — seal/approve blocked. Restart preview to return to the last saved snapshot.', false);
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-27.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-28.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-27.', true);
+      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-28.', true);
     }
     function bridgeShimSource(nonce, snapshot, expectedKey) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey }).replace(/</g, '\\u003c');
@@ -299,7 +300,7 @@
         var genMatch = js.match(/idirector-client-gen:(\d+)/);
         var clientGen = genMatch ? Number(genMatch[1]) : 0;
         if (clientGen < 23) throw new Error('stored app predates the storage bridge (generation ' + clientGen + '); build the app again in the workspace, then Start preview.');
-        var legacyGen = clientGen < 27;
+        var legacyGen = clientGen < 28;
         var nonceBytes = new Uint8Array(16); crypto.getRandomValues(nonceBytes);
         var nonce = Array.prototype.map.call(nonceBytes, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
         var expectedKey = 'app-records:' + (state.title || '');
@@ -406,10 +407,10 @@
           }
         }, 5000);
         frame.srcdoc = doc;
-l('.ws-w').forEach(function (b) {
+host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-27, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-28, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
@@ -425,7 +426,7 @@ l('.ws-w').forEach(function (b) {
       if (!state.workspace || !state.sealed) return status('Seal a release first.', false);
       var gate = bridgeGate('Approve'); if (gate) return status(gate, false);
       api('/api/workspaces/' + state.workspace + '/approve', { method: 'POST', body: { manifestDigest: state.manifestDigest, zipSha256: state.zipSha256 } })
-        .then(function () { state.approved = true; persist(); status('Approved exact digest. Download returns the sealed bytes, never a rebuild.', true); })
+        .then(function () { state.approved = true; persist(); bridgeButtons(); status('Approved exact digest. Download returns the sealed bytes, never a rebuild.', true); })
         .catch(function (e) { status('Approve failed: ' + e.message, false); });
     };
     host.querySelector('#ws-reject').onclick = function () {
@@ -433,7 +434,7 @@ l('.ws-w').forEach(function (b) {
       if (bridge.workspace === state.workspace && bridgeDirty())
         return status('Reject blocked: preview has unsaved/Error saves. Wait for Saved or restart preview first.', false);
       api('/api/workspaces/' + state.workspace + '/reject', { method: 'POST', body: { manifestDigest: state.manifestDigest, reason: 'Director rejected in Testing Room' } })
-        .then(function () { state.approved = false; persist(); status('Rejected. Preview, records and download are locked for this release.', false); })
+        .then(function () { state.approved = false; state.sealed = false; persist(); bridgeButtons(); status('Rejected. Preview, records and download are locked for this release.', false); })
         .catch(function (e) { status('Reject failed: ' + e.message, false); });
     };
     host.querySelector('#ws-deliver').onclick = function () {

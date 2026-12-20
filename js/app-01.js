@@ -75,7 +75,7 @@
             } catch (e) {}
         };
     }
-    var owner = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    var owner = 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); var priorOwner=null; try{priorOwner=sessionStorage.getItem('idirector-tab-owner-v1');sessionStorage.setItem('idirector-tab-owner-v1',owner);}catch(e){}
     var primary = false;
     var released = false;
     var lockedSince = 0;
@@ -273,7 +273,7 @@
         }
         if (m.type === 'release' && !primary) { claim(); banner(); }
     };
-    try { var __tk=Number(sessionStorage.getItem('idirector-tab-takeover-v1')||0); sessionStorage.removeItem('idirector-tab-takeover-v1'); if (__tk && Date.now()-__tk<15000) claim(true,'reclaimed-by-director-reload'); else claim(); } catch(e) { claim(); }
+    try { var __tk=Number(sessionStorage.getItem('idirector-tab-takeover-v1')||0); sessionStorage.removeItem('idirector-tab-takeover-v1'); var __nav=(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0])||{}; var __l=readLease(); if (__nav.type==='reload' && priorOwner && __l && __l.owner===priorOwner) claim(true,'reclaimed-on-reload'); else if (__tk && Date.now()-__tk>=0 && Date.now()-__tk<15000) claim(true,'reclaimed-by-director-reload'); else claim(); } catch(e) { claim(); }
     setInterval(function () {
         if (primary) {
             var l = readLease();

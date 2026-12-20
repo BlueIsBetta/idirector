@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-27).
+/* iDIRECTOR account isolation (msg071, test-mode-28).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -127,10 +127,12 @@
     var rows = legacyKeys().map(function (b) {
       var v = raw.get(b) || '', dest = raw.get(b + ':' + sub);
       return { key: b, bytes: bytesOf(b, v), kind: dest !== null && dest === v ? 'identical'
+        : EPHEMERAL.indexOf(b) !== -1 ? 'prune'
+        : (window.indexedDB && (v.length > 262144 || b.indexOf('checkpoint') !== -1)) ? 'vault'
         : (dest === null || isEmptyShell(dest)) ? 'import' : 'conflict' };
     });
     rows.sort(function (a, b2) {
-      var rank = { identical: 0, import: 1, conflict: 2 };
+      var rank = { identical: 0, prune: 1, vault: 2, import: 3, conflict: 4 };
       return rank[a.kind] - rank[b2.kind] || a.bytes - b2.bytes;
     });
     var total = 0; for (var i = 0; i < localStorage.length; i++) { var kk = localStorage.key(i); if (kk) total += bytesOf(kk, raw.get(kk)); }
@@ -218,11 +220,11 @@
     slot.setAttribute('aria-label', 'Confirm claiming earlier workspace');
     slot.setAttribute('style', 'display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1e293b;border:1px solid #f59e0b;border-radius:10px;padding:8px;max-width:100%;overflow-wrap:anywhere');
     var mb = function (n) { return (n / 1048576).toFixed(2) + ' MB'; };
-    var eph = inv.rows.filter(function (r) { return EPHEMERAL.indexOf(r.key) !== -1; });
+    var eph = inv.rows.filter(function (r) { return r.kind === 'prune'; }); var cnt=function(k){return inv.rows.filter(function(r){return r.kind===k;}).length;};
     var largest = inv.rows.reduce(function (m, r) { return Math.max(m, r.bytes); }, 0);
     var fit = window.indexedDB ? 'Fit: largest area ' + mb(largest) + ' moves via staging, so no copy headroom is needed.'
       : 'Warning: staging (IndexedDB) unavailable in this browser; a near-full store may block large areas and retry will not help until space is freed.';
-    slot.innerHTML = '<span>Claim ' + inv.rows.length + ' earlier stored area(s) (' + mb(inv.legacyBytes) + ' of ' + mb(inv.totalBytes) + ' stored on this browser, incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + plan.importable.length + ' import, ' + plan.conflict.length + ' conflict-quarantine (not overwritten), ' + plan.identical.length + ' identical. ' + (eph.length ? eph.length + ' ephemeral heartbeat/presence area(s) (' + mb(eph.reduce(function(n,r){return n+r.bytes;},0)) + ') will be pruned, not imported (they regenerate). ' : '') + fit + ' Oversized/checkpoint areas are vaulted to IndexedDB (kept, restorable from the account bar, not loaded into localStorage). Only if it is yours.</span>' +
+    slot.innerHTML = '<span>Claim ' + inv.rows.length + ' earlier stored area(s) (' + mb(inv.legacyBytes) + ' of ' + mb(inv.totalBytes) + ' stored on this browser, incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + cnt('import') + ' import, ' + cnt('vault') + ' oversized vault to IndexedDB, ' + cnt('conflict') + ' conflict-quarantine (not overwritten), ' + cnt('identical') + ' identical, ' + cnt('prune') + ' ephemeral prune. ' + (eph.length ? eph.length + ' ephemeral heartbeat/presence area(s) (' + mb(eph.reduce(function(n,r){return n+r.bytes;},0)) + ') will be pruned, not imported (they regenerate). ' : '') + fit + ' Oversized/checkpoint areas are vaulted to IndexedDB (kept, restorable from the account bar, not loaded into localStorage). Only if it is yours.</span>' +
       '<button id="ida-claim-yes" style="min-height:44px;font-weight:700">Yes, claim it</button>' +
       '<button id="ida-claim-no" style="min-height:44px">Cancel</button>';
     bar.appendChild(slot);
@@ -327,12 +329,12 @@
     bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
     if (s && s.sub) {
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(s.email || s.sub) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-27 · your workspace only</span>' +
+        '<span style="color:#94a3b8">test-mode-28 · your workspace only</span>' +
         (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:44px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:44px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px">Restore vaulted areas</button><button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
-        '<span style="color:#94a3b8">test-mode-27 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-28 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +

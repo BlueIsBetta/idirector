@@ -670,7 +670,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:27*/
+const CLIENT_COMMON = `/*idirector-client-gen:28*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
@@ -720,9 +720,9 @@ const rowBtns=(r,cancel,noEdit)=>'<span class="fx-rowbtns">'+(noEdit?'':'<button
  +'<button type="button" class="fx-mini fx-mini--danger" data-act="del" data-id="'+esc(r._id||'')+'">Delete</button></span>';
 function fillForm(form,data){const _m=document.querySelector('#msg,#status');if(_m)_m.textContent='';for(const el of form.elements){if(el.name&&data[el.name]!==undefined)el.value=data[el.name];}
  form.dataset.editing=data._id||'';form.scrollIntoView({behavior:'smooth',block:'start'});
- const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';}
+ const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';const h=form.querySelector('h2');if(h){if(!h.dataset.addTitle)h.dataset.addTitle=h.textContent;h.textContent=h.dataset.addTitle.replace(/^Add /,'Edit ');}}
 function resetForm(form,label){form.reset();for(const el of form.elements){if(el.name&&el.type!=='submit')el.value=el.defaultValue||'';}delete form.dataset.editing;
- const b=form.querySelector('[type=submit]');if(b&&label)b.textContent=label;}
+ const b=form.querySelector('[type=submit]');if(b&&label)b.textContent=label;const h=form.querySelector('h2');if(h&&h.dataset.addTitle)h.textContent=h.dataset.addTitle;}
 const localDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 `;
 const HERO_SVG={
@@ -1083,18 +1083,18 @@ const GEN = {
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
-  const fields=e.fields.map(f=>'<label>'+esc(f.name)+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.optional?'':' required')+'></label>').join('');
+  const fields=e.fields.map(f=>f.name==='category'?'<label>category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(f.name)+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.optional?'':' required')+'></label>').join('');
   return {
    sub:e.name+' records — create, search and export, saved in your database.',
    body:'<form id="f" class="fx-card"><h2>Add '+esc(e.name)+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
-    +'<div class="fx-card"><label>Search<input id="q"></label><div id="rows">Loading…</div></div>',
+    +'<div class="fx-card"><label>Search<input id="q" placeholder="name or category"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
    js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
-     const rows=all.filter(r=>!q||JSON.stringify(r).toLowerCase().includes(q));
+     const low=document.querySelector('#lowonly');const rows=all.filter(r=>(!q||FIELDS.some(f=>String(r[f.name]||'').toLowerCase().includes(q)))&&(!low||!low.checked||Number(r.quantity)<=1));const lc=document.querySelector('#lowcount');if(lc)lc.textContent=rows.length+' shown · '+all.filter(r=>Number(r.quantity)<=1).length+' low-stock (quantity \u22641).';
      $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow">'
-      +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+'</div>'+rowBtns(r)+'</div>').join('')
-      :'<p class="fx-muted">No records yet.</p>';}
+      +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+(Number(r.quantity)<=1&&'quantity' in r?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
+      :'<p class="fx-muted">'+(all.length?'No matching records.':'No records yet.')+'</p>';}
     async function load(){all=await listRecords();render();}
     $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
      for(const f of FIELDS)if(f.type==='number')b[f.name]=Number(b[f.name]);
@@ -1106,7 +1106,7 @@ const GEN = {
      const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
      if(btn.dataset.act==='edit')fillForm($('#f'),rec);
      if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
-    $('#q').addEventListener('input',render);const _sb=$('#samples');if(_sb)_sb.addEventListener('click',async()=>{const S=[{name:'Rice',quantity:2,unit:'bags',category:'Grains',expiry:'',location:'Pantry shelf'},{name:'Beans',quantity:4,unit:'cans',category:'Canned',expiry:'',location:'Pantry shelf'},{name:'Oats',quantity:1,unit:'box',category:'Breakfast',expiry:'',location:'Pantry shelf'}];try{for(const s of S){if(!all.some(r=>String(r.name).toLowerCase()===s.name.toLowerCase())){const r=await addRecord(s);all.push(r.record);}}render();await load();$('#msg').textContent='Sample items added. Saved.';}catch(e){$('#msg').textContent=e.message;}});load();`,
+    $('#q').addEventListener('input',render);const _lo=document.querySelector('#lowonly');if(_lo)_lo.addEventListener('change',render);const _sb=$('#samples');if(_sb)_sb.addEventListener('click',async()=>{const S=[{name:'Rice',quantity:2,unit:'bags',category:'Grains',expiry:'',location:'Pantry shelf',sample:true},{name:'Beans',quantity:4,unit:'cans',category:'Canned',expiry:'',location:'Pantry shelf',sample:true},{name:'Oats',quantity:1,unit:'box',category:'Breakfast',expiry:'',location:'Pantry shelf',sample:true}];try{for(const s of S){if(!all.some(r=>String(r.name).toLowerCase()===s.name.toLowerCase())){const r=await addRecord(s);all.push(r.record);}}render();await load();$('#msg').textContent='Sample items added. Saved.';}catch(e){$('#msg').textContent=e.message;}});load();`,
   };
  },
 };
@@ -1353,7 +1353,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-27',clientGen:27,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-28',clientGen:28,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,
