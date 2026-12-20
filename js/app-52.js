@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-34).
+/* Execution Workspace client (msg063 honest wiring, test-mode-35).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -102,7 +102,7 @@
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-34</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-35</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -117,7 +117,7 @@
       '<button id="ws-signup" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold min-h-[44px]">Create account</button>' +
       '<button id="ws-signout" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs font-semibold min-h-[44px]">Sign out</button></div>' +
       '<div id="ws-identity" class="text-[11px] text-slate-300 mb-2">' +
-      (identity() ? esc('Signed in as ' + (identity().email || identity().sub) + ' — only your workspaces, records and ZIPs are shown.') : 'Signed out — sign in above. No workspace, decision or record from another account is shown.') + '</div>' +
+      (identity() ? esc('Signed in as ' + (identity().name ? identity().name + ' (' + (identity().email || '') + ')' : (identity().email || 'your account')) + ' — only your workspaces, records and ZIPs are shown.') : 'Signed out — sign in above. No workspace, decision or record from another account is shown.') + '</div>' +
       '<textarea id="ws-order" rows="3" placeholder="Describe the app in plain words — entities, actions, who signs in, what must never happen." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-200"></textarea>' +
       '<div class="flex flex-wrap gap-2 mt-2">' +
       '<button id="ws-create" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs min-h-[44px] font-semibold">Build in workspace</button>' +
@@ -149,8 +149,8 @@
           if (r.d && r.d.access_token) {
             var c = cfg(); saveCfg({ endpoint: c.endpoint, token: r.d.access_token });
             try { var pp = JSON.parse(atob(r.d.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
-              localStorage.setItem('idirector-auth-session-v1', JSON.stringify({ access_token: r.d.access_token, refresh_token: r.d.refresh_token || null, sub: (r.d.user && r.d.user.id) || pp.sub, email: (r.d.user && r.d.user.email) || email, expires_at: pp.exp })); } catch (e) {}
-            loadState(); render(host, 'Signed in as ' + email + '. Workspace calls now use your Supabase session. Only your workspace is shown.');
+              localStorage.setItem('idirector-auth-session-v1', JSON.stringify({ access_token: r.d.access_token, refresh_token: r.d.refresh_token || null, sub: (r.d.user && r.d.user.id) || pp.sub, email: (r.d.user && r.d.user.email) || email, name: ((r.d.user && r.d.user.user_metadata) || {}).full_name || ((r.d.user && r.d.user.user_metadata) || {}).name || null, expires_at: pp.exp })); } catch (e) {}
+            loadState(); render(host, 'Signed in as ' + email + '. Workspace calls now use your Supabase session. Only your workspace is shown.'); location.reload();
           } else if (r.ok && r.d && r.d.user && Array.isArray(r.d.user.identities) && r.d.user.identities.length === 0)
             status('That email is already registered or invited. Sign in instead; no new account was created.', false);
           else if (r.ok) status('Account created. If confirmation is required, confirm email, then sign in.', true);
@@ -163,7 +163,7 @@
     host.querySelector('#ws-signout').onclick = function () {
       saveCfg({ endpoint: cfg().endpoint, token: '' });
       try { localStorage.removeItem('idirector-auth-session-v1'); } catch (e) {}
-      loadState(); render(host, 'Signed out. No workspace, decision or record is shown.');
+      loadState(); render(host, 'Signed out. No workspace, decision or record is shown.'); location.reload();
     };
     host.querySelector('#ws-save').onclick = function () {
       saveCfg({ endpoint: host.querySelector('#ws-endpoint').value.trim(), token: host.querySelector('#ws-token').value });
@@ -222,9 +222,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) status('Preview save Error: ' + bridge.error + ' — seal/approve blocked. Restart preview to return to the last saved snapshot.', false);
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-34.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-35.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-34.', true);
+      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-35.', true);
     }
     function bridgeShimSource(nonce, snapshot, expectedKey) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey }).replace(/</g, '\\u003c');
@@ -302,7 +302,7 @@
         var genMatch = js.match(/idirector-client-gen:(\d+)/);
         var clientGen = genMatch ? Number(genMatch[1]) : 0;
         if (clientGen < 23) throw new Error('stored app predates the storage bridge (generation ' + clientGen + '); build the app again in the workspace, then Start preview.');
-        var legacyGen = clientGen < 34;
+        var legacyGen = clientGen < 35;
         var nonceBytes = new Uint8Array(16); crypto.getRandomValues(nonceBytes);
         var nonce = Array.prototype.map.call(nonceBytes, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
         var expectedKey = 'app-records:' + (state.title || '');
@@ -412,7 +412,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-34, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-35, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
