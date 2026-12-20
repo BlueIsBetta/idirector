@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20261214-pixar3">
     <link rel="manifest" href="site.webmanifest?v=20261214-pixar3">
     <meta name="theme-color" content="#0B1F4B">
-    <meta name="idirector-build" content="2026-12-19-test-mode-9">
+    <meta name="idirector-build" content="2026-12-19-test-mode-10">
     <link rel="preload" as="image" href="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4">
     <link rel="preload" as="image" href="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4">
 
@@ -32,7 +32,7 @@
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=20261219-garage1">
-    <link rel="stylesheet" href="ui-theme.css?v=20261218-layout1">
+    <link rel="stylesheet" href="ui-theme.css?v=20261219-nav320">
     <link rel="stylesheet" href="css/rift-components.css?v=20261218-rift1">
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
@@ -665,6 +665,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                     <p id="project-sent-note" class="text-[11px] text-emerald-300 mt-1.5"></p>
                     <p class="text-[10px] text-slate-500 mt-1.5">Your order is kept word-for-word on the task. If you name a team member, the work goes to them — or it stops and tells you why. Any plan the Operator makes is labeled as the Operator's, never as your words.</p>
                 </div>
+                <div id="project-delivery-controls" class="mb-4"></div>
                 <div id="project-now" class="space-y-3 mb-4"></div>
                 <div id="project-feed" class="space-y-3 flex-1"></div>
             </div>
@@ -770,6 +771,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                         <h2 class="sx-h2">What would you like to build?</h2>
                         <p class="sx-sub">Decisions waiting: <span id="home-pending-count" style="color:#FFB868;font-weight:700">—</span> <button onclick="switchTab('decisions')">Review them</button> · Board: <span id="home-board-counts">—</span> · Last update: <span id="home-last-update">—</span></p>
                         <p class="sx-sub">Say what you want built &rarr; the team plans it and builds it &rarr; the result waits for your OK in Decisions.<span id="home-next-decision"></span></p>
+                        <div id="home-delivery-controls" class="mt-3"></div>
                         <div id="surface-thread">
                             <div class="surface-op-msg">Hi, I am the Operator — I run this team. Tell me what you want done in plain English and I will get the team on it.</div>
                         </div>
@@ -1104,14 +1106,14 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-03.js?v=20261219-garage1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261219-garage1'+'ipt>')}"></script>
+<script src="js/app-03.js?v=20261219-patches18" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261219-patches18'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
          Same-origin control surface for the Operator agent: exposes a small API so the
          Operator can run the app the way a person would. Changes NO visible behavior.
          Re-apply this block if index.html is replaced by a newer rebuild. -->
 <script src="js/app-50.js?v=20261218-gapfix1"></script>
-<script src="js/app-04.js?v=20261219-skeleton1"></script>
+<script src="js/app-04.js?v=20261219-schema1"></script>
 
     <!-- COMBINE PATCH — Dec 1, 2026: the versions iDIRECTOR used to improve itself,
          combined with the Operator. (1) State persistence. (2) Real-data device
@@ -1119,7 +1121,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
          field, distinct faces, and version card are in the main file. Changes NO
          existing visible behavior except the improvements listed. Re-apply this
          block if index.html is replaced by a newer rebuild. -->
-<script src="js/app-05.js?v=20261219-identity1"></script>
+<script src="js/app-05.js?v=20261219-patches18"></script>
 
     <!-- SURFACE PATCH — round 17, Dec 1, 2026: the Operator Surface built into
          the app (Surface tab: chat left, live app right). The Surface chat runs
@@ -1127,13 +1129,13 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
          Team / Dispatches / Reviews views via the app's own render functions. -->
 <script src="js/app-06.js?v=20261219-serverbrain1"></script>
 
-<script src="js/app-07.js?v=20261219-garage1"></script>
+<script src="js/app-07.js?v=20261219-delivery1"></script>
 
-<script src="js/app-08.js?v=20261219-testmode9"></script>
+<script src="js/app-08.js?v=20261219-testmode10"></script>
 <script src="js/app-09.js?v=6c15f979fa"></script>
 
 <script src="js/app-10.js?v=68b2186eca"></script>
-<script src="js/app-11.js?v=20261218-gapfix1"></script>
+<script src="js/app-11.js?v=20261219-patches18"></script>
 <script src="js/app-12.js?v=20261218-agentfs1"></script>
 <script src="js/app-13.js?v=20261218-keymig1"></script>
 <script src="js/app-14.js?v=20261219-finnlease1"></script>

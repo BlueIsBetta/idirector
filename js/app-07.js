@@ -216,6 +216,7 @@
     function renderProjectFeed() {
         var wrap = document.getElementById('project-feed');
         if (!wrap) return;
+        renderDeliveryControls();
         var events = __feedEvents();
         var live = document.getElementById('project-liveness');
         if (live) {
@@ -367,7 +368,7 @@
             var __numOr = function (v, suffix) { return (v == null || !isFinite(v)) ? 'not recorded' : (v + suffix); };
             var evLine = rev.runEvidence ? '<p class="text-[11px] text-slate-400 mb-2">Run evidence — loaded: ' + (rev.runEvidence.loadFired ? 'yes' : 'no') + ' · runtime errors: ' + ((rev.runEvidence.runtimeErrors || []).length) + ' · DOM: ' + __numOr(rev.runEvidence.domChildren, ' elements') + ', ' + __numOr(rev.runEvidence.visibleTextChars, ' visible chars') + '</p>' : '';
             var bundleLine = rev.bundle ? '<p class="text-[11px] text-slate-400 mb-2">Bundle: ' + __esc237(rev.bundle.project) + ' · ' + __esc237(rev.bundle.language) + ' · entry ' + __esc237(rev.bundle.entry) + ' · ' + (rev.bundle.files || []).length + ' file(s)' + (rev.bundle.assembled ? ' · assembled mechanically by the app' : '') + '</p>' : '';
-            var shapeLine = rev.shapeError ? '<p class="text-[11px] text-red-300 mb-2">Refused at intake: ' + __esc237(rev.shapeError) + '</p>' : '';
+            var shapeLine = (rev.shapeError && (rev.bundle || rev.deliveryKind === 'bundle')) ? '<p class="text-[11px] text-red-300 mb-2">Refused at intake: ' + __esc237(rev.shapeError) + '</p>' : '';
             var __sc = (typeof window.reviewScore === 'function') ? window.reviewScore(rev) : null;
             var __zipName = String((rev.bundle && rev.bundle.project) || rev.title || 'delivery').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 60) + '.zip';
             var __chair = !!(rev.approvalChair || (rev.operatorRuling && rev.operatorRuling.verdict === 'approved-pending-director'));
@@ -458,6 +459,63 @@
         if (promise && promise.then) promise.then(showOutcome, showOutcome); else showOutcome();
     };
 
+    // ---------- Delivery controls (ZIP/APK status, visible cold) ----------
+    // Plain status on Home + Project at all times: ZIP/Open enable only
+    // for an approved gate-passing bundle (existing bundleGateOk law);
+    // APK stays disabled-with-reason until the Android build service is
+    // proven. No new gate, no Publish, no internal stamps.
+    function renderDeliveryControls() {
+        var hosts = [document.getElementById('home-delivery-controls'),
+                     document.getElementById('project-delivery-controls')]
+            .filter(function (h) { return !!h; });
+        if (!hosts.length) return;
+        var reviews = [];
+        try { reviews = (typeof appState !== 'undefined' && appState && appState.reviews) || []; } catch (e) {}
+        var bundles = reviews.filter(function (r) {
+            return r && r.content && (r.bundle || r.deliveryKind === 'bundle');
+        });
+        var rev = null, ok = false;
+        for (var i = bundles.length - 1; i >= 0; i--) {
+            if (typeof window.bundleGateOk === 'function' && window.bundleGateOk(bundles[i])) {
+                rev = bundles[i]; ok = isFinite(Number(rev.id)); break;
+            }
+        }
+        if (!rev && bundles.length) rev = bundles[bundles.length - 1];
+        var zipLabel = (typeof window.licenseIsActive === 'function' && !window.licenseIsActive())
+            ? 'Download (.txt demo)' : 'Download ZIP';
+        var zipReason = ok
+            ? 'Approved build ready — this ZIP is the exact reviewed source.'
+            : (rev && typeof window.bundleGateReason === 'function'
+                ? window.bundleGateReason(rev)
+                : 'Download ZIP unlocks when the team delivers a build that passes its checks and you approve it.');
+        var apkReason = 'APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
+            + (ok ? ' When it is ready, it will be built from this approved ZIP source.' : '');
+        var btnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
+        var btnOff = 'bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed';
+        hosts.forEach(function (host) {
+            var p = host.id + '-reason';
+            host.innerHTML =
+                '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 text-left">'
+                + '<div class="text-sm font-semibold text-white mb-1">Get your app</div>'
+                + '<p class="text-[11px] text-slate-400 mb-3">'
+                + (ok ? 'Your approved build: ' + __esc237(rev.title || 'Untitled delivery')
+                      : 'When the team finishes a build and you approve it, your download appears here.')
+                + '</p>'
+                + '<div class="flex flex-wrap gap-2">'
+                + (ok
+                    ? '<button onclick="openDelivery(' + Number(rev.id) + ')" class="' + btnOn + '">Open</button>'
+                      + '<button onclick="downloadDelivery(' + Number(rev.id) + ')" class="' + btnOn + '">' + zipLabel + '</button>'
+                    : '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">Open</button>'
+                      + '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">' + zipLabel + '</button>')
+                + '<button disabled aria-disabled="true" aria-describedby="' + p + '-apk" class="' + btnOff + '">Download APK</button>'
+                + '</div>'
+                + '<p id="' + p + '" class="text-[11px] ' + (ok ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(zipReason) + '</p>'
+                + '<p id="' + p + '-apk" class="text-[11px] text-slate-400 mt-1">' + __esc237(apkReason) + '</p>'
+                + '</div>';
+        });
+    }
+    window.renderDeliveryControls = renderDeliveryControls;
+
     // ---------- Home strip ----------
     function updateHomeStrip() {
         var __state = (typeof appState !== 'undefined') ? appState : null;
@@ -483,6 +541,7 @@
         }
         var lu = document.getElementById('home-last-update');
         if (lu && __state.activity && __state.activity.length) lu.innerText = __state.activity[0].time || '—';
+        renderDeliveryControls();
     }
     window.updateHomeStrip = updateHomeStrip;
 
@@ -617,6 +676,7 @@
     window.renderLiveViews = renderLiveViews;
     window.__idirectorVersion = '2.49';
     __updateBrainBadge();
+    renderDeliveryControls();
     __presenceBeat();
     setInterval(__presenceBeat, 2000);
     setInterval(__updateBrainBadge, 5000);

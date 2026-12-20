@@ -273,3 +273,7 @@ body.pixar-theme .office-desk>div:last-child{flex-wrap:wrap;gap:4px 10px}
   body.pixar-theme #license-section .flex{flex-wrap:wrap;gap:8px}
   body.pixar-theme #license-key-input{min-width:0;flex:1 1 180px}
 }
+@media (max-width:400px){
+  body.pixar-theme #sx-header nav button{padding:8px 2px!important;gap:3px}
+  body.pixar-theme #sx-header nav button#nav-decisions{flex:1.5 1 0}
+}

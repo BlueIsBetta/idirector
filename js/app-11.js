@@ -722,22 +722,26 @@
         ];
         reviews.forEach(function (r) {
             var dir = 'work/deliveries/' + r.id + '-' + slug(r.title || 'delivery');
+            var bundle = (typeof window !== 'undefined' && typeof window.parseBundle === 'function')
+                ? window.parseBundle(r.content || '') : null;
+            /* Denied-unreachable (Dec 19): bundle bytes leave only through
+               the same gate as Open/Download ZIP. Non-gate reviews export
+               delivery.json metadata + status only. Prose keeps delivery.md. */
+            var __gateOk = !!(bundle && typeof window !== 'undefined' && typeof window.bundleGateOk === 'function' && window.bundleGateOk(r));
             entries.push({ path: dir + '/delivery.json', content: JSON.stringify({
                 id: r.id, title: redact(r.title || ''), author: r.author || '',
-                status: r.status || '', summary: redact(r.summary || ''),
+                status: r.status || '', gateOk: __gateOk, summary: redact(r.summary || ''),
                 bundle: r.bundle ? { project: r.bundle.project || '', language: r.bundle.language || '',
                     entry: r.bundle.entry || '',
                     files: (r.bundle.files || []).map(function (f) {
                         return { path: f.path || '', bytes: Number(f.bytes) || 0, sha256: f.sha256 || '' };
                     }) } : null
             }, null, 2) + '\n' });
-            var bundle = (typeof window !== 'undefined' && typeof window.parseBundle === 'function')
-                ? window.parseBundle(r.content || '') : null;
-            if (bundle && bundle.files && bundle.files.length) {
+            if (bundle && bundle.files && bundle.files.length && __gateOk) {
                 bundle.files.forEach(function (f) {
                     entries.push({ path: dir + '/files/' + f.path, content: redact(f.content || '') });
                 });
-            } else if (r.content) {
+            } else if (r.content && !bundle) {
                 entries.push({ path: dir + '/delivery.md', content: redact(r.content) });
             }
         });

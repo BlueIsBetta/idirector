@@ -532,7 +532,7 @@
                     task.deadlineAt = Date.now() + 720000;
                     if (task.lease) task.lease.deadlineAt = task.deadlineAt;
                     __beat();
-                    var __functional = !!task.functionalApp || /\b(fully functional app|functional app|task tracker|track each|filter tasks|assign it to)\b/i.test((task.originalOrder || '') + ' ' + (task.title || ''));
+                    var __functional = !!task.functionalApp || /\b(fully functional app|functional app|working app|web app|tracker|ledger|journal|inventory|records? app|list app|task tracker|track each|filter tasks|assign it to)\b/i.test((task.originalOrder || '') + ' ' + (task.title || ''));
                     var __needsLocal = __functional || /\b(save|saved|persist|remember|tracker|tracking|to-?do|task list|journal|inventory|crud|records?|notes? app|list app)\b/i.test((task.originalOrder || '') + ' ' + (task.title || ''));
                     /* Finn skeleton/config root fix (Dec 19): 0 Devon
                        PASS in 4 chunked runs — model files oversize/
@@ -554,16 +554,101 @@
                             var __skel = await __skelRes.json();
                             if (!__skel || !__skel.files || !__skel.files['index.html'] || !__skel.files['styles.css'] || !__skel.files['app.js'])
                                 throw new Error('skeleton asset incomplete');
-                            var __orderKey = String(task.originalOrder || task.title || '').slice(0, 200);
-                            var __cfg = null, __cfgFrom = 'default', __resumed = false;
+                            var __orderText = String(task.originalOrder || task.title || '');
+                            var __orderKey = __orderText.slice(0, 200);
+                            var __escCfg = function (v) { return String(v == null ? '' : v).replace(/<[^>]*>/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').trim(); };
+                            var __slug = function (v) { return String(v || 'app').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'app'; };
+                            var __titleFromOrder = function () {
+                                var m = __orderText.match(/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/) || __orderText.match(/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Z][A-Za-z0-9]+(?:\s+[A-Z][A-Za-z0-9]+){0,3})\b/);
+                                return m ? m[1].trim() : '';
+                            };
+                            var __fallbackSchema = function () {
+                                var title = __titleFromOrder();
+                                if (/garage|vehicle|fuel|maintenance|odometer|mpg/i.test(__orderText)) {
+                                    return { appTitle: title || 'Garage Ledger',
+                                        heroSub: 'Track every vehicle in one ledger: log fuel fill-ups and maintenance with date, odometer, gallons and cost, filter by entry type, and watch total gallons, total cost and average miles per gallon update as you add, edit, or delete entries. Entries save in this browser and survive refresh.',
+                                        entity: 'Entry', entityPlural: 'Entries',
+                                        fields: [
+                                            { name: 'vehicle', label: 'Vehicle', type: 'text', required: true, minlength: 2, placeholder: 'e.g. Silverado' },
+                                            { name: 'date', label: 'Date', type: 'date', required: true },
+                                            { name: 'type', label: 'Entry type', type: 'select', required: true, options: ['Fuel', 'Maintenance', 'Repair'] },
+                                            { name: 'odometer', label: 'Odometer (miles)', type: 'number', required: true, min: 0 },
+                                            { name: 'gallons', label: 'Gallons', type: 'number', required: false, min: 0 },
+                                            { name: 'cost', label: 'Cost', type: 'number', required: false, min: 0 },
+                                            { name: 'notes', label: 'Service / notes', type: 'text', required: false, placeholder: 'e.g. Oil change' }
+                                        ],
+                                        filter: { field: 'type', values: ['Fuel', 'Maintenance', 'Repair'] },
+                                        totals: ['gallons', 'cost'],
+                                        derived: { kind: 'mpg', label: 'Miles per gallon', numerator: 'odometer', denominator: 'gallons', groupField: 'vehicle' } };
+                                }
+                                return { appTitle: title || 'My Records',
+                                    heroSub: 'Keep your records in one place: add each entry with the form, filter the list by category, watch the amount total update, and edit or delete anything you saved. Everything is stored only in this browser on this device, so your records are still here after refresh.',
+                                    entity: 'Record', entityPlural: 'Records',
+                                    fields: [
+                                        { name: 'title', label: 'Title', type: 'text', required: true, minlength: 3, placeholder: 'What is this record?' },
+                                        { name: 'category', label: 'Category', type: 'select', required: true, options: ['General', 'Important', 'Done'] },
+                                        { name: 'amount', label: 'Amount', type: 'number', required: false, min: 0 },
+                                        { name: 'notes', label: 'Notes', type: 'text', required: false }
+                                    ],
+                                    filter: { field: 'category', values: ['General', 'Important', 'Done'] },
+                                    totals: ['amount'], derived: { kind: 'none' } };
+                            };
+                            var __validateSchema = function (raw) {
+                                if (!raw || typeof raw !== 'object' || !Array.isArray(raw.fields)) return null;
+                                var banned = /idirector|getidirector|direct the team|open task board|add a task|assignee|\$14\.99/i;
+                                var orderBannedOk = banned.test(__orderText);
+                                var clean = function (v, max) { var t = String(v == null ? '' : v).replace(/<[^>]*>/g, '').trim().slice(0, max); return (!orderBannedOk && banned.test(t)) ? '' : t; };
+                                var title = clean(raw.appTitle, 60) || __titleFromOrder();
+                                var hero = clean(raw.heroSub, 520);
+                                var entity = clean(raw.entity, 30) || 'Record';
+                                var plural = clean(raw.entityPlural, 34) || (entity + 's');
+                                if (!title || hero.length < 160) return null;
+                                var fields = [], names = {};
+                                for (var i = 0; i < raw.fields.length && fields.length < 7; i++) {
+                                    var f = raw.fields[i] || {};
+                                    var name = String(f.name || '').toLowerCase();
+                                    if (!/^[a-z][a-z0-9_]{0,24}$/.test(name) || names[name]) continue;
+                                    var type = ['text', 'number', 'date', 'select'].indexOf(f.type) !== -1 ? f.type : 'text';
+                                    var label = clean(f.label, 40); if (!label) continue;
+                                    var field = { name: name, label: label, type: type, required: f.required === true };
+                                    if (type === 'select') {
+                                        field.options = (Array.isArray(f.options) ? f.options : []).map(function (o) { return clean(o, 30); }).filter(Boolean).slice(0, 6);
+                                        if (field.options.length < 2) continue;
+                                    }
+                                    if (type === 'number' && isFinite(parseFloat(f.min))) field.min = parseFloat(f.min);
+                                    if (type === 'text' && isFinite(parseInt(f.minlength, 10))) field.minlength = Math.max(1, Math.min(20, parseInt(f.minlength, 10)));
+                                    if (f.placeholder) field.placeholder = clean(f.placeholder, 60);
+                                    names[name] = field; fields.push(field);
+                                }
+                                if (fields.length < 3 || !fields.some(function (f) { return f.required; })) return null;
+                                var filterField = raw.filter && names[String(raw.filter.field || '').toLowerCase()];
+                                var filter = { field: fields[0].name, values: [] };
+                                if (filterField && filterField.type === 'select') filter = { field: filterField.name, values: filterField.options.slice() };
+                                else {
+                                    var sel = fields.filter(function (f) { return f.type === 'select'; })[0];
+                                    if (sel) filter = { field: sel.name, values: sel.options.slice() };
+                                }
+                                var totals = (Array.isArray(raw.totals) ? raw.totals : []).map(function (n) { return String(n || '').toLowerCase(); })
+                                    .filter(function (n) { return names[n] && names[n].type === 'number'; }).slice(0, 3);
+                                var derived = { kind: 'none' };
+                                var rd = raw.derived || {};
+                                if ((rd.kind === 'ratio' || rd.kind === 'mpg') && names[String(rd.numerator || '').toLowerCase()] && names[String(rd.denominator || '').toLowerCase()]) {
+                                    derived = { kind: rd.kind, label: clean(rd.label, 40) || 'Calculated value',
+                                        numerator: String(rd.numerator).toLowerCase(), denominator: String(rd.denominator).toLowerCase() };
+                                    if (rd.groupField && names[String(rd.groupField).toLowerCase()]) derived.groupField = String(rd.groupField).toLowerCase();
+                                }
+                                return { appTitle: title, heroSub: hero, entity: entity, entityPlural: plural,
+                                    fields: fields, filter: filter, totals: totals, derived: derived };
+                            };
+                            var __schema = null, __cfgFrom = 'default', __resumed = false;
                             try {
                                 var __cp = JSON.parse(localStorage.getItem('idirector-finn-checkpoint') || 'null');
-                                if (__cp && __cp.orderKey === __orderKey && __cp.config) { __cfg = __cp.config; __cfgFrom = 'checkpoint'; __resumed = true; }
+                                if (__cp && __cp.orderKey === __orderKey && __cp.schema) { __schema = __validateSchema(__cp.schema); if (__schema) { __cfgFrom = 'checkpoint'; __resumed = true; } }
                             } catch (__cpErr) {}
-                            if (!__cfg) {
+                            if (!__schema) {
                                 try {
-                                    var __cfgRaw = await __callBrain('You are Finn, coding seat in iDIRECTOR. Return ONLY a JSON object, no prose, no fences: {"APP_TITLE":"...","HERO_SUB":"..."} for this functional app order. APP_TITLE at most 90 chars. HERO_SUB 240-420 chars, plain English, must name iDIRECTOR, Maya, Aria, Leo, Finn, Devon, exact $14.99 one time, getidirector.com and Billy Fouts, and say tasks save in the browser and survive refresh. No other $ amount, no invented facts.\nDirector order: ' + (task.originalOrder || task.title), {
-                                        timeoutMs: 60000, totalTimeoutMs: 120000, maxTokens: 500, reasoningBudget: 128, maxProviders: 3,
+                                    var __cfgRaw = await __callBrain('You are Finn, coding seat in iDIRECTOR. Return ONLY a JSON object, no prose, no fences, describing the app in the Director order as a domain schema: {"appTitle":"...","heroSub":"180-420 chars plain English about THIS app only","entity":"Entry","entityPlural":"Entries","fields":[{"name":"vehicle","label":"Vehicle","type":"text|number|date|select","required":true,"minlength":2,"min":0,"options":["Fuel","Maintenance"],"placeholder":"..."}],"filter":{"field":"type","values":["Fuel","Maintenance"]},"totals":["gallons","cost"],"derived":{"kind":"none|ratio|mpg","label":"Miles per gallon","numerator":"odometer","denominator":"gallons","groupField":"vehicle"}}. Rules: 3-7 fields matching the order subject exactly; first field is the record title/name; one select field for filtering when the order implies categories/types/status; totals only numeric field names; derived mpg only for vehicle fuel apps, ratio only when a real division is implied, else none. NEVER mention iDIRECTOR, the team seats, any price, or any website unless the Director order itself asks for them. No invented facts.\nDirector order: ' + __orderText, {
+                                        timeoutMs: 60000, totalTimeoutMs: 120000, maxTokens: 900, reasoningBudget: 128, maxProviders: 3,
                                         primaryModel: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
                                         secondaryModel: 'poolside/laguna-xs-2.1',
                                         legCapMs: { nvidia_primary: 60000, nvidia_secondary: 35000, gemini: 60000, own: 30000 },
@@ -573,36 +658,78 @@
                                     }, { chunkFile: 'config.json' });
                                     var __cfgText = stripCodeFences(String(__cfgRaw || '')).trim();
                                     var __cfgMatch = __cfgText.match(/\{[\s\S]*\}/);
-                                    __cfg = __cfgMatch ? JSON.parse(__cfgMatch[0]) : null;
-                                    if (__cfg) __cfgFrom = 'seat';
+                                    __schema = __cfgMatch ? __validateSchema(JSON.parse(__cfgMatch[0])) : null;
+                                    if (__schema) __cfgFrom = 'seat';
                                 } catch (__cfgErr) {
-                                    logActivity('Finn config chunk failed (' + (__cfgErr && __cfgErr.message || __cfgErr) + ') — skeleton defaults used, recorded.', 'error');
-                                    __cfg = null;
+                                    logActivity('Finn schema chunk failed (' + (__cfgErr && __cfgErr.message || __cfgErr) + ') — subject fallback schema used, recorded.', 'error');
+                                    __schema = null;
                                 }
                             }
-                            var __escCfg = function (v) { return String(v == null ? '' : v).replace(/<[^>]*>/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').trim(); };
-                            var __defaults = __skel.defaults || {};
-                            var __title = __escCfg(__cfg && __cfg.APP_TITLE);
-                            if (!__title || __title.length > 90 || /\$(?!14\.99)/.test(__title)) __title = __defaults.APP_TITLE || 'iDIRECTOR';
-                            var __hero = __escCfg(__cfg && __cfg.HERO_SUB);
-                            var __heroOk = __hero.length >= 220 && __hero.length <= 520 &&
-                                /iDIRECTOR/.test(__hero) && /\$14\.99 one time/.test(__hero) &&
-                                /getidirector\.com/.test(__hero) && /Billy Fouts/.test(__hero) &&
-                                ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].every(function (n) { return __hero.indexOf(n) !== -1; }) &&
-                                !/\$(?!14\.99)/.test(__hero);
-                            if (!__heroOk) { __hero = __defaults.HERO_SUB || __hero; if (__cfgFrom === 'seat') __cfgFrom = 'seat-rejected-default'; }
-                            try { localStorage.setItem('idirector-finn-checkpoint', JSON.stringify({ orderKey: __orderKey, config: { APP_TITLE: __title, HERO_SUB: __hero }, at: new Date().toISOString() })); } catch (__cpErr2) {}
-                            var __skelFiles = {
-                                'index.html': String(__skel.files['index.html']).split('{{APP_TITLE}}').join(__title).split('{{HERO_SUB}}').join(__hero),
-                                'styles.css': String(__skel.files['styles.css']),
-                                'app.js': String(__skel.files['app.js'])
-                            };
+                            if (!__schema) { __schema = __fallbackSchema(); __cfgFrom = 'fallback-schema'; }
+                            __schema.entityLower = __schema.entity.toLowerCase();
+                            __schema.entityPluralLower = __schema.entityPlural.toLowerCase();
+                            __schema.storageKey = __slug(__schema.appTitle) + '_records_v1';
+                            try { localStorage.setItem('idirector-finn-checkpoint', JSON.stringify({ orderKey: __orderKey, schema: __schema, at: new Date().toISOString() })); } catch (__cpErr2) {}
+                            var __filterBtns = '<button class="filter-btn active" data-filter="all" aria-pressed="true">All</button>' +
+                                __schema.filter.values.map(function (v) {
+                                    return '<button class="filter-btn" data-filter="' + __escCfg(String(v).toLowerCase()) + '" aria-pressed="false">' + __escCfg(v) + '</button>';
+                                }).join('\n');
+                            var __formFields = __schema.fields.map(function (f) {
+                                var id = 'field-' + f.name;
+                                var head = '<label for="' + id + '">' + __escCfg(f.label) + '</label>\n';
+                                if (f.type === 'select') {
+                                    return head + '<select id="' + id + '" name="' + f.name + '"' + (f.required ? ' required' : '') + '><option value="">Choose ' + __escCfg(f.label.toLowerCase()) + '</option>' +
+                                        f.options.map(function (o) { return '<option value="' + __escCfg(o) + '">' + __escCfg(o) + '</option>'; }).join('') + '</select>';
+                                }
+                                return head + '<input id="' + id + '" name="' + f.name + '" type="' + f.type + '"' +
+                                    (f.required ? ' required' : '') +
+                                    (f.minlength ? ' minlength="' + f.minlength + '"' : '') +
+                                    (f.min !== undefined && f.min !== null ? ' min="' + f.min + '"' : '') +
+                                    (f.type === 'number' ? ' step="any" inputmode="decimal"' : '') +
+                                    (f.placeholder ? ' placeholder="' + __escCfg(f.placeholder) + '"' : '') + '>';
+                            }).join('\n');
+                            var __bullets = [
+                                'Add each ' + __schema.entityLower + ' with the form — ' + __schema.fields.map(function (f) { return f.label.toLowerCase(); }).join(', ') + ' — with clear validation before anything saves.',
+                                'Filter saved ' + __schema.entityPluralLower + ' instantly, edit or delete any record, and see totals recalculate the moment your data changes.',
+                                'Your ' + __schema.entityPluralLower + ' save in this browser and survive refresh, with an honest empty state until you add the first one.'
+                            ].map(function (b) { return '<li>' + __escCfg(b) + '</li>'; }).join('\n');
+                            var __cardSvgs = Array.isArray(__skel.cardSvgs) ? __skel.cardSvgs : [];
+                            var __cards = [
+                                ['Your ' + __schema.entityPluralLower + ', organized', 'Every saved ' + __schema.entityLower + ' shows its ' + __schema.fields.slice(1, 4).map(function (f) { return f.label.toLowerCase(); }).join(', ') + ' at a glance, with edit and delete controls on each record and a filter that narrows the list without losing data.'],
+                                ['Totals that stay honest', 'Totals are calculated live from the records you actually saved — never sample numbers. Add, edit, or delete a ' + __schema.entityLower + ' and the summary at the top of the list updates immediately to match.'],
+                                ['Saved on this device', 'Records persist in this browser after refresh and work offline once loaded. Clearing saved ' + __schema.entityPluralLower + ' is one tap, and the app says exactly how many records were cleared.']
+                            ].map(function (c, i) {
+                                return '<div class="card"><h3>' + __escCfg(c[0]) + '</h3><p>' + __escCfg(c[1]) + '</p>' + (__cardSvgs[i % Math.max(1, __cardSvgs.length)] || '') + '</div>';
+                            }).join('\n');
+                            var __totalsText = '0 saved ' + __schema.entityPluralLower +
+                                (__schema.totals.length ? ' · ' + __schema.totals.map(function (n) {
+                                    var f = __schema.fields.filter(function (x) { return x.name === n; })[0];
+                                    return 'Total ' + (f ? f.label : n) + ': 0';
+                                }).join(' · ') : '') +
+                                (__schema.derived.kind !== 'none' ? ' · Average ' + __schema.derived.label + ': add a record to calculate' : '');
+                            var __indexHtml = String(__skel.files['index.html'])
+                                .split('{{APP_TITLE}}').join(__escCfg(__schema.appTitle))
+                                .split('{{HERO_SUB}}').join(__escCfg(__schema.heroSub))
+                                .split('{{ENTITY_PLURAL_LOWER}}').join(__escCfg(__schema.entityPluralLower))
+                                .split('{{ENTITY_PLURAL}}').join(__escCfg(__schema.entityPlural))
+                                .split('{{ENTITY_LOWER}}').join(__escCfg(__schema.entityLower))
+                                .split('{{ENTITY}}').join(__escCfg(__schema.entity))
+                                .split('{{BULLETS}}').join(__bullets)
+                                .split('{{HERO_NOTE}}').join(__escCfg('Saved in this browser · Works after refresh · Your ' + __schema.entityPluralLower + ', your device'))
+                                .split('{{FILTER_BUTTONS}}').join(__filterBtns)
+                                .split('{{TOTALS_TEXT}}').join(__escCfg(__totalsText))
+                                .split('{{CARDS}}').join(__cards)
+                                .split('{{FORM_FIELDS}}').join(__formFields);
+                            var __appJs = String(__skel.files['app.js']).split('/*__SCHEMA__*/null').join(JSON.stringify(__schema));
+                            var __skelFiles = { 'index.html': __indexHtml, 'styles.css': String(__skel.files['styles.css']), 'app.js': __appJs };
                             task.chunkBuild = { skeleton: __skel.version || 'functional-skeleton', configFrom: __cfgFrom, checkpointResumed: __resumed,
+                                schema: { appTitle: __schema.appTitle, entity: __schema.entity, fields: __schema.fields.map(function (f) { return f.name; }),
+                                    filterField: __schema.filter.field, totals: __schema.totals, derived: __schema.derived.kind },
                                 filesFromSeed: ['index.html', 'styles.css', 'app.js'],
                                 files: ['index.html', 'styles.css', 'app.js'].map(function (path) { return { path: path, chars: __skelFiles[path].length, attempts: 0, shapeErrors: [] }; }),
                                 legReceipts: (__receiptBox.legReceipts || []).slice(), at: new Date().toISOString() };
-                            logActivity('Finn functional skeleton build: config from ' + __cfgFrom + ( __resumed ? ' (checkpoint resumed)' : '') + ', exact-3 files from deterministic skeleton, graded as usual.', 'info');
-                            var __skelEnvelope = '<<<BUNDLE {"project":"landing-page","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}>>>';
+                            logActivity('Finn functional skeleton build: schema from ' + __cfgFrom + (__resumed ? ' (checkpoint resumed)' : '') + ' for "' + __schema.appTitle + '", exact-3 files from deterministic skeleton, graded as usual.', 'info');
+                            var __skelEnvelope = '<<<BUNDLE {"project":"' + __slug(__schema.appTitle) + '","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}>>>';
                             ['app.js', 'index.html', 'styles.css'].forEach(function (path) { __skelEnvelope += '\n<<<FILE ' + path + '>>>\n' + __skelFiles[path].replace(/\n+$/, ''); });
                             return __skelEnvelope + '\n<<<END BUNDLE>>>';
                         } catch (__skelErr) {

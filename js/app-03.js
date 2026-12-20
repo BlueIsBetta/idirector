@@ -855,6 +855,8 @@
         function bundleGateReason(rev) {
             try {
                 if (!rev) return 'Nothing to open yet.';
+                if (bundleGateOk(rev)) return 'Open and Download ZIP are unlocked: this exact build passed its checks and the visual gate.';
+                if (!rev.bundle && rev.deliveryKind !== 'bundle' && !rev.requireBundle) return '';
                 if (rev.status === 'rejected') {
                     var why = (Array.isArray(rev.checkErrors) && rev.checkErrors[0]) || rev.shapeError || 'it did not pass its checks';
                     return 'Open and Download ZIP stay locked: this build was denied — ' + String(why).slice(0, 220);
@@ -3000,6 +3002,7 @@
             // the Director device run decide that.
             var planRole = review.planRole || (task && task.planRole) || '';
             if ((planRole === 'spec' || planRole === 'qa' || planRole === 'landing-seat') && !((task && task.requireBundle) || review.requireBundle)) {
+                review.shapeError = null; review.deliveryKind = 'prose';
                 var reportText = String(review.content || '').trim();
                 var __exactPlan = __exactReplyVerdict(task, reportText);
                 var reportOk = (__exactPlan.contract ? __exactPlan.exact : (reportText.length >= 40 && !__proseStub(reportText))) && (__exactPlan.exact || !/i cannot produce|let me think|reasoning dump/i.test(reportText));
@@ -4854,10 +4857,14 @@
                 window.__brainLastActivityAt = Date.now();
                 var __t0 = Date.now();
                 var __recordLegReceipt = function (ok, err, chars) {
+                    var __errStatus = err ? (String(err.message || err).match(/\b(401|403|404|408|409|422|429|500|502|503|504)\b/) || [])[1] : null;
                     var rec = { provider: prov, model: legObj.model, leg: legObj.leg, seat: seat,
                         file: (brainOverride && brainOverride.chunkFile) || null, ok: !!ok,
+                        status: ok ? 200 : (__errStatus ? Number(__errStatus) : null),
+                        finish_reason: keyObj.__finishReason || null,
+                        answer_nonempty: (chars || 0) > 0,
                         error: err ? String(err.message || err).slice(0, 300) : null,
-                        latencyMs: Date.now() - __t0, responseChars: chars || 0,
+                        latencyMs: Date.now() - __t0, latency_ms: Date.now() - __t0, responseChars: chars || 0,
                         firstTokenMs: __legFirstTokenAt ? (__legFirstTokenAt - __t0) : null,
                         capMs: legTimeoutMs || null, at: new Date().toISOString() };
                     try {
@@ -5154,6 +5161,7 @@
                 buffer += decoder.decode();
                 if (buffer) handleSseLine(buffer);
                 if (content) {
+                    nv.__finishReason = finishReason || null;
                     return content;
                 }
                 // Empty/all-reasoning draw: throw. brainGenerate owns
@@ -5161,7 +5169,8 @@
                 // substituting the shared model here hid the seat's
                 // secondary, broke exactProvider seat Tests, and made
                 // the receipt name a model that never answered.
-                throw new Error('NVIDIA 500: Empty answer (finish_reason=' + (finishReason || 'unknown') + ', max_tokens=' + payload.max_tokens + ', reasoning_budget=' + (payload.reasoning_budget || 'none') + ') - routing to fallback.');
+                nv.__finishReason = finishReason || 'unknown';
+                    throw new Error('NVIDIA 500: Empty answer (finish_reason=' + (finishReason || 'unknown') + ', max_tokens=' + payload.max_tokens + ', reasoning_budget=' + (payload.reasoning_budget || 'none') + ') - routing to fallback.');
             } catch (err) {
                 let msg = err.message || String(err);
                 if (msg.indexOf('NVIDIA ') !== 0) msg = 'NVIDIA 500: ' + msg;
@@ -5199,6 +5208,7 @@
                 function handleGeminiLine(line) {
                     line = line.trim(); if (line.indexOf('data:') !== 0) return;
                     let chunk; try { chunk = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+                    const __fr = chunk.candidates && chunk.candidates[0] && chunk.candidates[0].finishReason; if (__fr) brain.__finishReason = __fr;
                     const parts = chunk.candidates && chunk.candidates[0] && chunk.candidates[0].content && chunk.candidates[0].content.parts;
                     if (parts) { content += parts.map(function (p) { return p.text || ''; }).join(''); if (brain.onProgress) brain.onProgress(content.length); }
                 }
@@ -5567,6 +5577,7 @@
             if (surfaceList) renderReviewsInto(surfaceList, 'surface-');
             var surfaceBadge = document.getElementById('surface-review-badge');
             if (surfaceBadge) surfaceBadge.innerText = appState.reviews.filter(r => (r.status || 'pending') === 'pending').length;
+            if (typeof window.renderDeliveryControls === 'function') window.renderDeliveryControls();
         }
         // Display-only honesty for verdicts ruled under older grading
         // law: never rewrite a historical ruling, but say plainly when
@@ -5647,9 +5658,9 @@
                     ${rev.bundle ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-indigo-800"><div class="font-bold text-indigo-300 mb-1">Bundle manifest — ${esc(rev.bundle.project || 'not recorded')} · ${esc(rev.bundle.language || 'not recorded')} · entry: ${esc(rev.bundle.entry || 'not recorded')}${rev.bundle.libraries && rev.bundle.libraries.length ? ' · libraries: ' + esc(rev.bundle.libraries.join(', ')) : ''}</div>${rev.bundle.assembled ? '<div class="text-indigo-200 mb-1">Assembled mechanically by the app — pinned libraries inserted and manifest computed by the app, not written by the seat.</div>' : ''}${(rev.bundle.files || []).map(function (bf) { return '<div>' + esc(bf.path || 'not recorded') + ' — ' + (Number(bf.bytes) || 0) + ' bytes — sha256 ' + esc(bf.sha256 || 'not recorded') + '</div>'; }).join('')}<div class="mt-1 text-indigo-200">Bundle digest: ${esc(rev.bundle.digest || 'not recorded')}</div></div>` : ''}
                     ${rev.runEvidence ? `<div class="mb-4 text-[11px] font-mono text-slate-300 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold text-slate-100">Run evidence</span> — loaded: ${rev.runEvidence.loadFired ? 'yes' : 'no'} · runtime errors: ${(rev.runEvidence.runtimeErrors || []).length}${(rev.runEvidence.canvases || []).map(function (cv) { var __dim = (cv.w == null || cv.h == null) ? 'size not recorded' : cv.w + '×' + cv.h; return cv.tainted ? ' · canvas: ' + __dim + ', could not be sampled' : ' · canvas: ' + __dim + ', ' + __numOr(cv.drawnPct, '% drawn') + ', ' + __numOr(cv.colors, ' colors') + ', σ ' + __numOr(cv.lumStd, '') + ', ' + __numOr(cv.regions, '/9 regions'); }).join('')} · DOM: ${__numOr(rev.runEvidence.domChildren, ' elements')}, ${__numOr(rev.runEvidence.visibleTextChars, ' visible chars')}</div>` : ''}
                     ${(rev.checkErrors && rev.checkErrors.length && rev.verified === false) ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Grading:</span><br>${rev.checkErrors.map(function (ce) { return esc(ce); }).join('<br>')}</p>` : ''}
-                    ${rev.shapeError ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
+                    ${rev.shapeError && __isBundle ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
                     ${__feedbackHtml}
-                    ${rev.content && __isBundle ? `<div class="mb-4">${__gateOk ? `<details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex space-x-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button></div><p class="text-[11px] text-slate-400 mt-2">Download ZIP is your delivery today. APK (installable Android app) is not available yet — it needs the Android build service, and this build's ZIP is the exact reviewed source it will be built from.</p>` : `<div class="flex space-x-2 mt-2"><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Open</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download ZIP</button></div><p class="text-[11px] text-amber-300 mt-2">${esc(__gateReason)}</p>`}</div>` : (rev.content && rev.status !== 'rejected' ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details></div>` : '')}
+                    ${rev.content && __isBundle ? `<div class="mb-4">${__gateOk ? `<details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex flex-wrap gap-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download APK</button></div><p class="text-[11px] text-slate-400 mt-2">Download ZIP is your delivery today. APK (installable Android app) is not available yet — it needs the Android build service, and this build's ZIP is the exact reviewed source it will be built from.</p>` : `<div class="flex flex-wrap gap-2 mt-2"><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Open</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download ZIP</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download APK</button></div><p class="text-[11px] text-amber-300 mt-2">${esc(__gateReason)}</p><p class="text-[11px] text-slate-400 mt-1">APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.</p>`}</div>` : (rev.content && rev.status !== 'rejected' ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details></div>` : '')}
                     ${__status === 'pending' ? `<div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-medium text-slate-400 mb-1">Feedback / Rejection Reason (Required for rejection)</label>

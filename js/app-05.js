@@ -801,8 +801,8 @@
         };
         var FUNCTIONAL_SEAT_BRIEFS = {
             Maya: ['Write the app spec', 'Spec with unknowns named: user flows, data model (browser-local first, Worker+D1 only when accounts truly required), validation rules, loading/empty/error/success states, mobile 390/320 acceptance. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
-            Aria: ['Write a design spec', 'Rift/Pixar visual spec for the functional app IN THE ORDER: palette, type, hero scene with the five teammates at desks, layered gradients, glossy depth, CSS-3D tilt, motion, reduced-motion. Filled rounded Pixar figures, never stick figures. No emoji, no stock claims.'],
-            Leo: ['Design the app architecture + UI layout', 'Architecture: exact-3 files, state shape, localStorage save/restore + in-memory fallback, render/filter/form wiring, Done/Delete delegation, clear/reset. Responsive 390/320 no h-scroll, one column <=640px, tap >=48px, nav closed by default, IntersectionObserver transform reveal. Every button visible effect.'],
+            Aria: ['Write a design spec', 'Rift-quality visual spec for the functional app IN THE ORDER: palette, type, subject hero scene, layered gradients, glossy depth, CSS-3D tilt, motion, reduced-motion. Premium filled shapes, never stick figures, no iDIRECTOR branding unless the order asks for it. No emoji, no stock claims.'],
+            Leo: ['Design the app architecture + UI layout', 'Architecture: exact-3 files, domain schema (entity/fields/filter/totals/derived), state shape, localStorage save/restore + in-memory fallback, render/filter/form wiring, edit/delete delegation, clear/reset. Responsive 390/320 no h-scroll, one column <=640px, tap >=48px, nav closed by default, IntersectionObserver transform reveal. Every button visible effect.'],
         };
         async function opRunLandingChain(order, surface, mode) {
             var __functionalMode = mode === 'functional' || opIsFunctionalAppOrder(order);
@@ -817,8 +817,17 @@
                 opLog('Landing chain held: Assistant failed.'); return;
             }
             if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 800), null, null);
-            opLog('Assistant augmented the order; Operator dispatching the five-seat team.');
-            window.__lastLandingChain = { order: order, mode: __functionalMode ? 'functional' : 'landing', augmented: String(augmented), seats: [], at: Date.now() };
+            window.__lastLandingChain = { order: order, mode: __functionalMode ? 'functional' : 'landing', augmented: String(augmented), seats: [], operator: null, at: Date.now() };
+            var __opBox = { legReceipts: [] }, __opAnswer = '';
+            try {
+                __opAnswer = await brainGenerate('You are the Operator of iDIRECTOR. Dispatch spec for the five-seat team (Maya spec, Aria design, Leo architecture, Finn build, Devon QA): restate the exact app ordered, the acceptance bar (checker 0, Devon PASS 390/320, APK+ZIP identity), unknowns that must stay unknown, and each seat deliverable. Under 700 characters. Invent no facts, prices, or branding the order does not name.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 800), { seat: 'Operator', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __opBox });
+            } catch (e) { __opAnswer = ''; }
+            window.__lastLandingChain.operator = { answer: String(__opAnswer || '').slice(0, 2000), attempts: __opBox.legReceipts.slice(), receipt: __opBox.receipt || null };
+            if (!__opBox.legReceipts.length || !String(__opAnswer || '').trim()) {
+                opRefuseLoudly(order, 'Operator dispatch evidence failure: ' + __opBox.legReceipts.length + ' recorded attempt(s), answer ' + (String(__opAnswer || '').trim() ? 'nonempty' : 'empty') + ' — chain held, no seat dispatched on an unrecorded Operator.');
+                opLog('Landing chain held: Operator attempt evidence missing.'); return;
+            }
+            opLog('Assistant augmented the order; Operator answered (' + __opBox.legReceipts.length + ' attempt(s) recorded) and is dispatching the five-seat team.');
             var created = [];
             var __briefs = __functionalMode ? FUNCTIONAL_SEAT_BRIEFS : LANDING_SEAT_BRIEFS;
             Object.keys(__briefs).forEach(function (seat) {
@@ -899,8 +908,14 @@
                 if (/\b(starter|basic|pro|premium|enterprise)\s+(plan|tier)\b/i.test(all) && !/\b(starter|basic|pro|enterprise)\s+(plan|tier)\b/i.test(ord)) errs.push('validity: invented pricing tier/plan not in Director order — no invented tiers');
                 return errs;
             }
+            function __projectSlug() {
+                if (!__functionalMode) return 'landing-page';
+                var m = String(order || '').match(/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/) || String(order || '').match(/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Z][A-Za-z0-9]+(?:\s+[A-Z][A-Za-z0-9]+){0,3})\b/);
+                var slug = String(m ? m[1] : 'functional-app').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+                return slug || 'functional-app';
+            }
             function __buildEnvelope(map) {
-                var out = '<<<BUNDLE {"project":"landing-page","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}>>>';
+                var out = '<<<BUNDLE {"project":"' + __projectSlug() + '","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}>>>';
                 __REQ.forEach(function (p) { if (map[p] != null) out += '\n<<<FILE ' + p + '>>>\n' + String(map[p]).replace(/\n+$/, ''); });
                 return out + '\n<<<END BUNDLE>>>';
             }
@@ -1426,9 +1441,16 @@
                     document.body.appendChild(frame);
                 });
             }
+            var __devonVerdictBySha = {};
             async function __devonGateRun(content, verified, checkErrorCount, label) {
                 var map = __extractFiles(content || '');
                 var sha = await __sha256(content || '');
+                if (sha && __devonVerdictBySha[sha]) {
+                    var __cached = __devonVerdictBySha[sha];
+                    return { pass: __cached.pass, text: __cached.text, sha256: sha, facts: __cached.facts,
+                        screenshots: __cached.screenshots, factErrors: __cached.factErrors.slice(),
+                        route: __cached.route + ' [verdict reused for identical artifact sha256 — re-judge requires changed bytes]', reusedVerdict: true };
+                }
                 if (!__exact3(map)) {
                     /* Devon never critiques a nonexistent bundle (Dec 19):
                        no exact-3 artifact = recorded gate FAIL, zero
@@ -1481,15 +1503,15 @@
                     if (!ff || ff.error) return;
                     function measuredOk(item) { return !!(item && item.found && item.contrast >= (item.threshold || 4.5) && item.fontSize >= 12 && item.opacity >= 0.85); }
                     if (!ff.headline || !ff.headline.qualifies || ff.headline.contrast < 3 || ff.headline.fontSize < 24 || ff.headline.opacity < 0.85) factErrors.push(w + ' headline floors failed (contrast>=3 font>=24 opacity>=0.85): ' + JSON.stringify(ff.headline));
-                    if (!measuredOk(ff.slogan)) factErrors.push(w + ' slogan not qualifying visible (contrast>=4.5 or >=3 large, font>=12, opacity>=0.85): ' + JSON.stringify(ff.slogan));
+                    if (/DIRECT THE TEAM\. BUILD THE THING\./.test(ord) && !measuredOk(ff.slogan)) factErrors.push(w + ' slogan not qualifying visible (contrast>=4.5 or >=3 large, font>=12, opacity>=0.85): ' + JSON.stringify(ff.slogan));
                     ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) {
                         if (!new RegExp('\\b' + n + '\\b').test(ord)) return;
                         if (!measuredOk(ff.names && ff.names[n])) factErrors.push(w + ' name ' + n + ' not qualifying visible: ' + JSON.stringify(ff.names && ff.names[n]));
                         else if (w === 390 && !ff.names[n].firstViewport) factErrors.push('390 name ' + n + ' not in first viewport');
                     });
-                    if (!measuredOk(ff.priceOneTime)) factErrors.push(w + ' $14.99 one time not qualifying visible: ' + JSON.stringify(ff.priceOneTime));
-                    if (!measuredOk(ff.domain)) factErrors.push(w + ' getidirector.com not qualifying visible: ' + JSON.stringify(ff.domain));
-                    if (!measuredOk(ff.credit)) factErrors.push(w + ' Billy Fouts credit not qualifying visible: ' + JSON.stringify(ff.credit));
+                    if (/\$14\.99/.test(ord) && !measuredOk(ff.priceOneTime)) factErrors.push(w + ' $14.99 one time not qualifying visible: ' + JSON.stringify(ff.priceOneTime));
+                    if (/getidirector\.com/i.test(ord) && !measuredOk(ff.domain)) factErrors.push(w + ' getidirector.com not qualifying visible: ' + JSON.stringify(ff.domain));
+                    if (/getidirector|DIRECT THE TEAM/i.test(ord) && !measuredOk(ff.credit)) factErrors.push(w + ' Billy Fouts credit not qualifying visible: ' + JSON.stringify(ff.credit));
                     if ((ff.visibleTextChars || 0) < 700) factErrors.push(w + ' qualifying visible text chars ' + (ff.visibleTextChars || 0) + ' < 700');
                     if (ff.occlusion && ff.occlusion.occludedTextNodes > 0) factErrors.push(w + ' occluded by veil: ' + ff.occlusion.occludedTextNodes + ' text nodes human-invisible ' + JSON.stringify(ff.occlusion.examples || []));
                     if (!ff.svg || ff.svg.visible < 3) factErrors.push(w + ' painted SVG ' + (ff.svg ? ff.svg.visible : 0) + ' < 3 (>=2 painted shapes distinct from bg, area>=4%, opacity>=0.85)');
@@ -1505,7 +1527,7 @@
                 var factsSummary = JSON.stringify({ at390: f, at320: f320, screenshots: shots }).slice(0, 3500);
                 var qgText = '';
                 try {
-                    qgText = String(await brainGenerate('You are Devon, QA seat. ' + label + ' Judge this exact landing bundle vs order using the RENDERED visible facts and screenshot hashes below (390x844 and 320x700 renders of this exact artifact; your brain is text-only in this chain, so cite the facts, claim no image you did not see). Artifact SHA-256: ' + sha + ' — verdict binds to this exact artifact only. You MUST cite: the exact headline text seen, each named character seen in the 390 first viewport, and the buttons/form seen (labels/counts). Locked floors you cite: effective contrast >=4.5 (>=3 large/h1>=24px), chain opacity >=0.85, fonts >=12px, >=700 qualifying chars, >=3 painted SVGs (>=1 in 390 first viewport), pixel nonBg>=0.20 colours>=200 lumStd>=20, >=3 cards >=40 qualifying chars, click truth >=2 button effects incl menu/CTA/first-viewport plus form preventDefault with state change, no occlusion veil covering text/SVG/buttons/form (paint-order measured), both 390/320. FAIL if any visible fact misses its floor, stick-figure/flat/no Pixar scene, stale background, plain template, invented facts, emoji, or the facts do not support PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then cited evidence/fixes under 700 chars, plain text, never echo code.\nOrder: ' + order + '\nVisible facts + screenshot hashes: ' + factsSummary + '\nBundle (complete merged artifact):\n' + String(content || ''), { seat: 'Devon', timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 640 }));
+                    qgText = String(await brainGenerate('You are Devon, QA seat. ' + label + ' Judge this exact ' + (__functionalMode ? 'functional app bundle' : 'landing bundle') + ' vs order using the RENDERED visible facts and screenshot hashes below (390x844 and 320x700 renders of this exact artifact; your brain is text-only in this chain, so cite the facts, claim no image you did not see). Artifact SHA-256: ' + sha + ' — verdict binds to this exact artifact only. You MUST cite: the exact headline text seen, each named character seen in the 390 first viewport, and the buttons/form seen (labels/counts). Locked floors you cite: effective contrast >=4.5 (>=3 large/h1>=24px), chain opacity >=0.85, fonts >=12px, >=700 qualifying chars, >=3 painted SVGs (>=1 in 390 first viewport), pixel nonBg>=0.20 colours>=200 lumStd>=20, >=3 cards >=40 qualifying chars, click truth >=2 button effects incl menu/CTA/first-viewport plus form preventDefault with state change, no occlusion veil covering text/SVG/buttons/form (paint-order measured), both 390/320. FAIL if any visible fact misses its floor, stick-figure/flat/no Pixar scene, stale background, plain template, invented facts, emoji, or the facts do not support PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then cited evidence/fixes under 700 chars, plain text, never echo code.\nOrder: ' + order + '\nVisible facts + screenshot hashes: ' + factsSummary + '\nBundle (complete merged artifact):\n' + String(content || ''), { seat: 'Devon', timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 640 }));
                 } catch (e) { qgText = 'VISUAL_VERDICT: FAIL\nDevon gate brain failed: ' + (e && e.message || e); }
                 var recomputed = await __sha256(content || '');
                 var low = qgText.toLowerCase(), citations = [];
@@ -1523,7 +1545,10 @@
                 var devonPass = /VISUAL_VERDICT:\s*PASS/i.test(qgText);
                 var pass = devonPass && reasons.length === 0;
                 var text = pass ? qgText : ('VISUAL_VERDICT: FAIL\n' + (devonPass ? 'Devon text said PASS but gate forced FAIL: ' : 'Gate FAIL: ') + (reasons.length ? reasons.join(' | ') : 'Devon judged FAIL') + '. ' + qgText.slice(0, 600));
-                return { pass: pass, text: text.slice(0, 4000), sha256: sha, facts: { at390: f, at320: f320 }, screenshots: shots, factErrors: factErrors, route: 'visible-dom-facts+screenshot-hash (Devon brain text-only in this chain; screenshots captured in-page at 390/320, hashes fed to Devon)' };
+                var __verdict = { pass: pass, text: text.slice(0, 4000), sha256: sha, facts: { at390: f, at320: f320 }, screenshots: shots, factErrors: factErrors, route: 'visible-dom-facts+screenshot-hash (Devon brain text-only in this chain; screenshots captured in-page at 390/320, hashes fed to Devon)' };
+                if (sha && /VISUAL_VERDICT:/i.test(qgText) && qgText.indexOf('Devon gate brain failed') === -1 && f && !f.error && f320 && !f320.error)
+                    __devonVerdictBySha[sha] = __verdict;
+                return __verdict;
             }
             function __floorErrors(map) {
                 var errs = __validityErrors(map), idxRaw = map['index.html'] || '', cssRaw = map['styles.css'] || '', js = map['app.js'] || '', ord = String(order || '');
@@ -1561,6 +1586,24 @@
                 if (/getidirector|DIRECT THE TEAM/i.test(ord) && all.indexOf('Billy Fouts') === -1) errs.push('order contract: Billy Fouts credit missing from bundle');
                 if (!/<h1\b[^>]*>[^<]{3,}/i.test(idx)) errs.push('hero floor: no visible <h1> headline text in index.html — headline must be in the first viewport');
                 ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && idx.indexOf(n) === -1) errs.push('order contract: teammate ' + n + ' label missing from index.html visible markup (name text beside/under the character, not only in app.js)'); });
+                if (__functionalMode) {
+                    /* Subject law (Dec 19): a functional app for the ordered
+                       subject — template/iDIRECTOR task-board content the
+                       order never asked for is a hijack and FAILS, and the
+                       ordered subject terms must actually be present. */
+                    var __banned = ['Open Task Board', 'Add a Task', 'DIRECT THE TEAM', 'Get iDIRECTOR', 'assignee'];
+                    __banned.forEach(function (b) {
+                        if (all.indexOf(b) !== -1 && ord.indexOf(b) === -1) errs.push('subject hijack: template string "' + b + '" in bundle but not in Director order — build the ordered app, not the seed task board');
+                    });
+                    if (/\$14\.99/.test(all) && !/\$14\.99/.test(ord)) errs.push('subject hijack: $14.99 iDIRECTOR pricing in bundle but not in Director order');
+                    if (/getidirector\.com/i.test(all) && !/getidirector\.com/i.test(ord)) errs.push('subject hijack: getidirector.com in bundle but not in Director order');
+                    var __stop = { build: 1, create: 1, fully: 1, functional: 1, working: 1, please: 1, using: 1, saved: 1, browser: 1, refresh: 1, filter: 1, filters: 1, records: 1, record: 1, entries: 1, entry: 1, totals: 1, total: 1, delete: 1, editing: 1, premium: 1, quality: 1, visual: 1, visuals: 1, mobile: 1, responsive: 1, validation: 1, states: 1, empty: 1, error: 1, loading: 1 };
+                    var __terms = {};
+                    (ord.toLowerCase().match(/[a-z]{4,}/g) || []).forEach(function (w) { if (!__stop[w]) __terms[w] = 1; });
+                    var __termList = Object.keys(__terms);
+                    var __hits = __termList.filter(function (w) { return all.toLowerCase().indexOf(w) !== -1; });
+                    if (__termList.length >= 3 && __hits.length < 2) errs.push('subject missing: only ' + __hits.length + ' of ordered subject terms [' + __termList.slice(0, 8).join(', ') + '] present in bundle — wrong app delivered');
+                }
                 return errs;
             }
             function __allCheckErrors(map) {
@@ -1588,8 +1631,8 @@
                         + (Object.keys(__bestFiles).length ? '\nCOMPLETE PRIOR BEST BUNDLE (regenerate this artifact improved; do not start over):\n' + __buildEnvelope(__bestFiles) : '\nNo prior bundle was retained; return the full envelope.');
                 }
                 var buildTask = window.iDirector.createDispatch(
-                    (round > 1 ? 'Landing patch round ' + round + ': ' : 'Landing page bundle: ') + String(order).slice(0, 55),
-                    'Build ONE premium landing bundle from seat notes. Director order (verbatim): ' + order
+                    (round > 1 ? (__functionalMode ? 'Functional patch round ' : 'Landing patch round ') + round + ': ' : (__functionalMode ? 'Functional app bundle: ' : 'Landing page bundle: ')) + String(order).slice(0, 55),
+                    (__functionalMode ? 'Build ONE fully functional app bundle for the exact subject in the order (schema-driven skeleton; no iDIRECTOR task-board content unless ordered). Director order (verbatim): ' : 'Build ONE premium landing bundle from seat notes. Director order (verbatim): ') + order
                     + (round > 1 ? '' : '\nAssistant:\n' + String(augmented).slice(0, 700) + '\nSeat notes:\n' + seatOutputs.slice(0, 2600))
                     + '\nSIZE LAW (truncation kills bundles): TOTAL bundle <=21000 chars HARD CAP, count as you write. Budgets TARGET MIDDLE (floors index>=3000, css>=6000 NON-COMMENT chars — comments/hidden markup count for nothing, undershoot = denied): app.js 1800-2600, index.html 6000-7800, styles.css 6400-7200 non-comment one-line compact rules. COUNT BEFORE OUTPUT: css non-comment >=6300 target, visible inline SVG >=3, visible class=card >=3, visible <button> >=4 — if any count is under, add real visible content, never comments or hidden elements. localStorage ONLY when the Director order requires saved state/tracker/list/notes (browser-local first, try/catch + in-memory fallback + empty state + clear/reset); landing-only orders use no localStorage and fake no order/server. INDEX SIZE TRICK: menu items and cards are rendered by app.js from a data array into empty containers in index.html — do NOT hand-write repeated card/menu markup in HTML. Static index keeps the head stylesheet link, header, hero h1 + 2 CTA buttons + hero SVG, 2 more visible SVGs, 3 card containers with class card AND visible fallback text inside each (app.js may enrich, never blank), menu container, form, footer with credit, the app.js script tag, closing </body></html> (missing link/script/</html> = invalid, discarded). Compact CSS (group selectors, short values), Direct painted SVG shapes only: NO symbol/use/defs characters; five hand-written labeled desk characters, >=50 direct shapes, >=12 distinct fills, >=4 inline SVGs. No comments, no blank-line padding.'
                     + '\nARTIFACT LAW: ONLY <<<BUNDLE {...}>>> envelope, first line BUNDLE, header {"project":"landing-page","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]}, then files IN THIS ORDER: <<<FILE app.js>>> first, <<<FILE index.html>>> second, <<<FILE styles.css>>> last, then <<<END BUNDLE>>>. app.js complete before anything else so truncation cannot lose it. LINKED EXACT3: index.html MUST contain <link rel="stylesheet" href="styles.css"> in <head> and <script src="app.js" defer></script> immediately before </body> — an unlinked bundle is invalid and the Operator discards it. No prose/fences/CDN/external images/fonts/manifest. Header has NO libraries field. NO three.js/WebGL/canvas-engine, NO Google Fonts (system font stack only), The ONLY external URL allowed is the exact selling link from the order as a full https anchor: href="https://getidirector.com" when the order names getidirector.com. Bare href="getidirector.com" (domain with no scheme) is INVALID and denied — external URL must be https://getidirector.com. No other https:// or http:// anywhere, no CDN/fonts/images; all other CTA hrefs only to existing #section ids.'
