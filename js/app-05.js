@@ -67,6 +67,17 @@
                             if (sr.verified !== undefined && mine.verified === undefined) mine.verified = sr.verified;
                             if (sr.stackRun !== undefined) mine.stackRun = sr.stackRun;
                         }
+                        /* Cross-tab visualGate: a gate verdict recorded
+                           in another tab (Testing Room) must survive
+                           this tab's save — the merge above never
+                           carried it, so any stale-tab save wiped it.
+                           Fill-only (a local gate is never overwritten
+                           here) and identical content bytes only, so a
+                           gate can never migrate onto another artifact;
+                           use sites still re-check artifactSha256. */
+                        if (!mine.visualGate && sr.visualGate && sr.visualGate.artifactSha256 &&
+                            typeof sr.content === 'string' && sr.content && sr.content === mine.content)
+                            mine.visualGate = sr.visualGate;
                     });
                 }
                 if (Array.isArray(saved.tasks)) {
@@ -393,16 +404,37 @@
         }
         window.firstSentence = firstSentence;
         async function opPlanOrder(prompt, order) {
-            var reply = (window.NanoOperator && NanoOperator.enabled())
-                ? await NanoOperator.plan(prompt) : await brainGenerate(prompt);
-            var plan = opParseReply(reply);
-            if (!plan || !plan.action || ((plan.action === 'answer' || plan.action === 'status') && opLooksLikeWork(order))) {
-                opLog('First plan was not a dispatch — asking again, firmer…');
-                var firmer = prompt + '\n\nThat reply did not dispatch the work. This is a work order, not a question — reply with ONLY the JSON object, action "createDispatch", with the full brief for the teammate.';
-                reply = (window.NanoOperator && NanoOperator.enabled()) ? await NanoOperator.plan(firmer) : await brainGenerate(firmer);
+            /* Operator receipt (internal only): every Operator brain
+               attempt is recorded on window for evidence — never
+               stamped into a seat brief, the generated app, or any
+               preview surface. Previously this call passed no seat
+               and no receiptBox, so Operator attempts recorded zero
+               even when the brain answered. NVIDIA first, Gemini
+               conditional only (brainGenerate leg law, seat pinned
+               to Operator). */
+            var __opBox = { legReceipts: [] };
+            var __nano = !!(window.NanoOperator && NanoOperator.enabled());
+            var plan = null;
+            try {
+                var reply = __nano
+                    ? await NanoOperator.plan(prompt) : await brainGenerate(prompt, { seat: 'Operator', receiptBox: __opBox });
                 plan = opParseReply(reply);
+                if (!plan || !plan.action || ((plan.action === 'answer' || plan.action === 'status') && opLooksLikeWork(order))) {
+                    opLog('First plan was not a dispatch — asking again, firmer…');
+                    var firmer = prompt + '\n\nThat reply did not dispatch the work. This is a work order, not a question — reply with ONLY the JSON object, action "createDispatch", with the full brief for the teammate.';
+                    reply = __nano ? await NanoOperator.plan(firmer) : await brainGenerate(firmer, { seat: 'Operator', receiptBox: __opBox });
+                    plan = opParseReply(reply);
+                }
+                return plan;
+            } finally {
+                window.__lastOperatorPlan = {
+                    attempts: __opBox.legReceipts.slice(),
+                    receipt: __opBox.receipt || null,
+                    nano: __nano,
+                    action: (plan && plan.action) || null,
+                    at: Date.now()
+                };
             }
-            return plan;
         }
         /* Home routing fix (Billy Fouts, Dec 11 2026): when the
            nanoMuse Operator backend is enabled, EVERY Home order —
@@ -650,7 +682,54 @@
                 || /\b(?:whole|entire|full)\s+team\b/i.test(t);
         }
         window.opIsAllSeatOrder = opIsAllSeatOrder;
-        async function opRunAllSeatFanOut(order, surface) {
+        /* Operator single-flight (spam fix): one Director order runs
+           at a time. There was no in-flight/idempotency guard, so
+           resubmitting the same order while a chain ran (minutes)
+           started a second full chain — one Garage order produced
+           ~17 deliveries (3 prose + up to 3 Finn patch rounds + 2
+           critique/QA, twice). Concurrent chains also clobber the
+           shared Operator globals (__pendingOriginalOrder,
+           __lastLandingChain) and title-matched reviews, which is
+           how off-project bundles get merged. A duplicate/concurrent
+           order is held with a plain report and NO new dispatch,
+           task card, or delivery. Slot state is internal only —
+           never stamped into a brief, generated app, or preview.
+           Stop/diagnose orders are exempt in submitOperatorOrder:
+           they act on the board and must work mid-chain. */
+        function opOrderKey(order) {
+            return String(order || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        }
+        function opAcquireOrderSlot(order) {
+            if (window.__operatorOrderInFlight) return null;
+            var slot = { key: opOrderKey(order), startedAt: Date.now(), duplicates: 0 };
+            window.__operatorOrderInFlight = slot;
+            return slot;
+        }
+        function opReleaseOrderSlot(slot) {
+            if (slot && window.__operatorOrderInFlight === slot) window.__operatorOrderInFlight = null;
+        }
+        function opHoldDuplicateOrder(order) {
+            var held = window.__operatorOrderInFlight;
+            if (held) held.duplicates++;
+            var same = !!(held && held.key === opOrderKey(order));
+            var text = same
+                ? 'That order is already running — I did not start it twice. Wait for it to finish, then send it again if you still want another run.'
+                : 'Another order is already running — I held this one instead of running both at once. Send it again when the current order finishes.';
+            window.__lastOperatorDuplicate = { sameOrder: same, at: Date.now() };
+            window.__lastRefusal = { order: String(order || ''), reason: text, at: Date.now() };
+            opLog(text);
+            opSetReport(text);
+            return { duplicate: true, sameOrder: same };
+        }
+        window.opAcquireOrderSlot = opAcquireOrderSlot;
+        window.opReleaseOrderSlot = opReleaseOrderSlot;
+        async function opRunAllSeatFanOut(order, surface, __slot) {
+            var __ownSlot = __slot || opAcquireOrderSlot(order);
+            if (!__ownSlot) return opHoldDuplicateOrder(order);
+            try { return await opRunAllSeatFanOutInner(order, surface); }
+            finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
+        }
+        async function opRunAllSeatFanOutInner(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — all-seat order held, no dispatch created.'); return; }
             if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 5 seats creates 5 individual jobs, past the free demo limit of 5 dispatches a day — upgrade to the Studio & Command Edition and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 5-a-day limit, nothing created.'); return; }
             var roster = appState.teammates || [];
@@ -795,29 +874,286 @@
            no orphan: Elias, Clara, Marcus, Soren, Zoe, Ivy,
            Nova, Priya, Owen, Tessa. */
         var LANDING_SEAT_BRIEFS = {
-            Maya: ['Write a product brief', 'Sections, exact copy lines, CTA pair, unknowns register, mobile 390/320 acceptance. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
-            Aria: ['Write a design spec', 'Rift/Pixar visual spec for the subject IN THE ORDER (no other business): palette, type, hero scene. Characters are filled rounded Pixar figures (big head/eyes, rosy cheeks, shaded body/clothing, soft shadow) — stick figures FAIL. If order names teammates, show each named one working. Layered gradients, glossy depth, CSS-3D tilt, float/sparkle/reveal motion, reduced-motion. No emoji, no stock claims.'],
-            Leo: ['Design a UI layout', 'Responsive 390/320 no h-scroll, one column <=640px, tap >=48px, nav closed by default. Interactions app.js must wire: nav toggle, menu filter, add-to-order cart count/total, form validation+on-page success, IntersectionObserver reveal, card tilt. Every button visible effect.'],
+            Maya: ['Write a product brief', 'Sections, exact copy lines, CTA pair, unknowns register, mobile 390/320 acceptance. RIFT ACCEPTANCE RUBRIC in spec: depth (layered scene/cards, shadows), lighting (gradient glow, contrast >=4.5), materials (glass/gloss/rounded shaped surfaces), typography (>=3-size hierarchy, clamp headline), motion (micro-interactions + reduced-motion), subject-specific visuals; flat slop/stick figures/generic template = FAIL. Buyer-clean: no internal stamps, no teammate/branding labels unless order explicitly asks to show them. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
+            Aria: ['Write a design spec', 'RIFT VISUAL SYSTEM for the subject IN THE ORDER (no other business): palette + lighting (layered dark gradients, radial glow, lit focal scene, contrast >=4.5), depth (foreground/mid/background planes, soft shadows, CSS-3D tilt), materials (glossy glass/metal/rounded cards, shaped buttons), typography (>=3-size hierarchy, clamp display headline, label tracking), subject-specific hero scene painted in filled shapes. Characters only if order explicitly asks to show team/teammates: filled rounded Pixar figures (big head/eyes, rosy cheeks, shaded body, soft shadow) — stick figures, flat template, generic stock scene FAIL. Motion notes + reduced-motion. No emoji, no stock claims, no internal stamps.'],
+            Leo: ['Design a UI layout', 'MOTION + RESPONSIVE system: responsive 390/320 no h-scroll/occlusion, one column <=640px, tap >=48px, nav closed by default, type/spacing scale per width. Motion grammar: hover/press micro-interactions, transform-only transitions, IntersectionObserver reveal (never opacity-hidden), card tilt, animated counters/gauges where subject fits; @media (prefers-reduced-motion: reduce) stills all of it. Interactions app.js must wire: nav toggle, menu filter, add-to-order cart count/total, form validation+on-page success. Every button visible effect, no dead controls.'],
         };
         var FUNCTIONAL_SEAT_BRIEFS = {
-            Maya: ['Write the app spec', 'Spec with unknowns named: user flows, data model (browser-local first, Worker+D1 only when accounts truly required), validation rules, loading/empty/error/success states, mobile 390/320 acceptance. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
-            Aria: ['Write a design spec', 'Rift-quality visual spec for the functional app IN THE ORDER: palette, type, subject hero scene, layered gradients, glossy depth, CSS-3D tilt, motion, reduced-motion. Premium filled shapes, never stick figures, no iDIRECTOR branding unless the order asks for it. No emoji, no stock claims.'],
-            Leo: ['Design the app architecture + UI layout', 'Architecture: exact-3 files, domain schema (entity/fields/filter/totals/derived), state shape, localStorage save/restore + in-memory fallback, render/filter/form wiring, edit/delete delegation, clear/reset. Responsive 390/320 no h-scroll, one column <=640px, tap >=48px, nav closed by default, IntersectionObserver transform reveal. Every button visible effect.'],
+            Maya: ['Write the app spec', 'Spec with unknowns named: user flows, data model (browser-local first, Worker+D1 only when accounts truly required), validation rules, loading/empty/error/success states, mobile 390/320 acceptance. RIFT ACCEPTANCE RUBRIC: subject dashboard over real records (stat cards/totals/derived values), depth/lighting/materials/typography/motion floors, reduced-motion, buyer-clean (no stamps/teammate labels/branding unless order explicitly asks to show them); flat form+list template FAILS. Only facts in order; unknowns labeled to be confirmed. Terse bullets.'],
+            Aria: ['Write a design spec', 'RIFT VISUAL SYSTEM for the functional app IN THE ORDER: subject-specific dashboard identity (e.g. Garage Ledger = vehicle/fuel/maintenance language: odometer/MPG gauges, fuel-cost stat cards, ledger rows — never a generic task board), palette + lighting (layered gradients, glow, contrast >=4.5), depth (planes/shadows/CSS-3D tilt), materials (glossy rounded cards/inputs/buttons), typography (>=3-size hierarchy, clamp headline, tabular numerals for totals), painted subject scene in filled shapes. Flat slop, stick figures, generic template FAIL. No iDIRECTOR branding/teammate labels unless order explicitly asks to show them. Motion + reduced-motion. No emoji, no stock claims, no internal stamps.'],
+            Leo: ['Design the app architecture + UI layout', 'Architecture: exact-3 files, domain schema (entity/fields/filter/totals/derived), state shape, localStorage save/restore + in-memory fallback, render/filter/form wiring, edit/delete delegation, clear/reset. MOTION + RESPONSIVE: dashboard layout 390/320 no h-scroll/occlusion, one column <=640px, tap >=48px, nav closed by default; micro-interactions on add/edit/delete/filter (transform-only transitions, animated totals/gauges from real data, IntersectionObserver reveal never opacity-hidden), reduced-motion stills animation. Every button visible effect, no dead controls.'],
         };
-        async function opRunLandingChain(order, surface, mode) {
+        async function opRunLandingChain(order, surface, mode, __slot) {
+            var __ownSlot = __slot || opAcquireOrderSlot(order);
+            if (!__ownSlot) return opHoldDuplicateOrder(order);
+            try { return await opRunLandingChainInner(order, surface, mode); }
+            finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
+        }
+        async function opRunLandingChainInner(order, surface, mode) {
             var __functionalMode = mode === 'functional' || opIsFunctionalAppOrder(order);
+            /* Teammate-label law (Dec 19): a seat name in the order as
+               process (Maya spec / Finn builds / Devon QA PASS /
+               everyone answers) is NOT app content. A teammate label
+               is required in the delivered bundle only when the
+               Director explicitly asks the app/page to show the
+               team/teammate characters or branding. Subject apps
+               (Garage Ledger) pass with no seat labels at all. */
+            function __requiredTeamLabels(ordText) {
+                var names = ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'];
+                var required = {};
+                var clauses = String(ordText || '').toLowerCase().split(/[.;\n|•·]+/);
+                var strong = /\b(label|labels|labeled|labelled|character|characters|branding|team section|desk scene|hero scene|at (?:his|her|their) desks?|name pills?)\b/;
+                var weak = /\b(show|shows|showing|display|displays|include|includes|including|feature|features|featuring|add|adds|put|place|present|render|draw|paint|depict|visible|in the hero|on the page|in the app)\b/;
+                var process = /\b(qa|pass|passes|passed|fail|fails|failed|check|checks|checker|grade|grades|grading|answer|answers|spec|dispatch|assign|assigned|assignee|review|reviews|test|tests|verify|verifies|gate|critique|builds|writes|architect\w*|designs)\b/;
+                var negated = function (clause, at) {
+                    var before = clause.slice(Math.max(0, at - 45), at);
+                    return /\b(no|not|never|without|do not|don't|dont|remove|exclude)\b[^,]*$/.test(before);
+                };
+                clauses.forEach(function (clause) {
+                    var intentAt = clause.search(strong);
+                    var isStrong = intentAt !== -1;
+                    if (!isStrong) intentAt = clause.search(weak);
+                    if (intentAt === -1 || negated(clause, intentAt)) return;
+                    if (!isStrong && process.test(clause)) return;
+                    var generic = /\b(?:show|display|include|feature|add|present|render|draw|paint|depict)\s+(?:the\s+|our\s+|all\s+|five\s+|5\s+|labeled\s+|labelled\s+|desk\s+|pixar\s+)*(?:team|teammates|characters|crew)\b/.test(clause)
+                        || /\b(?:team section|teammate labels?|seat labels?|labeled characters|labelled characters|desk characters|character scene|team scene|team branding)\b/.test(clause);
+                    var namedHere = names.filter(function (n) { return new RegExp('\\b' + n.toLowerCase() + '\\b').test(clause); });
+                    if (generic && (!namedHere.length || /\b(?:five|5|all five|each teammate|every teammate|whole team|full team)\b/.test(clause)))
+                        names.forEach(function (n) { required[n] = 1; });
+                    names.forEach(function (n) {
+                        var at = clause.search(new RegExp('\\b' + n.toLowerCase() + '\\b'));
+                        if (at === -1 || negated(clause, at)) return;
+                        if (new RegExp('\\b' + n.toLowerCase() + '\\s+(?:shows|checks|grades|answers|passes|fails|reviews|tests|verifies|builds|writes)\\b').test(clause) && !isStrong) return;
+                        required[n] = 1;
+                    });
+                });
+                return names.filter(function (n) { return required[n]; });
+            }
+            function __missingTeamLabels(idx, ordText) {
+                return __requiredTeamLabels(ordText).filter(function (n) { return String(idx || '').indexOf(n) === -1; });
+            }
+            function __unorderedTeamLabels(idx, ordText) {
+                var required = __requiredTeamLabels(ordText);
+                var clauses = String(ordText || '').toLowerCase().split(/[.;\n|•·]+/);
+                return ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].filter(function (n) {
+                    if (required.indexOf(n) !== -1) return false;
+                    if (!new RegExp('\\b' + n + '\\b').test(String(idx || ''))) return false;
+                    /* Ordered as app data (assignee/seed/contact/member
+                       near the name) is content, not branding. A process
+                       mention (Devon QA PASS) never licenses the label. */
+                    var dataOrdered = clauses.some(function (clause) {
+                        var at = clause.search(new RegExp('\\b' + n.toLowerCase() + '\\b'));
+                        if (at === -1) return false;
+                        var near = clause.slice(Math.max(0, at - 40), at + n.length + 40);
+                        return /\b(assignee|assign|assigned|seed|contact|member|user|owner|person|people)\b/.test(near);
+                    });
+                    return !dataOrdered;
+                });
+            }
+            /* Internal-stamp law (Dec 19): generated apps are buyer-clean.
+               Deploy/test fingerprints, artifact hashes, run packets,
+               checker/Devon verdicts, seat/model telemetry and test-mode
+               labels are internal machinery — present in the bundle or in
+               rendered visible text they FAIL checker and Devon, even if
+               the order mentioned them as process. Generic subject terms
+               (a hash/checksum feature, a named model the order is about)
+               are exempt only when the order itself names that subject. */
+            function __internalStampHits(text, ordText) {
+                var t = String(text || ''), ord = String(ordText || '');
+                var cats = [
+                    ['test-mode label', /\btest[- ]mode(?:[- ]\d+)?\b/i, null],
+                    ['deploy fingerprint', /\b(?:deploy(?:ment)?\s+fingerprint|fingerprint\s*[:=]\s*[\w-]{4,})/i, null],
+                    ['artifact hash stamp', /\b(?:artifact|bundle|build|file|zip|apk)\s+(?:sha-?256|hash)\b|\bsha-?256\s*[:=]\s*[0-9a-f]{16,}/i, null],
+                    ['raw hash stamp', /\b[0-9a-f]{64}\b/i, /\b(hash|sha|checksum|crypto|bitcoin|wallet|digest)\b/i],
+                    ['run packet stamp', /\brun\s*packet\b|\brun\d+\b/i, null],
+                    ['checker/verdict telemetry', /\b(?:checker|checkerrors?|visual_verdict|approval chair|devon\s+(?:pass|fail|verdict|gate))\b/i, null],
+                    ['seat/model telemetry', /\b(?:seat|teammate)\s+(?:telemetry|brain|model|status)\b|\bbrain\s+(?:online|offline|status)\b|\bmodel\s*[:=]\s*[\w./-]+\/[\w./-]+/i, null],
+                    ['named-model telemetry', /\b(?:nemotron|laguna|poolside|kimi|qwen)[\w./-]*/i, /\b(nemotron|laguna|poolside|kimi|qwen)\b/i],
+                    ['named-model telemetry', /\b(?:nvidia|gemini)\b[\w./-]*/i, /\b(nvidia|gemini)\b/i],
+                    ['licensing/test stamp', /\blicensing\s+(?:off|paused)\b|\bselling paused\b/i, null]
+                ];
+                var hits = [];
+                cats.forEach(function (c) {
+                    if (c[2] && c[2].test(ord)) return;
+                    var m = t.match(c[1]);
+                    if (m) hits.push(c[0] + ' "' + m[0].slice(0, 60) + '"');
+                });
+                return hits;
+            }
+            /* Branding-requirement law (Dec 19): slogan/price/domain/
+               credit mentioned as process or context in a functional
+               subject order (e.g. "iDIRECTOR is $14.99 at
+               getidirector.com, build me a Garage Ledger, no branding
+               in the app") do NOT force iDIRECTOR branding into the
+               subject app. Functional: required only on an explicit
+               show/include/display ask. Landing: items listed in the
+               order are page content and required. Negated items are
+               never required. */
+            function __requiredBranding(ordText, functional) {
+                var items = {
+                    slogan: /direct the team\.?\s*build the thing/i,
+                    price: /\$14\.99/,
+                    domain: /getidirector\.com/i,
+                    credit: /billy\s+fouts/i
+                };
+                var clauses = String(ordText || '').split(/[;\n|•·]+/);
+                var out = {};
+                Object.keys(items).forEach(function (key) {
+                    out[key] = clauses.some(function (clause) {
+                        var at = clause.search(items[key]);
+                        if (at === -1) return false;
+                        var before = clause.slice(Math.max(0, at - 60), at).toLowerCase();
+                        if (/\b(no|not|never|without|do not|don't|dont|remove|exclude|no branding)\b[^,]*$/.test(before)) return false;
+                        if (!functional) return true;
+                        var low = clause.toLowerCase();
+                        return /\b(show|shows|showing|display|displays|include|includes|including|feature|features|add|adds|put|place|present|visible|branding|footer|hero|headline|slogan|credit|price|link)\b/.test(low.slice(0, at + 30));
+                    });
+                });
+                /* Credit follows an explicit iDIRECTOR branding ask even
+                   when Billy Fouts is not named separately. */
+                if (!out.credit && (out.slogan || out.domain) && (!functional || /\b(branding|credit|footer)\b/i.test(String(ordText || '')))) out.credit = true;
+                return out;
+            }
+            /* Generic checker domain adapter (Dec 19): subject/domain
+               law derives from the Director order/spec itself —
+               entity, ordered fields, ordered features — never from
+               Garage-hardcoded terms. Garage Ledger is one fixture
+               among recipe/inventory/habit/invoice subjects; the same
+               adapter judges every functional subject app.
+               Reference law: browser APIs/globals (Blob, URL,
+               document, localStorage, ...) and scheme URLs (blob:,
+               data:, https:) are NOT bundle files. A CSV export via
+               new Blob + URL.createObjectURL must never be denied as
+               a missing "blob" file; a real missing relative file
+               (./scene.js, helper.js, img/logo.png) still FAILS.
+               Twin of the canonical guard in js/app-03.js (root
+               extractor); verify-product-guards fails on drift. */
+            function __browserGlobalRef(spec) {
+                var clean = String(spec || '').trim().split(/[?#]/)[0];
+                if (!clean || clean.charAt(0) === '#') return true;
+                if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(clean)) return true;
+                if (/^[a-z][a-z0-9+.-]*:/i.test(clean)) return true; /* blob: data: https: mailto: tel: */
+                if (clean.indexOf('${') !== -1 || clean.indexOf('{{') !== -1) return true;
+                var globals = { blob: 1, url: 1, document: 1, window: 1, localstorage: 1, sessionstorage: 1, navigator: 1, console: 1, fetch: 1, formdata: 1, filereader: 1, file: 1, intersectionobserver: 1, mutationobserver: 1, resizeobserver: 1, customevent: 1, event: 1, htmlelement: 1, node: 1, element: 1, image: 1, audio: 1, worker: 1, crypto: 1, performance: 1, history: 1, location: 1, indexeddb: 1, caches: 1, requestanimationframe: 1, getcomputedstyle: 1, alert: 1, confirm: 1, prompt: 1, json: 1, math: 1, date: 1, promise: 1, array: 1, object: 1, string: 1, number: 1, boolean: 1, regexp: 1, error: 1, set: 1, map: 1, weakmap: 1, symbol: 1, reflect: 1, proxy: 1, globalthis: 1, self: 1, top: 1, parent: 1, frames: 1, screen: 1, innerwidth: 1, innerheight: 1 };
+                if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(clean) && globals[clean.toLowerCase()]) return true;
+                /* Bare domain (getidirector.com) is an external URL
+                   missing its scheme — judged by bare-domain law,
+                   never as a bundle file to deliver. */
+                if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(\/\S*)?$/i.test(clean) &&
+                    !/\.(?:html?|css|m?js|json|png|jpe?g|gif|svg|webp|ico|txt|md|xml|woff2?|ttf|mp4|webm|csv)$/i.test(clean.split('/')[0])) return true;
+                return false;
+            }
+            function __extractBundleRefs(files) {
+                var list = Array.isArray(files) ? files : Object.keys(files || {}).map(function (k) { return { path: k, content: files[k] }; });
+                var delivered = {};
+                list.forEach(function (f) { delivered[f.path] = 1; });
+                var missing = [];
+                list.forEach(function (fl) {
+                    var specs = [], m;
+                    var re1 = /\b(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+                    while ((m = re1.exec(fl.content)) !== null) specs.push(m[1]);
+                    var re2 = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bexport\s+[^"']*?\bfrom\s*)["']([^"']+)["']/g;
+                    while ((m = re2.exec(fl.content)) !== null) specs.push(m[1]);
+                    var re3 = /url\(\s*["']?([^"')]+)["']?\s*\)/gi;
+                    while ((m = re3.exec(fl.content)) !== null) specs.push(m[1]);
+                    specs.forEach(function (spec) {
+                        var clean = String(spec || '').trim().split(/[?#]/)[0];
+                        if (__browserGlobalRef(clean)) return;
+                        var target = clean.replace(/^\.?\//, '');
+                        if (delivered[target] || delivered[clean]) return;
+                        var line = fl.path + ' references "' + clean + '" but ' + target + ' is not delivered in the bundle — deliver that exact file inside the envelope';
+                        if (missing.indexOf(line) === -1) missing.push(line);
+                    });
+                });
+                return missing;
+            }
+            function __dropFalseRefErrors(errors) {
+                /* Intake (app-03) reference extraction predates the
+                   browser-global law; drop only its false segments
+                   naming a browser API/global, keep every real
+                   missing-file segment verbatim. */
+                var out = [];
+                (errors || []).forEach(function (e) {
+                    var text = String(e || '');
+                    if (text.indexOf('is not delivered in the bundle') === -1) { out.push(text); return; }
+                    var kept = text.split('; ').filter(function (seg) {
+                        var m = seg.match(/references "([^"]+)"/);
+                        return !(m && __browserGlobalRef(m[1]));
+                    });
+                    if (kept.length) out.push(kept.join('; '));
+                });
+                return out;
+            }
+            function __domainAdapter(ordText) {
+                var ord = String(ordText || ''), low = ord.toLowerCase();
+                var entityM = ord.match(/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/) ||
+                    ord.match(/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?(?:fully\s+functional\s+|functional\s+|working\s+|premium\s+)?([A-Z][A-Za-z0-9]+(?:\s+[A-Z][A-Za-z0-9]+){0,3})\b/);
+                var entity = entityM ? entityM[1].trim() : '';
+                var fields = [];
+                var fieldM = low.match(/(?:fields?|track|record|records?|entries|items?|with)\s*[:\-]\s*([a-z][a-z0-9 ,\/-]{2,120}?)(?:\.|;|\n|$)/) ||
+                    low.match(/\bapp\s*[:\-]\s*([a-z][a-z0-9 ,\/-]{2,120}?)(?:\.|;|\n|$)/);
+                if (fieldM) fields = fieldM[1].split(',').map(function (f) { return f.trim().replace(/\s+/g, ' '); })
+                    .filter(function (f) { return f && f.length <= 32 && !/\b(save|filter|total|export|browser|refresh|delete|edit|search|sort)\b/.test(f); }).slice(0, 10);
+                var featureWords = ['filter', 'search', 'sort', 'total', 'totals', 'export', 'csv', 'save', 'persistence', 'localstorage', 'add', 'edit', 'delete', 'chart', 'summary', 'dashboard', 'reminder', 'streak', 'status'];
+                var features = featureWords.filter(function (w) { return new RegExp('\\b' + w + '\\b').test(low); });
+                var stop = { build: 1, create: 1, make: 1, fully: 1, functional: 1, working: 1, please: 1, using: 1, saved: 1, save: 1, browser: 1, refresh: 1, filter: 1, filters: 1, records: 1, record: 1, entries: 1, entry: 1, totals: 1, total: 1, delete: 1, editing: 1, edit: 1, add: 1, premium: 1, quality: 1, visual: 1, visuals: 1, mobile: 1, responsive: 1, validation: 1, states: 1, empty: 1, error: 1, loading: 1, app: 1, tracker: 1, list: 1, page: 1, checker: 1, pass: 1, passes: 1, fail: 1, answers: 1, answer: 1, spec: 1, dispatch: 1, everyone: 1, maya: 1, aria: 1, leo: 1, finn: 1, devon: 1, idirector: 1, slogan: 1, branding: 1, team: 1, export: 1, csv: 1, search: 1, sort: 1, with: 1, from: 1, that: 1, this: 1, into: 1, show: 1, shows: 1, include: 1, including: 1, fields: 1, field: 1, track: 1, items: 1, item: 1, and: 1, the: 1, writes: 1, builds: 1, must: 1, for: 1, are: 1, you: 1, your: 1, all: 1, any: 1, per: 1, via: 1 };
+                var terms = {};
+                (low.match(/[a-z]{3,}/g) || []).forEach(function (w) { if (!stop[w]) terms[w] = 1; });
+                return { entity: entity, fields: fields, features: features, terms: Object.keys(terms) };
+            }
+            function __domainCheckErrors(map, ordText) {
+                var errs = [], idx = String((map || {})['index.html'] || ''), js = String((map || {})['app.js'] || '');
+                var all = Object.keys(map || {}).map(function (k) { return map[k]; }).join('\n'), allLow = all.toLowerCase();
+                var dom = __domainAdapter(ordText), ordLow = String(ordText || '').toLowerCase();
+                var hits = dom.terms.filter(function (w) { return allLow.indexOf(w) !== -1; });
+                if (dom.terms.length >= 3 && hits.length < 2)
+                    errs.push('subject missing: only ' + hits.length + ' of ordered subject terms [' + dom.terms.slice(0, 8).join(', ') + '] present in bundle — wrong app delivered');
+                if (dom.fields.length >= 3) {
+                    var missingFields = dom.fields.filter(function (f) {
+                        return f.split(' ').some(function (w) { return w.length >= 3 && allLow.indexOf(w) === -1; });
+                    });
+                    if (missingFields.length > dom.fields.length / 2)
+                        errs.push('ordered fields missing: ' + missingFields.join(', ') + ' — the ordered ' + (dom.entity || 'subject') + ' fields must be in the app, not a generic template');
+                }
+                ['Open Task Board', 'Add a Task', 'DIRECT THE TEAM', 'Get iDIRECTOR', 'assignee'].forEach(function (b) {
+                    var norm = function (t) { return String(t).toLowerCase().replace(/\s+/g, ' '); };
+                    if (norm(all).indexOf(norm(b)) !== -1 && norm(ordLow).indexOf(norm(b)) === -1)
+                        errs.push('subject hijack: template string "' + b + '" in bundle but not in Director order — build the ordered app, not the seed task board');
+                });
+                /* Dead-control law: a visible button wired to nothing
+                   (no id/class/data hook in app.js, not a form submit
+                   with a submit handler, no delegated click handler)
+                   is a dead control and FAILS for any subject. */
+                var delegated = /addEventListener\(\s*['"]click['"]/.test(js) && /(closest|dataset|data-)/.test(js);
+                var submitWired = /addEventListener\(\s*['"]submit['"]/.test(js);
+                var btnRe = /<button\b([^>]*)>/gi, bm;
+                while ((bm = btnRe.exec(idx)) !== null) {
+                    var attrs = bm[1];
+                    if (/\bhidden\b|display\s*:\s*none/i.test(attrs)) continue;
+                    if (/type\s*=\s*["']submit["']/i.test(attrs) && submitWired) continue;
+                    var idM = attrs.match(/\bid\s*=\s*["']([^"']+)["']/i);
+                    var classM = attrs.match(/\bclass\s*=\s*["']([^"']+)["']/i);
+                    var dataM = attrs.match(/\bdata-[a-z-]+\s*=/i);
+                    var wired = delegated && !!dataM;
+                    if (idM && js.indexOf(idM[1]) !== -1) wired = true;
+                    if (classM && classM[1].split(/\s+/).some(function (c) { return c && js.indexOf(c) !== -1; })) wired = true;
+                    if (!wired) errs.push('dead control: button ' + (idM ? '#' + idM[1] : (classM ? '.' + classM[1].split(/\s+/)[0] : '(no id/class)')) + ' in index.html is wired to nothing in app.js — every control must do something visible');
+                }
+                return errs;
+            }
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — upgrade to Studio & Command for the full team chain.'); return; }
             if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The premium landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
             if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
             var augmented = '';
+            var __asstBox = { legReceipts: [] }; /* internal receipt only — never in briefs/app/preview */
             try {
-                augmented = await brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000 });
+                augmented = await brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __asstBox });
             } catch (e) {
                 opRefuseLoudly(order, 'Assistant augmentation failed: ' + (e && e.message || e) + ' — chain held, nothing dispatched.');
                 opLog('Landing chain held: Assistant failed.'); return;
             }
             if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 800), null, null);
-            window.__lastLandingChain = { order: order, mode: __functionalMode ? 'functional' : 'landing', augmented: String(augmented), seats: [], operator: null, at: Date.now() };
+            window.__lastLandingChain = { order: order, mode: __functionalMode ? 'functional' : 'landing', augmented: String(augmented), seats: [], operator: null, assistant: { attempts: __asstBox.legReceipts.slice(), receipt: __asstBox.receipt || null }, at: Date.now() };
             var __opBox = { legReceipts: [] }, __opAnswer = '';
             try {
                 __opAnswer = await brainGenerate('You are the Operator of iDIRECTOR. Dispatch spec for the five-seat team (Maya spec, Aria design, Leo architecture, Finn build, Devon QA): restate the exact app ordered, the acceptance bar (checker 0, Devon PASS 390/320, APK+ZIP identity), unknowns that must stay unknown, and each seat deliverable. Under 700 characters. Invent no facts, prices, or branding the order does not name.\n\nDirector order (verbatim): ' + order + '\n\nAssistant augmentation:\n' + String(augmented).slice(0, 800), { seat: 'Operator', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __opBox });
@@ -845,7 +1181,9 @@
                 try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {}
                 await new Promise(function (r) { setTimeout(r, 500); });
             }
-            function reviewFor(task) { return appState.reviews.find(function (r) { return r.title === task.title && r.author === task.assignee; }) || null; }
+            /* Exact task identity first: title+author matching picked up a
+               same-title delivery from another run (off-project merge). */
+            function reviewFor(task) { return appState.reviews.find(function (r) { return r.taskId != null && r.taskId === task.id; }) || appState.reviews.find(function (r) { return r.taskId == null && r.title === task.title && r.author === task.assignee; }) || null; }
             var seatOutputs = created.map(function (t) {
                 var r = reviewFor(t);
                 window.__lastLandingChain.seats.push({ seat: t.assignee, status: t.status, reviewStatus: r ? r.status : null });
@@ -892,6 +1230,7 @@
                 if (idx && !/<link\b[^>]*href\s*=\s*["']\.?\/?styles\.css["'][^>]*>/i.test(idx)) errs.push('validity: index.html missing <link rel="stylesheet" href="styles.css"> — unlinked page would render unstyled');
                 if (idx && !/<script\b[^>]*src\s*=\s*["']\.?\/?app\.js["'][^>]*>/i.test(idx)) errs.push('validity: index.html missing <script src="app.js" defer></script> — unlinked page interactions would be dead');
                 if (idx && !/<\/html>\s*$/i.test(idx)) errs.push('validity: index.html truncated — does not end with </html>');
+                __extractBundleRefs(map).forEach(function (r) { errs.push('validity: ' + r); });
                 if (js) { try { new Function(js); } catch (e) { errs.push('validity: app.js does not parse — ' + String(e && e.message || e).slice(0, 160)); } }
                 if (css) {
                     var __cssBare = css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -1148,6 +1487,8 @@
                     var facts = { width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth, hScroll: document.documentElement.scrollWidth > innerWidth + 1, title: document.title || '' };
                     var qualifying = textNodes.filter(function (t) { return t.style.qualifies; });
                     facts.visibleTextChars = qualifying.reduce(function (sum, t) { return sum + t.text.length; }, 0);
+                    var __fsSet = {}; qualifying.forEach(function (t) { if (t.style.fontSize) __fsSet[Math.round(t.style.fontSize)] = 1; });
+                    facts.fontSizeCount = Object.keys(__fsSet).length;
                     facts.occlusion = { occludedTextNodes: textNodes.filter(function (t) { return t.style.occluded; }).length, examples: textNodes.filter(function (t) { return t.style.occluded; }).slice(0, 5).map(function (t) { return { text: t.text.slice(0, 60), by: t.style.occludedBy, alpha: t.style.occlusionAlpha }; }) };
                     var h1 = document.querySelector('h1'), headline = null, attempt = null;
                     Array.prototype.slice.call(document.querySelectorAll('h1')).forEach(function (h) {
@@ -1242,7 +1583,7 @@
                     var hero = document.querySelector('[class*="hero"], section');
                     facts.heroHeight = hero ? Math.round(hero.getBoundingClientRect().height) : null;
                     var bodyText = norm(document.body.innerText || '');
-                    facts.text = { slogan: facts.slogan.found, priceOneTime: facts.priceOneTime.found, credit: facts.credit.found, chars: facts.visibleTextChars };
+                    facts.text = { slogan: facts.slogan.found, priceOneTime: facts.priceOneTime.found, credit: facts.credit.found, chars: facts.visibleTextChars, visible: bodyText.slice(0, 4000) };
                     var hrefs = Array.prototype.slice.call(document.querySelectorAll('a[href]')).map(function (a) { return a.getAttribute('href'); });
                     facts.links = { httpsGetidirector: hrefs.some(function (h) { return /^https:\/\/getidirector\.com\/?$/i.test(h || ''); }), bareDomain: hrefs.filter(function (h) { return /^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+/i.test(h || '') && !/\.(html?|css|js)$/i.test(h || ''); }) };
                     return facts;
@@ -1567,24 +1908,24 @@
                     var __shot = (__r && __r.screenshot) || null;
                     shots.push({ width: __w, hash: __shot && __shot.dataUrl ? await __sha256(__shot.dataUrl) : null, bytes: __shot ? (__shot.bytes || 0) : 0, variance: __shot ? (__shot.variance || 0) : 0, pixel: __shot ? (__shot.pixel || null) : null, error: (__r && __r.error) || (__shot && __shot.error) || null });
                 }
-                var f = r390.facts, f320 = r320.facts, factErrors = [], ord = String(order || '');
+                var f = r390.facts, f320 = r320.facts, factErrors = [], ord = String(order || ''); var __brand = __requiredBranding(ord, __functionalMode);
                 if (!f || f.error) factErrors.push('390 visible facts missing: ' + ((f && f.error) || r390.error || 'no probe result'));
                 if (!f320 || f320.error) factErrors.push('320 visible facts missing: ' + ((f320 && f320.error) || r320.error || 'no probe result'));
                 shots.forEach(function (sh) { var px = sh.pixel || {}; if (!sh.hash || sh.bytes < 3000 || sh.variance < 10 || (px.nonBgFrac || 0) < 0.20 || (px.quantizedDistinct || 0) < 40 || (px.lumStd || 0) < 20) factErrors.push(sh.width + ' screenshot/pixel floor failed (bytes=' + sh.bytes + ' variance=' + sh.variance + ' nonBg=' + px.nonBgFrac + ' colours=' + px.quantizedDistinct + ' lumStd=' + px.lumStd + (sh.error ? ' error=' + sh.error : '') + ') — pixel floors nonBg>=0.20 grid-colours>=40 (in-page grid sample; locked PNG floor colours>=200) lumStd>=20'); });
                 if (f && !f.error) {
                     if (!f.headline || !f.headline.text || !f.headline.inFirstViewport) factErrors.push('390 headline not visible in first viewport: ' + JSON.stringify(f.headline));
-                    ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && !(f.names[n] && f.names[n].inFirstViewport)) factErrors.push('390 character label ' + n + ' not visible in first viewport'); });
+                    __requiredTeamLabels(ord).forEach(function (n) { if (!(f.names[n] && f.names[n].inFirstViewport)) factErrors.push('390 character label ' + n + ' not visible in first viewport'); });
                     if (!f.buttons || f.buttons.visible < 4) factErrors.push('390 visible buttons ' + (f.buttons ? f.buttons.visible : 0) + ' < 4');
                     if (!f.svg || f.svg.visible < 3) factErrors.push('390 visible inline SVG ' + (f.svg ? f.svg.visible : 0) + ' < 3');
                     if (f.cards < 3) factErrors.push('390 visible cards ' + f.cards + ' < 3');
                     if (!f.form || f.form.visible < 1) factErrors.push('390 no visible form');
                     if (f.hScroll) factErrors.push('390 horizontal scroll (scrollWidth=' + f.scrollWidth + ')');
                     if (f.headerCtaOverlapHeadline) factErrors.push('390 header CTA overlaps headline');
-                    if (/DIRECT THE TEAM\. BUILD THE THING\./.test(ord) && !f.text.slogan) factErrors.push('390 exact slogan DIRECT THE TEAM. BUILD THE THING. not visible');
-                    if (/\$14\.99/.test(ord) && !f.text.priceOneTime) factErrors.push('390 exact $14.99 one time not visible');
-                    if (/getidirector\.com/i.test(ord) && !f.links.httpsGetidirector) factErrors.push('390 href="https://getidirector.com" link not present in rendered artifact');
+                    if (__brand.slogan && !f.text.slogan) factErrors.push('390 exact slogan DIRECT THE TEAM. BUILD THE THING. not visible');
+                    if (__brand.price && !f.text.priceOneTime) factErrors.push('390 exact $14.99 one time not visible');
+                    if (__brand.domain && !f.links.httpsGetidirector) factErrors.push('390 href="https://getidirector.com" link not present in rendered artifact');
                     if (f.links.bareDomain.length) factErrors.push('390 bare-domain href(s) rendered: ' + f.links.bareDomain.join(', ') + ' — external URL must be https://getidirector.com');
-                    if (/getidirector|DIRECT THE TEAM|Billy\s+Fouts/i.test(ord) && !f.text.credit) factErrors.push('390 Billy Fouts credit not visible');
+                    if (__brand.credit && !f.text.credit) factErrors.push('390 Billy Fouts credit not visible');
                 }
                 if (f320 && !f320.error) {
                     if (!f320.headline || !f320.headline.inFirstViewport) factErrors.push('320 headline not visible in first viewport');
@@ -1599,16 +1940,18 @@
                     if (!ff || ff.error) return;
                     function measuredOk(item) { return !!(item && item.found && item.contrast >= (item.threshold || 4.5) && item.fontSize >= 12 && item.opacity >= 0.85); }
                     if (!ff.headline || !ff.headline.qualifies || ff.headline.contrast < 3 || ff.headline.fontSize < 24 || ff.headline.opacity < 0.85) factErrors.push(w + ' headline floors failed (contrast>=3 font>=24 opacity>=0.85): ' + JSON.stringify(ff.headline));
-                    if (/DIRECT THE TEAM\. BUILD THE THING\./.test(ord) && !measuredOk(ff.slogan)) factErrors.push(w + ' slogan not qualifying visible (contrast>=4.5 or >=3 large, font>=12, opacity>=0.85): ' + JSON.stringify(ff.slogan));
-                    ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) {
-                        if (!new RegExp('\\b' + n + '\\b').test(ord)) return;
+                    if (__brand.slogan && !measuredOk(ff.slogan)) factErrors.push(w + ' slogan not qualifying visible (contrast>=4.5 or >=3 large, font>=12, opacity>=0.85): ' + JSON.stringify(ff.slogan));
+                    __requiredTeamLabels(ord).forEach(function (n) {
                         if (!measuredOk(ff.names && ff.names[n])) factErrors.push(w + ' name ' + n + ' not qualifying visible: ' + JSON.stringify(ff.names && ff.names[n]));
                         else if (w === 390 && !ff.names[n].firstViewport) factErrors.push('390 name ' + n + ' not in first viewport');
                     });
-                    if (/\$14\.99/.test(ord) && !measuredOk(ff.priceOneTime)) factErrors.push(w + ' $14.99 one time not qualifying visible: ' + JSON.stringify(ff.priceOneTime));
-                    if (/getidirector\.com/i.test(ord) && !measuredOk(ff.domain)) factErrors.push(w + ' getidirector.com not qualifying visible: ' + JSON.stringify(ff.domain));
-                    if (/getidirector|DIRECT THE TEAM|Billy\s+Fouts/i.test(ord) && !measuredOk(ff.credit)) factErrors.push(w + ' Billy Fouts credit not qualifying visible: ' + JSON.stringify(ff.credit));
+                    if (__brand.price && !measuredOk(ff.priceOneTime)) factErrors.push(w + ' $14.99 one time not qualifying visible: ' + JSON.stringify(ff.priceOneTime));
+                    if (__brand.domain && !measuredOk(ff.domain)) factErrors.push(w + ' getidirector.com not qualifying visible: ' + JSON.stringify(ff.domain));
+                    if (__brand.credit && !measuredOk(ff.credit)) factErrors.push(w + ' Billy Fouts credit not qualifying visible: ' + JSON.stringify(ff.credit));
                     if ((ff.visibleTextChars || 0) < 700) factErrors.push(w + ' qualifying visible text chars ' + (ff.visibleTextChars || 0) + ' < 700');
+                    if ((ff.fontSizeCount || 0) < 3) factErrors.push(w + ' typography hierarchy: only ' + (ff.fontSizeCount || 0) + ' distinct rendered font sizes < 3 (flat single-size type is template slop)');
+                    __internalStampHits(ff.text && ff.text.visible, ord).forEach(function (h) { factErrors.push(w + ' internal stamp visible in rendered text (screenshot/OCR-clean law): ' + h); });
+                    __unorderedTeamLabels(ff.text && ff.text.visible, ord).forEach(function (n) { factErrors.push(w + ' unordered teammate label ' + n + ' visible in rendered text — subject app buyer-clean law'); });
                     if (ff.occlusion && ff.occlusion.occludedTextNodes > 0) factErrors.push(w + ' occluded by veil: ' + ff.occlusion.occludedTextNodes + ' text nodes human-invisible ' + JSON.stringify(ff.occlusion.examples || []));
                     if (!ff.svg || ff.svg.visible < 3) factErrors.push(w + ' painted SVG ' + (ff.svg ? ff.svg.visible : 0) + ' < 3 (>=2 painted shapes distinct from bg, area>=4%, opacity>=0.85)');
                     if (w === 390 && (!ff.svg || ff.svg.inFirstViewport < 1)) factErrors.push('390 painted SVG in first viewport < 1');
@@ -1623,12 +1966,12 @@
                 var factsSummary = JSON.stringify({ at390: f, at320: f320, screenshots: shots }).slice(0, 3500);
                 var qgText = '';
                 try {
-                    qgText = String(await brainGenerate('You are Devon, QA seat. ' + label + ' Judge this exact ' + (__functionalMode ? 'functional app bundle' : 'landing bundle') + ' vs order using the RENDERED visible facts and screenshot hashes below (390x844 and 320x700 renders of this exact artifact; your brain is text-only in this chain, so cite the facts, claim no image you did not see). Artifact SHA-256: ' + sha + ' — verdict binds to this exact artifact only. You MUST cite: the exact headline text seen, each named character seen in the 390 first viewport, and the buttons/form seen (labels/counts). Locked floors you cite: effective contrast >=4.5 (>=3 large/h1>=24px), chain opacity >=0.85, fonts >=12px, >=700 qualifying chars, >=3 painted SVGs (>=1 in 390 first viewport), pixel nonBg>=0.20 colours>=200 lumStd>=20, >=3 cards >=40 qualifying chars, click truth >=2 button effects incl menu/CTA/first-viewport plus form preventDefault with state change, no occlusion veil covering text/SVG/buttons/form (paint-order measured), both 390/320. FAIL if any visible fact misses its floor, stick-figure/flat/no Pixar scene, stale background, plain template, invented facts, emoji, or the facts do not support PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then cited evidence/fixes under 700 chars, plain text, never echo code.\nOrder: ' + order + '\nVisible facts + screenshot hashes: ' + factsSummary + '\nBundle (complete merged artifact):\n' + String(content || ''), { seat: 'Devon', timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 640 }));
+                    qgText = String(await brainGenerate('You are Devon, QA seat. ' + label + ' Judge this exact ' + (__functionalMode ? 'functional app bundle' : 'landing bundle') + ' vs order using the RENDERED visible facts and screenshot hashes below (390x844 and 320x700 renders of this exact artifact; your brain is text-only in this chain, so cite the facts, claim no image you did not see). Artifact SHA-256: ' + sha + ' — verdict binds to this exact artifact only. You MUST cite: the exact headline text seen, each explicitly-ordered show-team character seen in the 390 first viewport (none required for a subject app), and the buttons/form seen (labels/counts). VISIBLE EVIDENCE ONLY: judge the 390/320 screenshots/facts line by line against the rubric; deterministic floor counts are necessary, never sufficient — FAIL flat slop, generic template, or dark-void/blank hero even if counts pass, and never PASS on bundle code or seat claims. Locked floors you cite: effective contrast >=4.5 (>=3 large/h1>=24px), chain opacity >=0.85, fonts >=12px, >=700 qualifying chars, >=3 painted SVGs (>=1 in 390 first viewport), pixel nonBg>=0.20 colours>=200 lumStd>=20, >=3 cards >=40 qualifying chars, click truth >=2 button effects incl menu/CTA/first-viewport plus form preventDefault with state change, no occlusion veil covering text/SVG/buttons/form (paint-order measured), both 390/320. RIFT SCREENSHOT RUBRIC — cite depth (layered planes/shadows), lighting (gradient glow, contrast), materials (glossy rounded surfaces), typography (>=3 rendered sizes, headline hierarchy), motion/reduced-motion evidence in facts, crisp 390/320 (no h-scroll/clipping/occlusion), accessible contrast/focus evidence, and subject-specific dashboard (stat/total/gauge over the ordered subject, e.g. Garage vehicle/fuel/MPG — generic task board for a non-task subject FAILS). FAIL if any visible fact misses its floor, stick-figure/flat slop/no Pixar scene, stale background, plain/generic template, invented facts, emoji, internal stamps in visible text (test-mode/fingerprint/hash/run-packet/seat-model telemetry or teammate labels the order did not ask to show), or the facts do not support PASS. First line exactly VISUAL_VERDICT: PASS or VISUAL_VERDICT: FAIL, then cited evidence/fixes under 700 chars, plain text, never echo code.\nOrder: ' + order + '\nVisible facts + screenshot hashes: ' + factsSummary + '\nBundle (complete merged artifact):\n' + String(content || ''), { seat: 'Devon', timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 640 }));
                 } catch (e) { qgText = 'VISUAL_VERDICT: FAIL\nDevon gate brain failed: ' + (e && e.message || e); }
                 var recomputed = await __sha256(content || '');
                 var low = qgText.toLowerCase(), citations = [];
                 if (f && f.headline && f.headline.text && low.indexOf(f.headline.text.slice(0, 24).toLowerCase()) === -1) citations.push('headline text not cited');
-                ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && low.indexOf(n.toLowerCase()) === -1) citations.push(n + ' not cited'); });
+                __requiredTeamLabels(ord).forEach(function (n) { if (low.indexOf(n.toLowerCase()) === -1) citations.push(n + ' not cited'); });
                 if (!/button|form/i.test(qgText)) citations.push('buttons/form not cited');
                 var reasons = [];
                 if (!/VISUAL_VERDICT:/i.test(qgText)) reasons.push('Devon gate echoed bundle/no verdict — gate malfunction, PASS forbidden');
@@ -1674,19 +2017,39 @@
                 if (!__functionalMode && !/menu/i.test(idx)) errs.push('pixar floor: no selling menu section (landing/menu subjects only)');
                 if (((css + idx).match(/gradient\s*\(|<(?:linear|radial)Gradient/gi) || []).length < 3) errs.push('rift floor: gradients < 3 — layered depth/lighting mandatory');
                 if ((css.match(/box-shadow\s*:/gi) || []).length < 3) errs.push('rift floor: box-shadows < 3');
+                /* Rift visual-floor signals (deterministic): typography
+                   hierarchy, material rounding, motion actually wired
+                   (keyframes defined but never used = dead motion). */
+                var __fontSizes = {}; (css.match(/font-size\s*:\s*[^;}]+/gi) || []).forEach(function (v) { __fontSizes[v.toLowerCase().replace(/\s+/g, '')] = 1; });
+                if (Object.keys(__fontSizes).length < 3) errs.push('rift floor: typography hierarchy — only ' + Object.keys(__fontSizes).length + ' distinct font-size values < 3 (display/headline/body/label scale required, flat single-size type is template slop)');
+                if (!/clamp\s*\(/i.test(css)) errs.push('rift floor: no clamp() fluid type — headline must scale 320 to desktop');
+                if (!/font-family\s*:/i.test(css)) errs.push('rift floor: no font-family system — typography is unstyled default');
+                if ((css.match(/border-radius\s*:/gi) || []).length < 3) errs.push('rift floor: materials — border-radius < 3 (sharp default boxes are flat template slop; cards/buttons/inputs need shaped material)');
+                if ((css.match(/animation\s*:/gi) || []).length < 2) errs.push('rift floor: motion wired — animation declarations < 2 (keyframes defined but unused are dead motion)');
+                if (!/:focus(-visible)?\b[^{]*\{[^}]*outline/i.test(css)) errs.push('rift floor: no visible :focus/:focus-visible outline rule — keyboard focus must be seen (accessible contrast/focus)');
+                var __rmAt = css.search(/@media[^{]*prefers-reduced-motion\s*:\s*reduce/i);
+                if (__rmAt !== -1 && !/(animation|transition)(-duration)?\s*:\s*(none|0|\.01ms|0\.01ms)/i.test(css.slice(__rmAt, __rmAt + 400))) errs.push('rift floor: prefers-reduced-motion block does not still animation/transition');
+                var __hexSet = {}; (css.match(/#[0-9a-f]{3,8}\b/gi) || []).forEach(function (h) { __hexSet[h.toLowerCase()] = 1; });
+                if (Object.keys(__hexSet).length < 18) errs.push('rift floor: only ' + Object.keys(__hexSet).length + ' distinct CSS hex colours < 18 — flat/dark-void palette, layered colour depth mandatory');
+                var __shapes = (idx.match(/<(circle|rect|ellipse|path)\b/gi) || []).length;
+                if (__shapes < 20) errs.push('rift floor: only ' + __shapes + ' direct painted SVG shapes < 20 — subject scene must be painted filled shapes, not a token icon');
+                var __fillSet = {}; (idx.match(/fill\s*=\s*"#[0-9a-f]{3,8}"/gi) || []).forEach(function (f) { __fillSet[f.toLowerCase()] = 1; });
+                if (Object.keys(__fillSet).length < 5) errs.push('rift floor: only ' + Object.keys(__fillSet).length + ' distinct SVG fill colours < 5 — monochrome/flat scene fails');
                 var __btnVis = __visCount(/<button\b[^>]*>/gi);
                 if (__btnVis < 4) errs.push('rift floor: only ' + __btnVis + ' visible buttons < 4 (comments/hidden do not count)');
                 var __cardVis = __visCount(/<[a-z][^>]*class="[^"]*\bcard\b[^"]*"[^>]*>/gi);
                 if (__cardVis < 3) errs.push('premium floor: only ' + __cardVis + ' visible cards < 3 (class="card" elements in index.html, comments/hidden do not count)');
                 if (/\balert\s*\(/.test(js + idx)) errs.push('rift floor: banned alert(');
                 if (/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u.test(idx + css)) errs.push('rift floor: emoji icon found — hand-built SVG/CSS instead');
-                if (/DIRECT THE TEAM\. BUILD THE THING\./.test(ord) && all.indexOf('DIRECT THE TEAM. BUILD THE THING.') === -1) errs.push('order contract: slogan DIRECT THE TEAM. BUILD THE THING. missing from bundle');
-                if (ord.indexOf('$14.99') !== -1 && all.indexOf('$14.99') === -1) errs.push('order contract: $14.99 pricing missing from bundle');
-                if (/getidirector\.com/i.test(ord) && !/href\s*=\s*["']https:\/\/getidirector\.com\/?["']/i.test(idx)) errs.push('order contract: external URL must be https://getidirector.com — index.html must contain href="https://getidirector.com" (bare href="getidirector.com" is invalid)');
-                if (/\$14\.99/.test(ord) && !/\$14\.99\s+one\s+time/i.test(all)) errs.push('order contract: exact "$14.99 one time" missing from bundle');
-                if (/getidirector|DIRECT THE TEAM|Billy\s+Fouts/i.test(ord) && all.indexOf('Billy Fouts') === -1) errs.push('order contract: Billy Fouts credit missing from bundle');
+                var __brandF = __requiredBranding(ord, __functionalMode); if (__brandF.slogan && all.indexOf('DIRECT THE TEAM. BUILD THE THING.') === -1) errs.push('order contract: slogan DIRECT THE TEAM. BUILD THE THING. missing from bundle');
+                if (__brandF.price && all.indexOf('$14.99') === -1) errs.push('order contract: $14.99 pricing missing from bundle');
+                if (__brandF.domain && !/href\s*=\s*["']https:\/\/getidirector\.com\/?["']/i.test(idx)) errs.push('order contract: external URL must be https://getidirector.com — index.html must contain href="https://getidirector.com" (bare href="getidirector.com" is invalid)');
+                if (__brandF.price && !/\$14\.99\s+one\s+time/i.test(all)) errs.push('order contract: exact "$14.99 one time" missing from bundle');
+                if (__brandF.credit && all.indexOf('Billy Fouts') === -1) errs.push('order contract: Billy Fouts credit missing from bundle');
                 if (!/<h1\b[^>]*>[^<]{3,}/i.test(idx)) errs.push('hero floor: no visible <h1> headline text in index.html — headline must be in the first viewport');
-                ['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach(function (n) { if (new RegExp('\\b' + n + '\\b').test(ord) && idx.indexOf(n) === -1) errs.push('order contract: teammate ' + n + ' label missing from index.html visible markup (name text beside/under the character, not only in app.js)'); });
+                __missingTeamLabels(idx, ord).forEach(function (n) { errs.push('order contract: teammate ' + n + ' label missing from index.html visible markup (name text beside/under the character, not only in app.js) — required only because the Director order explicitly asked to show team/teammate branding'); });
+                __internalStampHits(all, ord).forEach(function (h) { errs.push('internal stamp: ' + h + ' in generated bundle — buyer-clean law: fingerprints/hashes/run packets/seat-model telemetry/test-mode labels never ship in a generated app'); });
+                __unorderedTeamLabels(idx, ord).forEach(function (n) { errs.push('subject hijack: teammate ' + n + ' label in index.html but the Director order never asked to show team/teammate branding — a subject app must not carry unordered iDIRECTOR teammate labels'); });
                 if (__functionalMode) {
                     /* Subject law (Dec 19): a functional app for the ordered
                        subject — template/iDIRECTOR task-board content the
@@ -1704,18 +2067,17 @@
                     });
                     if (/\$14\.99/.test(all) && !/\$14\.99/.test(ord)) errs.push('subject hijack: $14.99 iDIRECTOR pricing in bundle but not in Director order');
                     if (/getidirector\.com/i.test(all) && !/getidirector\.com/i.test(ord)) errs.push('subject hijack: getidirector.com in bundle but not in Director order');
-                    var __stop = { build: 1, create: 1, fully: 1, functional: 1, working: 1, please: 1, using: 1, saved: 1, browser: 1, refresh: 1, filter: 1, filters: 1, records: 1, record: 1, entries: 1, entry: 1, totals: 1, total: 1, delete: 1, editing: 1, premium: 1, quality: 1, visual: 1, visuals: 1, mobile: 1, responsive: 1, validation: 1, states: 1, empty: 1, error: 1, loading: 1 };
-                    var __terms = {};
-                    (ord.toLowerCase().match(/[a-z]{4,}/g) || []).forEach(function (w) { if (!__stop[w]) __terms[w] = 1; });
-                    var __termList = Object.keys(__terms);
-                    var __hits = __termList.filter(function (w) { return all.toLowerCase().indexOf(w) !== -1; });
-                    if (__termList.length >= 3 && __hits.length < 2) errs.push('subject missing: only ' + __hits.length + ' of ordered subject terms [' + __termList.slice(0, 8).join(', ') + '] present in bundle — wrong app delivered');
+                    if (!__brandF.slogan && /DIRECT THE TEAM/i.test(all) && /DIRECT THE TEAM/i.test(ord)) errs.push('subject hijack: slogan in functional bundle but Director order never asked to show iDIRECTOR branding');
+                    if (!__brandF.price && /\$14\.99/.test(all) && /\$14\.99/.test(ord)) errs.push('subject hijack: $14.99 in functional bundle but Director order never asked to show iDIRECTOR pricing');
+                    if (!__brandF.domain && /getidirector\.com/i.test(all) && /getidirector\.com/i.test(ord)) errs.push('subject hijack: getidirector.com in functional bundle but Director order never asked to show iDIRECTOR branding');
+                    if (!/(stat|total|gauge|chart|meter|progress|dashboard|summary)/i.test(all)) errs.push('subject dashboard missing: no stat/total/gauge/chart/summary surface — a functional app is a subject dashboard over its real records, not a bare form/list template');
+                    __domainCheckErrors(map, ord).forEach(function (e) { if (errs.indexOf(e) === -1) errs.push(e); });
                 }
                 return errs;
             }
             function __allCheckErrors(map) {
                 var errs = [];
-                if (window.validateBundleDelivery && Object.keys(map).length) { try { var __v = validateBundleDelivery(__buildEnvelope(map), order); if (!__v.ok) errs = errs.concat(__v.errors || []); } catch (e) { errs.push('landing validation threw: ' + (e && e.message || e)); } }
+                if (window.validateBundleDelivery && Object.keys(map).length) { try { var __v = validateBundleDelivery(__buildEnvelope(map), order); if (!__v.ok) errs = errs.concat(__dropFalseRefErrors(__v.errors || [])); } catch (e) { errs.push('landing validation threw: ' + (e && e.message || e)); } }
                 errs = errs.concat(__floorErrors(map));
                 return errs.filter(function (e, i) { return errs.indexOf(e) === i; });
             }
@@ -1734,21 +2096,21 @@
                 if (round > 1) {
                     __patchBlock = '\n\nPATCH ROUND ' + round + ' — REGENERATE the complete linked exact-3 bundle (app.js, index.html, styles.css), editing the retained prior best below; do NOT return fragments or changed-files-only. The Operator keeps the prior bundle unless your regeneration strictly reduces the (validityErrors, checkErrors) tuple — a higher richness score alone NEVER accepts, equal errors are discarded. So fix the named errors themselves: never shrink, truncate, break JS, drop the styles.css link or app.js script, or invent prices/tiers. FAILING CHECKS ONLY (fix exactly these, change nothing else):\n- '
                         + (__lastFailing.length ? __lastFailing.join('\n- ') : critiqueText.slice(0, 1800))
-                        + '\nREGENERATION LAW: full envelope, exact 3 files, each complete and above floor (index.html>=3000 ending </html> with <link rel="stylesheet" href="styles.css"> in head and <script src="app.js" defer></script> before </body>; styles.css>=6000, balanced braces, ending }; app.js>=1200 and parses). Visible SVG>=3, visible cards>=3, visible buttons>=4, css>=6000 non-comment, @keyframes>=3, box-shadow>=3, @media (prefers-reduced-motion: reduce) present, h1 visible in the 390 first viewport, plus five labeled desk characters (direct painted shapes per character, NO symbol/use, labels under each) ONLY when the order names Maya/Aria/Leo/Finn/Devon — a functional subject app shows its ordered subject, never seat characters/slogan/price/domain/credit the order did not name (subject law, checker denies them) — hero not 100vh/blank, header CTA no collision at 320, and ONLY when the order names each one respectively: exact slogan DIRECT THE TEAM. BUILD THE THING. / $14.99 one time / href="https://getidirector.com" (never bare href="getidirector.com") / Billy Fouts credit, no invented $ amounts or tiers. Total merged bundle <=21000 chars.'
+                        + '\nREGENERATION LAW: full envelope, exact 3 files, each complete and above floor (index.html>=3000 ending </html> with <link rel="stylesheet" href="styles.css"> in head and <script src="app.js" defer></script> before </body>; styles.css>=6000, balanced braces, ending }; app.js>=1200 and parses). Visible SVG>=3, visible cards>=3, visible buttons>=4, css>=6000 non-comment, @keyframes>=3, box-shadow>=3, @media (prefers-reduced-motion: reduce) present, h1 visible in the 390 first viewport, plus five labeled desk characters (direct painted shapes per character, NO symbol/use, labels under each) ONLY when the order explicitly asks to show team/teammate characters or branding — a seat name mentioned as process (Devon QA PASS, Maya spec, Finn builds) is NOT a label order; a functional subject app shows its ordered subject, never seat characters/slogan/price/domain/credit the order did not explicitly ask to show (subject law, checker denies them) — hero not 100vh/blank, header CTA no collision at 320, and ONLY when the order explicitly asks to show each one (functional) or lists it as page content (landing): exact slogan DIRECT THE TEAM. BUILD THE THING. / $14.99 one time / href="https://getidirector.com" (never bare href="getidirector.com") / Billy Fouts credit, no invented $ amounts or tiers. Total merged bundle <=21000 chars.'
                         + (Object.keys(__bestFiles).length ? '\nCOMPLETE PRIOR BEST BUNDLE (regenerate this artifact improved; do not start over):\n' + __buildEnvelope(__bestFiles) : '\nNo prior bundle was retained; return the full envelope.');
                 }
                 var buildTask = window.iDirector.createDispatch(
                     (round > 1 ? (__functionalMode ? 'Functional patch round ' : 'Landing patch round ') + round + ': ' : (__functionalMode ? 'Functional app bundle: ' : 'Landing page bundle: ')) + String(order).slice(0, 55),
                     (__functionalMode ? 'Build ONE fully functional app bundle for the exact subject in the order (schema-driven skeleton; no iDIRECTOR task-board content unless ordered). Director order (verbatim): ' : 'Build ONE premium landing bundle from seat notes. Director order (verbatim): ') + order
                     + (round > 1 ? '' : '\nAssistant:\n' + String(augmented).slice(0, 700) + '\nSeat notes:\n' + seatOutputs.slice(0, 2600))
-                    + '\nSIZE LAW (truncation kills bundles): TOTAL bundle <=21000 chars HARD CAP, count as you write. Budgets TARGET MIDDLE (floors index>=3000, css>=6000 NON-COMMENT chars — comments/hidden markup count for nothing, undershoot = denied): app.js 1800-2600, index.html 6000-7800, styles.css 6400-7200 non-comment one-line compact rules. COUNT BEFORE OUTPUT: css non-comment >=6300 target, visible inline SVG >=3, visible class=card >=3, visible <button> >=4 — if any count is under, add real visible content, never comments or hidden elements. localStorage ONLY when the Director order requires saved state/tracker/list/notes (browser-local first, try/catch + in-memory fallback + empty state + clear/reset); landing-only orders use no localStorage and fake no order/server. INDEX SIZE TRICK: repeated items (menu items for a selling/menu order, subject records/rows for a functional app) and cards are rendered by app.js from a data array into empty containers in index.html — do NOT hand-write repeated card/list markup in HTML. Static index keeps the head stylesheet link, header, hero h1 + 2 CTA buttons + hero SVG, 2 more visible SVGs, 3 card containers with class card AND visible fallback text inside each (app.js may enrich, never blank), list container for the ordered subject, form, footer (credit ONLY if the order names it), the app.js script tag, closing </body></html> (missing link/script/</html> = invalid, discarded). Compact CSS (group selectors, short values), Direct painted SVG shapes only: NO symbol/use/defs characters; five hand-written labeled desk characters ONLY if the order names the five teammates, otherwise subject illustration(s) for the ordered app; >=50 direct shapes, >=12 distinct fills, >=4 inline SVGs. No comments, no blank-line padding.'
+                    + '\nSIZE LAW (truncation kills bundles): TOTAL bundle <=21000 chars HARD CAP, count as you write. Budgets TARGET MIDDLE (floors index>=3000, css>=6000 NON-COMMENT chars — comments/hidden markup count for nothing, undershoot = denied): app.js 1800-2600, index.html 6000-7800, styles.css 6400-7200 non-comment one-line compact rules. COUNT BEFORE OUTPUT: css non-comment >=6300 target, visible inline SVG >=3, visible class=card >=3, visible <button> >=4 — if any count is under, add real visible content, never comments or hidden elements. localStorage ONLY when the Director order requires saved state/tracker/list/notes (browser-local first, try/catch + in-memory fallback + empty state + clear/reset); landing-only orders use no localStorage and fake no order/server. INDEX SIZE TRICK: repeated items (menu items for a selling/menu order, subject records/rows for a functional app) and cards are rendered by app.js from a data array into empty containers in index.html — do NOT hand-write repeated card/list markup in HTML. Static index keeps the head stylesheet link, header, hero h1 + 2 CTA buttons + hero SVG, 2 more visible SVGs, 3 card containers with class card AND visible fallback text inside each (app.js may enrich, never blank), list container for the ordered subject, form, footer (credit ONLY if the order names it), the app.js script tag, closing </body></html> (missing link/script/</html> = invalid, discarded). Compact CSS (group selectors, short values), Direct painted SVG shapes only: NO symbol/use/defs characters; five hand-written labeled desk characters ONLY if the order explicitly asks to show the five teammates/team characters, otherwise subject illustration(s) for the ordered app; >=50 direct shapes, >=12 distinct fills, >=4 inline SVGs. No comments, no blank-line padding.'
                     + '\nARTIFACT LAW: ONLY <<<BUNDLE {...}>>> envelope, first line BUNDLE, header {"project":"' + __projectSlug() + '","language":"html","entry":"index.html","required_files":["app.js","index.html","styles.css"]} (project is the ordered subject slug, e.g. garage-ledger for a Garage Ledger order, never the fixed template name landing-page for a functional app), then files IN THIS ORDER: <<<FILE app.js>>> first, <<<FILE index.html>>> second, <<<FILE styles.css>>> last, then <<<END BUNDLE>>>. app.js complete before anything else so truncation cannot lose it. LINKED EXACT3: index.html MUST contain <link rel="stylesheet" href="styles.css"> in <head> and <script src="app.js" defer></script> immediately before </body> — an unlinked bundle is invalid and the Operator discards it. No prose/fences/CDN/external images/fonts/manifest. Header has NO libraries field. NO three.js/WebGL/canvas-engine, NO Google Fonts (system font stack only), The ONLY external URL allowed is the exact selling link from the order as a full https anchor: href="https://getidirector.com" when the order names getidirector.com. Bare href="getidirector.com" (domain with no scheme) is INVALID and denied — external URL must be https://getidirector.com. No other https:// or http:// anywhere, no CDN/fonts/images; all other CTA hrefs only to existing #section ids.'
-                    + '\nHERO GEOMETRY LAW (measured at 390x844 and 320 wide, dark-void/blank hero FAILS): header static (never fixed/sticky, no nav veil), height 56px, padding 0 16px, brand left font<=17px, header CTA right padding 10px 14px font 14px min-height 44px, hamburger 44x44px, gap 8px — at 320px brand+CTA+hamburger must fit with NO overlap (shorten brand text before shrinking tap targets). Hero is NOT 100vh and NOT blank: padding 20px 16px 24px, min-height auto, max-height none; h1 headline FIRST, font clamp(30px,9vw,44px), line-height 1.05, margin 0 0 10px, fully inside the first viewport at 390 and 320; subcopy <=2 lines; CTA row flex wrap gap 10px, each button min-height 48px padding 12px 18px; then the scene for the ordered subject (character scene only if the order names characters). At 390 the first viewport (844px tall) must show ALL of: header, h1, both CTA buttons, and, only when the order names them, the five labeled desk characters (otherwise the ordered subject scene). Hero scene SVG: viewBox="0 0 390 228" width 100% height auto display block; five characters (ONLY when the order names the five teammates; a functional subject app paints its ordered subject instead, no seat names) as direct painted shape groups inside the viewBox (nothing clipped), each with shadow/head/eyes/highlights/cheeks/torso/arms/desk/monitor and a light-filled name <text> label. At 320 the SVG scales to ~288px wide / ~168px tall — labels must stay readable, so no smaller viewBox text. Character anatomy per direct group (named-character orders only): head circle cy=26 r=20, eyes, cheeks, torso, arms to desk rect y=78 height 10, monitor rect above desk, ellipse shadow cy=100. Two more visible inline SVGs below the hero (card/menu illustration), each with viewBox and width/height. No element wider than the viewport, no horizontal scroll at 390 or 320, one column <=640px.'
+                    + '\nHERO GEOMETRY LAW (measured at 390x844 and 320 wide, dark-void/blank hero FAILS): header static (never fixed/sticky, no nav veil), height 56px, padding 0 16px, brand left font<=17px, header CTA right padding 10px 14px font 14px min-height 44px, hamburger 44x44px, gap 8px — at 320px brand+CTA+hamburger must fit with NO overlap (shorten brand text before shrinking tap targets). Hero is NOT 100vh and NOT blank: padding 20px 16px 24px, min-height auto, max-height none; h1 headline FIRST, font clamp(30px,9vw,44px), line-height 1.05, margin 0 0 10px, fully inside the first viewport at 390 and 320; subcopy <=2 lines; CTA row flex wrap gap 10px, each button min-height 48px padding 12px 18px; then the scene for the ordered subject (character scene only if the order explicitly asks to show characters). At 390 the first viewport (844px tall) must show ALL of: header, h1, both CTA buttons, and, only when the order explicitly asks to show team/teammate characters, the five labeled desk characters (otherwise the ordered subject scene). Hero scene SVG: viewBox="0 0 390 228" width 100% height auto display block; five characters (ONLY when the order explicitly asks to show the five teammates/team characters; a functional subject app paints its ordered subject instead, no seat names) as direct painted shape groups inside the viewBox (nothing clipped), each with shadow/head/eyes/highlights/cheeks/torso/arms/desk/monitor and a light-filled name <text> label. At 320 the SVG scales to ~288px wide / ~168px tall — labels must stay readable, so no smaller viewBox text. Character anatomy per direct group (named-character orders only): head circle cy=26 r=20, eyes, cheeks, torso, arms to desk rect y=78 height 10, monitor rect above desk, ellipse shadow cy=100. Two more visible inline SVGs below the hero (card/menu illustration), each with viewBox and width/height. No element wider than the viewport, no horizontal scroll at 390 or 320, one column <=640px.'
                     + '\nPAGE: hero (2 CTA buttons first viewport, layered gradient scene, not flat); for a selling/landing order, a selling menu/offerings section for what the ORDER sells (named items, descriptions, and the ONLY price(s) verbatim from the order — no showcase/example/invented prices, no pricing tiers or plans, no recurring period unless the order says it); for a functional app order, the working subject app itself (ordered records/fields, filter, totals, edit/delete, persistence) with NO selling menu, slogan, price, domain or credit unless the order names them; >=3 illustrated cards, working form section, footer. Semantic landmarks, aria labels, visible focus, every href to an existing section id, nav menu CLOSED by default with hamburger toggle.'
-                    + '\nRIFT/PIXAR FLOOR (counted in code, plain/stick-figure FAILS): inline SVG >=3 including hero scene with filled rounded Pixar character(s) for the order subject — big head, big eyes with highlights, rosy cheeks, shaded clothing/body, soft ellipse shadow; if order names Maya, Aria, Leo, Finn and Devon, show ALL FIVE as distinct filled rounded Pixar characters, each labeled with visible name text beside or under the character, each seated at its own desk with a glowing monitor/screen and keyboard/tool shapes — five direct painted character groups with different fills (big head, big eyes with highlights, rosy cheeks, shaded torso/clothing, arms reaching the desk, desk and monitor rects, soft ellipse shadow under each character). NO stick figures, NO stroke-only or line-element limbs, NO emoji/checkmark/star characters, NO alert(), NO dead href="#". Include literal perspective:900px and a hover transform:rotateY(6deg) rotateX(4deg) rule. Gradients >=3, box-shadow >=3, buttons >=4, @keyframes>=3 (float, sparkle/steam, marquee; NEVER reveal/fade/opacity — required content opacity 1 initially), transition: >=4, box-shadow>=3, inline SVG>=3, CSS 3D (perspective+rotateX/rotateY tilt), and an @media (prefers-reduced-motion: reduce) block that stills animation and transition. Dark layered hero with ONLY dark gradient stops (#312e81 #155e75 #831843 #7c2d12 #1e3a8a #14532d; bright stops #22c55e/#fbbf24/#ec4899/#06b6d4 behind light text FAIL contrast). PALETTE LAW (deterministic shape-check rejects styles.css naming each offender, run7 10 contrast FAILs): EVERY background/background-color/background-image hex \u2014 sections, cards, CTAs, hover, every gradient stop \u2014 ONLY #0f172a #111827 #1e293b #312e81 #1e3a8a #14532d #064e3b #831843 #7c2d12 #155e75 #4c1d95 #3b0764 #9d174d #065f46; #be185d/#2563eb/#7c3aed only as solid CTA background under #f8fafc bold >=14px, never gradient/section stop, never under #e2e8f0/#cbd5e1; #ec4899 use #9d174d, #06b6d4 use #155e75, #0f766e use #065f46; bright hues only as border/outline/box-shadow/focus/SVG paint. FILTER CLICK-TRUTH LAW (run7 dead All): filter buttons carry aria-pressed (All starts active+true, others false), p#filterStatus aria-live=polite starts Showing N of N \u2014 All, and app.js on EVERY filter call sets aria-pressed/active to match and filterStatus textContent Showing X of Y \u2014 Label, so All is proven by sequence (other filter changes DOM+pressed+status, All back changes all three again), *{box-sizing:border-box} first CSS rule, radial glows, glossy cards, strong type hierarchy, cohesive palette from Aria note. CONTAINMENT/LINK/FORM LAW (run2 checker 4 errors): html,body overflow-x:clip; grids minmax(min(220px,100%),1fr); .menu-item/.card max-width:100% min-width:0, NO animation on menu-item/card, NO scale() above 1.02 (sparkle scale on menu items overflowed 320/390); explicit a{color:#fde68a} + a:visited same (unstyled link = ghost contrast 1.03); gradients >=3 separate declarations; form novalidate with named fields, app.js owns pending (disable submit + Working text) / error (visible text + aria-invalid) / success (distinct visible text) — native required-blocking with no visible change fails; IntersectionObserver required, transform-only. FUNCTIONAL-APP LAW (subject law) when the order is a working app/tracker: build the ORDERED subject app — its own named records/fields from the order (e.g. Garage Ledger: vehicle/date/type/odometer/gallons/cost), filter by an ordered category/type field, totals/derived values only where the order implies them, add/edit/delete delegated controls, localStorage save+restore after refresh, visible empty/loading/error states — browser-local first, never claim server/account/payment that does not exist. NEVER a task board, seat-name filters (maya/aria/leo/finn/devon), assignee/status task form, slogan, $14.99, getidirector.com or Billy Fouts credit unless the Director order itself names them; the checker denies unordered template/iDIRECTOR strings. A task board is built only when the order actually asks for tasks.'
+                    + '\nRIFT/PIXAR FLOOR (counted in code, plain/stick-figure FAILS): inline SVG >=3 including hero scene with filled rounded Pixar character(s) for the order subject — big head, big eyes with highlights, rosy cheeks, shaded clothing/body, soft ellipse shadow; if order explicitly asks to show Maya, Aria, Leo, Finn and Devon / the team characters, show ALL FIVE as distinct filled rounded Pixar characters, each labeled with visible name text beside or under the character, each seated at its own desk with a glowing monitor/screen and keyboard/tool shapes — five direct painted character groups with different fills (big head, big eyes with highlights, rosy cheeks, shaded torso/clothing, arms reaching the desk, desk and monitor rects, soft ellipse shadow under each character). NO stick figures, NO stroke-only or line-element limbs, NO emoji/checkmark/star characters, NO alert(), NO dead href="#". Include literal perspective:900px and a hover transform:rotateY(6deg) rotateX(4deg) rule. Gradients >=3, box-shadow >=3, buttons >=4, @keyframes>=3 (float, sparkle/steam, marquee; NEVER reveal/fade/opacity — required content opacity 1 initially), transition: >=4, box-shadow>=3, inline SVG>=3, CSS 3D (perspective+rotateX/rotateY tilt), and an @media (prefers-reduced-motion: reduce) block that stills animation and transition. Dark layered hero with ONLY dark gradient stops (#312e81 #155e75 #831843 #7c2d12 #1e3a8a #14532d; bright stops #22c55e/#fbbf24/#ec4899/#06b6d4 behind light text FAIL contrast). PALETTE LAW (deterministic shape-check rejects styles.css naming each offender, run7 10 contrast FAILs): EVERY background/background-color/background-image hex \u2014 sections, cards, CTAs, hover, every gradient stop \u2014 ONLY #0f172a #111827 #1e293b #312e81 #1e3a8a #14532d #064e3b #831843 #7c2d12 #155e75 #4c1d95 #3b0764 #9d174d #065f46; #be185d/#2563eb/#7c3aed only as solid CTA background under #f8fafc bold >=14px, never gradient/section stop, never under #e2e8f0/#cbd5e1; #ec4899 use #9d174d, #06b6d4 use #155e75, #0f766e use #065f46; bright hues only as border/outline/box-shadow/focus/SVG paint. FILTER CLICK-TRUTH LAW (run7 dead All): filter buttons carry aria-pressed (All starts active+true, others false), p#filterStatus aria-live=polite starts Showing N of N \u2014 All, and app.js on EVERY filter call sets aria-pressed/active to match and filterStatus textContent Showing X of Y \u2014 Label, so All is proven by sequence (other filter changes DOM+pressed+status, All back changes all three again), *{box-sizing:border-box} first CSS rule, radial glows, glossy cards, strong type hierarchy, cohesive palette from Aria note. CONTAINMENT/LINK/FORM LAW (run2 checker 4 errors): html,body overflow-x:clip; grids minmax(min(220px,100%),1fr); .menu-item/.card max-width:100% min-width:0, NO animation on menu-item/card, NO scale() above 1.02 (sparkle scale on menu items overflowed 320/390); explicit a{color:#fde68a} + a:visited same (unstyled link = ghost contrast 1.03); gradients >=3 separate declarations; form novalidate with named fields, app.js owns pending (disable submit + Working text) / error (visible text + aria-invalid) / success (distinct visible text) — native required-blocking with no visible change fails; IntersectionObserver required, transform-only. FUNCTIONAL-APP LAW (subject law) when the order is a working app/tracker: build the ORDERED subject app — its own named records/fields from the order (e.g. Garage Ledger: vehicle/date/type/odometer/gallons/cost), filter by an ordered category/type field, totals/derived values only where the order implies them, add/edit/delete delegated controls, localStorage save+restore after refresh, visible empty/loading/error states — browser-local first, never claim server/account/payment that does not exist. NEVER a task board, seat-name filters (maya/aria/leo/finn/devon), assignee/status task form, slogan, $14.99, getidirector.com or Billy Fouts credit unless the Director order explicitly asks the app to show them (process/negated mention is not content); the checker denies unordered template/iDIRECTOR strings. A task board is built only when the order actually asks for tasks. RIFT DASHBOARD RUBRIC (Finn build law, Devon judges it from screenshots): DEPTH layered planes (scene/cards/stat surfaces with soft shadows, CSS-3D tilt), LIGHTING gradient glow + lit focal subject with contrast >=4.5, MATERIALS glossy rounded shaped cards/inputs/buttons (border-radius>=3), TYPOGRAPHY >=3 distinct font sizes + clamp() fluid headline + font-family system + tabular numerals for totals, MOTION animation declarations>=2 actually using the @keyframes + transform transitions + reduced-motion stills them, SUBJECT-SPECIFIC dashboard over real records (stat/total/gauge/chart/summary surface; Garage Ledger = vehicle/fuel/maintenance gauges, MPG/cost totals, ledger rows — never generic task board). Flat single-colour template, stick figures, dead keyframes, single-size type = slop, checker/Devon FAIL.'
                     + '\nAPP.JS simple vanilla, NO backtick template literals (syntax-error source), string concatenation only (>=3 addEventListener + IntersectionObserver): nav toggle, filter tabs that filter the ordered subject list (menu items only for a selling/menu order), add-to-order cart count/total ONLY when the order sells items, otherwise the functional app logic the order requires (add/edit/delete records, totals, localStorage persistence), form validation + on-page success summary (no fake backend/payment claim), scroll reveal, card tilt. Every button does something visible.'
-                    + '\nRUN32 VISIBLE-TRUTH MINIMUMS (measured rendered, forced FAIL): solid/dark-enough background behind required text — the headline and ordered-subject text, and EACH of slogan / Maya/Aria/Leo/Finn/Devon names / $14.99 one time / getidirector.com / Billy Fouts credit ONLY when the Director order names that item (never add an unnamed one — subject law denies it), needs at least one instance over a SOLID background (not only a light gradient stop) with effective contrast >=4.5 (>=3 only for large text >=24px, h1 >=24px); white/light text on white/light or gradient-worst-case fails. Opacity 1 everywhere required (chain opacity >=0.85; no ghost/faded text, SVG, cards, buttons or form). Fonts >=12px everywhere (name labels 15px in hero SVG when named characters are ordered, never shrink). >=700 qualifying visible chars total. Painted FILLED SVG shapes distinct from background (filled circles/rects/ellipses in character colours, not stroke-only, not white-on-white; >=3 SVGs >=40x40, >=2 painted shapes each, painted area >=4%, >=1 in 390 first viewport). Cards >=3, each >=40 real qualifying chars with a distinct painted background/border/shadow vs page bg. Buttons >=4 qualifying labels with REAL JS effects when clicked: hamburger/menu toggle mutates DOM (opens/closes nav), CTA scrolls to a section or changes state, filter/tab buttons change visible content — dead buttons fail; at least 2 button effects incl menu/CTA/first-viewport at BOTH 390 and 320. Form submit handler MUST preventDefault AND show a visible success state change (success message text appears/changes). Colourful first viewport: layered coloured scene/cards/glows filling >=20% non-background pixels, >=200 colours — dark void, blank white, or mostly-empty hero fails pixel truth.'
-                    + '\nHONESTY: invent NOTHING beyond order — no name/address/phone/hours/social/testimonials/metrics not in order; unknowns labeled to be confirmed; no tel: without number in order; subject/products only from order; iDIRECTOR builds itself / fully functional apps from a natural-language Director order, no example-page subject. Slogan/price/domain/credit: ONLY when the order itself names them (an iDIRECTOR selling/landing order), the artifact MUST show each named one exactly — slogan DIRECT THE TEAM. BUILD THE THING. as visible hero/headline text, $14.99 one time, a visible anchor href="https://getidirector.com" with link text getidirector.com, Billy Fouts credit in the footer; reproduce each exactly only when it is in the order, and never add a slogan, price, domain, credit or seat name the order did not give; no other $ amount anywhere including app.js data or cart totals, and no Starter/Basic/Pro/Premium/Enterprise plan or tier. Mobile 390/320: one column <=640px, no horizontal scroll, tap >=48px. Self-check before output: exact 3 files linked (styles.css link and app.js script tags present), app.js parses, SVG>=3, @keyframes>=3, box-shadow>=3, @media (prefers-reduced-motion: reduce) present, five labeled desk characters inside the hero viewBox visible in the 390 first viewport if five teammates are named, h1 in first viewport, css>=6000 non-comment, visible SVG>=3, visible cards>=3, visible buttons>=4, slogan/$14.99 one time/href="https://getidirector.com"/Billy Fouts exact when the order names them, no bare-domain href, no invented $ amounts or tiers, counts met, total <=21000, index.html ends </html>, styles.css balanced and ends }, <<<END BUNDLE>>> last line.' + (round > 1 ? __patchBlock : ' Output envelope only.'),
+                    + '\nRUN32 VISIBLE-TRUTH MINIMUMS (measured rendered, forced FAIL): solid/dark-enough background behind required text — the headline and ordered-subject text, and EACH of slogan / Maya/Aria/Leo/Finn/Devon names / $14.99 one time / getidirector.com / Billy Fouts credit ONLY when the Director order explicitly asks the page/app to show that item (a seat/item mentioned as process, negated, or in checker context is not content; never add an unshown one — subject law denies it), needs at least one instance over a SOLID background (not only a light gradient stop) with effective contrast >=4.5 (>=3 only for large text >=24px, h1 >=24px); white/light text on white/light or gradient-worst-case fails. Opacity 1 everywhere required (chain opacity >=0.85; no ghost/faded text, SVG, cards, buttons or form). Fonts >=12px everywhere (name labels 15px in hero SVG when show-team characters are explicitly ordered, never shrink). >=700 qualifying visible chars total. Painted FILLED SVG shapes distinct from background (filled circles/rects/ellipses in character colours, not stroke-only, not white-on-white; >=3 SVGs >=40x40, >=2 painted shapes each, painted area >=4%, >=1 in 390 first viewport). Cards >=3, each >=40 real qualifying chars with a distinct painted background/border/shadow vs page bg. Buttons >=4 qualifying labels with REAL JS effects when clicked: hamburger/menu toggle mutates DOM (opens/closes nav), CTA scrolls to a section or changes state, filter/tab buttons change visible content — dead buttons fail; at least 2 button effects incl menu/CTA/first-viewport at BOTH 390 and 320. Form submit handler MUST preventDefault AND show a visible success state change (success message text appears/changes). Colourful first viewport: layered coloured scene/cards/glows filling >=20% non-background pixels, >=200 colours — dark void, blank white, or mostly-empty hero fails pixel truth.'
+                    + '\nHONESTY: invent NOTHING beyond order — no name/address/phone/hours/social/testimonials/metrics not in order; unknowns labeled to be confirmed; no tel: without number in order; subject/products only from order; iDIRECTOR builds itself / fully functional apps from a natural-language Director order, no example-page subject. Slogan/price/domain/credit: ONLY when the order explicitly asks to show them, or lists them as page content in an iDIRECTOR selling/landing order (a process/context mention in a functional subject order forces nothing), the artifact MUST show each named one exactly — slogan DIRECT THE TEAM. BUILD THE THING. as visible hero/headline text, $14.99 one time, a visible anchor href="https://getidirector.com" with link text getidirector.com, Billy Fouts credit in the footer; reproduce each exactly only when it is in the order, and never add a slogan, price, domain, credit or seat name the order did not explicitly ask to show (process mentions are not content orders); no other $ amount anywhere including app.js data or cart totals, and no Starter/Basic/Pro/Premium/Enterprise plan or tier. Mobile 390/320: one column <=640px, no horizontal scroll, tap >=48px. Self-check before output: exact 3 files linked (styles.css link and app.js script tags present), app.js parses, SVG>=3, @keyframes>=3, box-shadow>=3, @media (prefers-reduced-motion: reduce) present, five labeled desk characters inside the hero viewBox visible in the 390 first viewport if the order explicitly asks to show the five teammates, h1 in first viewport, css>=6000 non-comment, visible SVG>=3, visible cards>=3, visible buttons>=4, slogan/$14.99 one time/href="https://getidirector.com"/Billy Fouts exact when the order names them, no bare-domain href, no invented $ amounts or tiers, counts met, total <=21000, index.html ends </html>, styles.css balanced and ends }, <<<END BUNDLE>>> last line.' + (round > 1 ? __patchBlock : ' Output envelope only.'),
                     'Finn', 'Build project bundle');
                 buildTask.assignee = 'Finn';
                 buildTask.planRole = 'build'; buildTask.landingChain = true; buildTask.functionalApp = __functionalMode; buildTask.originalOrder = String(order || '');
@@ -1895,7 +2257,9 @@
                         var __btn = __visH(/<button\b[^>]*>/gi);
                         if (__btn < 4) __honesty.push('rift floor: only ' + __btn + ' visible buttons < 4 (comments/hidden do not count) — working CTA/menu/form/cart buttons mandatory, every button does something visible');
                         if (/\balert\s*\(/.test(__js + __idx)) __honesty.push('rift floor: banned alert( — use an on-page success/error state instead');
-                        if (/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u.test(__idx + __css)) __honesty.push('rift floor: emoji icon found — hand-built SVG/CSS illustration instead, no emoji icons'); }
+                        if (/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u.test(__idx + __css)) __honesty.push('rift floor: emoji icon found — hand-built SVG/CSS illustration instead, no emoji icons');
+                        __internalStampHits(__idx + '\n' + __css + '\n' + __js, order).forEach(function (h) { __honesty.push('internal stamp: ' + h + ' in generated bundle — buyer-clean law, internal machinery never ships'); });
+                        __unorderedTeamLabels(__idx, order).forEach(function (n) { __honesty.push('subject hijack: unordered teammate ' + n + ' label in index.html — subject app buyer-clean law'); }); }
                     if (__honesty.length) {
                         buildReview.status = 'denied'; buildReview.approvalChair = false;
                         buildReview.checkErrors = (buildReview.checkErrors || []).concat(__honesty);
@@ -1994,7 +2358,13 @@
             if (window.logFeed) logFeed('decision', 'Operator', report, null, buildReview ? buildReview.id : null);
         }
         window.opRunLandingChain = opRunLandingChain;
-        async function opRunBuildPlan(order, surface) {
+        async function opRunBuildPlan(order, surface, __slot) {
+            var __ownSlot = __slot || opAcquireOrderSlot(order);
+            if (!__ownSlot) return opHoldDuplicateOrder(order);
+            try { return await opRunBuildPlanInner(order, surface); }
+            finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
+        }
+        async function opRunBuildPlanInner(order, surface) {
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
             var named = window.__pendingNamedAssignee || '';
             var __selfImproveOrder2 = window.__isSelfImproveBuildText('', order);
@@ -2042,7 +2412,9 @@
             opLog(planText);
             window.__pendingNamedAssignee = '';
             if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
-            function reviewFor(task) { return appState.reviews.find(function (r) { return r.title === task.title && r.author === task.assignee; }) || null; }
+            /* Exact task identity first: title+author matching picked up a
+               same-title delivery from another run (off-project merge). */
+            function reviewFor(task) { return appState.reviews.find(function (r) { return r.taskId != null && r.taskId === task.id; }) || appState.reviews.find(function (r) { return r.taskId == null && r.title === task.title && r.author === task.assignee; }) || null; }
             var specText = '';
             if (spec) {
                 var specTask = window.iDirector.createDispatch('Plan spec: ' + String(order).slice(0, 60),
@@ -2243,6 +2615,24 @@
             window.__livingAvatarCanvas = cv;
         })();
         async function submitOperatorOrder(context) {
+            /* Single-flight entry (all composers funnel here: Operator
+               tab, Surface, Project). Peek without consuming: a held
+               duplicate keeps its text so the Director can resend it
+               after the running order finishes. Stop/diagnose orders
+               never take the slot — they must work mid-chain. */
+            var __peekEl = document.getElementById(context === 'surface' ? 'surface-director-input' : 'op-director-input');
+            var __peek = __peekEl ? __peekEl.value.trim() : '';
+            if (!__peek) return submitOperatorOrderInner(context, null);
+            if (/^\s*(stop|cancel|halt)\b/i.test(__peek)
+                || (/\b(diagnose|diagnosis|stuck|not advancing|watchdog|requeue)\b/i.test(__peek)
+                    && /\b(queued|working|dispatch|board|terminal|seat|finn|maya|devon|advance|finish)\b/i.test(__peek)))
+                return submitOperatorOrderInner(context, null);
+            var __slot = opAcquireOrderSlot(__peek);
+            if (!__slot) return opHoldDuplicateOrder(__peek);
+            try { return await submitOperatorOrderInner(context, __slot); }
+            finally { opReleaseOrderSlot(__slot); }
+        }
+        async function submitOperatorOrderInner(context, __slot) {
             var surface = (context === 'surface');
             var input = document.getElementById(surface ? 'surface-director-input' : 'op-director-input');
             if (!input) return;
@@ -2284,12 +2674,12 @@
                chunked -> Devon gate) BEFORE all-seat fan-out: naming
                teammates as assignees/content is not a solo dispatch. */
             if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && (opIsFunctionalAppOrder(order) || opIsLandingPageOrder(order))) {
-                try { await opRunLandingChain(order, surface, opIsFunctionalAppOrder(order) ? 'functional' : 'landing'); }
+                try { await opRunLandingChain(order, surface, opIsFunctionalAppOrder(order) ? 'functional' : 'landing', __slot); }
                 catch (err) { opSetReport('Team chain failed: ' + (err.message || String(err))); opLog('Team chain failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
             }
             if (opIsAllSeatOrder(order)) {
-                try { await opRunAllSeatFanOut(order, surface); }
+                try { await opRunAllSeatFanOut(order, surface, __slot); }
                 catch (err) { opSetReport('Something went wrong while I ran that: ' + (err.message || String(err))); opLog('All-seat dispatch failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
             }
@@ -2299,7 +2689,7 @@
                        A nano failure refuses loudly — never a silent
                        Gemini/crew fallback. */
                     await opRouteThroughNano(order);
-                    await opRunBuildPlan(order, surface);
+                    await opRunBuildPlan(order, surface, __slot);
                 }
                 catch (err) {
                     if (window.NanoOperator && NanoOperator.enabled()) {

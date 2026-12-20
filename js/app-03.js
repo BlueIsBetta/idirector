@@ -792,10 +792,14 @@
            (assembly README, pinned libraries) permitted beyond the
            content, each hash-verified against its deterministic
            source. Recorded digest must recompute from recorded files. */
-        function bundleGateOk(rev) {
+        function bundleGateOk(rev, opts) {
             try {
                 if (!rev || rev.verified !== true) return false;
-                if (!(rev.status === 'approved' || (rev.status === 'pending' && rev.approvalChair))) return false;
+                /* forApproval: every gate condition except the status
+                   precondition itself, so the Director's approve action
+                   can be judged before it sets status='approved'. All
+                   other callers keep the full gate, status included. */
+                if (!(opts && opts.forApproval) && !(rev.status === 'approved' || (rev.status === 'pending' && rev.approvalChair))) return false;
                 if (rev.shapeError) return false;
                 if (Array.isArray(rev.checkErrors) && rev.checkErrors.length) return false;
                 if (!rev.bundle || !String(rev.content || '').trim()) return false;
@@ -850,6 +854,7 @@
             } catch (e) { return false; }
         }
         window.bundleGateOk = bundleGateOk;
+        window.bundleGateOkForApproval = function (rev) { return bundleGateOk(rev, { forApproval: true }); };
         /* ArtifactVersion director-approval lock (Dec 19 Testing Room):
            preview/chair is not download. ZIP/APK/export bytes unlock
            only when the Director approved this exact root + envelope.
@@ -1367,6 +1372,32 @@
             return errs;
         }
         window.checkPatchAssertions = checkPatchAssertions;
+        /* Reference law (Dec 19, root extractor): browser APIs/globals
+           (Blob, URL, document, localStorage, ...) and scheme URLs
+           (blob:, data:, https:) are NOT bundle files. A CSV export
+           via new Blob + URL.createObjectURL must never be denied at
+           intake as a missing "blob" file; a real missing relative
+           file (./scene.js, helper.js, img/logo.png) still FAILS.
+           Canonical copy: app-05 keeps a closure-local twin so its
+           checker still runs if this file fails to load;
+           tools/verify-product-guards.js extracts both and fails on
+           any behaviour drift between them. */
+        function __browserGlobalRef(spec) {
+            var clean = String(spec || '').trim().split(/[?#]/)[0];
+            if (!clean || clean.charAt(0) === '#') return true;
+            if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(clean)) return true;
+            if (/^[a-z][a-z0-9+.-]*:/i.test(clean)) return true; /* blob: data: https: mailto: tel: */
+            if (clean.indexOf('${') !== -1 || clean.indexOf('{{') !== -1) return true;
+            var globals = { blob: 1, url: 1, document: 1, window: 1, localstorage: 1, sessionstorage: 1, navigator: 1, console: 1, fetch: 1, formdata: 1, filereader: 1, file: 1, intersectionobserver: 1, mutationobserver: 1, resizeobserver: 1, customevent: 1, event: 1, htmlelement: 1, node: 1, element: 1, image: 1, audio: 1, worker: 1, crypto: 1, performance: 1, history: 1, location: 1, indexeddb: 1, caches: 1, requestanimationframe: 1, getcomputedstyle: 1, alert: 1, confirm: 1, prompt: 1, json: 1, math: 1, date: 1, promise: 1, array: 1, object: 1, string: 1, number: 1, boolean: 1, regexp: 1, error: 1, set: 1, map: 1, weakmap: 1, symbol: 1, reflect: 1, proxy: 1, globalthis: 1, self: 1, top: 1, parent: 1, frames: 1, screen: 1, innerwidth: 1, innerheight: 1 };
+            if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(clean) && globals[clean.toLowerCase()]) return true;
+            /* Bare domain (getidirector.com) is an external URL
+               missing its scheme — judged by bare-domain law,
+               never as a bundle file to deliver. */
+            if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(\/\S*)?$/i.test(clean) &&
+                !/\.(?:html?|css|m?js|json|png|jpe?g|gif|svg|webp|ico|txt|md|xml|woff2?|ttf|mp4|webm|csv)$/i.test(clean.split('/')[0])) return true;
+            return false;
+        }
+        window.__browserGlobalRef = __browserGlobalRef;
         function validateBundleDelivery(content, orderText) {
             var checks = [];
             function add(id, label, pass, detail) { checks.push({ id: id, label: label, pass: !!pass, detail: detail || '' }); }
@@ -1605,6 +1636,14 @@
                             if (refMissing.indexOf(__bareLine) === -1) refMissing.push(__bareLine);
                             return;
                         }
+                        /* Browser-global/scheme guard AFTER bare-domain
+                           law above: href="getidirector.com" still
+                           FAILS for its missing scheme, while a Blob
+                           CSV export reference ("blob", blob:...) is
+                           not a bundle file and never false-denies.
+                           Real missing relative files fall through
+                           and still FAIL below. */
+                        if (__browserGlobalRef(clean)) return;
                         var target = clean.charAt(0) === '/' ? clean.replace(/^\/+/, '') : resolveBundleRef(fl.path, clean);
                         if (!target || target === '__ESCAPES_BUNDLE__' || (paths.indexOf(target) === -1 && !mechPaths[target])) {
                             var line = fl.path + ' references "' + clean + '" but ' + (target && target !== '__ESCAPES_BUNDLE__' ? target : clean) + ' is not delivered in the bundle — deliver that exact file inside the envelope';
@@ -5706,7 +5745,7 @@
         function approveReview(id, feedbackInput) {
             const rev = appState.reviews.find(r => r.id === id);
             if (rev && rev.bundle && (rev.verified !== true || rev.shapeError || (Array.isArray(rev.checkErrors) && rev.checkErrors.length) || ((/\.html?$/i.test((rev.bundle && rev.bundle.entry) || '') && (!rev.visualGate || rev.visualGate.verdict !== 'PASS')) || (rev.visualGate && rev.visualGate.verdict !== 'PASS')))) { alert('Approve stopped: this bundle failed its checks/gate, so it cannot be approved, opened, or downloaded. Redeliver a passing bundle.'); return; }
-            if (rev && rev.bundle && !bundleGateOk(rev)) { alert('Approve stopped: this exact build has not passed its checks and visual gate, so it cannot be approved for download. Test it in the Testing Room and redeliver a passing build.'); return; }
+            if (rev && rev.bundle && !bundleGateOk(rev, { forApproval: true })) { alert('Approve stopped: this exact build has not passed its checks and visual gate, so it cannot be approved for download. Open it in the Testing Room, test it at 390px and 320px, record the visual check there, then approve. If it failed its checks, redeliver a passing build.'); return; }
             if (rev && ((rev.status || 'pending') === 'pending' || (rev.status === 'approved' && !artifactApprovalOk(rev)))) {
                 if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
                 const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';

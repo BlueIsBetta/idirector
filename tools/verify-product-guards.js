@@ -46,7 +46,8 @@ function slugIsSubject(project, functional) {
   return /^[a-z0-9][a-z0-9-]*$/.test(project);
 }
 
-let app04, app05, app08, indexHtml, skeletonRaw;
+let app03, app04, app05, app08, indexHtml, skeletonRaw;
+check('read app-03', () => { app03 = readRequired('js/app-03.js'); return true; });
 check('read app-04', () => { app04 = readRequired('js/app-04.js'); return true; });
 check('read app-05', () => { app05 = readRequired('js/app-05.js'); return true; });
 check('read app-08', () => { app08 = readRequired('js/app-08.js'); return true; });
@@ -110,6 +111,411 @@ check('app-05 subject-law banned check is case+whitespace-insensitive', () => {
       (app05 || '').indexOf('__allLow = __normWs(all)') === -1)
     return 'case+whitespace-insensitive banned check missing';
   return true;
+});
+
+
+/* Teammate-label law (Cora slice, Dec 19): seat names mentioned as
+   process (Devon QA PASS / Maya spec / Finn builds) must NOT force
+   teammate labels into a generated subject app; labels are required
+   only on an explicit show-team/branding ask. The fixtures below run
+   the REAL helper source extracted from app-04/app-05 (no mirrored
+   logic to drift); a missing helper is a failure, never vacuous. */
+function extractFn(src, name) {
+  /* Indent-anchored extraction: helper regexes contain {n,m} braces,
+     so naive brace counting miscounts. The closing brace sits at the
+     same indent as the function line in both app-04 and app-05. */
+  const lines = String(src || '').split('\n');
+  const start = lines.findIndex(l => l.indexOf('function ' + name + '(') !== -1);
+  if (start === -1) throw new Error('helper ' + name + ' missing');
+  const indent = lines[start].match(/^\s*/)[0];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (lines[i] === indent + '}') return lines.slice(start, i + 1).join('\n');
+  }
+  throw new Error('helper ' + name + ' closing brace not found');
+}
+let req05, req04, missing05, unordered05, stamp05, brand05;
+check('extract teammate-label helpers from app-04/app-05', () => {
+  req04 = new Function(extractFn(app04, '__requiredTeamLabels') + '; return __requiredTeamLabels;')();
+  const all05 = ['__requiredTeamLabels', '__missingTeamLabels', '__unorderedTeamLabels', '__internalStampHits', '__requiredBranding']
+    .map(n => extractFn(app05, n)).join('\n');
+  const fns = new Function(all05 + '; return { r: __requiredTeamLabels, m: __missingTeamLabels, u: __unorderedTeamLabels, s: __internalStampHits, b: __requiredBranding };')();
+  req05 = fns.r; missing05 = fns.m; unordered05 = fns.u; stamp05 = fns.s; brand05 = fns.b;
+  return typeof req04 === 'function' && typeof req05 === 'function';
+});
+const GARAGE_PROCESS_ORDER = 'Build a fully functional Garage Ledger app: vehicle, date, type, odometer, gallons, cost. ' +
+  'Save in browser, filter by type, totals and MPG. Maya writes the spec, Aria design, Leo architecture, ' +
+  'Finn builds, Devon QA must PASS at 390 and 320, checker 0, everyone answers.';
+const LABEL_FIXTURES = [
+  ['garage process mentions require no labels', GARAGE_PROCESS_ORDER, []],
+  ['garage plain order requires no labels', 'Build Garage Ledger tracker, save entries, Devon check it', []],
+  ['negated branding requires no labels', 'Build Garage Ledger, no iDIRECTOR branding, do not show Devon or team labels. Devon QA passes.', []],
+  ['slogan alone requires no seat labels', 'DIRECT THE TEAM. BUILD THE THING. $14.99 one time getidirector.com Billy Fouts', []],
+  ['explicit five labeled characters required', 'Build iDIRECTOR landing page showing Maya, Aria, Leo, Finn and Devon as labeled characters at their desks', ['Maya', 'Aria', 'Leo', 'Finn', 'Devon']],
+  ['team section subset required only', 'Include a team section with Devon and Maya', ['Maya', 'Devon']],
+  ['generic five desk characters required', 'Build a page, show the five labeled desk characters in the hero', ['Maya', 'Aria', 'Leo', 'Finn', 'Devon']],
+  ['explicit team branding required', 'Garage Ledger with iDIRECTOR team branding in the hero', ['Maya', 'Aria', 'Leo', 'Finn', 'Devon']],
+];
+LABEL_FIXTURES.forEach(([name, ord, exp]) => check('teammate-label: ' + name, () => {
+  const got = req05(ord);
+  return JSON.stringify(got) === JSON.stringify(exp) ||
+    'required=' + JSON.stringify(got) + ' expected=' + JSON.stringify(exp);
+}));
+check('teammate-label: app-04 and app-05 helpers agree on every fixture', () =>
+  LABEL_FIXTURES.every(([, ord]) => JSON.stringify(req04(ord)) === JSON.stringify(req05(ord))) ||
+  'app-04/app-05 __requiredTeamLabels drift');
+check('teammate-label: Garage skeleton without Devon label passes label check', () => {
+  const idx = JSON.parse(skeletonRaw).files['index.html'];
+  if (/\bDevon\b/.test(idx)) return 'skeleton unexpectedly carries a Devon label';
+  const missing = missing05(idx, GARAGE_PROCESS_ORDER);
+  return missing.length === 0 || 'label check denied Garage bundle: missing ' + missing.join(', ');
+});
+check('teammate-label: explicit branding order missing label is detected', () => {
+  const missing = missing05('<h1>Garage Ledger</h1>', 'Feature Devon label in the app');
+  return missing.indexOf('Devon') !== -1 || 'missing Devon label not detected';
+});
+check('subject law: branding-forced Garage bundle still fails', () => {
+  const idx = JSON.parse(skeletonRaw).files['index.html'] +
+    '<text>Devon</text><p>DIRECT THE TEAM. BUILD THE THING.</p><p>Open Task Board</p>';
+  const unordered = unordered05(idx, 'Build a Garage Ledger app with vehicle fuel maintenance records');
+  const banned = bannedHits(idx, 'Build a Garage Ledger app with vehicle fuel maintenance records');
+  if (unordered.indexOf('Devon') === -1) return 'unordered Devon label not flagged as subject hijack';
+  return banned.length > 0 || 'branding/task-board strings not flagged by subject law';
+});
+check('subject law: aria-label is not an Aria teammate label', () =>
+  unordered05('<button aria-label="Menu">Menu</button>', 'Build Garage Ledger').length === 0 ||
+  'aria-label false-positive as Aria label');
+check('teammate-label: no mention-equals-content checker remains', () => {
+  if ((app05 || '').indexOf('test(ord) && idx.indexOf(n)') !== -1) return 'app-05 floor label check still keyed on mere mention';
+  if ((app05 || '').indexOf('test(ord) && !(f.names') !== -1) return 'app-05 visible-fact label check still keyed on mere mention';
+  if ((app04 || '').indexOf("['Maya', 'Aria', 'Leo', 'Finn', 'Devon'].forEach") !== -1) return 'app-04 shape label check still unconditional';
+  if ((app04 || '').indexOf('__requiredTeamLabels(task.originalOrder') === -1) return 'app-04 shape label check not gated on explicit branding ask';
+  return true;
+});
+
+
+/* Internal-stamp law: fingerprints/hashes/run packets/seat-model
+   telemetry/test-mode labels in a generated app FAIL checker/Devon;
+   rendered visible text (screenshot/OCR-equivalent) must be clean. */
+const STAMP_FIXTURES = [
+  ['clean Garage visible text passes', '<h1>Garage Ledger</h1><p>Track fuel, maintenance, odometer and cost.</p>', GARAGE_PROCESS_ORDER, false],
+  ['test-mode label fails even when order mentioned it as process', '<footer>test-mode-13</footer>', GARAGE_PROCESS_ORDER, true],
+  ['deploy fingerprint fails', '<p>Deploy fingerprint: 2026-12-19-test-mode-13</p>', GARAGE_PROCESS_ORDER, true],
+  ['artifact hash stamp fails', '<p>Artifact SHA-256: ' + 'a'.repeat(64) + '</p>', GARAGE_PROCESS_ORDER, true],
+  ['raw 64-hex hash stamp fails', '<p>' + 'b'.repeat(64) + '</p>', GARAGE_PROCESS_ORDER, true],
+  ['ordered hash feature is subject content, not a stamp', '<p>' + 'b'.repeat(64) + '</p>', 'Build a SHA-256 hash checksum tool', false],
+  ['run packet / checker / Devon verdict telemetry fails', '<p>Run packet run32 checker 0 Devon PASS</p>', GARAGE_PROCESS_ORDER, true],
+  ['seat/model telemetry fails', '<p>Model: nvidia/nemotron-3.5-super-vl seat telemetry brain online</p>', GARAGE_PROCESS_ORDER, true],
+  ['ordered model subject is not telemetry', '<p>Gemini and NVIDIA compared</p>', 'Build a page comparing Gemini and NVIDIA models', false],
+  ['licensing/test stamp fails', '<p>Licensing OFF, selling paused</p>', GARAGE_PROCESS_ORDER, true],
+  ['fingerprint-auth subject is not a deploy stamp', '<p>Fingerprint unlock for your journal</p>', 'Build a journal with fingerprint unlock', false],
+];
+STAMP_FIXTURES.forEach(([name, text, ord, shouldHit]) => check('internal-stamp: ' + name, () => {
+  const hits = stamp05(text, ord);
+  return (hits.length > 0) === shouldHit ||
+    'hits=' + JSON.stringify(hits) + ' expectedHit=' + shouldHit;
+}));
+check('internal-stamp: Garage skeleton bundle is stamp-clean', () => {
+  const all = Object.values(JSON.parse(skeletonRaw).files).join('\n');
+  const hits = stamp05(all, GARAGE_PROCESS_ORDER);
+  return hits.length === 0 || 'skeleton stamp hits: ' + hits.join('; ');
+});
+check('internal-stamp: checker + Devon visible-text gates wired in app-05', () => {
+  if ((app05 || '').indexOf('__internalStampHits(all, ord)') === -1) return 'floor checker stamp scan missing';
+  if ((app05 || '').indexOf('__internalStampHits(ff.text && ff.text.visible, ord)') === -1) return 'Devon visible-text stamp scan missing';
+  if ((app05 || '').indexOf('visible: bodyText.slice(0, 4000)') === -1) return 'probe does not return rendered visible text';
+  return true;
+});
+check('teammate-label: process mention does not license a visible label', () => {
+  const hits = unordered05('<h1>Garage Ledger</h1><text>Devon</text>', GARAGE_PROCESS_ORDER);
+  return hits.indexOf('Devon') !== -1 || 'Devon label licensed by process mention';
+});
+check('teammate-label: ordered assignee data is content, not branding', () => {
+  const hits = unordered05('<p>Assignee: Devon</p>', 'Build a task tracker, assign tasks to Devon, filter by assignee, save in browser');
+  return hits.length === 0 || 'ordered assignee name flagged: ' + hits.join(', ');
+});
+
+
+/* Branding-requirement law: slogan/price/domain/credit mentioned as
+   process/context in a functional order force nothing into the
+   subject app; explicit show-ask (functional) or listed page
+   content (landing) requires them; negations never do. */
+const BRAND_FIXTURES = [
+  ['functional context mention forces no branding', 'Build Garage Ledger app, save entries. iDIRECTOR is $14.99 at getidirector.com; Devon QA PASS, checker 0', true, { slogan: false, price: false, domain: false, credit: false }],
+  ['functional negated branding forces nothing', 'Build Garage Ledger, no slogan, no $14.99, no getidirector.com, no Billy Fouts in the app', true, { slogan: false, price: false, domain: false, credit: false }],
+  ['functional explicit show-branding required', 'Build Garage Ledger and show iDIRECTOR branding in the footer: slogan DIRECT THE TEAM. BUILD THE THING., $14.99 one time, link getidirector.com, credit Billy Fouts', true, { slogan: true, price: true, domain: true, credit: true }],
+  ['landing listed branding required', 'Build iDIRECTOR landing page. Slogan DIRECT THE TEAM. BUILD THE THING. $14.99 one time. getidirector.com. Billy Fouts.', false, { slogan: true, price: true, domain: true, credit: true }],
+  ['landing slogan+domain implies credit', 'Build iDIRECTOR landing page with DIRECT THE TEAM. BUILD THE THING. and getidirector.com', false, { slogan: true, price: false, domain: true, credit: true }],
+  ['landing negated branding not required', 'Build a bakery landing page, no price, without getidirector.com', false, { slogan: false, price: false, domain: false, credit: false }],
+];
+BRAND_FIXTURES.forEach(([name, ord, functional, exp]) => check('branding-law: ' + name, () => {
+  const got = brand05(ord, functional);
+  return JSON.stringify(got) === JSON.stringify(exp) ||
+    'required=' + JSON.stringify(got) + ' expected=' + JSON.stringify(exp);
+}));
+check('branding-law: checker/Devon wired to __requiredBranding, no mention-keyed branding remains', () => {
+  if ((app05 || '').indexOf('__requiredBranding(ord, __functionalMode)') === -1) return 'Devon gate branding requirement missing';
+  if ((app05 || '').indexOf('__brandF = __requiredBranding(ord, __functionalMode)') === -1) return 'floor branding requirement missing';
+  if (/test\(ord\) && !f\.text\.slogan|test\(ord\) && !measuredOk\(ff\.priceOneTime\)/.test(app05 || '')) return 'mention-keyed branding check remains';
+  return true;
+});
+/* Rift visual teaching + deterministic visual floors. */
+check('rift rubric: seat briefs teach depth/lighting/materials/typography/motion/subject dashboard', () => {
+  const need = ['RIFT VISUAL SYSTEM', 'RIFT ACCEPTANCE RUBRIC', 'MOTION + RESPONSIVE',
+    'Garage Ledger = vehicle/fuel/maintenance', 'stick figures, flat template',
+    'reduced-motion', 'explicitly asks to show team'];
+  const missing = need.filter(t => (app05 || '').indexOf(t) === -1);
+  return missing.length === 0 || 'seat-brief rubric missing: ' + missing.join('; ');
+});
+check('rift rubric: Finn dashboard law + Devon screenshot rubric in prompts', () => {
+  const need = ['RIFT DASHBOARD RUBRIC (Finn build law', 'RIFT SCREENSHOT RUBRIC',
+    'subject-specific dashboard', 'Flat single-colour template, stick figures, dead keyframes'];
+  const missing = need.filter(t => (app05 || '').indexOf(t) === -1);
+  return missing.length === 0 || 'Finn/Devon rubric missing: ' + missing.join('; ');
+});
+check('rift floor: deterministic visual signals wired (typography/materials/motion-use/dashboard)', () => {
+  const need = ['typography hierarchy', 'no clamp() fluid type', 'materials — border-radius',
+    'motion wired — animation declarations', 'subject dashboard missing',
+    'facts.fontSizeCount', 'distinct rendered font sizes'];
+  const missing = need.filter(t => (app05 || '').indexOf(t) === -1);
+  return missing.length === 0 || 'visual floor signal missing: ' + missing.join('; ');
+});
+check('rift floor: Garage skeleton passes new visual-floor signals', () => {
+  const sk = JSON.parse(skeletonRaw), css = sk.files['styles.css'];
+  const sizes = new Set((css.match(/font-size\s*:\s*[^;}]+/gi) || []).map(v => v.toLowerCase().replace(/\s+/g, '')));
+  if (sizes.size < 3) return 'skeleton font sizes ' + sizes.size + ' < 3';
+  if (!/clamp\s*\(/i.test(css)) return 'skeleton has no clamp()';
+  if (!/font-family\s*:/i.test(css)) return 'skeleton has no font-family';
+  if ((css.match(/border-radius\s*:/gi) || []).length < 3) return 'skeleton border-radius < 3';
+  if ((css.match(/animation\s*:/gi) || []).length < 2) return 'skeleton animation declarations < 2';
+  const all = Object.values(sk.files).join('\n');
+  if (!/(stat|total|gauge|chart|meter|progress|dashboard|summary)/i.test(all)) return 'skeleton has no dashboard surface';
+  return true;
+});
+check('finn prompt: label wording aligned to explicit-show-team', () => {
+  if ((app05 || '').indexOf('ONLY when the order names Maya/Aria/Leo/Finn/Devon') !== -1) return 'mention-keyed Finn label wording remains in app-05';
+  if ((app05 || '').indexOf('explicitly asks to show team/teammate characters or branding') === -1) return 'explicit-show-team wording missing in app-05';
+  if ((app04 || '').indexOf('BRANDING LAW:') === -1) return 'app-04 Finn contract branding law missing';
+  return true;
+});
+
+/* Rift teaching + checker/Devon signals (Cora slice): rubric must be
+   embedded in Aria/Leo/Finn/Devon internal prompts, Devon judges
+   screenshots on visible evidence only, and the deterministic floor
+   signals must pass the known-good Garage skeleton (necessary, never
+   sufficient — no count here is an aesthetic PASS). */
+check('rift teaching: Aria/Leo/Finn/Devon prompts carry the rubric', () => {
+  const need = ['RIFT VISUAL SYSTEM for the subject', 'RIFT VISUAL SYSTEM for the functional app',
+    'MOTION + RESPONSIVE system', 'MOTION + RESPONSIVE: dashboard',
+    'RIFT DASHBOARD RUBRIC (Finn build law', 'RIFT SCREENSHOT RUBRIC',
+    'Garage Ledger = vehicle/fuel/maintenance', 'flat slop', 'stick figures', 'generic template'];
+  const missing = need.filter(n => (app05 || '').indexOf(n) === -1);
+  return missing.length === 0 || 'rubric teaching missing: ' + missing.join('; ');
+});
+check('rift teaching: Devon judges screenshots on visible evidence only', () => {
+  if ((app05 || '').indexOf('VISIBLE EVIDENCE ONLY') === -1) return 'Devon visible-evidence law missing';
+  if ((app05 || '').indexOf('deterministic floor counts are necessary, never sufficient') === -1) return 'Devon counts-not-sufficient law missing';
+  if ((app05 || '').indexOf('each named character seen') !== -1) return 'Devon citation still mention-keyed';
+  return true;
+});
+check('rift floor: checker signals wired + skeleton passes them', () => {
+  const need = ['no visible :focus/:focus-visible outline', 'does not still animation/transition',
+    'distinct CSS hex colours < 18', 'direct painted SVG shapes < 20', 'distinct SVG fill colours < 5'];
+  const missing = need.filter(n => (app05 || '').indexOf(n) === -1);
+  if (missing.length) return 'checker signal missing: ' + missing.join('; ');
+  const sk = JSON.parse(skeletonRaw), css = sk.files['styles.css'], idx = sk.files['index.html'];
+  if (!/:focus(-visible)?\b[^{]*\{[^}]*outline/i.test(css)) return 'skeleton fails focus-outline signal';
+  const hex = new Set((css.match(/#[0-9a-f]{3,8}\b/gi) || []).map(h => h.toLowerCase()));
+  if (hex.size < 18) return 'skeleton distinct hex ' + hex.size + ' < 18';
+  const shapes = (idx.match(/<(circle|rect|ellipse|path)\b/gi) || []).length;
+  if (shapes < 20) return 'skeleton painted shapes ' + shapes + ' < 20';
+  const fills = new Set((idx.match(/fill\s*=\s*"#[0-9a-f]{3,8}"/gi) || []).map(f => f.toLowerCase()));
+  if (fills.size < 5) return 'skeleton distinct fills ' + fills.size + ' < 5';
+  return true;
+});
+check('finn prompt: no mere-name content wording remains', () => {
+  const bad = ['character scene only if the order names characters',
+    'ONLY when the Director order names that item', 'when named characters are ordered'];
+  const found = bad.filter(b => (app05 || '').indexOf(b) !== -1);
+  return found.length === 0 || 'mere-name Finn wording remains: ' + found.join('; ');
+});
+
+
+/* Generic domain adapter + reference law (Cora slice, Dec 19):
+   checker subject law derives from order/spec (entity/fields/
+   features), Garage is one fixture. Browser APIs/globals (Blob CSV
+   export) are not bundle files; real missing relative files FAIL.
+   Fixtures run the REAL helpers extracted from app-05. */
+let refFn, dropFn, domFn, domCheckFn, globalFn;
+check('extract domain-adapter helpers from app-05', () => {
+  const src = ['__browserGlobalRef', '__extractBundleRefs', '__dropFalseRefErrors', '__domainAdapter', '__domainCheckErrors']
+    .map(n => extractFn(app05, n)).join('\n');
+  const f = new Function(src + '; return { g: __browserGlobalRef, r: __extractBundleRefs, d: __dropFalseRefErrors, a: __domainAdapter, c: __domainCheckErrors };')();
+  globalFn = f.g; refFn = f.r; dropFn = f.d; domFn = f.a; domCheckFn = f.c;
+  return [globalFn, refFn, dropFn, domFn, domCheckFn].every(x => typeof x === 'function');
+});
+const BLOB_CSV_JS = "var blob = new Blob([csv], {type:'text/csv'}); var url = URL.createObjectURL(blob); " +
+  "var a = document.createElement('a'); a.href = url; a.download = 'export.csv'; a.click(); " +
+  "localStorage.setItem('k', JSON.stringify(rows)); var saved = localStorage.getItem('k');";
+check('reference law: Blob CSV API is not a missing bundle file', () => {
+  const missing = refFn({ 'index.html': '<link href="styles.css"><script src="app.js"></script><a href="#top">Top</a>', 'styles.css': 'body{}', 'app.js': BLOB_CSV_JS });
+  return missing.length === 0 || 'false missing refs: ' + missing.join('; ');
+});
+check('reference law: browser globals/schemes are not bundle files', () => {
+  const specs = ['blob', 'Blob', 'URL', 'document', 'localStorage', 'sessionStorage', 'navigator', 'FormData', 'IntersectionObserver', 'blob:https://x/1', 'data:text/csv;base64,AA', 'https://getidirector.com', '#hero', 'mailto:a@b.c'];
+  const bad = specs.filter(s => !globalFn(s));
+  return bad.length === 0 || 'treated as bundle files: ' + bad.join(', ');
+});
+check('reference law: real missing relative files still FAIL', () => {
+  const missing = refFn({ 'index.html': '<script src="./scene.js"></script><img src="img/logo.png">', 'app.js': "import x from './helper.js'; var y = 'blob';" });
+  const joined = missing.join('; ');
+  return missing.length === 3 && /scene\.js/.test(joined) && /logo\.png/.test(joined) && /helper\.js/.test(joined) ||
+    'missing=' + JSON.stringify(missing);
+});
+check('reference law: intake false blob segment dropped, real segment kept', () => {
+  const err = 'Every local import/reference resolves: app.js references "blob" but blob is not delivered in the bundle — deliver that exact file; app.js references "./scene.js" but scene.js is not delivered in the bundle — deliver that exact file';
+  const out = dropFn([err, 'unrelated error']);
+  return out.length === 2 && out[0].indexOf('"blob"') === -1 && out[0].indexOf('scene.js') !== -1 && out[1] === 'unrelated error' ||
+    'out=' + JSON.stringify(out);
+});
+check('reference law: checker wired (validity refs + false-ref filter)', () => {
+  if ((app05 || '').indexOf('__extractBundleRefs(map)') === -1) return 'validity reference check missing';
+  if ((app05 || '').indexOf('__dropFalseRefErrors(__v.errors') === -1) return 'intake false-ref filter missing';
+  if ((app05 || '').indexOf('__domainCheckErrors(map, ord)') === -1) return 'floor domain adapter missing';
+  return true;
+});
+
+/* Root extractor (app-03 validateBundleDelivery) carries the same
+   browser-global/scheme guard as app-05, so intake itself never
+   false-denies "blob" for any caller. The two copies must not drift:
+   behaviour parity over the corpus below, extracted from real source. */
+check('reference law: app-03 root guard parity with app-05 (no drift)', () => {
+  const g03 = new Function(extractFn(app03, '__browserGlobalRef') + '; return __browserGlobalRef;')();
+  const corpus = ['blob', 'Blob', 'URL', 'document', 'window', 'localStorage', 'sessionStorage',
+    'navigator', 'console', 'fetch', 'FormData', 'FileReader', 'IntersectionObserver',
+    'blob:https://x/1', 'data:text/csv;base64,AA', 'https://getidirector.com',
+    '//cdn.example.com/x.js', '#hero', 'mailto:a@b.c', 'tel:+15551234567',
+    '${downloadUrl}', '{{file}}', 'getidirector.com', 'www.example.com/page',
+    './scene.js', 'scene.js', 'helper.js', 'styles.css', 'index.html', 'img/logo.png',
+    'lib/three.module.js', 'data.json', 'export.csv', 'three', 'my-module', ''];
+  const drift = corpus.filter(s => g03(s) !== globalFn(s));
+  if (drift.length) return 'app-03/app-05 guard drift on: ' + drift.join(', ');
+  const mustSkip = ['blob', 'Blob', 'blob:https://x/1', 'data:text/csv;base64,AA'];
+  const mustFail = ['./scene.js', 'helper.js', 'img/logo.png', 'styles.css'];
+  const bad = mustSkip.filter(s => !g03(s)).concat(mustFail.filter(s => g03(s)));
+  return bad.length === 0 || 'app-03 guard wrong on: ' + bad.join(', ');
+});
+check('reference law: app-03 local-references loop guard after bare-domain law', () => {
+  const src = app03 || '';
+  const bare = src.indexOf('has bare-domain href');
+  const guard = src.indexOf('if (__browserGlobalRef(clean)) return;');
+  const add = src.indexOf("add('local-references'");
+  if (bare === -1 || guard === -1 || add === -1) return 'loop wiring missing (bare=' + bare + ' guard=' + guard + ' add=' + add + ')';
+  /* Guard before bare-domain law would silently pass href="getidirector.com". */
+  return (bare < guard && guard < add) || 'guard not between bare-domain law and local-references verdict';
+});
+
+/* Cross-tab visualGate merge (app-05 mergeSavedState, real source):
+   a gate recorded in another tab survives a stale tab's save, never
+   migrates to different bytes, never overwrites a local gate. */
+check('state merge: cross-tab visualGate adopted, fill-only, same bytes only', () => {
+  const mergeSrc = extractFn(app05, 'mergeSavedState');
+  const gate = { verdict: 'PASS', artifactSha256: 'a'.repeat(64), finalReviewId: 'r1' };
+  const run = (mine, savedReview) => {
+    const appState = { reviews: [mine], tasks: [], teammates: [], activity: [], recurring: [], channels: [] };
+    const localStorage = { getItem: () => JSON.stringify({ reviews: [savedReview] }) };
+    const merge = new Function('APP_STATE_KEY', 'localStorage', 'appState', 'normalizeTeammateOrder',
+      mergeSrc + '; return mergeSavedState;')('k', localStorage, appState, () => {});
+    merge();
+    return appState.reviews[0];
+  };
+  const adopted = run({ id: 'r1', status: 'pending', content: 'BUNDLE-A' },
+    { id: 'r1', status: 'pending', content: 'BUNDLE-A', visualGate: gate });
+  if (!adopted.visualGate || adopted.visualGate.verdict !== 'PASS') return 'saved visualGate not adopted by stale tab';
+  const migrated = run({ id: 'r1', status: 'pending', content: 'BUNDLE-B' },
+    { id: 'r1', status: 'pending', content: 'BUNDLE-A', visualGate: gate });
+  if (migrated.visualGate) return 'visualGate migrated onto different content bytes';
+  const local = { verdict: 'FAIL', artifactSha256: 'b'.repeat(64), finalReviewId: 'r1' };
+  const kept = run({ id: 'r1', status: 'pending', content: 'BUNDLE-A', visualGate: local },
+    { id: 'r1', status: 'pending', content: 'BUNDLE-A', visualGate: gate });
+  if (!kept.visualGate || kept.visualGate.verdict !== 'FAIL') return 'local visualGate overwritten by saved copy';
+  const retained = run({ id: 'r1', status: 'pending', content: 'BUNDLE-A', visualGate: gate },
+    { id: 'r1', status: 'pending', content: 'BUNDLE-A' });
+  if (!retained.visualGate || retained.visualGate.verdict !== 'PASS') return 'local visualGate dropped when saved copy lacks it';
+  return true;
+});
+
+/* Non-Garage subject fixtures: clean subject app passes the domain
+   adapter; wrong-subject / template / internal-stamp / unordered
+   teammate label / missing-file / dead-control variants FAIL. */
+function subjectBundle(title, fields, extraIdx, extraJs) {
+  const labels = fields.map(f => '<label>' + f + '<input name="' + f.replace(/\s+/g, '') + '"></label>').join('');
+  return {
+    'index.html': '<h1>' + title + '</h1><p>Summary total dashboard for your ' + title.toLowerCase() + ' records.</p>' +
+      '<form id="entryForm">' + labels + '<button type="submit">Save</button></form>' +
+      '<button id="exportBtn" type="button">Export CSV</button><button id="clearBtn" type="button">Clear</button>' + (extraIdx || ''),
+    'styles.css': 'body{font-family:sans-serif}',
+    'app.js': "document.getElementById('exportBtn').addEventListener('click', function(){ " + BLOB_CSV_JS + " });" +
+      "document.getElementById('clearBtn').addEventListener('click', function(){});" +
+      "document.getElementById('entryForm').addEventListener('submit', function(e){ e.preventDefault(); });" + (extraJs || '')
+  };
+}
+const DOMAIN_FIXTURES = [
+  ['recipe box', 'Build a fully functional Recipe Box app: name, ingredients, minutes, rating. Save in browser, filter, totals, export CSV. Devon QA PASS, checker 0.', 'Recipe Box', ['name', 'ingredients', 'minutes', 'rating']],
+  ['inventory', 'Build a fully functional Inventory app: item, sku, quantity, location. Save in browser, search, totals, export CSV. Finn builds, Devon QA PASS.', 'Inventory', ['item', 'sku', 'quantity', 'location']],
+  ['habit tracker', 'Build a fully functional Habit Tracker app: habit, streak, goal, reminder. Save in browser, filter, summary. Maya spec, Devon QA PASS.', 'Habit Tracker', ['habit', 'streak', 'goal', 'reminder']],
+  ['invoice app', 'Build a fully functional Invoice app: client, amount, due, status. Save in browser, totals, export CSV. Everyone answers, Devon QA PASS.', 'Invoice', ['client', 'amount', 'due', 'status']],
+  ['garage ledger (one fixture among many)', GARAGE_PROCESS_ORDER, 'Garage Ledger', ['vehicle', 'date', 'type', 'odometer', 'gallons', 'cost']],
+];
+DOMAIN_FIXTURES.forEach(([name, ord, title, fields]) => {
+  check('domain adapter: clean ' + name + ' passes (Blob CSV included)', () => {
+    const bundle = subjectBundle(title, fields);
+    const errs = domCheckFn(bundle, ord).concat(refFn(bundle));
+    const stamps = stamp05(Object.values(bundle).join('\n'), ord);
+    const labels = unordered05(bundle['index.html'], ord);
+    return errs.length === 0 && stamps.length === 0 && labels.length === 0 ||
+      'errs=' + JSON.stringify(errs) + ' stamps=' + JSON.stringify(stamps) + ' labels=' + JSON.stringify(labels);
+  });
+  check('domain adapter: ' + name + ' entity/fields derived from order', () => {
+    const dom = domFn(ord);
+    return dom.fields.length >= 3 && dom.terms.length >= 3 ||
+      'adapter=' + JSON.stringify(dom);
+  });
+});
+check('domain adapter: wrong-subject bundle FAILS (garage for recipe order)', () => {
+  const errs = domCheckFn(subjectBundle('Garage Ledger', ['vehicle', 'odometer', 'gallons', 'cost']), DOMAIN_FIXTURES[0][1]);
+  return errs.some(e => /subject missing|ordered fields missing/.test(e)) || 'errs=' + JSON.stringify(errs);
+});
+check('domain adapter: template task-board variant FAILS (inventory order)', () => {
+  const b = subjectBundle('Inventory', ['item', 'sku', 'quantity', 'location'], '<h2>Open Task Board</h2><p>Add a Task, assignee</p>');
+  const errs = domCheckFn(b, DOMAIN_FIXTURES[1][1]);
+  return errs.some(e => /subject hijack/.test(e)) || 'errs=' + JSON.stringify(errs);
+});
+check('domain adapter: internal-stamp variant FAILS (habit order)', () => {
+  const b = subjectBundle('Habit Tracker', ['habit', 'streak', 'goal', 'reminder'], '<footer>test-mode-13 run packet checker 0 Devon PASS</footer>');
+  const hits = stamp05(Object.values(b).join('\n'), DOMAIN_FIXTURES[2][1]);
+  return hits.length > 0 || 'stamp variant not detected';
+});
+check('domain adapter: unordered teammate label FAILS (invoice order)', () => {
+  const b = subjectBundle('Invoice', ['client', 'amount', 'due', 'status'], '<text>Devon</text>');
+  const hits = unordered05(b['index.html'], DOMAIN_FIXTURES[3][1]);
+  return hits.indexOf('Devon') !== -1 || 'unordered Devon label not detected';
+});
+check('domain adapter: missing-file variant FAILS (recipe order)', () => {
+  const b = subjectBundle('Recipe Box', ['name', 'ingredients', 'minutes', 'rating'], '<script src="./recipes.js"></script>');
+  const missing = refFn(b);
+  return missing.some(m => /recipes\.js/.test(m)) || 'missing=' + JSON.stringify(missing);
+});
+check('domain adapter: dead-control variant FAILS (inventory order)', () => {
+  const b = subjectBundle('Inventory', ['item', 'sku', 'quantity', 'location'], '<button id="printBtn" type="button">Print</button>');
+  const errs = domCheckFn(b, DOMAIN_FIXTURES[1][1]);
+  return errs.some(e => /dead control: button #printBtn/.test(e)) || 'errs=' + JSON.stringify(errs);
+});
+check('domain adapter: delegated data-action controls are not dead', () => {
+  const b = subjectBundle('Habit Tracker', ['habit', 'streak', 'goal', 'reminder'],
+    '<button data-action="done" type="button">Done</button>',
+    "document.addEventListener('click', function(e){ var t = e.target.closest('[data-action]'); if (t) t.dataset.done = '1'; });");
+  const errs = domCheckFn(b, DOMAIN_FIXTURES[2][1]);
+  return !errs.some(e => /dead control/.test(e)) || 'errs=' + JSON.stringify(errs);
 });
 
 /* Negative / missing self-tests: each MUST be detected. A guard that

@@ -533,7 +533,8 @@
 
     // ---------- Testing Room (exact-build preview, Dec 19) ----------
     var __trState = { reviewId: null, panel: 'test', width: 'fit', identityOk: false,
-        assembledDigest: null, contentSha256: null, codePath: null, report: '', note: '' };
+        assembledDigest: null, contentSha256: null, codePath: null, report: '', note: '',
+        visualSeenKey: null, visualSeen: {}, visualMsg: '', previewSession: {} };
     window.__testingRoom = __trState;
     function __trReview() {
         var reviews = [];
@@ -558,8 +559,157 @@
             ' class="tr-action ' + (primary && enabled ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : enabled ? 'bg-slate-800 hover:bg-slate-700 text-slate-200' : 'bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed') +
             ' px-4 py-2 rounded-lg text-xs font-semibold">' + label + '</button>';
     }
+    /* Visual-gate recording (Dec 19 fix): the gate required a PASS bound
+       to this exact content hash, but nothing in the product could record
+       one for a delivery that arrived without it, so approval could never
+       clear. The Director now records the ruling here, only after the
+       exact build was identity-checked and actually mounted at both
+       390px and 320px layout widths. A recorded FAIL for the same bytes
+       is never overwritten by a PASS here; FAIL can always downgrade. */
+    function __trContentSha(rev) {
+        return (rev && typeof window.sha256HexSync === 'function') ? window.sha256HexSync(rev.content || '') : null;
+    }
+    function __trAdoptSavedVisualGate(rev) {
+        /* Another tab's save can drop a just-recorded visualGate (the
+           pending/pending merge does not carry it); adopt the persisted
+           record back when it is bound to these exact bytes. */
+        try {
+            if (!rev) return;
+            var sha = __trContentSha(rev);
+            if (rev.visualGate && rev.visualGate.artifactSha256 === sha) return;
+            var saved = JSON.parse(localStorage.getItem('idirector-app-state-v1') || 'null');
+            var sr = saved && Array.isArray(saved.reviews) ? saved.reviews.filter(function (r) { return r && r.id === rev.id; })[0] : null;
+            if (sr && sr.visualGate && sr.visualGate.artifactSha256 === sha) rev.visualGate = sr.visualGate;
+        } catch (e) {}
+    }
+    function __trVisualSeen(rev) {
+        var sha = __trContentSha(rev);
+        if (__trState.visualSeenKey !== sha) { __trState.visualSeenKey = sha; __trState.visualSeen = {}; }
+        return __trState.visualSeen;
+    }
+    window.__trRecordVisual = function (verdict) {
+        var rev = __trReview(); if (!rev || __trDenied(rev)) return;
+        var sha = __trContentSha(rev); if (!sha) return;
+        var seen = __trVisualSeen(rev);
+        var existing = (rev.visualGate && rev.visualGate.artifactSha256 === sha) ? rev.visualGate.verdict : null;
+        if (verdict === 'PASS') {
+            if (!__trState.identityOk || !seen['390'] || !seen['320']) {
+                __trState.visualMsg = 'Visual PASS not recorded: preview this exact build at 390px and at 320px first, then record what you saw.';
+                renderTestingRoom(false); return;
+            }
+            if (existing) {
+                __trState.visualMsg = 'Visual ' + existing + ' is already recorded for these exact bytes and cannot be overwritten here.';
+                renderTestingRoom(false); return;
+            }
+        } else if (!seen['390'] && !seen['320']) {
+            __trState.visualMsg = 'Visual FAIL not recorded: preview this exact build at 390px or 320px first.';
+            renderTestingRoom(false); return;
+        }
+        rev.visualGate = { verdict: verdict, artifactSha256: sha, finalReviewId: rev.id,
+            widths: ['390', '320'].filter(function (w) { return !!seen[w]; }).map(Number),
+            recordedBy: 'Director', at: new Date().toISOString(),
+            route: 'Testing Room Director visual check at phone widths' };
+        /* logActivity persists app state (app-05 wrapper); verify by
+           reading the saved record back, never claim persistence blind. */
+        var persisted = false;
+        try {
+            if (typeof logActivity === 'function') logActivity('Visual check ' + verdict + ' recorded in Testing Room for "' + (rev.title || 'Untitled') + '" at ' + rev.visualGate.widths.join('/') + 'px.', verdict === 'PASS' ? 'success' : 'error');
+            var saved = JSON.parse(localStorage.getItem('idirector-app-state-v1') || 'null');
+            var sr = saved && Array.isArray(saved.reviews) ? saved.reviews.filter(function (r) { return r && r.id === rev.id; })[0] : null;
+            persisted = !!(sr && sr.visualGate && sr.visualGate.verdict === verdict && sr.visualGate.artifactSha256 === sha);
+        } catch (e) {}
+        __trState.visualMsg = persisted
+            ? 'Visual ' + verdict + ' recorded and saved for this exact build (' + rev.visualGate.widths.join('px + ') + 'px).'
+            : 'Visual ' + verdict + ' recorded in this window, but saving it could not be verified — it may not survive a reload.';
+        renderTestingRoom(false);
+        if (typeof renderDecisions === 'function') renderDecisions();
+        if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
+    };
+    /* Preview storage: sandbox stays opaque-origin (never allow-same-
+       origin, generated code must not reach Director keys/state), so
+       native localStorage is denied inside the frame and CRUD apps
+       crash or lose data. A harness shim gives the exact build isolated
+       test storage keyed by bundle digest: writes postMessage to this
+       room, which persists them namespaced; reload/width switches and
+       page reloads restore them. Clear-test-data wipes only that key. */
+    var __TR_STORE_KEY = 'idirector-tr-preview-v1';
+    function __trStoreAll() {
+        try { var o = JSON.parse(localStorage.getItem(__TR_STORE_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+    }
+    function __trStoreSave(all) { try { localStorage.setItem(__TR_STORE_KEY, JSON.stringify(all)); } catch (e) {} }
+    function __trDigest(rev) { return (rev && rev.bundle && rev.bundle.digest) || __trContentSha(rev) || 'none'; }
+    if (!window.__trStorageListener) {
+        window.__trStorageListener = true;
+        window.addEventListener('message', function (e) {
+            var frame = document.getElementById('tr-frame');
+            if (!frame || e.source !== frame.contentWindow) return;
+            var d = e.data;
+            if (!d || d.__trStorage !== 1 || typeof d.digest !== 'string' || typeof d.key !== 'string') return;
+            var rev = __trReview(); if (!rev || d.digest !== __trDigest(rev)) return;
+            if (d.kind === 'session') {
+                var sess = __trState.previewSession[d.digest] || (__trState.previewSession[d.digest] = {});
+                if (d.clear) __trState.previewSession[d.digest] = {};
+                else if (d.value == null) delete sess[d.key];
+                else if (typeof d.value === 'string' && d.value.length <= 65536) sess[d.key] = d.value;
+                return;
+            }
+            var all = __trStoreAll();
+            var bucket = all[d.digest] || (all[d.digest] = {});
+            if (d.clear) all[d.digest] = {};
+            else if (d.value == null) delete bucket[d.key];
+            else if (typeof d.value === 'string' && d.value.length <= 65536 &&
+                     JSON.stringify(bucket).length <= 262144) bucket[d.key] = d.value;
+            else return;
+            __trStoreSave(all);
+        });
+    }
+    window.__trClearPreviewData = function () {
+        var rev = __trReview(); if (!rev) return;
+        var all = __trStoreAll(); delete all[__trDigest(rev)]; __trStoreSave(all);
+        delete __trState.previewSession[__trDigest(rev)];
+        __trState.visualMsg = 'Preview test data cleared for this exact build. Reloading the preview empty.';
+        renderTestingRoom(true);
+    };
+    function __trStorageShim(rev) {
+        var digest = __trDigest(rev);
+        var local = __trStoreAll()[digest] || {};
+        var session = __trState.previewSession[digest] || {};
+        var data = JSON.stringify({ digest: digest, local: local, session: session }).replace(/</g, '\\u003c');
+        return '<script>(function(){var D=' + data + ';' +
+        'function make(init,kind){var m={};Object.keys(init||{}).forEach(function(k){m[k]=String(init[k]);});' +
+        'function send(key,value,clear){try{parent.postMessage({__trStorage:1,digest:D.digest,kind:kind,key:key,value:value,clear:!!clear},"*");}catch(e){}}' +
+        'var api={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null;},' +
+        'setItem:function(k,v){k=String(k);v=String(v);m[k]=v;send(k,v,false);},' +
+        'removeItem:function(k){k=String(k);delete m[k];send(k,null,false);},' +
+        'clear:function(){m={};send("",null,true);},' +
+        'key:function(i){var ks=Object.keys(m);return i<ks.length?ks[i]:null;}};' +
+        'Object.defineProperty(api,"length",{get:function(){return Object.keys(m).length;}});' +
+        'if(typeof Proxy==="function"){return new Proxy(api,{get:function(t,p){if(p in t)return t[p];return m[p];},' +
+        'set:function(t,p,v){if(p in t){t[p]=v;return true;}api.setItem(p,v);return true;},' +
+        'deleteProperty:function(t,p){api.removeItem(p);return true;}});}' +
+        'return api;}' +
+        'try{Object.defineProperty(window,"localStorage",{value:make(D.local,"local"),configurable:true,writable:true});}catch(e){}' +
+        'try{Object.defineProperty(window,"sessionStorage",{value:make(D.session,"session"),configurable:true,writable:true});}catch(e){}' +
+        'var jar={};try{Object.defineProperty(document,"cookie",{configurable:true,' +
+        'get:function(){return Object.keys(jar).map(function(k){return k+"="+jar[k];}).join("; ");},' +
+        'set:function(v){var p=String(v).split(";")[0];var i=p.indexOf("=");if(i>0)jar[p.slice(0,i).trim()]=p.slice(i+1).trim();}});}catch(e){}' +
+        '})();<\/script>';
+    }
+    function __trInjectShim(html, rev) {
+        var shim = __trStorageShim(rev);
+        var m = /<head[^>]*>/i.exec(html);
+        if (m) return html.slice(0, m.index + m[0].length) + shim + html.slice(m.index + m[0].length);
+        m = /<html[^>]*>/i.exec(html);
+        if (m) return html.slice(0, m.index + m[0].length) + shim + html.slice(m.index + m[0].length);
+        return shim + html;
+    }
     window.openTestingRoom = function (id) {
-        __trState.reviewId = (typeof id === 'number' && isFinite(id)) ? id : null;
+        var nextId = (typeof id === 'number' && isFinite(id)) ? id : null;
+        if (nextId !== __trState.reviewId) {
+            __trState.identityOk = false; __trState.report = ''; __trState.note = '';
+            __trState.visualMsg = ''; __trState.codePath = null;
+        }
+        __trState.reviewId = nextId;
         if (typeof switchTab === 'function') switchTab('testing-room');
         var nav = document.getElementById('nav-surface');
         if (nav) nav.classList.add('bg-indigo-600', 'text-white');
@@ -601,9 +751,35 @@
         if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
         if (typeof renderDecisions === 'function') renderDecisions();
     };
+    function __trVisualPanel(rev, denied) {
+        if (!rev || denied) return '';
+        var sha = __trContentSha(rev);
+        var seen = __trVisualSeen(rev);
+        var vg = (rev.visualGate && rev.visualGate.artifactSha256 === sha) ? rev.visualGate : null;
+        var stale = !!(rev.visualGate && !vg);
+        var both = !!(seen['390'] && seen['320']);
+        var canPass = !!(__trState.identityOk && both && !vg);
+        var canFail = !!((seen['390'] || seen['320']) && (!vg || vg.verdict !== 'FAIL'));
+        var line = vg
+            ? 'Visual check recorded: ' + vg.verdict + (vg.widths ? ' at ' + vg.widths.join('px + ') + 'px' : '') +
+              (vg.recordedBy ? ' by ' + vg.recordedBy : '') + (vg.at ? ' · ' + vg.at : '') + ' — bound to this exact build.'
+            : (stale ? 'A visual check exists for different bytes, so it does not count for this build. '
+                     : 'No visual check recorded for this exact build yet. ') +
+              'Previewed at 390px: ' + (seen['390'] ? 'yes' : 'not yet') + ' · 320px: ' + (seen['320'] ? 'yes' : 'not yet') +
+              '. Look at both widths, test add/edit/delete/filter, reload to check saved data, then record what you saw.';
+        return '<div class="mt-3 border-t border-slate-800 pt-3">'
+            + '<p id="tr-visual-line" class="text-[11px] text-slate-300 mb-2">' + __esc237(line) + '</p>'
+            + (__trState.visualMsg ? '<p class="text-[11px] text-amber-300 mb-2" aria-live="polite">' + __esc237(__trState.visualMsg) + '</p>' : '')
+            + '<div class="flex flex-wrap gap-2">'
+            + __trBtn('Looks right at 390 + 320 — record visual PASS', "__trRecordVisual('PASS')", canPass, true).replace('<button', '<button data-tr-visual="pass"')
+            + __trBtn('Record visual FAIL', "__trRecordVisual('FAIL')", canFail, false).replace('<button', '<button data-tr-visual="fail"')
+            + __trBtn('Clear preview test data', '__trClearPreviewData()', true, false)
+            + '</div><p class="text-[11px] text-slate-500 mt-2">Preview data is isolated test storage for this exact build — it never touches your keys or the team board, and it survives preview reloads until you clear it.</p></div>';
+    }
     async function renderTestingRoom(remount) {
         var host = document.getElementById('tr-host'); if (!host) return;
         var rev = __trReview();
+        __trAdoptSavedVisualGate(rev);
         var denied = __trDenied(rev);
         var panels = [['test','Test'],['checks','Checks'],['code','Code'],['files','Files'],['proof','Proof']];
         var tabs = panels.map(function (p) {
@@ -613,7 +789,10 @@
         }).join('');
         var gateOk = !!(rev && typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev));
         var downloadOk = !!(rev && typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev));
-        var canApprove = !!(rev && gateOk && !downloadOk && rev.status !== 'rejected');
+        var gateForApproval = !!(rev && typeof window.bundleGateOkForApproval === 'function'
+            ? window.bundleGateOkForApproval(rev) : gateOk);
+        var canApprove = !!(rev && gateForApproval && !downloadOk && rev.status !== 'rejected'
+            && ((rev.status || 'pending') === 'pending' || rev.status === 'approved'));
         var reason = rev && typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : denied;
         var head = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-3">'
             + '<div class="text-sm font-semibold text-white mb-1">' + __esc237(rev ? (rev.title || 'Untitled delivery') : 'No build yet') + '</div>'
@@ -635,12 +814,15 @@
                 + ['fit','390','320'].map(function (w) { return '<button type="button" aria-pressed="' + (__trState.width === w) + '" onclick="__trWidth(\'' + w + '\')" class="tr-action ' + (__trState.width === w ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200') + ' px-4 py-2 rounded-lg text-xs font-semibold">' + (w === 'fit' ? 'Fit' : w + 'px') + '</button>'; }).join('')
                 + '</div><p id="tr-preview-status" aria-live="polite" class="text-[11px] text-slate-400 mb-2">'
                 + __esc237(denied || 'Checking exact-build identity before preview…') + '</p>'
-                + '<div class="tr-frame-wrap" data-width="' + __trState.width + '"><iframe id="tr-frame" class="tr-frame" sandbox="allow-scripts" title="Testing Room preview"></iframe></div></div>';
+                + '<div class="tr-frame-wrap" data-width="' + __trState.width + '"><iframe id="tr-frame" class="tr-frame" sandbox="allow-scripts allow-forms allow-modals allow-downloads" title="Testing Room preview"></iframe></div>'
+                + __trVisualPanel(rev, denied) + '</div>';
         } else if (__trState.panel === 'checks') {
             var rows = [];
             rows.push(['Checker', rev && !(rev.checkErrors || []).length && !rev.shapeError ? 'PASS — 0 check errors' : 'FAIL — ' + __esc237(((rev && rev.checkErrors) || []).join('; ') || (rev && rev.shapeError) || 'not checked')]);
             rows.push(['Verified', rev && rev.verified === true ? 'PASS' : 'FAIL / UNRUN']);
-            rows.push(['Visual gate 390/320', rev && rev.visualGate ? __esc237(rev.visualGate.verdict || 'UNRUN') : 'UNRUN — not recorded for this exact build']);
+            rows.push(['Visual gate 390/320', rev && rev.visualGate && rev.visualGate.artifactSha256 === __trContentSha(rev)
+                ? __esc237((rev.visualGate.verdict || 'UNRUN') + (rev.visualGate.widths ? ' at ' + rev.visualGate.widths.join('/') + 'px' : '') + (rev.visualGate.recordedBy ? ' by ' + rev.visualGate.recordedBy : '') + (rev.visualGate.at ? ' · ' + rev.visualGate.at : ''))
+                : 'UNRUN — not recorded for this exact build (Test panel, 390px + 320px)']);
             rows.push(['Identity', __trState.identityOk ? 'PASS — previewed digest matches reviewed digest' : 'UNRUN — open Test to check identity']);
             rows.push(['Director approval', downloadOk ? 'PASS — exact version approved' : 'UNRUN — not approved yet']);
             body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">' + rows.map(function (r) {
@@ -689,8 +871,42 @@
                     if (status) status.textContent = 'Identity FAIL — assembled files do not match the reviewed bundle, so nothing was previewed.';
                     return;
                 }
-                if (frame) frame.srcdoc = window.buildSandboxEntryHtml(asm);
+                if (frame) {
+                    /* Real phone layout width even on a narrower screen:
+                       lay the frame out at 390/320 and scale it to fit,
+                       instead of silently previewing a narrower width. */
+                    var targetW = (__trState.width === '390' || __trState.width === '320') ? Number(__trState.width) : 0;
+                    if (targetW) {
+                        var wrap = frame.parentElement;
+                        var avail = wrap ? wrap.clientWidth : targetW;
+                        var scale = avail > 0 && avail < targetW ? avail / targetW : 1;
+                        frame.style.width = targetW + 'px';
+                        frame.style.transformOrigin = 'top left';
+                        frame.style.transform = scale < 1 ? 'scale(' + scale + ')' : '';
+                        if (wrap && scale < 1) wrap.style.height = Math.round(frame.offsetHeight * scale) + 'px';
+                    }
+                    frame.srcdoc = __trInjectShim(window.buildSandboxEntryHtml(asm), rev);
+                    if (targetW && frame.clientWidth === targetW) __trVisualSeen(rev)[String(targetW)] = true;
+                }
                 if (status) status.textContent = 'Exact build preview · identity checked · frame ' + (frame ? frame.clientWidth : 0) + 'px wide. Test here, then approve this exact version.';
+                var seenNow = __trVisualSeen(rev);
+                var vgNow = rev.visualGate && rev.visualGate.artifactSha256 === __trContentSha(rev) ? rev.visualGate : null;
+                var passBtn = document.querySelector('[data-tr-visual="pass"]');
+                if (passBtn && seenNow['390'] && seenNow['320'] && !vgNow) {
+                    passBtn.disabled = false; passBtn.removeAttribute('aria-disabled');
+                    passBtn.setAttribute('onclick', "__trRecordVisual('PASS')");
+                    passBtn.className = passBtn.className.replace('bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed', 'bg-indigo-600 hover:bg-indigo-500 text-white');
+                }
+                var failBtn = document.querySelector('[data-tr-visual="fail"]');
+                if (failBtn && (seenNow['390'] || seenNow['320']) && (!vgNow || vgNow.verdict !== 'FAIL')) {
+                    failBtn.disabled = false; failBtn.removeAttribute('aria-disabled');
+                    failBtn.setAttribute('onclick', "__trRecordVisual('FAIL')");
+                    failBtn.className = failBtn.className.replace('bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed', 'bg-slate-800 hover:bg-slate-700 text-slate-200');
+                }
+                var vLine = document.getElementById('tr-visual-line');
+                if (vLine && !vgNow) vLine.textContent = 'No visual check recorded for this exact build yet. Previewed at 390px: ' +
+                    (seenNow['390'] ? 'yes' : 'not yet') + ' · 320px: ' + (seenNow['320'] ? 'yes' : 'not yet') +
+                    '. Look at both widths, test add/edit/delete/filter, reload to check saved data, then record what you saw.';
             } catch (e) {
                 __trState.identityOk = false;
                 var st2 = document.getElementById('tr-preview-status');
