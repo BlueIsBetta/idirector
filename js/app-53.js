@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-29).
+/* iDIRECTOR account isolation (msg071, test-mode-30).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -44,7 +44,7 @@
   }
   function googleOAuth() {
     var redirect = location.origin + '/';
-    location.href = SUPABASE_URL + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(redirect);
+    try{sessionStorage.setItem('idirector-oauth-pending','1');}catch(e){} location.href = SUPABASE_URL + '/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=' + encodeURIComponent('https://getidirector.com/');
   }
   window.__idirectorGoogleOAuth = googleOAuth;
   (function captureOAuth() {
@@ -52,11 +52,11 @@
       var h = new URLSearchParams((location.hash || '').replace(/^#/, ''));
       var err = h.get('error_description') || h.get('error');
       if (err) { sessionStorage.setItem('idirector-oauth-error', err); history.replaceState(null, '', location.pathname + location.search); return; }
-      var at = h.get('access_token'); if (!at) return;
+      var at = h.get('access_token'); if (!at) return; var pending=false; try{pending=sessionStorage.getItem('idirector-oauth-pending')==='1';sessionStorage.removeItem('idirector-oauth-pending');}catch(e){} if(!pending){history.replaceState(null,'',location.pathname+location.search);return;}
       var d = decodeSub(at); if (!d || !d.sub) return;
       raw.set(SESSION_KEY, JSON.stringify({ access_token: at, refresh_token: h.get('refresh_token') || '', expires_at: Number(h.get('expires_at') || d.exp || 0), sub: d.sub, email: d.email, provider: 'google' }));
       try { sessionStorage.setItem('idirector-workspace-endpoint-token', at); } catch (e) {}
-      history.replaceState(null, '', location.pathname + location.search);
+      history.replaceState(null, '', location.pathname + location.search); location.reload();
     } catch (e) {}
   })();
   // Migrate panel sessionStorage token into the shared session record.
@@ -346,14 +346,14 @@
     bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
     if (s && s.sub) {
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(s.email || s.sub) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-29 · your workspace only</span>' +
+        '<span style="color:#94a3b8">test-mode-30 · your workspace only</span>' +
         (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:44px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:44px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px">Restore vaulted areas</button><button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
         '<button id="ida-google" style="min-height:44px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span>' +
-        '<span style="color:#94a3b8">test-mode-29 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-30 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
