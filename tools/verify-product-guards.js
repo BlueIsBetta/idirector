@@ -618,8 +618,8 @@ check('release P11: IDs carry task/review/supersedes lineage', () => {
     if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
   return true;
 });
-check('release fingerprint test-mode-17, licensing OFF', () => {
-  if ((indexHtml || '').indexOf('2026-12-19-test-mode-17') === -1) return 'index fingerprint not test-mode-17';
+check('release fingerprint test-mode-18, licensing OFF', () => {
+  if ((indexHtml || '').indexOf('2026-12-20-test-mode-18') === -1) return 'index fingerprint not test-mode-18';
   if ((indexHtml || '').indexOf('test-mode-15') !== -1) return 'stale test-mode-15 in index';
   if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
   return true;
@@ -627,6 +627,21 @@ check('release fingerprint test-mode-17, licensing OFF', () => {
 check('release P1: Decisions approve refuses plain without room', () =>
   (app03 || '').indexOf('Approve stopped: open the Testing Room first, preview this exact build at 390px and 320px') !== -1 ||
   'plain Testing Room approve refusal missing');
+
+/* Execution Workspace (msg060): service + client present, honest offline,
+   no template substitution in intent, delivery locked until approval. */
+check('workspace service + client integrated', () => {
+  const fs2 = require('fs');
+  for (const f of ['workspace-service/src/intent.mjs','workspace-service/src/templates.mjs','workspace-service/src/workspace.mjs','workspace-service/src/service.mjs','js/app-52.js'])
+    if (!fs2.existsSync(f)) return 'missing ' + f;
+  const intent = fs2.readFileSync('workspace-service/src/intent.mjs','utf8');
+  if (intent.indexOf('UNSUPPORTED_INTENT') === -1) return 'intent has no explicit unsupported fail';
+  if (/match:\s*\//.test(intent)) return 'single-keyword template routing back in intent';
+  const client = fs2.readFileSync('js/app-52.js','utf8');
+  if (client.indexOf('not connected yet') === -1) return 'workspace client lost honest offline state';
+  if ((indexHtml || '').indexOf('app-52.js') === -1) return 'index does not load workspace client';
+  return true;
+});
 
 /* Negative / missing self-tests: each MUST be detected. A guard that
    passes these is vacuous and this run fails. */

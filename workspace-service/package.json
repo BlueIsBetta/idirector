@@ -1,0 +1,1 @@
+{"dependencies":{},"engines":{"node":">=22"},"name":"idirector-execution-workspace-slice","private":true,"scripts":{"proof":"node src/cli.mjs proof","start":"node src/cli.mjs serve","test":"node --test test/*.test.mjs"},"type":"module","version":"0.1.0"}
