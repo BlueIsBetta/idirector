@@ -78,6 +78,42 @@
                         if (!mine.visualGate && sr.visualGate && sr.visualGate.artifactSha256 &&
                             typeof sr.content === 'string' && sr.content && sr.content === mine.content)
                             mine.visualGate = sr.visualGate;
+                        /* Cross-tab release record (049 slices 1-2): the
+                           frozen manifest + state machine ride the same
+                           save path. Adopt only for identical content
+                           bytes; terminal (denied/superseded) wins over
+                           a stale non-terminal copy of the same release;
+                           same-release histories union append-only;
+                           approval survives only when its root matches
+                           the release root. */
+                        if (sr.release && sr.release.schema === 'idirector-release/1' &&
+                            typeof sr.content === 'string' && sr.content && sr.content === mine.content) {
+                            var __srRel = sr.release, __myRel = mine.release;
+                            var __terminal = function (r) { return r && (r.state === 'denied' || r.state === 'superseded'); };
+                            var __rank = { candidate: 0, checked: 1, previewed: 2, 'director-approved': 3, 'zip-delivered': 4, 'apk-delivered': 5, 'device-confirmed': 6 };
+                            if (!__myRel || __myRel.schema !== 'idirector-release/1') {
+                                mine.release = __srRel;
+                            } else if (__myRel.releaseId === __srRel.releaseId) {
+                                if (__terminal(__srRel) && !__terminal(__myRel)) mine.release = __srRel;
+                                else if (!__terminal(__myRel) && (__rank[__srRel.state] || 0) > (__rank[__myRel.state] || 0)) mine.release = __srRel;
+                                else if (Array.isArray(__srRel.history) && Array.isArray(mine.release.history)) {
+                                    var __seenHist = {};
+                                    mine.release.history.forEach(function (h) { __seenHist[(h.at || '') + '|' + (h.event || '') + '|' + (h.to || '')] = true; });
+                                    __srRel.history.forEach(function (h) {
+                                        var __hk = (h.at || '') + '|' + (h.event || '') + '|' + (h.to || '');
+                                        if (!__seenHist[__hk]) { mine.release.history.push(h); __seenHist[__hk] = true; }
+                                    });
+                                }
+                            } else if (!__terminal(__myRel)) {
+                                mine.release = __srRel;
+                            }
+                            if (mine.release && mine.release.approval &&
+                                mine.release.approval.root !== mine.release.root)
+                                mine.release.approval = null;
+                            if (Array.isArray(sr.releaseHistory) && sr.releaseHistory.length &&
+                                !(Array.isArray(mine.releaseHistory) && mine.releaseHistory.length))
+                                mine.releaseHistory = sr.releaseHistory;
+                        }
                     });
                 }
                 if (Array.isArray(saved.tasks)) {
@@ -197,6 +233,17 @@
                 } catch (e) {}
                 normalizeTeammateOrder();
                 if (Array.isArray(saved.reviews)) appState.reviews = saved.reviews;
+                /* Legacy migration (049 slices 1-2): records without a
+                   release manifest mint from recorded evidence, capped
+                   at previewed — legacy status/directorApproval never
+                   upgrades silently to download; the Director
+                   re-approves in the Testing Room to bind the ZIP hash. */
+                try {
+                    if (typeof window.ensureRelease === 'function')
+                        (appState.reviews || []).forEach(function (rev) {
+                            if (rev && rev.bundle) window.ensureRelease(rev);
+                        });
+                } catch (e) {}
                 if (Array.isArray(saved.recurring)) appState.recurring = saved.recurring;
                 if (Array.isArray(saved.channels)) appState.channels = saved.channels;
                 if (saved.currentChannel) appState.currentChannel = saved.currentChannel;
@@ -2283,7 +2330,13 @@
                     var qgText = __gate.text, __gatePass = __gate.pass;
                     window.__lastLandingChain.visualGate = { round: round, verdict: __gatePass ? 'PASS' : 'FAIL', text: qgText.slice(0, 4000), artifactSha256: __gate.sha256, finalReviewId: buildReview.id, visibleFacts: __gate.facts, screenshots: __gate.screenshots, factErrors: __gate.factErrors, route: __gate.route };
                     buildReview.visualGate = { verdict: __gatePass ? 'PASS' : 'FAIL', artifactSha256: __gate.sha256, finalReviewId: buildReview.id };
-                    if (__gatePass) break;
+                    if (__gatePass) {
+                        /* Release law: recorded Devon PASS is consumed
+                           as preview evidence (checked -> previewed);
+                           verdict logic itself is unchanged. */
+                        try { if (typeof window.ensureRelease === 'function') window.ensureRelease(buildReview); } catch (e) {}
+                        break;
+                    }
                     buildReview.status = 'denied'; buildReview.approvalChair = false;
                     buildReview.checkErrors = (buildReview.checkErrors || []).concat(['Devon visual rubric FAIL blocks Approval Chair: ' + qgText.slice(0, 600)]);
                     critiqueText = qgText.slice(0, 5000); __lastFailing = buildReview.checkErrors.slice();
@@ -2317,6 +2370,7 @@
                 window.__lastLandingChain.visualGate = { round: round, verdict: __fgGate.pass ? 'PASS' : 'FAIL', text: __fgGate.text.slice(0, 4000), artifactSha256: __fgGate.sha256, finalReviewId: buildReview.id, visibleFacts: __fgGate.facts, screenshots: __fgGate.screenshots, factErrors: __fgGate.factErrors, route: __fgGate.route };
                 buildReview.visualGate = { verdict: __fgGate.pass ? 'PASS' : 'FAIL', artifactSha256: __fgGate.sha256, finalReviewId: buildReview.id };
                 if (!__fgGate.pass && (buildReview.status === 'pending' || buildReview.status === 'approved')) { buildReview.status = 'denied'; buildReview.approvalChair = false; }
+                if (__fgGate.pass) { try { if (typeof window.ensureRelease === 'function') window.ensureRelease(buildReview); } catch (e) {} }
             }
             /* Defense: a stored PASS that no longer matches the exact
                final artifact (hash, review id, verified, exact 3 files)

@@ -727,7 +727,7 @@
             /* Denied-unreachable (Dec 19): bundle bytes leave only through
                the same gate as Open/Download ZIP. Non-gate reviews export
                delivery.json metadata + status only. Prose keeps delivery.md. */
-            var __gateOk = !!(bundle && typeof window !== 'undefined' && typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(r));
+            var __gateOk = !!(bundle && typeof window !== 'undefined' && typeof window.releaseGateOk === 'function' && window.releaseGateOk(r, 'download'));
             entries.push({ path: dir + '/delivery.json', content: JSON.stringify({
                 id: r.id, title: redact(r.title || ''), author: r.author || '',
                 status: r.status || '', gateOk: __gateOk, summary: redact(r.summary || ''),
@@ -738,7 +738,12 @@
                     }) } : null
             }, null, 2) + '\n' });
             if (bundle && bundle.files && bundle.files.length && __gateOk) {
-                bundle.files.forEach(function (f) {
+                /* Exact frozen set only: export the files named in the
+                   release manifest (source files; mechanical README /
+                   pinned libraries ride the ZIP, not Agent Files). */
+                var __frozenPaths = {};
+                ((r.release && r.release.files) || []).forEach(function (f) { __frozenPaths[f.path] = true; });
+                bundle.files.filter(function (f) { return __frozenPaths[f.path]; }).forEach(function (f) {
                     entries.push({ path: dir + '/files/' + f.path, content: redact(f.content || '') });
                 });
             } else if (r.content && !bundle && r.status !== 'rejected' && !/<<<\s*(BUNDLE|FILE)\b/.test(r.content)) {

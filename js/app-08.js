@@ -13,7 +13,7 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-19-test-mode-14';
+        var BUILD_FINGERPRINT = '2026-12-19-test-mode-15';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
         // Server test brain (Billy Dec 19): relay holds the house key;
         // no browser key needed in test mode. Shared server brain wins in test mode (Dec 19).
@@ -186,7 +186,7 @@
             b.id = 'test-mode-banner';
             b.setAttribute('role', 'status');
             b.style.cssText = 'position:relative;z-index:70;background:#f59e0b;color:#0b1d3a;font:600 12px/1.45 system-ui;padding:7px 12px;text-align:center;flex:none';
-            b.textContent = 'Testing mode 2026-12-19-test-mode-14 \u2014 licensing is off while we prove the product. Server brain is the test brain \u2014 no key needed; the brain status at the top shows whether it answered its check. A saved own key is kept and answers after the server brain. Test output is labelled test, not buyer proof.';
+            b.textContent = 'Testing mode 2026-12-19-test-mode-15 \u2014 licensing is off while we prove the product. Server brain is the test brain \u2014 no key needed; the brain status at the top shows whether it answered its check. A saved own key is kept and answers after the server brain. Test output is labelled test, not buyer proof.';
             if (document.body.firstChild) document.body.insertBefore(b, document.body.firstChild);
             else document.body.appendChild(b);
         }
@@ -469,7 +469,13 @@
         var _licDownloadDelivery = (typeof downloadDelivery === 'function') ? downloadDelivery : null;
         if (_licDownloadDelivery) downloadDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!(typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) { alert('Download stopped: only an approved verified bundle can be downloaded. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
+            /* Release law: bundle bytes (incl. demo .txt) unlock only
+               at director-approved or beyond — chair/Operator pending
+               never downloads. Licensing flag/banner untouched. */
+            var __dlOk = rev && rev.bundle
+                ? (typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'download'))
+                : (typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev));
+            if (!__dlOk) { alert('Download stopped: test this exact build in the Testing Room and approve that exact version first. Chair/Operator approval, prose, rejected, denied, or changed bytes cannot download.'); return; }
             if (!rev.content) return;
             if (licenseIsActive()) return _licDownloadDelivery(id);
             if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {
@@ -487,7 +493,10 @@
         var _licOpenDelivery = (typeof openDelivery === 'function') ? openDelivery : null;
         if (_licOpenDelivery) openDelivery = function (id) {
             var rev = appState.reviews.find(function (r) { return r.id === id; });
-            if (!(typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev))) { alert('Open stopped: only an approved verified bundle can be opened. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
+            var __openOk = rev && rev.bundle
+                ? (typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'preview'))
+                : (typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev));
+            if (!__openOk) { alert('Open stopped: only a previewed verified bundle can be opened. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
             if (!String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost.');
                 return;

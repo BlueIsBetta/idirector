@@ -292,7 +292,8 @@
     function __fullDeliveryAllowed(rev) {
         if (!rev || !rev.content) return false;
         if (rev.bundle || rev.deliveryKind === 'bundle' || /<<<FILE/.test(rev.content))
-            return typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev);
+            return typeof window.releaseGateOk === 'function' ? window.releaseGateOk(rev, 'download')
+                : (typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev));
         return rev.status !== 'rejected';
     }
     window.toggleDelivery = function (id) {
@@ -376,7 +377,7 @@
                 + (__chair ? '<span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-1 rounded uppercase font-mono">Approval Chair</span>' : '')
                 + '<span class="text-xs font-bold ' + (__sc && __sc.passed === __sc.total && rev.verified !== false && !(rev.checkErrors && rev.checkErrors.length) && !rev.shapeError ? 'text-emerald-300' : 'text-amber-300') + ' bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (__sc ? 'Checks score: ' + __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' + (rev.verified === false ? ' · has errors — see verdict' : '') : 'Checks score: not graded yet') + '</span>'
                 + (rev.bundle ? '<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (rev.bundle.files || []).length + ' files · ' + __esc237(__zipName) + '</span>' : '')
-                + ((rev.content && (typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : (rev.bundle ? '<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed">Download ZIP</button><span class="text-[11px] text-amber-300">' + __esc237(typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : 'Open and Download ZIP unlock when this build passes its checks and is approved.') + '</span>' : ''))
+                + ((rev.content && (typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'download'))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : (rev.bundle ? '<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed">Download ZIP</button><span class="text-[11px] text-amber-300">' + __esc237(typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : 'Open and Download ZIP unlock when this build passes its checks and is approved.') + '</span>' : ''))
                 + '</div>';
             item.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(rev.author) + '</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Awaiting your review</span></div>'
                 + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(rev.title) + '</h3>'
@@ -479,25 +480,24 @@
         // older approved bundle when the newest build was denied —
         // that would present a stale build as the current result.
         var rev = bundles.length ? bundles[0] : null;
-        var gateOk = !!(rev && typeof window.bundleGateOk === 'function'
-            && window.bundleGateOk(rev));
+        var gateOk = !!(rev && typeof window.releaseGateOk === 'function'
+            && window.releaseGateOk(rev, 'preview'));
         // openDelivery/downloadDelivery look the review up by strict
         // numeric id, so only a real finite number id can enable the
         // buttons; anything else stays disabled with a matching reason.
         var ok = gateOk && typeof rev.id === 'number' && isFinite(rev.id);
-        var downloadOk = !!(rev && typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev) && typeof rev.id === 'number' && isFinite(rev.id));
+        var downloadOk = !!(rev && typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'download') && typeof rev.id === 'number' && isFinite(rev.id));
         var zipLabel = (typeof window.licenseIsActive === 'function' && !window.licenseIsActive())
             ? 'Download (.txt demo)' : 'Download ZIP';
         var zipReason = downloadOk
             ? 'Approved build ready — this ZIP is the exact reviewed source.'
             : gateOk
-                ? 'Open and Download ZIP stay locked: this approved build\u2019s delivery record is incomplete, so it cannot be opened or downloaded from here. Ask the team to redeliver it.'
-                : (rev && typeof window.bundleGateOk === 'function'
-                    && typeof window.bundleGateReason === 'function'
+                ? 'Previewed exact build ready: approve it in the Testing Room and Download ZIP unlocks for that exact version.'
+                : (rev && typeof window.bundleGateReason === 'function'
                     ? window.bundleGateReason(rev)
                     : 'Download ZIP unlocks when the team delivers a build that passes its checks and you approve it.');
-        if (rev && !gateOk && typeof window.bundleGateOk === 'function'
-            && bundles.slice(1).some(function (r) { return window.bundleGateOk(r); })) {
+        if (rev && !gateOk && typeof window.releaseGateOk === 'function'
+            && bundles.slice(1).some(function (r) { return window.releaseGateOk(r, 'preview'); })) {
             zipReason += ' An earlier approved build is not presented as the current result.';
         }
         var apkReason = 'APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
@@ -547,6 +547,13 @@
     }
     function __trDenied(rev) {
         if (!rev) return 'No build to test yet. When the team delivers a build, it appears here for testing before approval.';
+        try {
+            if (rev.bundle && typeof window.ensureRelease === 'function') {
+                var __rel = window.ensureRelease(rev);
+                if (__rel && __rel.state === 'denied') return 'This exact build was denied, so its preview and code stay locked. Checks and file metadata below show why.';
+                if (__rel && __rel.state === 'superseded') return 'This exact version was superseded by changed bytes, so its preview and code stay locked. Test the new exact version.';
+            }
+        } catch (e) {}
         if (rev.status === 'rejected') return 'This build was denied, so its preview and code stay locked. Checks and file metadata below show why.';
         if (rev.shapeError) return 'This build was refused at intake: ' + rev.shapeError;
         if (Array.isArray(rev.checkErrors) && rev.checkErrors.length) return 'This build failed its checks, so its preview and code stay locked until a passing build is delivered.';
@@ -609,6 +616,22 @@
             widths: ['390', '320'].filter(function (w) { return !!seen[w]; }).map(Number),
             recordedBy: 'Director', at: new Date().toISOString(),
             route: 'Testing Room Director visual check at phone widths' };
+        /* Release law: Director visual ruling is preview evidence
+           (PASS advances checked -> previewed with identity + mounts;
+           FAIL denies this exact version). Devon record is not
+           overwritten: an existing bound verdict already refused above. */
+        try {
+            if (typeof window.ensureRelease === 'function') window.ensureRelease(rev);
+            if (verdict === 'PASS' && rev.release && rev.release.state === 'checked' &&
+                typeof window.transitionRelease === 'function') {
+                window.transitionRelease(rev, 'preview-recorded', { identityOk: !!__trState.identityOk,
+                    root: rev.release.root, mountedWidths: rev.visualGate.widths.slice(),
+                    source: 'director', by: 'Director',
+                    basis: 'Testing Room identity + 390/320 mounts (Director)',
+                    visual: { verdict: 'PASS', artifactSha256: sha, finalReviewId: rev.id,
+                        widths: rev.visualGate.widths.slice(), at: rev.visualGate.at, source: 'director' } });
+            }
+        } catch (e) {}
         /* logActivity persists app state (app-05 wrapper); verify by
            reading the saved record back, never claim persistence blind. */
         var persisted = false;
@@ -746,10 +769,37 @@
     window.__trApprove = function () {
         var rev = __trReview(); if (!rev) return;
         var noteEl = document.getElementById('tr-note');
-        if (typeof approveReview === 'function') approveReview(rev.id, noteEl || undefined);
-        renderTestingRoom(false);
-        if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
-        if (typeof renderDecisions === 'function') renderDecisions();
+        /* Director in-room evidence first: identity + both mounts are
+           recorded as preview evidence even when a Devon PASS already
+           advanced the release, without overwriting Devon's verdict. */
+        try {
+            var seen = __trVisualSeen(rev);
+            if (typeof window.ensureRelease === 'function') window.ensureRelease(rev);
+            if (rev.release && (rev.release.state === 'checked' || rev.release.state === 'previewed') &&
+                __trState.identityOk && seen['390'] && seen['320'] &&
+                rev.visualGate && rev.visualGate.verdict === 'PASS' &&
+                rev.visualGate.artifactSha256 === __trContentSha(rev) &&
+                typeof window.transitionRelease === 'function') {
+                window.transitionRelease(rev, 'preview-recorded', { identityOk: true,
+                    root: rev.release.root, mountedWidths: [390, 320],
+                    source: 'director', by: 'Director',
+                    basis: 'Testing Room identity + 390/320 mounts (Director)',
+                    visual: { verdict: 'PASS', artifactSha256: rev.visualGate.artifactSha256,
+                        finalReviewId: rev.id, widths: [390, 320],
+                        at: rev.visualGate.at || null,
+                        source: rev.visualGate.recordedBy === 'Director' ? 'director' : 'devon' } });
+            }
+        } catch (e) {}
+        var done = function () {
+            renderTestingRoom(false);
+            if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
+            if (typeof renderDecisions === 'function') renderDecisions();
+        };
+        if (typeof approveReview === 'function') {
+            var p = approveReview(rev.id, noteEl || undefined);
+            if (p && p.then) { p.then(done, done); return; }
+        }
+        done();
     };
     function __trVisualPanel(rev, denied) {
         if (!rev || denied) return '';
@@ -787,11 +837,13 @@
             return '<button type="button" role="tab" aria-selected="' + on + '" onclick="__trPanel(\'' + p[0] + '\')" class="tr-tab ' +
                 (on ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200') + ' px-4 py-2 rounded-lg text-xs font-semibold">' + p[1] + '</button>';
         }).join('');
-        var gateOk = !!(rev && typeof window.bundleGateOk === 'function' && window.bundleGateOk(rev));
-        var downloadOk = !!(rev && typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev));
+        var gateOk = !!(rev && typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'preview'));
+        var downloadOk = !!(rev && typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'download'));
         var gateForApproval = !!(rev && typeof window.bundleGateOkForApproval === 'function'
             ? window.bundleGateOkForApproval(rev) : gateOk);
+        var __relState = (rev && rev.release && rev.release.state) || null;
         var canApprove = !!(rev && gateForApproval && !downloadOk && rev.status !== 'rejected'
+            && __relState === 'previewed'
             && ((rev.status || 'pending') === 'pending' || rev.status === 'approved'));
         var reason = rev && typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : denied;
         var head = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-3">'
@@ -824,7 +876,8 @@
                 ? __esc237((rev.visualGate.verdict || 'UNRUN') + (rev.visualGate.widths ? ' at ' + rev.visualGate.widths.join('/') + 'px' : '') + (rev.visualGate.recordedBy ? ' by ' + rev.visualGate.recordedBy : '') + (rev.visualGate.at ? ' · ' + rev.visualGate.at : ''))
                 : 'UNRUN — not recorded for this exact build (Test panel, 390px + 320px)']);
             rows.push(['Identity', __trState.identityOk ? 'PASS — previewed digest matches reviewed digest' : 'UNRUN — open Test to check identity']);
-            rows.push(['Director approval', downloadOk ? 'PASS — exact version approved' : 'UNRUN — not approved yet']);
+            rows.push(['Director approval', downloadOk ? 'PASS — exact version approved (ZIP hash bound)' : (__relState === 'previewed' ? 'UNRUN — previewed, approve this exact version' : 'UNRUN — not approved yet')]);
+            rows.push(['Release state', __relState ? __esc237(__relState + ' (' + ((rev.release && rev.release.phase) || '') + ')') : 'UNRUN — no release record yet']);
             body = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">' + rows.map(function (r) {
                 return '<p class="text-xs text-slate-300"><strong class="text-white">' + r[0] + ':</strong> ' + r[1] + '</p>';
             }).join('') + '</div>';
@@ -852,8 +905,12 @@
                 + '<p class="break-all"><strong class="text-white">Bundle digest:</strong> ' + __esc237((rev && rev.bundle && rev.bundle.digest) || 'none') + '</p>'
                 + '<p class="break-all"><strong class="text-white">Content SHA-256:</strong> ' + __esc237(rev && typeof window.sha256HexSync === 'function' ? window.sha256HexSync(rev.content || '') : 'unavailable') + '</p>'
                 + '<p><strong class="text-white">Reviewed = previewed:</strong> ' + (__trState.identityOk ? 'PASS' : 'UNRUN — open Test') + '</p>'
-                + '<p><strong class="text-white">Packaged ZIP identity:</strong> ' + (downloadOk ? 'UNRUN until ZIP is downloaded and re-hashed' : 'LOCKED — approve exact version first') + '</p>'
-                + '<p><strong class="text-white">APK:</strong> not available yet — Android build service is not proven in product.</p>'
+                + '<p><strong class="text-white">Release state:</strong> ' + __esc237((rev && rev.release) ? (rev.release.state + ' (' + (rev.release.phase || '') + ')') : 'UNRUN — no release record yet') + '</p>'
+                + '<p class="break-all"><strong class="text-white">Release root:</strong> ' + __esc237((rev && rev.release && rev.release.root) || 'none') + '</p>'
+                + '<p class="break-all"><strong class="text-white">Manifest SHA-256:</strong> ' + __esc237((rev && rev.release && rev.release.manifestSha256) || 'none') + '</p>'
+                + '<p class="break-all"><strong class="text-white">Approved ZIP SHA-256:</strong> ' + __esc237((rev && rev.release && rev.release.approval && rev.release.approval.zipSha256) || 'UNRUN — approve exact version first') + '</p>'
+                + '<p class="break-all"><strong class="text-white">Packaged ZIP identity:</strong> ' + __esc237((rev && rev.release && rev.release.zip) ? ('delivered ' + rev.release.zip.sha256 + ' · ' + rev.release.zip.bytes + ' bytes' + (rev.release.zip.externalRehash ? ' · external re-hash PASS' : ' · external re-hash UNRUN')) : (downloadOk ? 'UNRUN until ZIP is downloaded and re-hashed' : 'LOCKED — approve exact version first')) + '</p>'
+                + '<p><strong class="text-white">APK:</strong> ' + __esc237((rev && rev.release && rev.release.apk) ? ('interim receipt ' + rev.release.apk.packageId + ' ' + rev.release.apk.versionName + ' (' + rev.release.apk.versionCode + ') · ' + rev.release.apk.apkSha256) : 'not available yet — Android build service is not proven in product.') + '</p>'
                 + (__trState.report ? '<label class="block text-[11px] text-slate-400" for="tr-report-text">Report</label><textarea id="tr-report-text" rows="9" readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200">' + __esc237(__trState.report) + '</textarea><div class="mt-2">' + __trBtn('Copy report', '__trCopyReport()', true, false) + '</div>' : '')
                 + '</div>';
         }

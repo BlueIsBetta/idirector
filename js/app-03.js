@@ -876,12 +876,531 @@
         }
         window.artifactApprovalOk = artifactApprovalOk;
         window.artifactDownloadOk = artifactDownloadOk;
+        /* ---------- Release identity + state machine (049 slices 1-2,
+           test-mode-15) ----------
+           One internal manifest (rev.release, schema idirector-release/1)
+           freezes the reviewed identity A; one transition guard is the
+           only path a release may advance:
+             candidate -> checked -> previewed -> director-approved
+               -> zip-delivered -> apk-delivered -> device-confirmed
+           with denied/superseded absorbing. Message-049 phase labels are
+           carried as `phase` on the same record (no second machine):
+             candidate=ASSEMBLED, checked=TESTING, previewed=VERIFIED,
+             director-approved=APPROVED, zip/apk/device=DELIVERABLE,
+             denied=REJECTED, superseded=SUPERSEDED.
+             (049 DRAFT/BUILDING/SEALED are pre-mint: no release record
+             exists until a final bundle is assembled and minted.)
+           Checker/Devon verdicts are consumed as recorded evidence,
+           never recomputed by delivery. Delivery proves packaged B == A
+           by hash equality or refuses; it never rebuilds A. The release
+           record is internal only: it is never written into the
+           generated app or the ZIP (buyer-clean law). Local hashes give
+           consistency, not authenticity against the device owner. */
+        var RELEASE_SCHEMA = 'idirector-release/1';
+        var RELEASE_PHASE = { candidate: 'ASSEMBLED', checked: 'TESTING', previewed: 'VERIFIED',
+            'director-approved': 'APPROVED', 'zip-delivered': 'DELIVERABLE',
+            'apk-delivered': 'DELIVERABLE', 'device-confirmed': 'DELIVERABLE',
+            denied: 'REJECTED', superseded: 'SUPERSEDED' };
+        var RELEASE_RANK = { candidate: 0, checked: 1, previewed: 2, 'director-approved': 3,
+            'zip-delivered': 4, 'apk-delivered': 5, 'device-confirmed': 6 };
+        function __relIsTerminal(state) { return state === 'denied' || state === 'superseded'; }
+        function __relNow(ev) { return (ev && ev.at) || new Date().toISOString(); }
+        function __relHex64(s) { return typeof s === 'string' && /^[0-9a-f]{64}$/.test(s); }
+        /* Canonical JSON: sorted keys, no whitespace. Undefined /
+           function / symbol / bigint / non-finite numbers are rejected
+           (never silently dropped); Date canonicalizes to its ISO
+           string; -0 normalizes to 0. */
+        function canonicalJson(v) {
+            if (v === null) return 'null';
+            if (Object.prototype.toString.call(v) === '[object Date]') return JSON.stringify(v.toISOString());
+            var t = typeof v;
+            if (t === 'string') return JSON.stringify(v);
+            if (t === 'boolean') return v ? 'true' : 'false';
+            if (t === 'number') {
+                if (!isFinite(v)) throw new Error('canonicalJson: non-finite number');
+                return JSON.stringify(v === 0 ? 0 : v);
+            }
+            if (Array.isArray(v)) return '[' + v.map(canonicalJson).join(',') + ']';
+            if (t === 'object') {
+                var keys = Object.keys(v).sort();
+                return '{' + keys.map(function (k) {
+                    if (v[k] === undefined) throw new Error('canonicalJson: undefined at ' + k);
+                    return JSON.stringify(k) + ':' + canonicalJson(v[k]);
+                }).join(',') + '}';
+            }
+            throw new Error('canonicalJson: unsupported type ' + t);
+        }
+        function canonicalJsonSha256(obj) { return sha256HexSync(canonicalJson(obj)); }
+        window.canonicalJsonSha256 = canonicalJsonSha256;
+        /* SHA-256 over raw bytes (ZIP container receipt). Same algorithm
+           as sha256HexSync, byte input instead of UTF-8 text, so a
+           binary container hashes exactly. */
+        function __sha256BytesHexSync(input) {
+            var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+            var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+            function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+            var bytes = Array.prototype.slice.call(input);
+            var bitLen = bytes.length * 8;
+            bytes.push(0x80);
+            while (bytes.length % 64 !== 56) bytes.push(0);
+            var hi = Math.floor(bitLen / 0x100000000), lo = bitLen >>> 0;
+            bytes.push((hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff, (lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
+            var w = new Array(64), block, t;
+            for (block = 0; block < bytes.length; block += 64) {
+                for (t = 0; t < 16; t++) w[t] = (bytes[block + t * 4] << 24) | (bytes[block + t * 4 + 1] << 16) | (bytes[block + t * 4 + 2] << 8) | bytes[block + t * 4 + 3];
+                for (t = 16; t < 64; t++) {
+                    var s0 = rr(w[t - 15], 7) ^ rr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+                    var s1 = rr(w[t - 2], 17) ^ rr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+                    w[t] = (w[t - 16] + s0 + w[t - 7] + s1) | 0;
+                }
+                var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+                for (t = 0; t < 64; t++) {
+                    var S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25);
+                    var ch = (e & f) ^ (~e & g);
+                    var temp1 = (h + S1 + ch + K[t] + w[t]) | 0;
+                    var S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22);
+                    var maj = (a & b) ^ (a & c) ^ (b & c);
+                    var temp2 = (S0 + maj) | 0;
+                    h = g; g = f; f = e; e = (d + temp1) | 0; d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+                }
+                H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+            }
+            var out = '', i2, s;
+            for (i2 = 0; i2 < 8; i2++) { s = (H[i2] >>> 0).toString(16); while (s.length < 8) s = '0' + s; out += s; }
+            return out;
+        }
+        /* Frozen packaged set, derived deterministically from the exact
+           envelope bytes with the same mechanical rules assembleDelivery
+           uses (discard seat manifest.json / pinned substitutes, insert
+           deterministic README + pinned-library records) but WITHOUT
+           running the checker/validator: this is the equality oracle,
+           never a re-judge. Returns null when the envelope does not
+           parse, declares an unknown library, loses its entry, or
+           carries a secret-shaped path. */
+        function __relFrozenSet(rev) {
+            try {
+                if (!rev || !String(rev.content || '').trim()) return null;
+                var b = parseBundle(rev.content);
+                if (!b) return null;
+                var declared = [];
+                if (b.libraries != null) {
+                    if (!Array.isArray(b.libraries)) return null;
+                    for (var di = 0; di < b.libraries.length; di++) {
+                        var dn = String(b.libraries[di]);
+                        if (typeof PINNED_LIBRARIES === 'undefined' || !PINNED_LIBRARIES[dn]) return null;
+                        if (declared.indexOf(dn) === -1) declared.push(dn);
+                    }
+                }
+                var discardThree = { 'lib/three.module.js': true, 'lib/three.core.js': true, 'stats.js': true };
+                var wantsThree = declared.indexOf('three@0.187.0') !== -1;
+                if (!wantsThree) {
+                    var refRe = /(?:\.\/)?lib\/three\.(?:module|core)\.js/;
+                    wantsThree = b.files.some(function (fl) {
+                        return fl.path !== 'manifest.json' && !discardThree[fl.path] && refRe.test(fl.content);
+                    });
+                }
+                var files = b.files.filter(function (fl) {
+                    if (fl.path === 'manifest.json') return false;
+                    if (wantsThree && discardThree[fl.path]) return false;
+                    return true;
+                }).map(function (fl) { return { path: fl.path, content: fl.content }; });
+                if (!files.some(function (fl) { return fl.path === b.entry; })) return null;
+                var seen = {};
+                for (var fi = 0; fi < files.length; fi++) {
+                    if (seen[files[fi].path] || __secretShapedPath(files[fi].path)) return null;
+                    seen[files[fi].path] = true;
+                }
+                var libraries = wantsThree ? ['three@0.187.0'] : [];
+                var recs = files.map(function (fl) {
+                    return { path: fl.path, bytes: utf8ByteArray(fl.content).length, sha256: sha256HexSync(fl.content) };
+                });
+                if (wantsThree) {
+                    PINNED_LIBRARIES['three@0.187.0'].assets.forEach(function (a) {
+                        recs.push({ path: a.path, bytes: a.bytes, sha256: a.sha256 });
+                    });
+                }
+                if (!seen['README.md']) {
+                    var readme = __readmeForBundle(b.project, b.entry,
+                        recs.map(function (r) { return r.path; }).concat(['README.md']));
+                    files.push({ path: 'README.md', mechanical: true, content: readme });
+                    recs.push({ path: 'README.md', bytes: utf8ByteArray(readme).length, sha256: sha256HexSync(readme) });
+                }
+                recs.sort(function (x, y) { return x.path < y.path ? -1 : (x.path > y.path ? 1 : 0); });
+                var digestInput = recs.map(function (r) { return r.path + '\n' + r.bytes + '\n' + r.sha256; }).join('\n');
+                var root = sha256HexSync(digestInput);
+                var manifest = { project: b.project, language: b.language, entry: b.entry,
+                    libraries: libraries, creator: 'Billy Fouts', files: recs, bundleDigest: root,
+                    bundleDigestScope: 'page algorithm over the files listed in this manifest; manifest.json itself is bundle metadata and is not one of the listed content files' };
+                var manifestText = JSON.stringify(manifest, null, 2) + '\n';
+                return { project: b.project, language: b.language, entry: b.entry, libraries: libraries,
+                    files: recs, sourceFiles: files, root: root, manifest: manifest,
+                    manifestText: manifestText, manifestSha256: sha256HexSync(manifestText),
+                    contentSha256: sha256HexSync(rev.content || '') };
+            } catch (e) { return null; }
+        }
+        function __relSameIdentity(rel, frozen) {
+            return !!(rel && frozen && rel.root === frozen.root &&
+                rel.manifestSha256 === frozen.manifestSha256 &&
+                rel.contentSha256 === frozen.contentSha256);
+        }
+        function __relAppendHistory(rel, from, to, event, by, evidence) {
+            var evHash = null;
+            try { evHash = canonicalJsonSha256(evidence || {}); } catch (e) { evHash = null; }
+            rel.history.push({ from: from, to: to, event: event, at: __relNow(evidence),
+                by: by || 'system', evidenceSha256: evHash });
+            rel.state = to;
+            rel.phase = RELEASE_PHASE[to] || to;
+        }
+        /* Mint once per final bundle identity. Same identity returns the
+           existing record (denied stays denied: absorbing). Changed
+           identity supersedes the old record (kept in
+           rev.releaseHistory) and mints a successor whose approval and
+           receipts do not carry over. */
+        function mintRelease(rev, opts) {
+            opts = opts || {};
+            var frozen = __relFrozenSet(rev);
+            if (!frozen) return null;
+            var existing = (rev.release && rev.release.schema === RELEASE_SCHEMA) ? rev.release : null;
+            if (existing && __relSameIdentity(existing, frozen)) return existing;
+            var supersedes = null;
+            if (existing) {
+                supersedes = existing.releaseId;
+                if (!__relIsTerminal(existing.state)) {
+                    __relAppendHistory(existing, existing.state, 'superseded', 'supersede', opts.by || 'system',
+                        { reason: 'bundle bytes changed; successor minted', at: opts.at });
+                }
+                rev.releaseHistory = (Array.isArray(rev.releaseHistory) ? rev.releaseHistory : []).concat([existing]);
+            }
+            var rel = {
+                schema: RELEASE_SCHEMA,
+                applicationId: 'app-' + sha256HexSync(frozen.project + '\n' + frozen.entry).slice(0, 32),
+                revisionId: 'rev1-' + sha256HexSync(frozen.root + '\n' + frozen.contentSha256).slice(0, 32),
+                releaseId: 'rel1-' + sha256HexSync(frozen.root + '\n' + frozen.manifestSha256),
+                reviewId: rev.id != null ? rev.id : null,
+                taskId: rev.taskId != null ? rev.taskId : null,
+                mintedAt: __relNow(opts),
+                state: 'candidate', phase: RELEASE_PHASE.candidate,
+                root: frozen.root, manifestSha256: frozen.manifestSha256,
+                contentSha256: frozen.contentSha256,
+                project: frozen.project, language: frozen.language, entry: frozen.entry,
+                libraries: frozen.libraries.slice(),
+                files: frozen.files.map(function (f) { return { path: f.path, bytes: f.bytes, sha256: f.sha256 }; }),
+                checker: null, visual: null, preview: null, approval: null,
+                zip: null, apk: null, device: null,
+                history: [], supersedes: supersedes, denial: null
+            };
+            __relAppendHistory(rel, null, 'candidate', 'mint', opts.by || 'system',
+                { root: rel.root, manifestSha256: rel.manifestSha256, at: opts.at });
+            rev.release = rel;
+            rev.artifactRoot = rel.root;
+            return rel;
+        }
+        window.mintRelease = mintRelease;
+        function __relRefuse(rel, reason) {
+            return { ok: false, reason: reason, state: rel ? rel.state : null, release: rel || null };
+        }
+        /* The only path a release may advance. Illegal transitions
+           refuse with a plain reason and leave state + history
+           unchanged. No event recomputes a checker/Devon verdict. */
+        function transitionRelease(rev, event, evidence) {
+            evidence = evidence || {};
+            var rel = rev && rev.release && rev.release.schema === RELEASE_SCHEMA ? rev.release : null;
+            if (!rel) return __relRefuse(null, 'No release record for this build yet — nothing can advance or download.');
+            var from = rel.state;
+            if (__relIsTerminal(from))
+                return __relRefuse(rel, 'This exact build is ' + from + ' and stays locked. A changed build is a new release through the full chain.');
+            /* Identity drift supersedes before any advance (deny and
+               supersede themselves are always recordable). */
+            if (event !== 'deny' && event !== 'supersede') {
+                var frozenNow = __relFrozenSet(rev);
+                if (!__relSameIdentity(rel, frozenNow)) {
+                    __relAppendHistory(rel, from, 'superseded', 'supersede', evidence.by || 'system',
+                        { reason: 'frozen identity no longer matches the bundle bytes', at: evidence.at });
+                    return __relRefuse(rel, 'The bundle bytes changed after this version was frozen, so it is superseded and locked. Test and approve the new exact version.');
+                }
+            }
+            if (event === 'supersede') {
+                __relAppendHistory(rel, from, 'superseded', event, evidence.by || 'system', evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'deny') {
+                if (RELEASE_RANK[from] >= RELEASE_RANK['zip-delivered'])
+                    return __relRefuse(rel, 'This exact version was already delivered as a ZIP, so it cannot be denied after the fact. A changed build supersedes it.');
+                var denyBy = evidence.by || evidence.deniedBy || 'Director';
+                if (['Director', 'checker', 'devon', 'Operator'].indexOf(denyBy) === -1)
+                    return __relRefuse(rel, 'Only the Director, or a recorded checker/visual FAIL, can deny this build.');
+                rel.denial = { root: rel.root, deniedAt: __relNow(evidence), deniedBy: denyBy,
+                    reason: String(evidence.reason || 'denied') };
+                __relAppendHistory(rel, from, 'denied', event, denyBy, evidence);
+                rev.status = 'rejected'; rev.directorApproval = null;
+                rev.directorDenial = { root: rel.root, contentSha256: rel.contentSha256,
+                    deniedAt: rel.denial.deniedAt, deniedBy: denyBy };
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'check-recorded') {
+                if (from !== 'candidate')
+                    return __relRefuse(rel, 'Checker evidence was already recorded for this exact build (state: ' + from + ').');
+                var checkFailed = evidence.verified !== true ||
+                    (Number(evidence.checkErrorCount) || 0) > 0 || !!evidence.shapeError;
+                rel.checker = { verified: evidence.verified === true,
+                    checkErrorCount: Number(evidence.checkErrorCount) || 0,
+                    shapeError: evidence.shapeError || null, at: __relNow(evidence) };
+                if (checkFailed) {
+                    var denied = transitionRelease(rev, 'deny', { by: 'checker', at: evidence.at,
+                        reason: evidence.shapeError || (evidence.firstError) || 'checker FAIL recorded for this exact build' });
+                    denied.reason = 'This build failed its checks, so it is denied and locked: ' + rel.denial.reason;
+                    return denied;
+                }
+                __relAppendHistory(rel, from, 'checked', event, evidence.by || 'checker', evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'preview-recorded') {
+                if (from !== 'checked' && from !== 'previewed')
+                    return __relRefuse(rel, 'Open the Testing Room first: this build must pass its checks before preview evidence counts (state: ' + from + ').');
+                var isHtml = /\.html?$/i.test(rel.entry || '');
+                var widths = Array.isArray(evidence.mountedWidths) ? evidence.mountedWidths.map(Number) : [];
+                if (evidence.identityOk !== true || (evidence.root && evidence.root !== rel.root))
+                    return __relRefuse(rel, 'Preview identity does not match the frozen build, so preview evidence was not recorded.');
+                if (isHtml && (widths.indexOf(390) === -1 || widths.indexOf(320) === -1))
+                    return __relRefuse(rel, 'Preview this exact build at 390px and at 320px in the Testing Room first, then record what you saw.');
+                var visual = evidence.visual || null;
+                if (visual && visual.verdict === 'FAIL' &&
+                        visual.artifactSha256 === rel.contentSha256) {
+                    rel.visual = { verdict: 'FAIL', artifactSha256: visual.artifactSha256,
+                        finalReviewId: visual.finalReviewId != null ? visual.finalReviewId : rev.id,
+                        widths: widths, at: __relNow(evidence), source: visual.source || 'devon' };
+                    var vDenied = transitionRelease(rev, 'deny', { by: rel.visual.source === 'director' ? 'Director' : 'devon',
+                        at: evidence.at, reason: 'visual FAIL recorded for this exact build' });
+                    vDenied.reason = 'The visual check failed for this exact build, so it is denied and locked.';
+                    return vDenied;
+                }
+                if (isHtml && (!visual || visual.verdict !== 'PASS' ||
+                        visual.artifactSha256 !== rel.contentSha256 ||
+                        (visual.finalReviewId != null && visual.finalReviewId !== rev.id)))
+                    return __relRefuse(rel, 'A visual PASS bound to this exact build is required before approval. Record it in the Testing Room at 390px + 320px.');
+                if (visual) rel.visual = { verdict: visual.verdict, artifactSha256: visual.artifactSha256,
+                    finalReviewId: visual.finalReviewId != null ? visual.finalReviewId : rev.id,
+                    widths: widths.length ? widths : (visual.widths || []),
+                    at: visual.at || __relNow(evidence), source: visual.source || 'devon' };
+                rel.preview = { identityOk: true, mountedWidths: widths, root: rel.root,
+                    at: __relNow(evidence), source: evidence.source || (visual && visual.source) || 'testing-room',
+                    basis: evidence.basis || 'testing-room identity + mounts' };
+                __relAppendHistory(rel, from, 'previewed', event, evidence.by || rel.preview.source, evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'approve') {
+                if (from !== 'previewed')
+                    return __relRefuse(rel, 'Open the Testing Room first: approve unlocks only after this exact build was previewed at 390px + 320px with a bound visual PASS (state: ' + from + ').');
+                if (evidence.approvedBy !== 'Director')
+                    return __relRefuse(rel, 'Only the Director can approve this exact version. Operator/chair approval reaches checked/previewed at most.');
+                if (!__relHex64(evidence.zipSha256))
+                    return __relRefuse(rel, 'Approval must bind the exact ZIP hash, computed from the frozen files before approval. Nothing was approved.');
+                if ((evidence.root && evidence.root !== rel.root) ||
+                        (evidence.manifestSha256 && evidence.manifestSha256 !== rel.manifestSha256))
+                    return __relRefuse(rel, 'Approval identity does not match the frozen build, so nothing was approved.');
+                if (!bundleGateOk(rev, { forApproval: true }))
+                    return __relRefuse(rel, 'This exact build has not passed its checks and visual gate, so it cannot be approved for download.');
+                rel.approval = { root: rel.root, manifestSha256: rel.manifestSha256,
+                    zipSha256: evidence.zipSha256, approvedAt: __relNow(evidence),
+                    approvedBy: 'Director',
+                    noteSha256: evidence.note ? sha256HexSync(String(evidence.note)) : null };
+                __relAppendHistory(rel, from, 'director-approved', event, 'Director', evidence);
+                rev.status = 'approved'; rev.decidedBy = 'Director';
+                rev.decidedAt = rel.approval.approvedAt;
+                rev.directorApproval = { schema: 'idirector-artifact-approval/1',
+                    versionId: 'av1-' + rel.root, root: rel.root,
+                    contentSha256: rel.contentSha256,
+                    visualArtifactSha256: (rel.visual && rel.visual.artifactSha256) || '',
+                    manifestSha256: rel.manifestSha256, zipSha256: rel.approval.zipSha256,
+                    releaseId: rel.releaseId,
+                    approvedAt: rel.approval.approvedAt, approvedBy: 'Director' };
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'zip-downloaded') {
+                if (from !== 'director-approved' && from !== 'zip-delivered' &&
+                        from !== 'apk-delivered' && from !== 'device-confirmed')
+                    return __relRefuse(rel, 'Download ZIP unlocks only for the exact version the Director approved (state: ' + from + ').');
+                if (!rel.approval || evidence.zipSha256 !== rel.approval.zipSha256)
+                    return __relRefuse(rel, 'The packaged ZIP does not hash-equal the approved ZIP, so nothing was delivered. Delivery never rebuilds the approved version.');
+                var priorZip = rel.zip;
+                rel.zip = { sha256: evidence.zipSha256, bytes: Number(evidence.bytes) || 0,
+                    filename: String(evidence.filename || ''), downloadedAt: __relNow(evidence),
+                    downloads: ((priorZip && priorZip.downloads) || 0) + 1,
+                    externalRehash: (priorZip && priorZip.externalRehash) || null };
+                __relAppendHistory(rel, from, from === 'director-approved' ? 'zip-delivered' : from,
+                    event, evidence.by || 'Director', evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'zip-rehashed') {
+                if (!rel.zip || RELEASE_RANK[from] < RELEASE_RANK['zip-delivered'])
+                    return __relRefuse(rel, 'No delivered ZIP receipt exists to re-hash yet.');
+                if (evidence.source !== 'external-verify' || evidence.ok !== true ||
+                        evidence.zipSha256 !== rel.zip.sha256)
+                    return __relRefuse(rel, 'ZIP re-hash proof must come from the external verify step over the downloaded container, never from the download click itself.');
+                rel.zip.externalRehash = { at: __relNow(evidence), ok: true, by: evidence.by || 'external-verify' };
+                __relAppendHistory(rel, from, from, event, evidence.by || 'external-verify', evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'apk-delivered') {
+                if (from !== 'zip-delivered')
+                    return __relRefuse(rel, 'An APK receipt binds to the delivered approved ZIP first (state: ' + from + ').');
+                if (evidence.sourceRoot !== rel.root || !rel.zip ||
+                        evidence.sourceZipSha256 !== rel.zip.sha256 ||
+                        evidence.auditOk !== true || !__relHex64(evidence.apkSha256) ||
+                        !evidence.packageId || !evidence.versionName ||
+                        !(Number(evidence.versionCode) > 0) ||
+                        ['debug-test', 'release'].indexOf(evidence.signing) === -1)
+                    return __relRefuse(rel, 'APK receipt does not bind to this exact approved ZIP (source root, ZIP hash, package, version, signing, asset audit), so it was not recorded.');
+                rel.apk = { sourceRoot: evidence.sourceRoot, sourceZipSha256: evidence.sourceZipSha256,
+                    packageId: String(evidence.packageId), versionName: String(evidence.versionName),
+                    versionCode: Number(evidence.versionCode), apkSha256: evidence.apkSha256,
+                    apkBytes: Number(evidence.apkBytes) || 0, signing: evidence.signing,
+                    ciRunId: evidence.ciRunId || null, driveFile: evidence.driveFile || null,
+                    deliveredAt: __relNow(evidence), interim: true };
+                __relAppendHistory(rel, from, 'apk-delivered', event, evidence.by || 'ci', evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            if (event === 'device-confirmed') {
+                if (from !== 'apk-delivered')
+                    return __relRefuse(rel, 'Device confirmation follows a delivered APK receipt (state: ' + from + ').');
+                if (evidence.by !== 'Director' || !rel.apk || evidence.apkSha256 !== rel.apk.apkSha256)
+                    return __relRefuse(rel, 'Only the Director confirming the exact delivered APK hash on the device counts.');
+                rel.device = { confirmedAt: __relNow(evidence), by: 'Director', apkSha256: evidence.apkSha256 };
+                __relAppendHistory(rel, from, 'device-confirmed', event, 'Director', evidence);
+                return { ok: true, state: rel.state, release: rel };
+            }
+            return __relRefuse(rel, 'Unknown release event "' + String(event) + '" — nothing changed.');
+        }
+        window.transitionRelease = transitionRelease;
+        /* Mint + advance from recorded evidence only, capped at
+           previewed: approval always requires the Director transition
+           binding the ZIP hash, so legacy/chair/Operator records and
+           forged status flags can never mint their way to download.
+           Legacy hash-bound directorApproval is noted, not upgraded;
+           the Director re-approves in the Testing Room to bind the ZIP. */
+        function ensureRelease(rev) {
+            try {
+                if (!rev || !rev.bundle) return null;
+                var rel = mintRelease(rev);
+                if (!rel || __relIsTerminal(rel.state)) return rel;
+                if (rel.state === 'candidate') {
+                    var errs = Array.isArray(rev.checkErrors) ? rev.checkErrors : null;
+                    if (rev.shapeError || (errs && errs.length) || rev.verified === false) {
+                        transitionRelease(rev, 'check-recorded', { verified: false,
+                            checkErrorCount: errs ? errs.length : 0, shapeError: rev.shapeError || null,
+                            firstError: (errs && errs[0]) || rev.shapeError || null });
+                        return rel;
+                    }
+                    if (rev.verified === true && errs && errs.length === 0) {
+                        transitionRelease(rev, 'check-recorded',
+                            { verified: true, checkErrorCount: 0, shapeError: null, by: 'checker' });
+                    } else return rel;
+                }
+                if (rel.state === 'checked') {
+                    var vg = rev.visualGate;
+                    var isHtml = /\.html?$/i.test(rel.entry || '');
+                    if (vg && vg.artifactSha256 === rel.contentSha256 &&
+                            (vg.finalReviewId == null || vg.finalReviewId === rev.id)) {
+                        var widths = (Array.isArray(vg.widths) && vg.widths.length)
+                            ? vg.widths.map(Number) : [390, 320];
+                        transitionRelease(rev, 'preview-recorded', { identityOk: true, root: rel.root,
+                            mountedWidths: widths,
+                            source: vg.recordedBy === 'Director' ? 'director' : 'devon',
+                            basis: vg.recordedBy === 'Director'
+                                ? 'Testing Room identity + 390/320 mounts (recorded)'
+                                : 'recorded Devon visual PASS hash-bound + frozen identity recompute',
+                            visual: { verdict: vg.verdict, artifactSha256: vg.artifactSha256,
+                                finalReviewId: vg.finalReviewId, widths: widths, at: vg.at || null,
+                                source: vg.recordedBy === 'Director' ? 'director' : 'devon' } });
+                    } else if (!isHtml) {
+                        transitionRelease(rev, 'preview-recorded', { identityOk: true, root: rel.root,
+                            mountedWidths: [], source: 'identity',
+                            basis: 'non-html entry: frozen identity recompute (no visual gate in existing law)' });
+                    }
+                }
+                return rel;
+            } catch (e) { return (rev && rev.release) || null; }
+        }
+        window.ensureRelease = ensureRelease;
+        /* One gate for every surface. preview/open: previewed or beyond
+           with the existing gate conditions (status precondition aside,
+           so chair-pending previewed builds open in the room).
+           download: director-approved or beyond, approval bound to
+           root+manifest+ZIP, existing bundle gate + artifact approval.
+           apk: zip-delivered or beyond with a ZIP receipt (the in-
+           product APK button stays disabled until dispatch is proven).
+           denied/superseded: metadata only. */
+        function releaseGateOk(rev, purpose) {
+            try {
+                if (!rev) return false;
+                if (purpose === 'metadata') return true;
+                var rel = ensureRelease(rev);
+                if (!rel || __relIsTerminal(rel.state)) return false;
+                var rank = RELEASE_RANK[rel.state];
+                if (rank === undefined) return false;
+                var frozen = __relFrozenSet(rev);
+                if (!__relSameIdentity(rel, frozen)) return false;
+                if (purpose === 'preview' || purpose === 'open')
+                    return rank >= RELEASE_RANK.previewed && bundleGateOk(rev, { forApproval: true });
+                if (purpose === 'download')
+                    return rank >= RELEASE_RANK['director-approved'] &&
+                        !!(rel.approval && rel.approval.approvedBy === 'Director' &&
+                            rel.approval.root === rel.root &&
+                            rel.approval.manifestSha256 === rel.manifestSha256 &&
+                            __relHex64(rel.approval.zipSha256)) &&
+                        bundleGateOk(rev) && artifactApprovalOk(rev);
+                if (purpose === 'apk')
+                    return rank >= RELEASE_RANK['zip-delivered'] && !!(rel.zip && rel.zip.sha256);
+                return false;
+            } catch (e) { return false; }
+        }
+        window.releaseGateOk = releaseGateOk;
+        /* Equality-oracle assembly for approval/download: exact frozen
+           files + manifest, pinned assets fetched and hash-verified
+           when declared. Runs no checker and no Devon verdict. */
+        async function __assembleFrozenOracle(rev) {
+            var frozen = __relFrozenSet(rev);
+            if (!frozen) return { ok: false, errors: ['bundle envelope does not parse as a complete app bundle'] };
+            var files = frozen.sourceFiles.slice();
+            if (frozen.libraries.indexOf('three@0.187.0') !== -1) {
+                try {
+                    var assets = PINNED_LIBRARIES['three@0.187.0'].assets;
+                    for (var ai = 0; ai < assets.length; ai++) files.push(await fetchPinnedAsset(assets[ai]));
+                } catch (e) {
+                    return { ok: false, errors: ['pinned library could not be verified: ' + (e && e.message ? e.message : e)] };
+                }
+            }
+            return { ok: true, errors: [], project: frozen.project, language: frozen.language,
+                entry: frozen.entry, libraries: frozen.libraries, files: files,
+                manifest: frozen.manifest, manifestText: frozen.manifestText,
+                record: { project: frozen.project, language: frozen.language, entry: frozen.entry,
+                    libraries: frozen.libraries, files: frozen.files, digest: frozen.root,
+                    assembled: true }, frozen: frozen };
+        }
+        window.__assembleFrozenOracle = __assembleFrozenOracle;
+        function __relOracleMatches(asm, rel) {
+            try {
+                if (!asm || !asm.ok || !rel) return false;
+                if (asm.record.digest !== rel.root) return false;
+                if (sha256HexSync(asm.manifestText) !== rel.manifestSha256) return false;
+                var asmFiles = (asm.record.files || []).slice().sort(function (x, y) { return x.path < y.path ? -1 : 1; });
+                if (asmFiles.length !== rel.files.length) return false;
+                for (var i = 0; i < asmFiles.length; i++) {
+                    if (asmFiles[i].path !== rel.files[i].path ||
+                        asmFiles[i].bytes !== rel.files[i].bytes ||
+                        asmFiles[i].sha256 !== rel.files[i].sha256) return false;
+                }
+                return true;
+            } catch (e) { return false; }
+        }
         /* Plain-language reason a bundle cannot be opened/downloaded
            yet — shown beside disabled controls, never internal stamps. */
         function bundleGateReason(rev) {
             try {
                 if (!rev) return 'Nothing to open yet.';
-                if (artifactDownloadOk(rev)) return 'Open and Download ZIP are unlocked: you approved this exact build and it passed its checks and the visual gate.';
+                if (releaseGateOk(rev, 'download')) return 'Open and Download ZIP are unlocked: you approved this exact build and it passed its checks and the visual gate.';
+                if (rev.release && rev.release.state === 'previewed') return 'Test this exact build in the Testing Room at 390px + 320px, then approve that exact version there. Download ZIP and APK unlock only for the version you approved.';
+                if (rev.release && (rev.release.state === 'denied' || rev.release.state === 'superseded')) return 'Open and Download ZIP stay locked: this exact version is ' + rev.release.state + '. A changed build goes through checks, Testing Room preview, and your approval again.';
                 if (bundleGateOk(rev)) return 'Test this exact build in the Testing Room, then approve it there. Download ZIP and APK unlock only for the exact version you approved.';
                 if (!rev.bundle && rev.deliveryKind !== 'bundle' && !rev.requireBundle) return '';
                 if (rev.status === 'rejected') {
@@ -3192,6 +3711,10 @@
             review.feedback = structuredFeedback(pass ? (__toChair ? 'APPROVED by Operator — routed to Approval Chair for Director ruling (score ' + (__sc ? __sc.passed + '/' + __sc.total + ' · ' + __sc.pct + '%' : 'n/a') + ', ZIP on delivery card; nothing applied/shipped)' : 'APPROVED by Operator (all checks passed)') : 'DENIED by Operator (HAS ERRORS)', validation.checks, pass ? [] : errors) + __deliveryEvidenceLine(review);
             if (!pass && review.escalation) review.feedback += '\n' + review.escalation;
             review.operatorRuling = { verdict: pass ? (__toChair ? 'approved-pending-director' : 'approved') : 'denied', kind: validation.kind, checks: validation.checks, regressions: regressions, feedback: review.feedback, at: new Date().toISOString() };
+            /* Release law: Operator ruling advances a bundle to
+               checked (or denied on recorded FAIL) at most — never
+               preview approval, never Director approval. */
+            try { ensureRelease(review); } catch (e) {}
             logActivity('Operator ruled "' + review.title + '": ' + (pass ? (__toChair ? 'APPROVED — Approval Chair pending Director.' : 'APPROVED — all checks passed.') : 'DENIED — ' + errors.join('; ')), pass ? 'success' : 'error');
             if (window.logFeed) logFeed('decision', 'Operator', (pass ? 'Approved: "' : 'Denied: "') + review.title + '" — ' + review.feedback, null, review.id);
             return review;
@@ -5725,7 +6248,8 @@
                 if (__opFeedback) __feedbackHtml += '<p class="text-xs text-slate-200 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800"><span class="font-bold">Operator ruling:</span> ' + esc(__opFeedback) + '</p>';
                 if (rev.directorFeedback) __feedbackHtml += '<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">Director\'s feedback:</span> ' + esc(rev.directorFeedback) + '</p>';
                 else if (rev.feedback && rev.feedback !== __opFeedback) __feedbackHtml += '<p class="text-xs text-emerald-300 mb-4 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/30"><span class="font-bold">' + (/by Operator|Operator watchdog|Operator \(buyer-clean/.test(rev.feedback) ? 'Operator ruling:' : 'Director\'s feedback:') + '</span> ' + esc(rev.feedback) + '</p>';
-                var __gateOk = !!(rev.content && __isBundle && bundleGateOk(rev));
+                var __gateOk = !!(rev.content && __isBundle && releaseGateOk(rev, 'preview'));
+                var __dlOk = !!(rev.content && __isBundle && releaseGateOk(rev, 'download'));
                 var __gateReason = __isBundle ? bundleGateReason(rev) : '';
                 var __numOr = function (v, suffix) { return (v == null || !isFinite(v)) ? 'not recorded' : (v + suffix); };
                 item.innerHTML = `
@@ -5741,7 +6265,7 @@
                     <div class="flex items-center flex-wrap gap-2 mb-3" data-delivery-evidence="${rev.id}">
                         <span class="text-xs font-bold ${__score ? (__score.passed === __score.total && !__hasErr && rev.status !== 'rejected' ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'} bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__score ? 'Checks score: ' + __score.passed + '/' + __score.total + ' · ' + __score.pct + '%' + (__score.storedOnly ? ' · stored score, checks not recorded' : '') + (rev.status === 'rejected' ? ' · denied — see verdict' : '') : 'Checks score: not graded yet'}</span>
                         ${__files.length ? `<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">${__files.length} file${__files.length === 1 ? '' : 's'} · ${__fileBytes} bytes${__isBundle && !__demoDl ? ' · ' + esc(__zipName) : ''}</span>` : ''}
-                        ${rev.content && bundleGateOk(rev) ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
+                        ${__dlOk ? `<button onclick="downloadDelivery(${rev.id})" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">${__dlLabel}</button>` : ''}
                     </div>
                     ${rev.providerReceipt ? `<p class="text-[10px] font-mono text-slate-400 mb-2">Brain receipt: ${esc(typeof plainBrainLabel === 'function' ? plainBrainLabel(rev.providerReceipt.model) : 'Team brain')}${rev.providerReceipt.fallback ? ' · backup answered' : ' · first brain answered'} · ${__numOr(rev.providerReceipt.latencyMs, 'ms')} · ${__numOr(rev.providerReceipt.responseChars, ' chars')} · ${esc(rev.providerReceipt.at || 'time not recorded')}</p>` : ''}
                     <p class="text-xs text-slate-300 mb-4 bg-slate-950/60 p-3 rounded-lg border border-slate-800">${esc(rev.summary || 'No summary recorded.')}</p>
@@ -5750,7 +6274,7 @@
                     ${(rev.checkErrors && rev.checkErrors.length && rev.verified === false) ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Grading:</span><br>${rev.checkErrors.map(function (ce) { return esc(ce); }).join('<br>')}</p>` : ''}
                     ${rev.shapeError && __isBundle ? `<p class="text-xs text-red-300 mb-4 bg-red-500/10 p-3 rounded-lg border border-red-500/30"><span class="font-bold">Refused at intake:</span> ${esc(rev.shapeError)}</p>` : ''}
                     ${__feedbackHtml}
-                    ${rev.content && __isBundle ? `<div class="mb-4">${__gateOk ? `<details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex flex-wrap gap-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button><button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download APK</button></div><p class="text-[11px] text-slate-400 mt-2">Download ZIP is your delivery today. APK (installable Android app) is not available yet — it needs the Android build service, and this build's ZIP is the exact reviewed source it will be built from.</p>` : `<div class="flex flex-wrap gap-2 mt-2"><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Open</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download ZIP</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download APK</button></div><p class="text-[11px] text-amber-300 mt-2">${esc(__gateReason)}</p><p class="text-[11px] text-slate-400 mt-1">APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.</p>`}</div>` : (rev.content && rev.status !== 'rejected' ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details></div>` : '')}
+                    ${rev.content && __isBundle ? `<div class="mb-4">${__gateOk ? `<details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details><div class="flex flex-wrap gap-2 mt-2"><button onclick="openDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">Open</button>${__dlOk ? `<button onclick="downloadDelivery(${rev.id})" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-medium">${__dlLabel}</button>` : `<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">${__dlLabel}</button>`}<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download APK</button></div><p class="text-[11px] text-slate-400 mt-2">Download ZIP is your delivery today. APK (installable Android app) is not available yet — it needs the Android build service, and this build's ZIP is the exact reviewed source it will be built from.</p>` : `<div class="flex flex-wrap gap-2 mt-2"><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Open</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download ZIP</button><button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-medium opacity-60 cursor-not-allowed">Download APK</button></div><p class="text-[11px] text-amber-300 mt-2">${esc(__gateReason)}</p><p class="text-[11px] text-slate-400 mt-1">APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.</p>`}</div>` : (rev.content && rev.status !== 'rejected' ? `<div class="mb-4"><details><summary class="text-[11px] text-slate-400 cursor-pointer select-none">Raw delivery (collapsed — verdict and evidence above decide)</summary><pre class="delivery-raw text-[11px] text-slate-400 bg-slate-950/60 p-3 rounded-lg border border-slate-800 overflow-auto max-h-96 whitespace-pre-wrap font-mono mt-2">${esc(rev.content)}</pre></details></div>` : '')}
                     ${__status === 'pending' ? `<div class="space-y-3">
                         <div>
                             <label class="block text-[11px] font-medium text-slate-400 mb-1">Feedback / Rejection Reason (Required for rejection)</label>
@@ -5769,16 +6293,51 @@
         // Round 17: an optional second argument lets the Surface copy pass
         // its own feedback input (surface-feedback-<id>); otherwise the main
         // input is used, exactly as before.
-        function approveReview(id, feedbackInput) {
+        async function approveReview(id, feedbackInput) {
             const rev = appState.reviews.find(r => r.id === id);
             if (rev && rev.bundle && (rev.verified !== true || rev.shapeError || (Array.isArray(rev.checkErrors) && rev.checkErrors.length) || ((/\.html?$/i.test((rev.bundle && rev.bundle.entry) || '') && (!rev.visualGate || rev.visualGate.verdict !== 'PASS')) || (rev.visualGate && rev.visualGate.verdict !== 'PASS')))) { alert('Approve stopped: this bundle failed its checks/gate, so it cannot be approved, opened, or downloaded. Redeliver a passing bundle.'); return; }
             if (rev && rev.bundle && !bundleGateOk(rev, { forApproval: true })) { alert('Approve stopped: this exact build has not passed its checks and visual gate, so it cannot be approved for download. Open it in the Testing Room, test it at 390px and 320px, record the visual check there, then approve. If it failed its checks, redeliver a passing build.'); return; }
+            if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
+            const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';
+            if (rev && rev.bundle) {
+                /* Release law: approval is the previewed ->
+                   director-approved transition, binding root +
+                   manifest + the exact ZIP hash precomputed from the
+                   frozen files. Recorded Devon PASS + identity already
+                   advance to previewed via ensureRelease, so the
+                   Decisions approve path that worked live keeps
+                   working; anything less refuses with a plain reason. */
+                const rel = ensureRelease(rev);
+                if (rel && RELEASE_RANK[rel.state] >= RELEASE_RANK['director-approved'] && releaseGateOk(rev, 'download')) return;
+                if (!rel || rel.state !== 'previewed') {
+                    alert('Approve stopped: open the Testing Room first, preview this exact build at 390px and 320px, record the visual check, then approve that exact version. ' + bundleGateReason(rev));
+                    return;
+                }
+                try {
+                    const asm = await __assembleFrozenOracle(rev);
+                    if (!__relOracleMatches(asm, rel)) throw new Error('assembled files do not hash-equal the frozen reviewed version, so nothing was approved. Ask the team to redeliver.');
+                    const blob = buildBundleZip(asm);
+                    const zipBytes = new Uint8Array(await blob.arrayBuffer());
+                    const zipSha256 = __sha256BytesHexSync(zipBytes);
+                    const ruled = transitionRelease(rev, 'approve', { approvedBy: 'Director',
+                        root: rel.root, manifestSha256: rel.manifestSha256,
+                        zipSha256: zipSha256, note: feedbackText || null });
+                    if (!ruled.ok) { alert('Approve stopped: ' + ruled.reason); return; }
+                } catch (e) {
+                    alert('Approve stopped: ' + (e && e.message ? e.message : e));
+                    return;
+                }
+                if (feedbackText) { rev.directorFeedback = feedbackText; rev.feedback = feedbackText; }
+                logActivity(`Review #${id} approved.` + (feedbackText ? ` Feedback: "${feedbackText}"` : ''), 'success');
+                if (window.logFeed) logFeed('decision', 'Director', 'Approved: "' + rev.title + '"' + (feedbackText ? ' — ' + feedbackText : ''), null, rev.id);
+                renderReviews();
+                if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
+                if (typeof renderDecisions === 'function') renderDecisions();
+                return;
+            }
             if (rev && ((rev.status || 'pending') === 'pending' || (rev.status === 'approved' && !artifactApprovalOk(rev)))) {
-                if (!feedbackInput) feedbackInput = document.getElementById(`feedback-${id}`);
-                const feedbackText = feedbackInput ? feedbackInput.value.trim() : '';
                 if (feedbackText) { rev.directorFeedback = feedbackText; rev.feedback = feedbackText; }
                 rev.status = 'approved';
-                if (rev.bundle && rev.bundle.digest) rev.directorApproval = { schema: 'idirector-artifact-approval/1', versionId: 'av1-' + (rev.artifactRoot || rev.bundle.digest), root: (rev.artifactRoot || rev.bundle.digest), contentSha256: sha256HexSync(rev.content || ''), visualArtifactSha256: (rev.visualGate && rev.visualGate.artifactSha256) || '', approvedAt: new Date().toISOString(), approvedBy: 'Director' };
                 rev.decidedAt = new Date().toISOString();
                 rev.decidedBy = 'Director';
                 logActivity(`Review #${id} approved.` + (feedbackText ? ` Feedback: "${feedbackText}"` : ''), 'success');
@@ -5797,6 +6356,30 @@
                 return;
             }
             const rev = appState.reviews.find(r => r.id === id);
+            if (rev && rev.bundle) {
+                /* Release law: Director denial is the deny transition;
+                   denied is absorbing for this exact version. */
+                const rel = ensureRelease(rev);
+                if (rel && rel.state === 'denied') return;
+                if (rel && RELEASE_RANK[rel.state] >= RELEASE_RANK['zip-delivered']) {
+                    alert('Deny stopped: this exact version was already delivered as a ZIP. A changed build supersedes it through the full chain.');
+                    return;
+                }
+                const ruled = rel ? transitionRelease(rev, 'deny', { by: 'Director', reason: feedbackText }) : { ok: false };
+                if (!ruled.ok) {
+                    rev.status = 'rejected'; rev.directorApproval = null;
+                    rev.directorDenial = { root: (rev.bundle && rev.bundle.digest) || '', contentSha256: sha256HexSync(rev.content || ''), deniedAt: new Date().toISOString(), deniedBy: 'Director' };
+                }
+                rev.directorFeedback = feedbackText;
+                rev.feedback = feedbackText;
+                rev.decidedAt = new Date().toISOString();
+                rev.decidedBy = 'Director';
+                logActivity(`Review #${id} rejected with feedback: "${feedbackText}"`, 'error');
+                if (window.logFeed) logFeed('decision', 'Director', 'Denied: "' + rev.title + '" — ' + feedbackText, null, rev.id);
+                renderReviews();
+                if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
+                return;
+            }
             if (rev && (rev.status || 'pending') === 'pending') {
                 rev.status = 'rejected';
                 rev.directorApproval = null;
@@ -6032,7 +6615,10 @@
         window.showDeliveryPreview = showDeliveryPreview;
         async function openDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (!bundleGateOk(rev)) { alert('Open stopped: only an approved verified bundle can be opened. Prose, rejected, denied, or pending-unverified work is not buyer proof.'); return; }
+            /* Release law: Open at previewed or beyond; denied/
+               superseded bytes never open. Prose keeps the old gate. */
+            const __openOk = rev && rev.bundle ? releaseGateOk(rev, 'preview') : bundleGateOk(rev);
+            if (!__openOk) { alert('Open stopped: ' + (rev && rev.bundle ? bundleGateReason(rev) : 'only an approved verified bundle can be opened. Prose, rejected, denied, or pending-unverified work is not buyer proof.')); return; }
             if (!rev || !String(rev.content || '').trim()) {
                 alert('Open stopped: this delivery has no content to open yet. Nothing was lost — download is still available when the team delivers files.');
                 return;
@@ -6063,6 +6649,7 @@
                 const asm = await assembleDelivery(rev.content);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
                 if (!assembledMatchesRecord(asm, rev)) throw new Error('assembled files do not match the reviewed bundle, so nothing was opened. Ask the team to redeliver.');
+                if (rev.release && asm.record.digest !== rev.release.root) throw new Error('assembled files do not hash-equal the frozen reviewed version, so nothing was opened. Ask the team to redeliver.');
                 const html = buildSandboxEntryHtml(asm);
                 if (!win) { showDeliveryPreview(asm.project || rev.title || 'your build', html); return; }
                 win.document.open();
@@ -6085,7 +6672,11 @@
         // downloads nothing. Non-bundle deliveries keep the prior behavior.
         async function downloadDelivery(id) {
             const rev = appState.reviews.find(r => r.id === id);
-            if (!artifactDownloadOk(rev)) { alert('Download stopped: test this exact build in the Testing Room and approve that exact version first. Chair/Operator approval, prose, rejected, denied, or changed bytes cannot download.'); return; }
+            /* Release law: download only at director-approved or
+               beyond, bound to root+manifest+ZIP hash. Forged status,
+               chair/Operator approval, denied, or changed bytes lock. */
+            const __dlGateOk = rev && rev.bundle ? releaseGateOk(rev, 'download') : artifactDownloadOk(rev);
+            if (!__dlGateOk) { alert('Download stopped: test this exact build in the Testing Room and approve that exact version first. Chair/Operator approval, prose, rejected, denied, or changed bytes cannot download.'); return; }
             if (!rev || !rev.content) return;
             if (!parseBundle(rev.content)) {
                 if (typeof window.__idirectorContainsSecret !== 'function' || window.__idirectorContainsSecret(rev.content)) {
@@ -6102,26 +6693,39 @@
                 return;
             }
             try {
-                const asm = await assembleDelivery(rev.content);
+                /* Delivery never rebuilds: assembly here is an equality
+                   oracle against the frozen release manifest. No checker
+                   or Devon verdict is re-run at download; a mismatch
+                   refuses and mints nothing. The ZIP container hash must
+                   equal the hash bound at Director approval. */
+                const rel = rev.release;
+                const asm = await __assembleFrozenOracle(rev);
                 if (!asm.ok) throw new Error(asm.errors.join('; '));
-                if (!assembledMatchesRecord(asm, rev)) throw new Error('assembled files do not match the reviewed bundle, so nothing was downloaded. Ask the team to redeliver.');
-                if (rev.directorApproval && rev.directorApproval.root && rev.directorApproval.root !== asm.record.digest && rev.directorApproval.root !== rev.bundle.digest) throw new Error('packaged files do not match the exact version you approved, so nothing was downloaded.');
+                if (!__relOracleMatches(asm, rel)) throw new Error('packaged files do not hash-equal the exact version you approved, so nothing was downloaded. Ask the team to redeliver.');
                 var __secretFile = (asm.files || []).find(function (f) {
                     return (/(^|\/)[^/]*\.env(\.[^/]+)?$/i.test(f.path || '') && !/\.(example|sample|template)$/i.test(f.path || '')) ||
                         (typeof window.__idirectorContainsSecret === 'function' && window.__idirectorContainsSecret(f.content || '')) ||
                         /\bIDR(?:-[A-Z0-9]{4}){4}\b/.test(f.content || '') || /\bIDIR1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/.test(f.content || '');
                 });
                 if (__secretFile) throw new Error(__secretFile.path + ' looks like it contains a secret, so nothing was downloaded. Remove it and deliver again.');
-                /* Manifest is frozen at assembly/grading — never
-                   mutated at download time. */
+                /* Manifest is frozen at mint/approval — never mutated
+                   at download time. */
                 const blob = buildBundleZip(asm);
+                const zipBytes = new Uint8Array(await blob.arrayBuffer());
+                const zipSha256 = __sha256BytesHexSync(zipBytes);
+                const filename = String(asm.project || rev.title).replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 60) + '.zip';
+                const ruled = transitionRelease(rev, 'zip-downloaded', { zipSha256: zipSha256,
+                    bytes: zipBytes.length, filename: filename, source: 'download', by: 'Director' });
+                if (!ruled.ok) throw new Error(ruled.reason);
                 const a = document.createElement('a');
                 a.href = URL.createObjectURL(blob);
-                a.download = String(asm.project || rev.title).replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 60) + '.zip';
+                a.download = filename;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
                 setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+                logActivity('ZIP downloaded for "' + rev.title + '" — exact approved version, receipt recorded.', 'success');
+                if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
             } catch (e) {
                 alert('Download failed: ' + (e && e.message ? e.message : e));
             }
