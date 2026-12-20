@@ -87,7 +87,7 @@ export function parseIntent(order){
  if(negKinds.size){const kept=hits.filter(k=>!negKinds.has(k.kind));
   if(kept.length===1)hits=kept;
   else if(hits.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Order negates a matched category ('+[...negKinds].join(', ')+') without one clear alternative; restate what to build. Refusing to guess.'};}
- if(hits.length!==1)return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'Ambiguous: '+hits.map(h=>h.kind).join(', '):'No domain schema matched with full evidence. Refusing template substitution; provide structured spec for custom CRUD.'};
+ if(hits.length!==1)return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'Ambiguous: '+hits.map(h=>h.kind).join(', ')+' — restate which one to build.':'No domain schema matched. Refusing template substitution. Describe the app plainly, or paste a structured CRUD spec: {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"}]}]}'};
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
  let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities};
