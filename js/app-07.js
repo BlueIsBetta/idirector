@@ -479,14 +479,15 @@
                     + (__wsRelease
                         ? '<p class="text-[11px] text-slate-400 mb-3">' + __esc237((__wsRelease.title || 'Workspace app') + ' \u00b7 manifest SHA-256 ' + __wsRelease.manifestDigest + (__wsRelease.zipSha256 ? ' \u00b7 ZIP SHA-256 ' + __wsRelease.zipSha256 : '')) + '</p>'
                           + '<div class="flex flex-wrap gap-2">'
-                          + (__wsRelease.approved
+                          + ((__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256 && __wsApprovedRelease.manifestDigest === __wsRelease.manifestDigest))
                               ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download ZIP</button>'
-                              : (__wsApprovedRelease && __wsApprovedRelease.manifestDigest !== __wsRelease.manifestDigest ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>' : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download ZIP</button>'))
+                              : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 && __wsApprovedRelease.manifestDigest !== __wsRelease.manifestDigest ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>' : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download ZIP</button>'))
                           + '<button onclick="openTestingRoom(null)" class="' + wsBtnOn + '">Testing Room</button>'
                           + '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download APK</button></div>'
+                          + (!__wsRelease.approved && __wsApprovedRelease && __wsApprovedRelease.manifestDigest !== __wsRelease.manifestDigest ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237('Previous approved release (what the previous ZIP contains): ' + (__wsApprovedRelease.title || 'Workspace app') + ' · manifest SHA-256 ' + __wsApprovedRelease.manifestDigest + ' · ZIP SHA-256 ' + (__wsApprovedRelease.zipSha256 || '') + ' — not the current build above.') + '</p>' : '')
                           + '<p class="text-[11px] ' + (__wsRelease.approved ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(__wsRelease.approved ? 'Approved exact digest \u2014 this ZIP is the exact sealed workspace bytes.' : __wsRelease.sealed ? 'Sealed \u2014 approve the exact digest in Execution Workspace and Download ZIP unlocks.' : 'Built \u2014 preview, seal and approve in Execution Workspace and Download ZIP unlocks.') + '</p>'
                         : '<p class="text-[11px] text-slate-400 mb-3">Previous approved release preserved: ' + __esc237((__wsApprovedRelease.title || 'Workspace app') + ' \u00b7 manifest SHA-256 ' + __wsApprovedRelease.manifestDigest + ' \u00b7 ZIP SHA-256 ' + (__wsApprovedRelease.zipSha256 || '')) + '</p>'
-                          + '<div class="flex flex-wrap gap-2"><button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>'
+                          + '<div class="flex flex-wrap gap-2">' + (__wsApprovedRelease.zipSha256 ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>' : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download previous approved ZIP</button>')
                           + '<button onclick="openTestingRoom(null)" class="' + wsBtnOn + '">Testing Room</button>'
                           + '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download APK</button></div>'
                           + '<p class="text-[11px] text-slate-400 mt-2">A refused build never replaces your approved release.</p>')
@@ -909,9 +910,9 @@
             + __trBtn('Reset room', '__trReset()', true, false)
             + (__wsRelease
                 ? __trBtn(__wsRelease.approved ? 'Approved exact version' : (__wsBridge && __wsBridge.ready && !__wsBridge.dirty ? 'Approve exact digest in Execution Workspace' : 'Approve (start preview, wait for Saved)'), '__trWsApprove()', !!__wsRelease.sealed && !__wsRelease.approved && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty), true)
-                  + __trBtn(__wsRelease.approved ? 'Download ZIP' : 'Download previous approved ZIP', '__trWsDownload()', !!(__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
+                  + __trBtn((__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.manifestDigest === __wsRelease.manifestDigest)) ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!(__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
                 : __wsApprovedRelease
-                ? __trBtn('Download previous approved ZIP', '__trWsDownload()', true, false)
+                ? __trBtn('Download previous approved ZIP', '__trWsDownload()', !!__wsApprovedRelease.zipSha256, false)
                 : __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true).replace('<button', '<button data-tr-approve="1"'))
             + '</div>'
             + (rev && !downloadOk && !__wsRelease ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237(reason || '') + '</p>' : '')

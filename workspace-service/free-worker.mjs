@@ -49,9 +49,9 @@ function plainGenericIntent(order){
  if(raw.length<2||raw.length>12)return null;
  const fields=[];const seen=new Set();
  for(let item of raw){
-  item=item.replace(/^(a|an|the|its|their)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
+  item=item.replace(/^(and|or)\s+/i,'').replace(/^(a|an|the|its|their)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
   item=item.replace(/^(who is on which|who|which)\s+/i,''); if(!/^[a-z][a-z ]{0,30}$/i.test(item))return null;
-  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for'].includes(x));
+  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for','optional'].includes(x));
   if(!words.length||words.length>3)return null;
   let name=words[0]+words.slice(1).map(x=>x[0].toUpperCase()+x.slice(1)).join('');
   if(name==='status')name='statusLabel'; if(name==='sample')name='sampleLabel';
@@ -94,9 +94,9 @@ export function parseIntent(order){
    if(e&&e.fields&&!Array.isArray(e.fields)&&typeof e.fields==='object')
     e.fields=Object.entries(e.fields).map(([name,type])=>({name,type:String(type)}));
    if(e&&Array.isArray(e.fields))e.fields=e.fields.map(f=>{
-    if(typeof f==='string'){const [nm,tp]=f.split(':');const clean=nm.replace(/[^a-zA-Z0-9_]/g,'');
+    if(typeof f==='string'){const [nm0,tp]=f.split(':');const clean=nm0.replace(/[^a-zA-Z0-9_]/g,'').replace(/^and(?=[A-Z])/,'').replace(/^pH$/,'ph');
      return{name:clean.charAt(0).toLowerCase()+clean.slice(1),type:ALIAS[String(tp||'text').trim().toLowerCase()]||String(tp||'text').trim().toLowerCase()};}
-    if(!f)return f;const nm=String(f.name||'').replace(/[^a-zA-Z0-9_]/g,'');
+    if(!f)return f;let nm=String(f.name||'').replace(/[^a-zA-Z0-9_]/g,'');nm=nm.replace(/^and(?=[A-Z])/,'').replace(/^pH$/,'ph');
     return{name:nm.charAt(0).toLowerCase()+nm.slice(1),type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase(),...(f.optional?{optional:true}:{})};
    });
   }
@@ -319,7 +319,7 @@ button,input,select,textarea{font:inherit}
   border:1px solid var(--fx-border);border-radius:var(--fx-radius);padding:14px 12px;box-shadow:var(--fx-shadow)}
 .fx-stat b{display:block;font-family:var(--fx-font-num);font-size:22px;line-height:1.05;overflow-wrap:anywhere}
 .fx-stat span{display:block;margin-top:5px;font-size:12px;font-weight:750;letter-spacing:.06em;
-  text-transform:uppercase;color:var(--fx-stat-muted,var(--fx-muted))}
+  color:var(--fx-stat-muted,var(--fx-muted))}
 .fx-gauge{--value:0;position:relative;width:148px;height:148px;margin-inline:auto;border-radius:50%;
   background:conic-gradient(var(--fx-accent-solid) calc(var(--value)*1%),var(--fx-track) 0);
   box-shadow:var(--fx-shadow),inset 0 2px 10px rgba(0,0,0,.25)}
@@ -729,7 +729,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:37*/
+const CLIENT_COMMON = `/*idirector-client-gen:38*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
@@ -832,10 +832,16 @@ const GEN = {
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
      if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
-      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&Number(r.ammonia)>0.25)||(dateF&&r[dateF.name]&&String(r[dateF.name])<localDay())).length;
-      if(flagged){gd.textContent=flagged;if(gl)gl.textContent='Flagged / overdue';}
-      else if(numF){gd.textContent=all.reduce((n,r)=>n+(Number(r[numF.name])||0),0);if(gl)gl.textContent='Total '+numF.name;}
-      else{gd.textContent=all.length;if(gl)gl.textContent='Records';}}
+      const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
+      const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
+      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
+      const fmt=v=>String(Math.round(v*100)/100);
+      const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
+      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue';}
+      if(numF){const vals=all.filter(r=>r[numF.name]!==''&&r[numF.name]!==undefined&&r[numF.name]!==null).map(r=>Number(r[numF.name])).filter(v=>Number.isFinite(v));const avg=/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$/.test(numF.name);
+       gd.textContent=vals.length?fmt(avg?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0)):'—';
+       if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
+      else{gd.textContent='—';if(gl)gl.textContent='Summary';}}
     const rows=all.filter(e=>searchAll(e,q));
     const cost=all.reduce((n,e)=>n+Number(e.cost||0),0);
     const byVeh={};for(const e of all.filter(e=>e.type==='fuel'&&Number(e.gallons)>0)){const k=String(e.vehicle).trim().toLowerCase();(byVeh[k]=byVeh[k]||[]).push(e);}
@@ -871,7 +877,7 @@ const GEN = {
    document.querySelector('[name=date]').value=localDay();load();`,
  }),
  'lantern-catch': intent => ({
-  sub:'Slide the catcher, gather the falling lanterns, dodge the storm orbs. Three lives, rising speed.',
+  sub:'Slide the basket, gather the falling lanterns, dodge the storm orbs. Three lives, rising speed.',
   body:`<div class="fx-lantern" aria-hidden="true"></div>
    <div class="fx-row"><button class="fx-btn" id="start">Start game</button>
    <button class="fx-btn fx-btn--ghost" id="pause">Pause</button>
@@ -880,11 +886,11 @@ const GEN = {
    <div class="fx-stat"><b id="lives">3</b><span>Lives</span></div>
    <div class="fx-stat"><b id="level">1</b><span>Level</span></div></div>
    <p id="status" role="status">Press Start, then move with mouse, touch, or arrow keys.</p>
-   <canvas id="game" class="fx-stage" width="640" height="480" aria-label="Lantern Catch game canvas"></canvas>
+   <canvas id="game" class="fx-stage" width="640" height="480" tabindex="0" aria-label="Lantern Catch game canvas — move the basket with mouse, touch, or arrow keys"></canvas>
    <div class="fx-card"><h2>Best scores</h2><label>Search<input id="q" placeholder="Search all fields"></label><div id="scores">Loading…</div>
    <label>Player name<input id="player" value="Player" maxlength="40"></label></div>`,
   js:`const c=document.querySelector('#game'),x=c.getContext('2d');const $=s=>document.querySelector(s);
-   let state='ready',score=0,lives=3,level=1,catcher=280,items=[],last=0,spawn=0;
+   let state='ready',score=0,lives=3,level=1,catcher=320,items=[],last=0,spawn=0;
    function hud(){$('#score').textContent=score;$('#lives').textContent=lives;$('#level').textContent=level;}
    function draw(){const g=x.createLinearGradient(0,0,0,480);g.addColorStop(0,'#1e1b4b');g.addColorStop(1,'#3b0764');
     x.fillStyle=g;x.fillRect(0,0,640,480);
@@ -893,14 +899,23 @@ const GEN = {
     for(const it of items){const rg=x.createRadialGradient(it.x,it.y,2,it.x,it.y,30);
      rg.addColorStop(0,it.bad?'#d8b4fe':'#fff3b0');rg.addColorStop(1,'transparent');x.fillStyle=rg;
      x.beginPath();x.arc(it.x,it.y,30,0,7);x.fill();x.fillStyle=it.bad?'#7c3aed':'#f59e0b';
-     x.beginPath();x.ellipse(it.x,it.y,13,18,0,0,7);x.fill();}
-    x.fillStyle='#f472b6';x.beginPath();x.roundRect(catcher-55,432,110,22,11);x.fill();}
+     if(it.bad){x.beginPath();for(let k=0;k<8;k++){const a2=k*Math.PI/4;x.moveTo(it.x+Math.cos(a2)*8,it.y+Math.sin(a2)*8);x.lineTo(it.x+Math.cos(a2+.3)*20,it.y+Math.sin(a2+.3)*20);x.lineTo(it.x+Math.cos(a2+.6)*8,it.y+Math.sin(a2+.6)*8);}x.closePath();x.fill();}
+     else{x.beginPath();x.ellipse(it.x,it.y,13,18,0,0,7);x.fill();x.fillStyle='#8a5a00';x.fillRect(it.x-7,it.y-23,14,6);x.fillRect(it.x-2,it.y+17,4,7);x.fillStyle='rgba(255,243,176,.95)';x.beginPath();x.ellipse(it.x,it.y,6,10,0,0,7);x.fill();}}
+    // woven basket: rim, tapered body, weave bands, handle arc
+    x.strokeStyle='rgba(255,209,102,.85)';x.lineWidth=5;x.beginPath();x.arc(catcher,436,46,Math.PI*1.08,Math.PI*1.92);x.stroke();
+    const bg=x.createLinearGradient(0,428,0,472);bg.addColorStop(0,'#d99a4e');bg.addColorStop(1,'#8a5a00');x.fillStyle=bg;
+    x.beginPath();x.moveTo(catcher-58,430);x.lineTo(catcher+58,430);x.lineTo(catcher+42,470);x.quadraticCurveTo(catcher,478,catcher-42,470);x.closePath();x.fill();
+    x.strokeStyle='rgba(90,52,0,.55)';x.lineWidth=3;
+    for(const wy of[442,454,465]){x.beginPath();x.moveTo(catcher-56+(wy-430)*.4,wy);x.lineTo(catcher+56-(wy-430)*.4,wy);x.stroke();}
+    for(const wx of[-36,-18,0,18,36]){x.beginPath();x.moveTo(catcher+wx,431);x.lineTo(catcher+wx*.72,469);x.stroke();}
+    x.fillStyle='#f6c453';x.beginPath();x.roundRect(catcher-62,424,124,12,6);x.fill();
+    x.fillStyle='rgba(255,255,255,.35)';x.beginPath();x.roundRect(catcher-62,424,124,4,2);x.fill();}
    function step(t){if(state!=='playing')return;const dt=Math.min(50,t-last||16);last=t;spawn-=dt;
     if(spawn<=0){items.push({x:30+Math.random()*580,y:-25,bad:Math.random()<.22,v:.14+level*.03});spawn=Math.max(280,650-level*35);}
     for(const it of items)it.y+=it.v*dt;
-    items=items.filter(it=>{if(it.y>425&&it.y<465&&Math.abs(it.x-catcher)<62){
-      if(it.bad)lives--;else{score+=10;if(score%100===0)level++;}hud();if(lives<=0)end();return false;}
-     if(it.y>500){if(!it.bad){lives--;hud();if(lives<=0)end();}return false;}return true;});
+    items=items.filter(it=>{if(it.y>418&&it.y<452&&Math.abs(it.x-catcher)<60){
+      if(it.bad){lives--;$('#status').textContent='Storm orb caught — lives '+lives+'. Dodge the purple spiked orbs.';}else{score+=10;if(score%100===0)level++;$('#status').textContent='Lantern caught in the basket — score '+score+'.';}hud();if(lives<=0)end();return false;}
+     if(it.y>500){if(!it.bad){lives--;$('#status').textContent='Lantern missed the basket — lives '+lives+'.';hud();if(lives<=0)end();}return false;}return true;});
     draw();requestAnimationFrame(step);}
    let saved=false;
    async function end(){if(state==='over')return;state='over';$('#status').textContent='Game over — score '+score+'. Saving…';
@@ -916,12 +931,13 @@ const GEN = {
     if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();$('#status').textContent='Score deleted. Saved.';}
     if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
    $('#start').onclick=()=>{if(state==='over')reset();state='playing';$('#status').textContent='Playing — catch the gold lanterns, dodge the purple storm orbs.';last=performance.now();requestAnimationFrame(step);};
-   $('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#status').textContent='Paused — press Start to resume.';}};
+   $('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#pause').textContent='Resume';$('#status').textContent='Paused — press Resume to keep playing.';}else if(state==='paused'){state='playing';$('#pause').textContent='Pause';last=performance.now();requestAnimationFrame(step);$('#status').textContent='Playing — catch the gold lanterns in the basket.';}};
    $('#restart').onclick=reset;
-   c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();catcher=(e.clientX-r.left)/r.width*640;draw();});
+   const moveBasket=e=>{const r=c.getBoundingClientRect();catcher=Math.max(62,Math.min(578,(e.clientX-r.left)/r.width*640));draw();};
+   c.style.touchAction='none';c.addEventListener('pointerdown',moveBasket);c.addEventListener('pointermove',moveBasket);
    addEventListener('keydown',e=>{if(typing(e))return;
     if(e.key==='ArrowLeft'){catcher-=28;e.preventDefault();}if(e.key==='ArrowRight'){catcher+=28;e.preventDefault();}
-    catcher=Math.max(55,Math.min(585,catcher));draw();});
+    catcher=Math.max(62,Math.min(578,catcher));draw();});
    document.querySelector('#q').addEventListener('input',loadScores);reset();loadScores();`,
  }),
  'snake-game': intent => ({
@@ -1088,10 +1104,16 @@ const GEN = {
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
      if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
-      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&Number(r.ammonia)>0.25)||(dateF&&r[dateF.name]&&String(r[dateF.name])<localDay())).length;
-      if(flagged){gd.textContent=flagged;if(gl)gl.textContent='Flagged / overdue';}
-      else if(numF){gd.textContent=all.reduce((n,r)=>n+(Number(r[numF.name])||0),0);if(gl)gl.textContent='Total '+numF.name;}
-      else{gd.textContent=all.length;if(gl)gl.textContent='Records';}}
+      const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
+      const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
+      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
+      const fmt=v=>String(Math.round(v*100)/100);
+      const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
+      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue';}
+      if(numF){const vals=all.filter(r=>r[numF.name]!==''&&r[numF.name]!==undefined&&r[numF.name]!==null).map(r=>Number(r[numF.name])).filter(v=>Number.isFinite(v));const avg=/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$/.test(numF.name);
+       gd.textContent=vals.length?fmt(avg?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0)):'—';
+       if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
+      else{gd.textContent='—';if(gl)gl.textContent='Summary';}}
     const rows=all.filter(r=>searchAll(r,q));
     $('#count').textContent=all.length;$('#quick').textContent=all.filter(r=>Number(r.minutes)<30).length;
     $('#rows').innerHTML=rows.length?rows.map(r=>'<article class="fx-entry"><div class="fx-grow"><b>'+esc(r.title)+'</b><small>'+esc(r.category)+' · '+esc(r.minutes)+' min</small><p>'+esc(r.ingredients)+'</p><p class="fx-muted">'+esc(r.steps)+'</p></div>'+rowBtns(r)+'</article>').join('')
@@ -1161,30 +1183,38 @@ const GEN = {
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
-  const human=n=>String(n).replace(/([a-z])([A-Z])/g,'$1 $2');
-  const fields=e.fields.map(f=>f.type==='boolean'?'<label>'+esc(f.name)+'<input name="'+esc(f.name)+'" type="checkbox" value="true"></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(f.name)+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.optional?'':' required')+'></label>').join('');
+  const human=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};
+  const fields=e.fields.map(f=>f.type==='boolean'?'<label>'+esc(human(f.name))+'<input name="'+esc(f.name)+'" type="checkbox" value="true"></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?' step="any" inputmode="decimal"'+(f.name==='ph'?' min="0" max="14"':/^(ammonia|nitrite|nitrate)$/.test(f.name)?' min="0"':''):'')+(f.optional?'':' required')+'></label>').join('');
   return {
    sub:e.name+' records — create, edit, search all fields and delete, saved on this device.',
    body:'<form id="f" class="fx-card"><h2>Add '+esc(human(e.name))+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
-    +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">0</b><span id="gderivedlabel">Summary</span></div></div>'
+    +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">—</b><span id="gderivedlabel">'+esc((()=>{const nf=e.fields.find(f=>f.type==='number');return nf?(/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$/.test(nf.name)?'Average ':'Total ')+human(nf.name):'Summary';})())+'</span></div><div class="fx-stat"><b id="gflagged">0</b><span id="gflaggedlabel">'+(e.fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue')+'</span></div></div>'
     +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
-   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};let all=[];
+   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
      if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
-      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&Number(r.ammonia)>0.25)||(dateF&&r[dateF.name]&&String(r[dateF.name])<localDay())).length;
-      if(flagged){gd.textContent=flagged;if(gl)gl.textContent='Flagged / overdue';}
-      else if(numF){gd.textContent=all.reduce((n,r)=>n+(Number(r[numF.name])||0),0);if(gl)gl.textContent='Total '+numF.name;}
-      else{gd.textContent=all.length;if(gl)gl.textContent='Records';}}
+      const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
+      const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
+      const flagged=all.filter(r=>(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
+      const fmt=v=>String(Math.round(v*100)/100);
+      const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
+      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':'Flagged / overdue';}
+      if(numF){const vals=all.filter(r=>r[numF.name]!==''&&r[numF.name]!==undefined&&r[numF.name]!==null).map(r=>Number(r[numF.name])).filter(v=>Number.isFinite(v));const avg=/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$/.test(numF.name);
+       gd.textContent=vals.length?fmt(avg?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0)):'—';
+       if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
+      else{gd.textContent='—';if(gl)gl.textContent='Summary';}}
      const low=document.querySelector('#lowonly');const rows=all.filter(r=>searchAll(r,q)&&(!low||!low.checked||Number(r.quantity)<=1));const lc=document.querySelector('#lowcount');if(lc)lc.textContent=rows.length+' shown · '+all.filter(r=>Number(r.quantity)<=1).length+' low-stock (quantity \u22641).';
      $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow">'
-      +FIELDS.map(f=>'<b>'+esc(f.name)+':</b> '+esc(r[f.name])).join(' · ')+(Number(r.quantity)<=1&&'quantity' in r?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
+      +FIELDS.map(f=>'<b>'+esc(FLBL(f.name))+':</b> '+esc(r[f.name])).join(' · ')+(Number(r.quantity)<=1&&'quantity' in r?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
       :'<p class="fx-muted">'+(all.length?'No matching records.':'No records yet.')+'</p>';}
     async function load(){all=await listRecords();render();}
     $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
-     for(const f of FIELDS){if(f.type==='number')b[f.name]=Number(b[f.name]);if(f.type==='boolean')b[f.name]=b[f.name]==='true';}
+     for(const f of FIELDS){if(f.type==='number')b[f.name]=(b[f.name]===''||b[f.name]===undefined)?'':Number(b[f.name]);if(f.type==='boolean')b[f.name]=b[f.name]==='true';}
+     if(b.ph!==undefined&&b.ph!==''&&(b.ph<0||b.ph>14)){$('#msg').textContent='pH must be between 0 and 14.';return;}
+     for(const k of['ammonia','nitrite','nitrate'])if(b[k]!==undefined&&b[k]!==''&&b[k]<0){$('#msg').textContent=FLBL(k)+' cannot be negative.';return;}
      try{const id=ev.target.dataset.editing;
       if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
       else{const r=await addRecord(b);all.push(r.record);resetForm(ev.target,'Add');}
@@ -1397,8 +1427,10 @@ function validatePreviewRecords(row,arr){
   for(const r of arr){
    for(const f of fields){
     const v=r[f.name];
-    if(v===undefined||v===null||v==='')continue;
-    if(f.type==='number'&&!Number.isFinite(Number(v)))return f.name+' must be a number';
+    if(v===undefined||v===null||v===''){if(!f.optional)return f.name+' is required';continue;}
+    if(f.type==='number'){if(typeof v==='boolean'||Array.isArray(v)||typeof v==='object'||!Number.isFinite(Number(v)))return f.name+' must be a number';
+     if(f.name==='ph'&&(Number(v)<0||Number(v)>14))return 'pH must be between 0 and 14';
+     if(/^(ammonia|nitrite|nitrate)$/.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';}
     if(f.type==='boolean'&&!(typeof v==='boolean'||v==='true'||v==='false'))return f.name+' must be boolean';
     if(f.type==='date'&&!validDateStr(String(v)))return f.name+' must be a real date';
     if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v)))return f.name+' must be an email';
@@ -1440,7 +1472,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-37',clientGen:37,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-38',clientGen:38,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,
@@ -1564,6 +1596,7 @@ export default{async fetch(req,env){
     }
     if(row.kind==='recipe-box'&&(!b.data.title||!b.data.ingredients||!b.data.steps||!Number.isInteger(Number(b.data.minutes))||Number(b.data.minutes)<1||Number(b.data.minutes)>1440))
      return json({ok:false,error:'title and minutes 1-1440 required'},422,corsFor(req));
+    if(row.kind==='generic-crud'||row.kind==='pantry-inventory'){delete b.data._id;const verr=validatePreviewRecords(row,[Object.assign({_id:'server-assigned'},b.data)]);if(verr)return json({ok:false,error:verr},422,corsFor(req));}
     const recId=crypto.randomUUID();
     try{
      if(row.kind==='trailhead-booking'&&b.data.status==='booked'){
@@ -1629,6 +1662,7 @@ export default{async fetch(req,env){
      return json({ok:false,error:'habit and a real, non-future date required'},422,corsFor(req));
     if(row.kind==='recipe-box'&&(!String(data.title||'').trim()||!String(data.ingredients||'').trim()||!String(data.steps||'').trim()||!Number.isInteger(Number(data.minutes))||Number(data.minutes)<1||Number(data.minutes)>1440))
      return json({ok:false,error:'title, ingredients, steps and whole minutes 1-1440 required'},422,corsFor(req));
+    if(row.kind==='generic-crud'||row.kind==='pantry-inventory'){const verr=validatePreviewRecords(row,[Object.assign({_id:b.id},data)]);if(verr)return json({ok:false,error:verr},422,corsFor(req));}
     try{
      if(row.kind==='trailhead-booking'&&data.status==='booked'){
       const STOCK={'Tent (2-person)':4,'Backpack 65L':6,'Trekking poles':10,'Sleeping bag':8};
