@@ -30,7 +30,7 @@ const KINDS = [
   entities:[{name:'CheckIn',fields:[{name:'habit',type:'text'},{name:'date',type:'date'},{name:'done',type:'boolean'},{name:'note',type:'text'}]}]},
  {kind:'pantry-inventory',title:'Pantry Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
   test:s=>/\bpantry\b/i.test(s)&&/\b(inventory|stock|items?|food|grocer|expir|quantity|track)\b/i.test(s),
-  entities:[{name:'PantryItem',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'expiry',type:'date'},{name:'location',type:'text'}]}]},
+  entities:[{name:'PantryItem',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'category',type:'text'},{name:'expiry',type:'date',optional:true},{name:'location',type:'text'}]}]},
  {kind:'bakery-inventory',title:'Bakery Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
   test:s=>/\bbakery\b/i.test(s)&&/\b(inventory|stock|ingredients?|flour|orders?)\b/i.test(s),
   entities:[{name:'Ingredient',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'reorderAt',type:'number'}]}]},
@@ -670,7 +670,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:26*/
+const CLIENT_COMMON = `/*idirector-client-gen:27*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
@@ -721,7 +721,7 @@ const rowBtns=(r,cancel,noEdit)=>'<span class="fx-rowbtns">'+(noEdit?'':'<button
 function fillForm(form,data){const _m=document.querySelector('#msg,#status');if(_m)_m.textContent='';for(const el of form.elements){if(el.name&&data[el.name]!==undefined)el.value=data[el.name];}
  form.dataset.editing=data._id||'';form.scrollIntoView({behavior:'smooth',block:'start'});
  const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';}
-function resetForm(form,label){form.reset();delete form.dataset.editing;
+function resetForm(form,label){form.reset();for(const el of form.elements){if(el.name&&el.type!=='submit')el.value=el.defaultValue||'';}delete form.dataset.editing;
  const b=form.querySelector('[type=submit]');if(b&&label)b.textContent=label;}
 const localDay=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 `;
@@ -1083,11 +1083,11 @@ const GEN = {
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
-  const fields=e.fields.map(f=>'<label>'+esc(f.name)+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'" required></label>').join('');
+  const fields=e.fields.map(f=>'<label>'+esc(f.name)+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.optional?'':' required')+'></label>').join('');
   return {
    sub:e.name+' records — create, search and export, saved in your database.',
    body:'<form id="f" class="fx-card"><h2>Add '+esc(e.name)+'</h2>'+fields
-    +'<button class="fx-btn" type="submit">Add</button><p id="msg" role="status"></p></form>'
+    +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
     +'<div class="fx-card"><label>Search<input id="q"></label><div id="rows">Loading…</div></div>',
    js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
@@ -1100,13 +1100,13 @@ const GEN = {
      for(const f of FIELDS)if(f.type==='number')b[f.name]=Number(b[f.name]);
      try{const id=ev.target.dataset.editing;
       if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
-      else{const r=await addRecord(b);all.push(r.record);ev.target.reset();}
+      else{const r=await addRecord(b);all.push(r.record);resetForm(ev.target,'Add');}
       render();await load();$('#msg').textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
     document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
      const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
      if(btn.dataset.act==='edit')fillForm($('#f'),rec);
      if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
-    $('#q').addEventListener('input',render);load();`,
+    $('#q').addEventListener('input',render);const _sb=$('#samples');if(_sb)_sb.addEventListener('click',async()=>{const S=[{name:'Rice',quantity:2,unit:'bags',category:'Grains',expiry:'',location:'Pantry shelf'},{name:'Beans',quantity:4,unit:'cans',category:'Canned',expiry:'',location:'Pantry shelf'},{name:'Oats',quantity:1,unit:'box',category:'Breakfast',expiry:'',location:'Pantry shelf'}];try{for(const s of S){if(!all.some(r=>String(r.name).toLowerCase()===s.name.toLowerCase())){const r=await addRecord(s);all.push(r.record);}}render();await load();$('#msg').textContent='Sample items added. Saved.';}catch(e){$('#msg').textContent=e.message;}});load();`,
   };
  },
 };
@@ -1353,7 +1353,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-26',clientGen:26,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-27',clientGen:27,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,

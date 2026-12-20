@@ -136,6 +136,7 @@
     }
     function reclaim() {
         released = false;
+        try { sessionStorage.setItem('idirector-tab-takeover-v1',String(Date.now())); } catch(e) {}
         var ok = claim(true);
         banner();
         return ok;
@@ -272,7 +273,7 @@
         }
         if (m.type === 'release' && !primary) { claim(); banner(); }
     };
-    claim();
+    try { var __tk=Number(sessionStorage.getItem('idirector-tab-takeover-v1')||0); sessionStorage.removeItem('idirector-tab-takeover-v1'); if (__tk && Date.now()-__tk<15000) claim(true,'reclaimed-by-director-reload'); else claim(); } catch(e) { claim(); }
     setInterval(function () {
         if (primary) {
             var l = readLease();

@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-26).
+/* iDIRECTOR account isolation (msg071, test-mode-27).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -191,7 +191,7 @@
           keys.forEach(function (sk) {
             var b = String(sk).slice(sub.length + 1);
             ch = ch.then(function () {
-              if (raw.get(b) !== null) return idbStage('del', sk); // legacy intact; staged is duplicate
+              var curS=session(); if(!curS||curS.sub!==sub) return; if (raw.get(b) !== null) return idbStage('del', sk); // legacy intact; staged is duplicate
               return idbStage('get', sk).then(function (v) {
                 if (v == null) return;
                 var destKey = b + ':' + sub;
@@ -222,7 +222,7 @@
     var largest = inv.rows.reduce(function (m, r) { return Math.max(m, r.bytes); }, 0);
     var fit = window.indexedDB ? 'Fit: largest area ' + mb(largest) + ' moves via staging, so no copy headroom is needed.'
       : 'Warning: staging (IndexedDB) unavailable in this browser; a near-full store may block large areas and retry will not help until space is freed.';
-    slot.innerHTML = '<span>Claim ' + inv.rows.length + ' earlier stored area(s) (' + mb(inv.legacyBytes) + ' of ' + mb(inv.totalBytes) + ' stored on this browser, incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + plan.importable.length + ' import, ' + plan.conflict.length + ' conflict-quarantine (not overwritten), ' + plan.identical.length + ' identical. ' + (eph.length ? eph.length + ' ephemeral heartbeat/presence area(s) (' + mb(eph.reduce(function(n,r){return n+r.bytes;},0)) + ') will be pruned, not imported (they regenerate). ' : '') + fit + ' Only if it is yours.</span>' +
+    slot.innerHTML = '<span>Claim ' + inv.rows.length + ' earlier stored area(s) (' + mb(inv.legacyBytes) + ' of ' + mb(inv.totalBytes) + ' stored on this browser, incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + plan.importable.length + ' import, ' + plan.conflict.length + ' conflict-quarantine (not overwritten), ' + plan.identical.length + ' identical. ' + (eph.length ? eph.length + ' ephemeral heartbeat/presence area(s) (' + mb(eph.reduce(function(n,r){return n+r.bytes;},0)) + ') will be pruned, not imported (they regenerate). ' : '') + fit + ' Oversized/checkpoint areas are vaulted to IndexedDB (kept, restorable from the account bar, not loaded into localStorage). Only if it is yours.</span>' +
       '<button id="ida-claim-yes" style="min-height:44px;font-weight:700">Yes, claim it</button>' +
       '<button id="ida-claim-no" style="min-height:44px">Cancel</button>';
     bar.appendChild(slot);
@@ -231,7 +231,7 @@
       var now = session(); if (!now || now.sub !== s.sub) { slot.innerHTML = '<span role="alert">Claim stopped: the signed-in account changed. Nothing was imported.</span>'; return; }
       var yes = document.getElementById('ida-claim-yes'); if (yes) { yes.disabled = true; yes.textContent = 'Claiming…'; }
       var noBtn = document.getElementById('ida-claim-no'); if (noBtn) { noBtn.disabled = true; noBtn.textContent = 'Claiming…'; }
-      var imported = 0, quarantined = 0, identical = 0, pruned = 0, failed = [], stamp = Date.now();
+      var imported = 0, quarantined = 0, identical = 0, pruned = 0, vaulted = 0, failed = [], stamp = Date.now();
       var rows = claimInventory(s.sub).rows;
       var sig = function (rs) { return rs.map(function (r) { return r.key + ':' + r.bytes + ':' + r.kind; }).join('|'); };
       if (sig(rows) !== sig(inv.rows)) { slot.innerHTML = '<span role="alert">Earlier areas changed since this plan was shown. Nothing moved — review the updated plan.</span>'; setTimeout(claimLegacy, 600); return; }
@@ -250,6 +250,14 @@
             isQ = true;
           } else if (dest !== null) raw.remove(destKey); // empty shell frees space
           var done = function () { if (isQ) quarantined++; else imported++; };
+          if (window.indexedDB && (v.length > 262144 || b.indexOf('checkpoint') !== -1)) {
+            var vk = 'vault:' + s.sub + ':' + b;
+            return idbStage('put', vk, v).then(function(){return idbStage('get',vk);}).then(function(got){
+              if(got!==v) throw new Error('vault verify failed for '+b);
+              var cur2=session(); if(!cur2||cur2.sub!==s.sub) throw new Error('account changed; vault kept, legacy untouched');
+              raw.remove(b); vaulted++;
+            }).catch(function(e3){ failed.push(b+' ('+(e3&&e3.message||e3)+') — oversized area: retry, or Not mine to hide it; freeing browser storage also helps'); });
+          }
           if (window.indexedDB && v.length > 131072) {
             return stagedMove(b, target, s.sub).then(done, function (e3) { failed.push(b + ' (' + (e3 && e3.message || e3) + ')'); });
           }
@@ -268,18 +276,18 @@
       chain.then(function () {
         try {
           var rec = claimRecord();
-          rec.claims = rec.claims || {}; rec.claims[s.sub] = { email: s.email, imported: imported, quarantined: quarantined, identical: identical, pruned: pruned, failed: failed.length, at: new Date().toISOString() };
+          rec.claims = rec.claims || {}; rec.claims[s.sub] = { email: s.email, imported: imported, vaulted: vaulted, quarantined: quarantined, identical: identical, pruned: pruned, failed: failed.length, at: new Date().toISOString() };
           rec.sub = s.sub; rec.email = s.email; rec.at = rec.claims[s.sub].at;
           raw.set(CLAIM_KEY, JSON.stringify(rec));
         } catch (e) { failed.push('claim record could not be saved (' + (e && e.message || e) + '); import outcome above still stands'); }
         if (failed.length) {
-          slot.innerHTML = '<span role="alert">Claim partly done: ' + imported + ' imported, ' + quarantined + ' quarantined, ' + identical + ' identical, ' + pruned + ' ephemeral pruned. Still blocked: ' + esc(failed.join('; ')) + '. Those earlier areas are untouched (or kept in staging) — retry, or hide with Not mine.</span>' +
+          slot.innerHTML = '<span role="alert">Claim partly done: ' + imported + ' imported, ' + vaulted + ' oversized vaulted to IndexedDB (kept, not loaded into localStorage), ' + quarantined + ' quarantined, ' + identical + ' identical, ' + pruned + ' ephemeral pruned. Still blocked: ' + esc(failed.join('; ')) + '. Those earlier areas are untouched (or kept in staging) — retry, or hide with Not mine.</span>' +
             '<button id="ida-claim-retry" style="min-height:44px;font-weight:700">Retry claim</button>' +
             '<button id="ida-claim-close" style="min-height:44px">Close</button>';
           document.getElementById('ida-claim-retry').onclick = claimLegacy;
           document.getElementById('ida-claim-close').onclick = function () { slot.remove(); };
         } else {
-          slot.innerHTML = '<span role="status">Claimed: ' + imported + ' imported, ' + quarantined + ' quarantined as conflicts (not overwritten), ' + identical + ' identical, ' + pruned + ' ephemeral pruned.</span>' +
+          slot.innerHTML = '<span role="status">Claimed: ' + imported + ' imported, ' + vaulted + ' oversized vaulted to IndexedDB (kept safely, frees localStorage), ' + quarantined + ' quarantined as conflicts (not overwritten), ' + identical + ' identical, ' + pruned + ' ephemeral pruned.</span>' +
             '<button id="ida-claim-reload" style="min-height:44px;font-weight:700">Reload to use imported workspace</button>';
           document.getElementById('ida-claim-reload').onclick = function () { location.reload(); };
         }
@@ -319,12 +327,12 @@
     bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
     if (s && s.sub) {
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(s.email || s.sub) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-26 · your workspace only</span>' +
+        '<span style="color:#94a3b8">test-mode-27 · your workspace only</span>' +
         (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:44px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:44px">Not mine — hide it</button>' : '') +
-        '<button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
+        '<button id="ida-vault" style="min-height:36px">Restore vaulted areas</button><button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
-        '<span style="color:#94a3b8">test-mode-26 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-27 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
@@ -345,6 +353,34 @@
       raw.remove(SESSION_KEY);
       try { sessionStorage.removeItem('idirector-workspace-endpoint-token'); } catch (e) {}
       location.reload();
+    };
+    var vb = document.getElementById('ida-vault');
+    if (vb) vb.onclick = function () {
+      var cur = session(); if (!cur || !cur.sub) return msg('Sign in first.');
+      if (!window.indexedDB) return msg('IndexedDB unavailable; vault cannot be read here.');
+      var req = indexedDB.open('idirector-claim-stage', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('stage'); };
+      req.onerror = function () { msg('Vault open failed.'); };
+      req.onsuccess = function () {
+        var db = req.result; var r = db.transaction('stage','readonly').objectStore('stage').getAllKeys();
+        r.onsuccess = function () {
+          var keys = (r.result||[]).filter(function(k){return String(k).indexOf('vault:'+cur.sub+':')===0;}); db.close();
+          if (!keys.length) return msg('No vaulted areas for this account.');
+          var done=0, kept=[];
+          var chain=Promise.resolve();
+          keys.forEach(function(vk){ chain=chain.then(function(){
+            var b=String(vk).slice(('vault:'+cur.sub+':').length);
+            return idbStage('get',vk).then(function(v){
+              var dest=b+':'+cur.sub;
+              if (raw.get(dest)!==null && !isEmptyShell(raw.get(dest))) { kept.push(b+' (account copy exists)'); return; }
+              try { raw.set(dest,v); } catch(e){ kept.push(b+' (still too large for localStorage; kept in vault)'); return; }
+              if (raw.get(dest)!==v){ kept.push(b+' (verify failed; kept)'); return; }
+              done++; return idbStage('del',vk);
+            });
+          }).catch(function(e){ kept.push(String(vk)+' ('+(e&&e.message||e)+')'); }); });
+          chain.then(function(){ msg('Vault restore: '+done+' restored'+(kept.length?'; kept in vault: '+kept.join('; '):'')+'. Reload to use restored areas.'); });
+        };
+      };
     };
     var cl = document.getElementById('ida-claim');
     if (cl) cl.onclick = claimLegacy;

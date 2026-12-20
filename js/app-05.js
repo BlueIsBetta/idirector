@@ -195,6 +195,7 @@
                 if (!saved || !Array.isArray(saved.tasks) || !Array.isArray(saved.teammates)) return false;
                 saved.tasks.forEach(function (t) {
                     if (t.status !== 'working') return;
+                    if (t.error && /no valid file changes/i.test(t.error) && (t.watchdogAttempts||0) >= 1) { t.status='blocked'; t.lease=null; return; }
                     t.status = 'queued';
                     /* Stale-working recovery: an expired lease or stale
                        heartbeat at reload is watchdog evidence — flag it
@@ -212,7 +213,7 @@
                     var __beat = Math.max((t.lease && t.lease.heartbeatAt) || 0, t.heartbeatAt || 0, __persisted || 0) || null;
                     var __started = (t.lease && t.lease.startedAt) || t.startedAt || t.id || __now;
                     if (__deadline && __now > __deadline) t._recoveredStale = 'Stale working dispatch recovered on reload: lease deadline passed ' + Math.round((__now - __deadline) / 1000) + 's ago (seat ' + t.assignee + ', no terminal delivery).';
-                    else if (!__deadline && __beat && (__now - __beat) > __wd.heartbeatStaleMs) t._recoveredStale = 'Stale working dispatch recovered on reload: heartbeat stale for ' + Math.round((__now - __beat) / 1000) + 's (seat ' + t.assignee + ', no terminal delivery).';
+                    else if (!__deadline && __beat && (__now - __beat) > Math.max(__wd.heartbeatStaleMs, __wd.timeoutMs)) t._recoveredStale = 'Stale working dispatch recovered on reload: heartbeat stale for ' + Math.round((__now - __beat) / 1000) + 's (seat ' + t.assignee + ', no terminal delivery).';
                     else if (!t.lease && !__beat && (__now - __started) > __wd.timeoutMs) t._recoveredStale = 'Stale working dispatch recovered on reload: working with no lease/heartbeat for ' + Math.round((__now - __started) / 1000) + 's (seat ' + t.assignee + ').';
                 });
                 appState.tasks = saved.tasks;
