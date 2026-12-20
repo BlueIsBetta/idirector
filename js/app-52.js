@@ -1,11 +1,12 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-21).
+/* Execution Workspace client (msg063 honest wiring, test-mode-23).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
    Honest states only: Supabase copy is conditional on /health supabaseConfigured.
    Preview = srcdoc built from stored bytes fetched via authed /files and sha256-
-   verified per file against the manifest before rendering (no cookie dependence;
-   sandboxed opaque origin, records authorized by short-lived preview token).
+   verified per file against the manifest before rendering. Sandboxed opaque
+   origin, MessageChannel storage bridge: parent holds the JWT, no credential
+   enters the preview, saves are acked Saving/Saved/Error before seal.
    ZIP download is sha256-verified against the sealed zipSha256 before saving.
    Release state persists in localStorage across reloads. Token is only ever sent
    to the allowlisted workspace endpoint, never to a typed-in arbitrary host. */
@@ -44,22 +45,30 @@
     opts = opts || {};
     var c = cfg();
     if (!endpointOk(c.endpoint)) return Promise.reject(new Error('endpoint host is not allowlisted; token not sent. Use the free workspace endpoint.'));
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
     return fetch(c.endpoint.replace(/\/$/, '') + path, {
       method: opts.method || 'GET',
       headers: opts.noAuth ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + (c.token || '') },
-      body: opts.body ? JSON.stringify(opts.body) : undefined
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
+      if (timer) clearTimeout(timer);
       return r.json().catch(function () { return {}; }).then(function (d) {
-        if (!r.ok) throw new Error(d.detail || d.error || ('HTTP ' + r.status));
+        if (!r.ok) { var e = new Error(d.detail || d.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
         return d;
       });
+    }).catch(function (e) {
+      if (timer) clearTimeout(timer);
+      if (e && e.name === 'AbortError') { var te = new Error('workspace service timed out'); te.status = 0; throw te; }
+      throw e;
     });
   }
   function render(host, statusHtml) {
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-      '<h3 class="text-sm font-semibold text-white">Execution Workspace</h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-23</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -122,6 +131,7 @@
         .catch(function (e) { status('Workspace service not reachable: ' + e.message, false); });
     };
     host.querySelector('#ws-create').onclick = function () {
+      if (bridgeDirty()) return status('Build blocked: preview has unsaved/Error saves. Wait for Saved or restart preview to discard to the last saved snapshot.', false);
       var order = host.querySelector('#ws-order').value.trim();
       if (!order) return status('Describe the app first.', false);
       status('Building in workspace…', true);
@@ -134,11 +144,98 @@
           d.manifest.map(function (f) { return esc(f.path) + ' · ' + f.bytes + ' B · sha256 ' + esc(f.sha256.slice(0, 12)) + '…'; }).join('<br>');
       }).catch(function (e) { status('Build stopped honestly: ' + e.message, false); });
     };
+    // ---- MessageChannel storage bridge (phase 1, msg067) ----
+    // Parent holds the JWT. Preview iframe: sandbox allow-scripts/forms/modals,
+    // srcdoc with bridge shim FIRST. Shim = sync localStorage over bootstrap
+    // snapshot + async acked RPC queue (Saving/Saved/Error). No credential in
+    // preview, no fire-and-forget: seal/approve block until ready + Saved.
+    var bridge = { pending: 0, shimPending: 0, error: null, port: null, nonce: null,
+      workspace: null, seen: Object.create(null), rate: [], ready: false, generation: 0,
+      helloTimer: null, restartArmed: false };
+    function bridgePending() { return Math.max(bridge.pending, bridge.shimPending); }
+    function bridgeDirty() { return !!(bridge.error || bridgePending() > 0); }
+    function bridgeGate(action) {
+      if (bridge.workspace !== state.workspace || !bridge.ready)
+        return action + ' blocked: start the preview and wait for the storage bridge to connect (Saved) first.';
+      if (bridge.error) return action + ' blocked: preview save Error (' + bridge.error + '). Restart preview to return to the last saved snapshot.';
+      if (bridgePending() > 0) return action + ' blocked: preview Saving… wait for Saved, then ' + action.toLowerCase() + '.';
+      return null;
+    }
+    function bridgeButtons() {
+      var seal = host.querySelector('#ws-seal'), approve = host.querySelector('#ws-approve');
+      var gate = bridgeGate('Seal');
+      if (seal) { seal.disabled = !!gate; seal.title = gate || 'Seal the exact previewed release'; }
+      if (approve) { var ag = bridgeGate('Approve'); approve.disabled = !!ag || !state.sealed; approve.title = ag || 'Approve the exact sealed digest'; }
+    }
+    function bridgeStatus() {
+      bridgeButtons();
+      if (bridge.error) status('Preview save Error: ' + bridge.error + ' — seal/approve blocked. Restart preview to return to the last saved snapshot.', false);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-23.', true);
+      else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
+      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-23.', true);
+    }
+    function bridgeShimSource(nonce, snapshot, expectedKey) {
+      var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey }).replace(/</g, '\\u003c');
+      return '(function(){var BOOT=' + boot + ';var kv=Object.create(null);' +
+      'if(BOOT.kv&&Object.prototype.hasOwnProperty.call(BOOT.kv,BOOT.expectedKey))kv[BOOT.expectedKey]=String(BOOT.kv[BOOT.expectedKey]);' +
+      'var port=null,seq=0,queue=[],inflight=null,blocked=false,lastError=null,lastWait=null,connected=false;' +
+      'function pendingCount(){return queue.length+(inflight?1:0);}' +
+      'function report(){if(port)port.postMessage({type:"idirector-bridge-status",version:1,nonce:BOOT.nonce,pending:pendingCount(),error:lastError});}' +
+      'function flush(){if(!port||inflight||blocked||!queue.length){report();return;}inflight=queue.shift();inflight.tries=(inflight.tries||0)+1;' +
+      'port.postMessage({type:"idirector-bridge-rpc",version:1,nonce:BOOT.nonce,id:inflight.id,op:inflight.op,key:inflight.key,value:inflight.value,idempotencyKey:inflight.idempotencyKey});report();}' +
+      'function enqueue(op,key,value){if(pendingCount()>=64)throw new Error("storage queue full");seq++;' +
+      'var entry={id:"rpc-"+seq,op:op,key:key,value:value,idempotencyKey:BOOT.nonce+"-"+seq,tries:0};' +
+      'entry.promise=new Promise(function(res,rej){entry.resolve=res;entry.reject=rej;});entry.promise.catch(function(){});' +
+      'queue.push(entry);lastWait=entry.promise;flush();return entry;}' +
+      'function byteLen(s){return new TextEncoder().encode(s).length;}' +
+      'function checkKey(k){if(k!==BOOT.expectedKey)throw new Error("storage key not allowed in preview");}' +
+      'var storage={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(kv,k)?kv[k]:null;},' +
+      'setItem:function(k,v){k=String(k);v=String(v);checkKey(k);if(byteLen(v)>49152)throw new Error("storage value too large");' +
+      'if(kv[k]===v&&!blocked){lastWait=Promise.resolve();return;}if(pendingCount()>=64)throw new Error("storage queue full");kv[k]=v;enqueue("set",k,v);},' +
+      'removeItem:function(k){k=String(k);checkKey(k);if(!Object.prototype.hasOwnProperty.call(kv,k)){lastWait=Promise.resolve();return;}' +
+      'if(pendingCount()>=64)throw new Error("storage queue full");delete kv[k];enqueue("remove",k,null);},' +
+      'clear:function(){if(!Object.keys(kv).length){lastWait=Promise.resolve();return;}' +
+      'if(pendingCount()>=64)throw new Error("storage queue full");kv=Object.create(null);enqueue("clear",null,null);},' +
+      'key:function(i){return Object.keys(kv)[i]||null;}};' +
+      'Object.defineProperty(storage,"length",{get:function(){return Object.keys(kv).length;}});' +
+      'var sessionKv=Object.create(null);var session={getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(sessionKv,k)?sessionKv[k]:null;},' +
+      'setItem:function(k,v){sessionKv[String(k)]=String(v);},removeItem:function(k){delete sessionKv[String(k)];},' +
+      'clear:function(){sessionKv=Object.create(null);},key:function(i){return Object.keys(sessionKv)[i]||null;}};' +
+      'Object.defineProperty(session,"length",{get:function(){return Object.keys(sessionKv).length;}});' +
+      'try{Object.defineProperty(window,"localStorage",{value:storage,configurable:true});' +
+      'Object.defineProperty(window,"sessionStorage",{value:session,configurable:true});' +
+      'if(window.localStorage!==storage)throw new Error("storage shim install failed");' +
+      'Object.defineProperty(window,"__bridgePreview",{value:true,enumerable:false});' +
+      'Object.defineProperty(window,"__storageWait",{value:function(){return lastWait||Promise.resolve();},enumerable:false});' +
+      '}catch(e){lastError=String(e&&e.message||"storage shim install failed");}' +
+      'window.addEventListener("message",function(ev){if(ev.source!==window.parent||connected)return;var d=ev.data;' +
+      'if(!d||d.type!=="idirector-bridge-connect"||d.version!==1||d.nonce!==BOOT.nonce||!ev.ports||!ev.ports[0])return;' +
+      'connected=true;port=ev.ports[0];port.onmessage=function(m){var a=m.data;if(!a||a.version!==1||a.nonce!==BOOT.nonce)return;' +
+      'if(a.type!=="idirector-bridge-ack"||!inflight||a.id!==inflight.id)return;' +
+      'var entry=inflight;inflight=null;' +
+      'if(a.ok){lastError=null;entry.resolve();flush();}' +
+      'else if(a.retryable&&entry.tries<3){queue.unshift(entry);report();setTimeout(flush,400*entry.tries);}' +
+      'else{lastError=String(a.error||"save failed");blocked=true;queue.unshift(entry);entry.reject(new Error(lastError));report();}};' +
+      'if(port.start)port.start();port.postMessage({type:"idirector-bridge-ready",version:1,nonce:BOOT.nonce,pending:pendingCount(),error:lastError});flush();});' +
+      'window.parent.postMessage({type:"idirector-bridge-hello",version:1,nonce:BOOT.nonce,pending:pendingCount(),error:lastError},"*");})();';
+    }
     host.querySelector('#ws-preview').onclick = function () {
       if (!state.workspace) return status('Build a workspace first.', false);
-      status('Fetching stored bytes and verifying hashes…', true);
-      api('/api/workspaces/' + state.workspace + '/files').then(function (d) {
-        if (d.manifestDigest !== state.manifestDigest) throw new Error('manifest digest changed since build; refusing preview');
+      if (bridge.workspace === state.workspace && bridgeDirty() && !bridge.restartArmed) {
+        bridge.restartArmed = true;
+        return status('Preview has unsaved/Error saves. Click Start preview again to discard to the last saved snapshot and restart.', false);
+      }
+      bridge.restartArmed = false;
+      if (!cfg().token) return status('Sign in first — the parent panel holds your session and bridges preview saves. No token goes into the preview.', false);
+      status('Fetching stored bytes, verifying hashes, loading bridge snapshot…', true);
+      var wsId = state.workspace;
+      Promise.all([
+        api('/api/workspaces/' + wsId + '/files'),
+        api('/api/workspaces/' + wsId + '/bootstrap')
+      ]).then(function (pair) {
+        var d = pair[0], boot = pair[1];
+        if (d.manifestDigest !== state.manifestDigest || boot.manifestDigest !== state.manifestDigest)
+          throw new Error('manifest digest changed since build; refusing preview');
         var byPath = {}; d.files.forEach(function (f) { byPath[f.path] = f.content; });
         var checks = d.manifest.map(function (e) {
           if (!(e.path in byPath)) throw new Error('missing stored file ' + e.path);
@@ -146,56 +243,153 @@
             if (h !== e.sha256) throw new Error('hash mismatch on ' + e.path + '; refusing preview');
           });
         });
-        return Promise.all(checks).then(function () { return { d: d, byPath: byPath }; });
+        return Promise.all(checks).then(function () { return { d: d, byPath: byPath, boot: boot }; });
       }).then(function (r) {
         var html = r.byPath['index.html'], css = r.byPath['styles.css'] || '', js = r.byPath['app.js'] || '';
         if (!html) throw new Error('stored index.html missing');
-        // Transport shim only: inline the exact verified css/js bytes and inject
-        // the API origin + short-lived preview token. Stored bytes/digest unchanged.
-        var apiBase = cfg().endpoint.replace(/\/$/, '') + '/api/workspaces/' + state.workspace;
-        // Preview-only injection (never in stored/ZIP bytes): records API base +
-        // short-lived preview grant only; owner credential is never injected, no grant = no preview.
-        var before = js;
-        js = js.replace("const API='';", function () { return 'const API=' + JSON.stringify(apiBase) + ';'; })
-               .replace("const PT='';", function () { return 'const PT=' + JSON.stringify(r.d.previewToken || '') + ';'; })
-               .replace("const AUTH='';", function () { return 'const AUTH=' + JSON.stringify('') + ';'; });
-        if (!r.d.previewToken) throw new Error('no preview grant minted; refusing preview (owner credential is never injected)');
-        if (js === before || js.indexOf("const API='';") >= 0 || js.indexOf("const PT='';") >= 0) throw new Error('preview records injection failed; refusing preview that would fall back to device storage');
-        var doc = html.replace('<head>', function () { return '<head><meta http-equiv="Content-Security-Policy" content="connect-src ' + cfg().endpoint.replace(/\/$/, '') + '">'; })
+        var genMatch = js.match(/idirector-client-gen:(\d+)/);
+        var clientGen = genMatch ? Number(genMatch[1]) : 0;
+        if (clientGen < 23) throw new Error('stored app was built by an older client generation (' + clientGen + '); build the app again in the workspace, then Start preview.');
+        var nonceBytes = new Uint8Array(16); crypto.getRandomValues(nonceBytes);
+        var nonce = Array.prototype.map.call(nonceBytes, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
+        var expectedKey = 'app-records:' + (state.title || '');
+        var shim = bridgeShimSource(nonce, r.boot.kv || {}, expectedKey);
+        // Shim FIRST script in the document; stored css/js verbatim after it.
+        var csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'";
+        var doc = html.replace('<head>', function () { return '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '"><script>' + shim.replace(/<\/script/gi, '<\\/script') + '<\/script>'; })
           .replace('<link rel="stylesheet" href="styles.css">', function () { return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>'; })
           .replace('<script src="app.js"></script>', function () { return '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\/script>'; });
+        var shimAt = doc.indexOf('idirector-bridge-hello'), genAt = doc.indexOf('idirector-client-gen:');
+        if (shimAt < 0 || genAt < 0 || shimAt > genAt) throw new Error('bridge shim is not the first script; refusing preview');
+        if (doc.indexOf('<link rel="stylesheet" href="styles.css">') >= 0 || doc.indexOf('<script src="app.js"></' + 'script>') >= 0)
+          throw new Error('stored css/js inlining failed; refusing preview');
+        if (cfg().token && doc.indexOf(cfg().token) >= 0) throw new Error('owner credential would leak into preview; refusing preview');
+        if (bridge.port) { try { bridge.port.close(); } catch (e) {} }
+        if (bridge.helloTimer) clearTimeout(bridge.helloTimer);
+        var generation = bridge.generation + 1;
+        bridge = { pending: 0, shimPending: 0, error: null, port: null, nonce: nonce, workspace: wsId,
+          seen: Object.create(null), rate: [], ready: false, generation: generation, helloTimer: null, restartArmed: false };
         host.querySelector('#ws-frame').innerHTML =
           '<div class="flex gap-2 mt-3"><button data-w="390" class="ws-w bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">390px</button>' +
           '<button data-w="320" class="ws-w bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">320px</button></div>' +
           '<iframe title="Workspace preview" sandbox="allow-scripts allow-forms allow-modals" style="width:390px;max-width:100%;height:640px;border:1px solid #334155;border-radius:24px;margin-top:8px;background:#fff"></iframe>';
-        host.querySelector('iframe').srcdoc = doc;
-        host.querySelectorAll('.ws-w').forEach(function (b) {
-          b.onclick = function () { host.querySelector('iframe').style.width = b.dataset.w + 'px'; };
+        var frame = host.querySelector('iframe');
+        var helloDone = false;
+        function onHello(ev) {
+          if (helloDone || bridge.generation !== generation) return;
+          if (ev.source !== frame.contentWindow || ev.origin !== 'null') return;
+          var m = ev.data;
+          if (!m || m.type !== 'idirector-bridge-hello' || m.version !== 1 || m.nonce !== nonce) return;
+          helloDone = true;
+          window.removeEventListener('message', onHello);
+          if (bridge.helloTimer) { clearTimeout(bridge.helloTimer); bridge.helloTimer = null; }
+          if (m.error) { bridge.error = String(m.error).slice(0, 200); bridgeStatus(); return; }
+          var channel = new MessageChannel();
+          bridge.port = channel.port1;
+          channel.port1.onmessage = function (ev2) {
+            if (bridge.generation !== generation || bridge.workspace !== wsId) return;
+            var msg = ev2.data;
+            if (!msg || msg.version !== 1 || msg.nonce !== nonce) return;
+            if (msg.type === 'idirector-bridge-ready' || msg.type === 'idirector-bridge-status') {
+              if (msg.type === 'idirector-bridge-ready') bridge.ready = true;
+              bridge.shimPending = Math.max(0, Math.min(1000, Number(msg.pending) || 0));
+              if (msg.error) bridge.error = String(msg.error).slice(0, 200);
+              else if (bridge.shimPending === 0 && bridge.pending === 0) bridge.error = null;
+              bridgeStatus(); return;
+            }
+            if (msg.type !== 'idirector-bridge-rpc') return;
+            var ack = function (ok, error, retryable) {
+              try { channel.port1.postMessage({ type: 'idirector-bridge-ack', version: 1, nonce: nonce, id: msg.id, ok: ok, error: error || null, retryable: !!retryable }); } catch (e) {}
+            };
+            // Schema / size / rate / idempotency validation (hostile iframe safe:
+            // workspace is bound by this closure, never taken from the message).
+            var now = Date.now();
+            bridge.rate = bridge.rate.filter(function (x) { return now - x < 60000; });
+            var payload = JSON.stringify({ op: msg.op, key: msg.key || null, value: msg.value == null ? null : msg.value });
+            var size = 0; try { size = new TextEncoder().encode(JSON.stringify(msg)).length; } catch (e) { size = 999999; }
+            var valueBytes = typeof msg.value === 'string' ? new TextEncoder().encode(msg.value).length : 0;
+            if (size > 65536 || ['set', 'remove', 'clear'].indexOf(msg.op) < 0 ||
+                typeof msg.id !== 'string' || !msg.id || msg.id.length > 64 ||
+                typeof msg.idempotencyKey !== 'string' || !/^[A-Za-z0-9._-]{8,128}$/.test(msg.idempotencyKey) ||
+                (msg.op !== 'clear' && msg.key !== expectedKey) ||
+                (msg.op === 'set' && (typeof msg.value !== 'string' || valueBytes > 49152))) {
+              bridge.error = 'bridge message refused (schema/size)'; ack(false, bridge.error, false); bridgeStatus(); return;
+            }
+            var prior = bridge.seen[msg.idempotencyKey];
+            if (prior) {
+              if (prior.payload !== payload) { bridge.error = 'idempotency key reused for a different save'; ack(false, bridge.error, false); bridgeStatus(); return; }
+              prior.promise.then(function () { ack(true, null, false); },
+                function (e) { ack(false, e.message, e.retryable); });
+              return;
+            }
+            if (bridge.rate.length >= 240) { bridge.error = 'bridge rate limit'; ack(false, bridge.error, true); bridgeStatus(); return; }
+            bridge.rate.push(now);
+            bridge.pending++; bridgeStatus();
+            var promise = api('/api/workspaces/' + wsId + '/bridge', { method: 'POST', body: { op: msg.op, key: msg.key, value: msg.value, idempotencyKey: msg.idempotencyKey } })
+              .then(function () {
+                if (bridge.generation !== generation) return;
+                bridge.pending--; if (bridge.shimPending <= 1) bridge.error = null;
+                ack(true, null, false); bridgeStatus();
+              })
+              .catch(function (e) {
+                var retryable = !e.status || e.status === 408 || e.status === 429 || e.status >= 500;
+                var err = new Error(e.message); err.retryable = retryable;
+                if (bridge.generation === generation) {
+                  bridge.pending--; bridge.error = e.message;
+                  ack(false, e.message, retryable); bridgeStatus();
+                }
+                throw err;
+              });
+            promise.catch(function () {});
+            bridge.seen[msg.idempotencyKey] = { payload: payload, promise: promise };
+          };
+          if (channel.port1.start) channel.port1.start();
+          // Opaque-origin sandbox: targetOrigin must be '*'; hello source/origin/
+          // nonce were verified above, and the transferred port is the capability.
+          frame.contentWindow.postMessage({ type: 'idirector-bridge-connect', version: 1, nonce: nonce }, '*', [channel.port2]);
+        }
+        window.addEventListener('message', onHello);
+        bridge.helloTimer = setTimeout(function () {
+          window.removeEventListener('message', onHello);
+          if (bridge.generation === generation && !bridge.ready) {
+            bridge.error = 'storage bridge did not connect'; bridgeStatus();
+          }
+        }, 5000);
+        frame.srcdoc = doc;
+l('.ws-w').forEach(function (b) {
+          b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running the hash-verified stored files (inlined for the sandbox; ZIP keeps the original files). Test it at 390px and 320px.', true);
+        status('Preview running hash-verified stored files, panel test-mode-23, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
     host.querySelector('#ws-seal').onclick = function () {
       if (!state.workspace) return status('Build a workspace first.', false);
+      var gate = bridgeGate('Seal'); if (gate) return status(gate, false);
       api('/api/workspaces/' + state.workspace + '/seal', { method: 'POST', body: {} }).then(function (d) {
-        state.manifestDigest = d.manifestDigest; state.zipSha256 = d.zipSha256; state.sealed = true; persist();
+        state.manifestDigest = d.manifestDigest; state.zipSha256 = d.zipSha256; state.sealed = true; persist(); bridgeButtons();
         status('Sealed. Manifest ' + d.manifestDigest.slice(0, 16) + '… ZIP sha256 ' + String(d.zipSha256 || '').slice(0, 16) + '… MANIFEST.json inside ZIP carries this same manifest digest. Approve this exact digest to unlock download.', true);
       }).catch(function (e) { status('Seal failed: ' + e.message, false); });
     };
     host.querySelector('#ws-approve').onclick = function () {
       if (!state.workspace || !state.sealed) return status('Seal a release first.', false);
+      var gate = bridgeGate('Approve'); if (gate) return status(gate, false);
       api('/api/workspaces/' + state.workspace + '/approve', { method: 'POST', body: { manifestDigest: state.manifestDigest, zipSha256: state.zipSha256 } })
         .then(function () { state.approved = true; persist(); status('Approved exact digest. Download returns the sealed bytes, never a rebuild.', true); })
         .catch(function (e) { status('Approve failed: ' + e.message, false); });
     };
     host.querySelector('#ws-reject').onclick = function () {
       if (!state.workspace) return status('Build a workspace first.', false);
+      if (bridge.workspace === state.workspace && bridgeDirty())
+        return status('Reject blocked: preview has unsaved/Error saves. Wait for Saved or restart preview first.', false);
       api('/api/workspaces/' + state.workspace + '/reject', { method: 'POST', body: { manifestDigest: state.manifestDigest, reason: 'Director rejected in Testing Room' } })
         .then(function () { state.approved = false; persist(); status('Rejected. Preview, records and download are locked for this release.', false); })
         .catch(function (e) { status('Reject failed: ' + e.message, false); });
     };
     host.querySelector('#ws-deliver').onclick = function () {
       if (!state.workspace) return status('Build a workspace first.', false);
+      if (bridge.workspace === state.workspace && bridgeDirty())
+        return status('Download blocked: preview has unsaved/Error saves. Wait for Saved first.', false);
       if (!state.approved || !state.zipSha256) return status('Seal and approve the exact digest first; download is hash-bound.', false);
       var c2 = cfg();
       if (!endpointOk(c2.endpoint)) return status('Endpoint host is not allowlisted; token not sent.', false);
@@ -218,6 +412,7 @@
         });
       }).catch(function (e) { status('Download stopped: ' + e.message, false); });
     };
+    bridgeButtons();
   }
   function mount() {
     var section = document.getElementById('tab-testing-room');
