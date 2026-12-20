@@ -670,7 +670,7 @@ textarea.fx-input{min-height:84px;resize:vertical}
 // ---------- archetype generators: distinct bytes per kind, Felix v2 styles ----------
 // Each kind has its own HTML body + client logic. No shared one-shell preview:
 // preview serves these stored files byte-for-byte (see /preview route).
-const CLIENT_COMMON = `/*idirector-client-gen:25*/
+const CLIENT_COMMON = `/*idirector-client-gen:26*/
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LSKEY='app-records:'+document.title;
 // Storage: localStorage only (device storage standalone; bridged storage in preview).
@@ -699,6 +699,7 @@ const confirmAction=(message,label)=>new Promise(resolve=>{const prev=document.q
  bd.addEventListener('click',e=>{if(e.target===bd)done(false);const b=e.target.closest('[data-cf]');if(b)done(b.dataset.cf==='ok');});
  document.body.appendChild(bd);const c=bd.querySelector('[data-cf=cancel]');if(c)c.focus();});
 async function deleteRecord(id){if(!await confirmAction('Delete this record? This cannot be undone.','Delete'))throw new Error('Delete cancelled.');
+  {const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleting… Saving…';}
   if(!localSave(localAll().filter(r=>r._id!==id)))throw new Error('Delete failed: storage unavailable.');
   try{await storageAck();}catch(e){throw new Error('Delete failed: '+(e&&e.message||'not saved'));}
   return{ok:true};}
@@ -717,7 +718,7 @@ const typing=e=>!!(e.target&&(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.
 const rowBtns=(r,cancel,noEdit)=>'<span class="fx-rowbtns">'+(noEdit?'':'<button type="button" class="fx-mini" data-act="edit" data-id="'+esc(r._id||'')+'">Edit</button>')
  +(cancel?'<button type="button" class="fx-mini" data-act="cancel" data-id="'+esc(r._id||'')+'">Cancel</button>':'')
  +'<button type="button" class="fx-mini fx-mini--danger" data-act="del" data-id="'+esc(r._id||'')+'">Delete</button></span>';
-function fillForm(form,data){for(const el of form.elements){if(el.name&&data[el.name]!==undefined)el.value=data[el.name];}
+function fillForm(form,data){const _m=document.querySelector('#msg,#status');if(_m)_m.textContent='';for(const el of form.elements){if(el.name&&data[el.name]!==undefined)el.value=data[el.name];}
  form.dataset.editing=data._id||'';form.scrollIntoView({behavior:'smooth',block:'start'});
  const b=form.querySelector('[type=submit]');if(b)b.textContent='Save changes';}
 function resetForm(form,label){form.reset();delete form.dataset.editing;
@@ -790,7 +791,7 @@ const GEN = {
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
-    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    $('#q').addEventListener('input',render);
    $('#csv').onclick=()=>{const head='vehicle,date,type,odometer,gallons,cost,notes';
     const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v)||v.charCodeAt(0)===9||v.charCodeAt(0)===13)v="'"+v;return '"'+v.replace(/"/g,'""')+'"';};const lines=all.map(e=>[e.vehicle,e.date,e.type,e.odometer,e.gallons,e.cost,e.notes||''].map(cell).join(','));
@@ -841,7 +842,7 @@ const GEN = {
     }catch(e){$('#scores').textContent=e.message;}}
    function reset(){score=0;lives=3;level=1;items=[];state='ready';saved=false;hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
-    if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();}
+    if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();$('#status').textContent='Score deleted. Saved.';}
     if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
    $('#start').onclick=()=>{if(state==='over')reset();state='playing';$('#status').textContent='Playing — catch the gold lanterns, dodge the purple storm orbs.';last=performance.now();requestAnimationFrame(step);};
    $('#pause').onclick=()=>{if(state==='playing'){state='paused';$('#status').textContent='Paused — press Start to resume.';}};
@@ -891,7 +892,7 @@ const GEN = {
    function reset(){snake=[{x:12,y:12},{x:11,y:12},{x:10,y:12}];dir={x:1,y:0};next=dir;score=0;
     state='ready';saved=false;queue=[];clearInterval(timer);place();hud();draw();$('#status').textContent='Fresh game ready. Press Start.';}
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
-    if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();}
+    if(btn.dataset.act==='del'){try{await deleteRecord(btn.dataset.id);}catch(err){$('#status').textContent=err.message;return;}await loadScores();$('#status').textContent='Score deleted. Saved.';}
     if(btn.dataset.act==='edit'){$('#player').focus();$('#status').textContent='Edit the player name, then Restart to play under it.';}});
    $('#speed').addEventListener('change',()=>{if(state==='playing'){clearInterval(timer);timer=setInterval(tick,Number($('#speed').value));}});
    $('#start').onclick=()=>{if(state==='over')reset();if(state==='playing')return;state='playing';
@@ -937,7 +938,7 @@ const GEN = {
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
     if(btn.dataset.act==='cancel'){let r;try{r=await updateRecord(rec._id,Object.assign({},rec,{status:'cancelled'}));}catch(err){$('#msg').textContent=err.message;return;}
      all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device.':'Cancelled — stock freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
-    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    document.querySelector('[name=date]').value=localDay(new Date(Date.now()+864e5));load();`,
  }),
  'haircut-booking': intent => ({
@@ -969,7 +970,7 @@ const GEN = {
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
     if(btn.dataset.act==='cancel'){let r;try{r=await updateRecord(rec._id,Object.assign({},rec,{status:'cancelled'}));}catch(err){$('#msg').textContent=err.message;return;}
      all=all.map(x=>x._id===rec._id?r.record:x);render();await load();$('#msg').textContent=window.__localSave?'Cancelled on this device.':'Cancelled — slot freed.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}
-    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    document.querySelector('[name=date]').value=localDay(new Date(Date.now()+864e5));load();`,
  }),
  'bakery-inventory': intent => ({
@@ -995,7 +996,7 @@ const GEN = {
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
-    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    load();`,
  }),
  'recipe-box': intent => ({
@@ -1030,7 +1031,7 @@ const GEN = {
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
-    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    $('#q').addEventListener('input',render);load();`,
  }),
  'habit-tracker': intent => ({
@@ -1077,7 +1078,7 @@ const GEN = {
    document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
     const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
     if(btn.dataset.act==='edit')fillForm($('#f'),rec);
-    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+    if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
    document.querySelector('[name=date]').value=localDay();load();`,
  }),
  'generic-crud': intent => {
@@ -1104,7 +1105,7 @@ const GEN = {
     document.addEventListener('click',async e=>{const btn=e.target.closest('[data-act]');if(!btn)return;
      const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
      if(btn.dataset.act==='edit')fillForm($('#f'),rec);
-     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();}});
+     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
     $('#q').addEventListener('input',render);load();`,
   };
  },
@@ -1352,7 +1353,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-25',clientGen:25,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-26',clientGen:26,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,

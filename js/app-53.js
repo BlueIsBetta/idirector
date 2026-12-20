@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-25).
+/* iDIRECTOR account isolation (msg071, test-mode-26).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -117,9 +117,98 @@
   }
   // In-page two-step confirm: native dialog is dismissed in some
   // browsers/sandboxes, which left the prompt stuck with no import.
+  // test26 quota fix: byte preflight, identical-first + ascending-size
+  // order, per-key isolation, ephemeral prune, and IndexedDB staging
+  // move (stage+verify -> remove legacy -> write dest -> verify) so a
+  // near-full localStorage never needs copy-then-delete headroom.
+  var EPHEMERAL = ['idirector-heartbeats-v1', 'idirector-presence-v1'];
+  function bytesOf(k, v) { return ((k ? k.length : 0) + (v ? String(v).length : 0)) * 2; }
+  function claimInventory(sub) {
+    var rows = legacyKeys().map(function (b) {
+      var v = raw.get(b) || '', dest = raw.get(b + ':' + sub);
+      return { key: b, bytes: bytesOf(b, v), kind: dest !== null && dest === v ? 'identical'
+        : (dest === null || isEmptyShell(dest)) ? 'import' : 'conflict' };
+    });
+    rows.sort(function (a, b2) {
+      var rank = { identical: 0, import: 1, conflict: 2 };
+      return rank[a.kind] - rank[b2.kind] || a.bytes - b2.bytes;
+    });
+    var total = 0; for (var i = 0; i < localStorage.length; i++) { var kk = localStorage.key(i); if (kk) total += bytesOf(kk, raw.get(kk)); }
+    return { rows: rows, totalBytes: total,
+      legacyBytes: rows.reduce(function (n, r) { return n + r.bytes; }, 0) };
+  }
+  function idbStage(op, key, value) {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+      var req = indexedDB.open('idirector-claim-stage', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('stage'); };
+      req.onerror = function () { reject(req.error || new Error('IndexedDB open failed')); };
+      req.onsuccess = function () {
+        var db = req.result;
+        var tx = db.transaction('stage', op === 'get' ? 'readonly' : 'readwrite');
+        var store = tx.objectStore('stage'); var r;
+        if (op === 'put') r = store.put(value, key);
+        else if (op === 'get') r = store.get(key);
+        else r = store.delete(key);
+        r.onsuccess = function () { db.close(); resolve(r.result); };
+        r.onerror = function () { db.close(); reject(r.error || new Error('IndexedDB ' + op + ' failed')); };
+      };
+    });
+  }
+  // Move legacy value to destKey without copy-peak: stage in IDB,
+  // verify staged copy, remove legacy (frees quota), write dest,
+  // verify; on any failure restore legacy from staging. Never
+  // overwrites a non-empty dest (caller picks quarantine key then).
+  function stagedMove(b, destKey, sub) {
+    var v = raw.get(b); if (v === null) return Promise.resolve('gone');
+    var sk = sub + ':' + b;
+    return idbStage('put', sk, v).then(function () { return idbStage('get', sk); })
+      .then(function (staged) {
+        if (staged !== v) throw new Error('staging verify failed for ' + b);
+        var cur = session(); if (!cur || cur.sub !== sub) return idbStage('del', sk).then(function () { throw new Error('account changed; staging cleared, legacy untouched'); });
+        raw.remove(b);
+        try { raw.set(destKey, v); } catch (e) {
+          try { raw.set(b, v); } catch (e2) { throw new Error('quota: ' + b + ' kept in staging — Retry claim resumes it'); }
+          return idbStage('del', sk).then(function () { throw e; }, function () { throw e; });
+        }
+        if (raw.get(destKey) !== v) { try { raw.remove(destKey); raw.set(b, v); } catch (e) {} throw new Error('verify failed for ' + b); }
+        return idbStage('del', sk).then(function () { return 'moved'; }, function () { return 'moved'; });
+      });
+  }
+  function resumeStaged(sub) {
+    if (!window.indexedDB) return Promise.resolve(0);
+    return new Promise(function (resolve) {
+      var req = indexedDB.open('idirector-claim-stage', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('stage'); };
+      req.onerror = function () { resolve(0); };
+      req.onsuccess = function () {
+        var db = req.result; var r = db.transaction('stage', 'readonly').objectStore('stage').getAllKeys();
+        r.onerror = function () { db.close(); resolve(0); };
+        r.onsuccess = function () {
+          var keys = (r.result || []).filter(function (k) { return String(k).indexOf(sub + ':') === 0; });
+          db.close();
+          var n = 0, ch = Promise.resolve();
+          keys.forEach(function (sk) {
+            var b = String(sk).slice(sub.length + 1);
+            ch = ch.then(function () {
+              if (raw.get(b) !== null) return idbStage('del', sk); // legacy intact; staged is duplicate
+              return idbStage('get', sk).then(function (v) {
+                if (v == null) return;
+                var destKey = b + ':' + sub;
+                if (raw.get(destKey) !== null && !isEmptyShell(raw.get(destKey))) return; // keep staged, conflict
+                raw.set(destKey, v);
+                if (raw.get(destKey) === v) { n++; return idbStage('del', sk); }
+              });
+            }).catch(function () {});
+          });
+          ch.then(function () { resolve(n); });
+        };
+      };
+    });
+  }
   function claimLegacy() {
     var s = session(); if (!s || !s.sub) return;
-    var keys = legacyKeys(); var plan = claimPlan(s.sub);
+    var inv = claimInventory(s.sub); var plan = claimPlan(s.sub);
     var bar = document.getElementById('idirector-account-bar');
     var slot = document.getElementById('ida-claim-confirm');
     if (!bar) return;
@@ -127,44 +216,74 @@
     slot = document.createElement('span');
     slot.id = 'ida-claim-confirm'; slot.setAttribute('role', 'alertdialog');
     slot.setAttribute('aria-label', 'Confirm claiming earlier workspace');
-    slot.setAttribute('style', 'display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1e293b;border:1px solid #f59e0b;border-radius:10px;padding:8px');
-    slot.innerHTML = '<span>Claim ' + keys.length + ' earlier stored area(s) on this browser (incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + plan.importable.length + ' import, ' + plan.conflict.length + ' conflict-quarantine (not overwritten), ' + plan.identical.length + ' identical. Only if it is yours.</span>' +
+    slot.setAttribute('style', 'display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1e293b;border:1px solid #f59e0b;border-radius:10px;padding:8px;max-width:100%;overflow-wrap:anywhere');
+    var mb = function (n) { return (n / 1048576).toFixed(2) + ' MB'; };
+    var eph = inv.rows.filter(function (r) { return EPHEMERAL.indexOf(r.key) !== -1; });
+    var largest = inv.rows.reduce(function (m, r) { return Math.max(m, r.bytes); }, 0);
+    var fit = window.indexedDB ? 'Fit: largest area ' + mb(largest) + ' moves via staging, so no copy headroom is needed.'
+      : 'Warning: staging (IndexedDB) unavailable in this browser; a near-full store may block large areas and retry will not help until space is freed.';
+    slot.innerHTML = '<span>Claim ' + inv.rows.length + ' earlier stored area(s) (' + mb(inv.legacyBytes) + ' of ' + mb(inv.totalBytes) + ' stored on this browser, incl. any saved keys) into <strong>' + esc(s.email || s.sub) + '</strong>? Plan: ' + plan.importable.length + ' import, ' + plan.conflict.length + ' conflict-quarantine (not overwritten), ' + plan.identical.length + ' identical. ' + (eph.length ? eph.length + ' ephemeral heartbeat/presence area(s) (' + mb(eph.reduce(function(n,r){return n+r.bytes;},0)) + ') will be pruned, not imported (they regenerate). ' : '') + fit + ' Only if it is yours.</span>' +
       '<button id="ida-claim-yes" style="min-height:44px;font-weight:700">Yes, claim it</button>' +
       '<button id="ida-claim-no" style="min-height:44px">Cancel</button>';
     bar.appendChild(slot);
     document.getElementById('ida-claim-no').onclick = function () { slot.remove(); var m=document.getElementById('ida-msg'); if(m)m.textContent='Claim cancelled — nothing moved.'; }; slot.onkeydown=function(e){if(e.key==='Escape')document.getElementById('ida-claim-no').click();};
     document.getElementById('ida-claim-yes').onclick = function () {
       var now = session(); if (!now || now.sub !== s.sub) { slot.innerHTML = '<span role="alert">Claim stopped: the signed-in account changed. Nothing was imported.</span>'; return; }
-      var imported = 0, quarantined = 0, identical = 0, stamp = Date.now();
-      try {
-        legacyKeys().forEach(function (b) {
-          var v = raw.get(b); if (v === null) return;
+      var yes = document.getElementById('ida-claim-yes'); if (yes) { yes.disabled = true; yes.textContent = 'Claiming…'; }
+      var noBtn = document.getElementById('ida-claim-no'); if (noBtn) { noBtn.disabled = true; noBtn.textContent = 'Claiming…'; }
+      var imported = 0, quarantined = 0, identical = 0, pruned = 0, failed = [], stamp = Date.now();
+      var rows = claimInventory(s.sub).rows;
+      var sig = function (rs) { return rs.map(function (r) { return r.key + ':' + r.bytes + ':' + r.kind; }).join('|'); };
+      if (sig(rows) !== sig(inv.rows)) { slot.innerHTML = '<span role="alert">Earlier areas changed since this plan was shown. Nothing moved — review the updated plan.</span>'; setTimeout(claimLegacy, 600); return; }
+      var chain = resumeStaged(s.sub).then(function (n) { imported += n; }, function () {});
+      rows.forEach(function (row) {
+        chain = chain.then(function () {
+          var cur = session(); if (!cur || cur.sub !== s.sub) throw new Error('account changed mid-claim');
+          var b = row.key, v = raw.get(b); if (v === null) return;
           var destKey = b + ':' + s.sub, dest = raw.get(destKey);
           if (dest !== null && dest === v) { identical++; raw.remove(b); return; }
-          if (dest === null || isEmptyShell(dest)) {
-            raw.set(destKey, v);
-            if (raw.get(destKey) !== v) throw new Error('verify failed for ' + b);
-            imported++;
-          } else {
-            var qk = b + ':legacy-quarantine:' + s.sub + ':' + stamp;
-            if (raw.get(qk) !== null) qk += ':' + Math.random().toString(36).slice(2, 8);
-            raw.set(qk, v);
-            if (raw.get(qk) !== v) throw new Error('verify failed for ' + b);
-            quarantined++;
+          if (EPHEMERAL.indexOf(b) !== -1) { pruned++; raw.remove(b); return; }
+          var target = destKey, isQ = false;
+          if (dest !== null && !isEmptyShell(dest)) {
+            target = b + ':legacy-quarantine:' + s.sub + ':' + stamp;
+            if (raw.get(target) !== null) target += ':' + Math.random().toString(36).slice(2, 8);
+            isQ = true;
+          } else if (dest !== null) raw.remove(destKey); // empty shell frees space
+          var done = function () { if (isQ) quarantined++; else imported++; };
+          if (window.indexedDB && v.length > 131072) {
+            return stagedMove(b, target, s.sub).then(done, function (e3) { failed.push(b + ' (' + (e3 && e3.message || e3) + ')'); });
           }
-          raw.remove(b);
-        });
-        var rec = claimRecord();
-        rec.claims = rec.claims || {}; rec.claims[s.sub] = { email: s.email, imported: imported, quarantined: quarantined, identical: identical, at: new Date().toISOString() };
-        rec.sub = s.sub; rec.email = s.email; rec.at = rec.claims[s.sub].at;
-        raw.set(CLAIM_KEY, JSON.stringify(rec));
-      } catch (e) {
-        slot.innerHTML = '<span role="alert">Claim stopped: ' + esc(e.message || e) + ' — imported ' + imported + ', quarantined ' + quarantined + ' so far; remaining earlier areas are untouched and the prompt stays for retry.</span>';
-        return;
-      }
-      slot.innerHTML = '<span role="status">Claimed: ' + imported + ' imported, ' + quarantined + ' quarantined as conflicts (not overwritten), ' + identical + ' identical.</span>' +
-        '<button id="ida-claim-reload" style="min-height:44px;font-weight:700">Reload to use imported workspace</button>';
-      document.getElementById('ida-claim-reload').onclick = function () { location.reload(); };
+          try {
+            raw.set(target, v);
+            if (raw.get(target) !== v) throw new Error('verify failed for ' + b);
+            raw.remove(b); done(); return;
+          } catch (e) {
+            try { raw.remove(target); } catch (e2) {}
+            return stagedMove(b, target, s.sub).then(done, function (e3) {
+              failed.push(b + ' (' + (e3 && e3.message || e3) + ')');
+            });
+          }
+        }).catch(function (e) { failed.push(row.key + ' (' + (e && e.message || e) + ')'); });
+      });
+      chain.then(function () {
+        try {
+          var rec = claimRecord();
+          rec.claims = rec.claims || {}; rec.claims[s.sub] = { email: s.email, imported: imported, quarantined: quarantined, identical: identical, pruned: pruned, failed: failed.length, at: new Date().toISOString() };
+          rec.sub = s.sub; rec.email = s.email; rec.at = rec.claims[s.sub].at;
+          raw.set(CLAIM_KEY, JSON.stringify(rec));
+        } catch (e) { failed.push('claim record could not be saved (' + (e && e.message || e) + '); import outcome above still stands'); }
+        if (failed.length) {
+          slot.innerHTML = '<span role="alert">Claim partly done: ' + imported + ' imported, ' + quarantined + ' quarantined, ' + identical + ' identical, ' + pruned + ' ephemeral pruned. Still blocked: ' + esc(failed.join('; ')) + '. Those earlier areas are untouched (or kept in staging) — retry, or hide with Not mine.</span>' +
+            '<button id="ida-claim-retry" style="min-height:44px;font-weight:700">Retry claim</button>' +
+            '<button id="ida-claim-close" style="min-height:44px">Close</button>';
+          document.getElementById('ida-claim-retry').onclick = claimLegacy;
+          document.getElementById('ida-claim-close').onclick = function () { slot.remove(); };
+        } else {
+          slot.innerHTML = '<span role="status">Claimed: ' + imported + ' imported, ' + quarantined + ' quarantined as conflicts (not overwritten), ' + identical + ' identical, ' + pruned + ' ephemeral pruned.</span>' +
+            '<button id="ida-claim-reload" style="min-height:44px;font-weight:700">Reload to use imported workspace</button>';
+          document.getElementById('ida-claim-reload').onclick = function () { location.reload(); };
+        }
+      });
     };
     var no = document.getElementById('ida-claim-no'); if (no) no.focus();
   }
@@ -200,12 +319,12 @@
     bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
     if (s && s.sub) {
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(s.email || s.sub) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-25 · your workspace only</span>' +
-        (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:36px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:36px">Not mine — hide it</button>' : '') +
+        '<span style="color:#94a3b8">test-mode-26 · your workspace only</span>' +
+        (legacyPresent() && !((claimRecord().declined || {})[s.sub] || claimRecord().declinedBy === s.sub) ? '<button id="ida-claim" style="min-height:44px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:44px">Not mine — hide it</button>' : '') +
         '<button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
-        '<span style="color:#94a3b8">test-mode-25 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-26 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
