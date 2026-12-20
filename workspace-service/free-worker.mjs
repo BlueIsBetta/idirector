@@ -355,6 +355,7 @@ export function operatorSpec(intent){
 // intent neither writes nor benefits.
 export const REPAIR_RUNBOOKS=[
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
+ {id:'live43-board-accounting-kill-backtest',version:1,signature:'live43-contradiction',class:'execution',diagnosis:'Live43: Devon verdict never wrote review, Finn approved before Devon, board not repainted; equity/PnL model contradicted cash/holdings; autoStop re-enabled Start under kill; backtest write-only unacked fingerprint; no structural </html> gate',fix:'One writer per fact painted+persisted; strict first-line verdict bound workspace+digest server-enforced; single avg-cost ledger equity=cash+holdings@mark realised+unrealised; paintAuto single owner Start disabled under kill; backtest canonical fingerprint acked restore; assertGeneratedFiles hard gate generate+seal',strategies:['bridge-ack'],verify:'same order board/report/seal agree, accounting identity to cent, kill Start disabled reload, backtest fingerprint restored identical, truncated index seal 409',continue:'Testing Room seal approve ZIP'},
  {id:'autonomous-paper-refusal',version:1,signature:'CAPABILITY_FAIL:trading-automatic-paper',class:'trading',diagnosis:'Clause gate refused autonomous paper/signals before paper exemption; paper broker read as broker',fix:'Paper context allows automatic/paper signals paper-only; live/guarantee/broker-credential/margin/data still refuse; autonomous paper run ships simulated deterministic fills halted by kill',strategies:[],verify:'autonomous paper builds trading-paper; live variants refuse; second unseen paper-autonomy wording reuses rule zero manual',continue:'preview journal kill backtest seal ZIP'},
  {id:'finn-approved-no-artifact',version:1,signature:'finn-approved-no-artifact',class:'delivery',diagnosis:'Finn prose approved before workspace artifact existed',fix:'Approval held pending until exact manifest binds; build failure denies Finn review',strategies:[],verify:'prose-only never approved; approval manifest equals preview/seal/ZIP',continue:'Devon QA exact manifest'},
  {id:'devon-not-dispatched',version:1,signature:'devon-not-dispatched',class:'qa',diagnosis:'Devon only on build success and verdict unread',fix:'Devon dispatched on exact manifest and on refusal; verdict read and gates seal-ready claim',strategies:[],verify:'Devon task terminal PASS/FAIL on same digest; FAIL blocks ready claim',continue:'seal only presented ready after Devon PASS'},
@@ -1808,17 +1809,17 @@ const GEN = {
     $('#rows').innerHTML=rows.length?rows.map(e=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(e.vehicle)+' · '+esc(e.type)+'</b><small>'+esc(e.date)+' · '+esc(e.odometer)+' mi · '+esc(e.notes||'')+'</small></div><span class="fx-money">$'+Number(e.cost).toFixed(2)+'</span>'+rowBtns(e)+'</div>').join('')
      :'<p class="fx-muted">No entries yet. Add your first fuel or service record above.</p>';}
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -1976,17 +1977,17 @@ const GEN = {
    function render(){const rows=all.filter(r=>searchAll(r,searchVal()));$('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.gear)+'</b><small>'+esc(b.date)+' · qty '+esc(b.quantity)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
      :'<p class="fx-muted">'+(all.length?'No matching bookings.':'No bookings yet.')+'</p>';}
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -2022,17 +2023,17 @@ const GEN = {
    function render(){const rows=all.filter(r=>searchAll(r,searchVal()));$('#rows').innerHTML=rows.length?rows.map(b=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(b.client||'Walk-in')+' - '+esc(b.service)+' with '+esc(b.stylist)+'</b><small>'+esc(b.date)+' '+esc(b.time)+' · '+esc(b.status)+'</small></div>'+rowBtns(b,b.status==='booked')+'</div>').join('')
      :'<p class="fx-muted">'+(all.length?'No matching appointments.':'No appointments yet.')+'</p>';}
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -2067,17 +2068,17 @@ const GEN = {
      +(Number(b.quantity)<=Number(b.reorderAt)?'<span class="fx-badge fx-badge--out">Reorder</span>':'<span class="fx-badge fx-badge--ok">OK</span>')+rowBtns(b)+'</div>').join('')
      :'<p class="fx-muted">'+(all.length?'No matching ingredients.':'No ingredients yet.')+'</p>';}
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -2125,17 +2126,17 @@ const GEN = {
     $('#rows').innerHTML=rows.length?rows.map(r=>'<article class="fx-entry"><div class="fx-grow"><b>'+esc(r.title)+'</b><small>'+esc(r.category)+' · '+esc(r.minutes)+' min</small><p>'+esc(r.ingredients)+'</p><p class="fx-muted">'+esc(r.steps)+'</p></div>'+rowBtns(r)+'</article>').join('')
      :'<p class="fx-muted">No recipes yet. Save your first dish above.</p>';}
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -2183,17 +2184,17 @@ const GEN = {
     $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(r.habit)+'</b><small>'+esc(r.date)+(r.note?' · '+esc(r.note):'')+'</small></div><span class="fx-chip">done</span>'+rowBtns(r)+'</div>').join('')
      :'<p class="fx-muted">'+(all.length?'No matching check-ins.':'No check-ins yet. Mark your first habit done above.')+'</p>';}
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -2216,11 +2217,11 @@ const GEN = {
  'trading-paper': intent => ({
   sub:'Paper trading only by default. Deterministic risk, kill switch, lawful Director-entered data, backtest and journal. No funded live trading. No profit guarantee.',
   body:'<div class="fx-card" role="status"><strong>PAPER MODE — no real money.</strong> Paper fill adapter: <select id="broker" aria-label="Broker adapter"><option value="paper" selected>Paper broker (default) — fills at your entered price</option><option value="live" disabled>Live broker — disabled, not funded</option></select><p>Data you enter or paste as CSV is yours to use lawfully. This app does not scrape data, hold broker keys, place live orders, or guarantee profit. Paper fills use the price you enter; cash and holdings below are a paper ledger, not a brokerage account. Past backtest results do not predict future results.</p><button class="fx-btn" id="kill" type="button" aria-pressed="false">Kill switch: …</button> <span id="killstate">Checking saved risk state…</span></div>'
-   +'<div class="fx-stats fx-stats--trading"><div class="fx-stat"><b id="equity">10000</b><span>Paper equity</span></div><div class="fx-stat"><b id="pnl">0</b><span>Journal P&amp;L</span></div><div class="fx-stat"><b id="riskstate">OK</b><span>Risk state</span></div></div>'
-   +'<div class="fx-card"><h2>Paper account</h2><p>Cash <b id="cash">—</b> · Holdings <span id="holdings">none</span></p><p class="fx-muted">Buys add holdings and reduce paper cash at the entered fill price plus fees. Sells reduce holdings; short selling is blocked in the paper default. Each order carries a unique order id so a retry cannot fill twice.</p></div>'
+   +'<div class="fx-stats fx-stats--trading"><div class="fx-stat"><b id="equity">—</b><span>Paper equity</span></div><div class="fx-stat"><b id="pnl">—</b><span>Journal P&amp;L</span></div><div class="fx-stat"><b id="riskstate">OK</b><span>Risk state</span></div></div>'
+   +'<div class="fx-card"><h2>Paper account</h2><p>Cash <b id="cash">—</b> · Holdings <span id="holdings">none</span></p><p>Realised <b id="realised">—</b> · Unrealised <b id="unrealised">—</b> <span class="fx-muted">(marked at last entered/simulated price, paper only; equity = cash + holdings at mark)</span></p><p class="fx-muted">Buys add holdings and reduce paper cash at the entered fill price plus fees. Sells reduce holdings; short selling is blocked in the paper default. Each order carries a unique order id so a retry cannot fill twice.</p></div>'
    +'<form id="risk" class="fx-card"><h2>Deterministic risk rules</h2><label>Paper capital<input name="capital" type="number" step="any" value="'+(intent.paperDefaults?intent.paperDefaults.capital:10000)+'"></label><label>Max risk per trade %<input name="maxRiskPct" type="number" step="any" value="'+(intent.paperDefaults?intent.paperDefaults.maxRiskPct:1)+'"></label><label>Max daily loss %<input name="maxDailyLossPct" type="number" step="any" value="'+(intent.paperDefaults?intent.paperDefaults.maxDailyLossPct:3)+'"></label><label>Entry price<input name="entry" type="number" step="any"></label><label>Stop price<input name="stop" type="number" step="any"></label><button class="fx-btn" type="submit">Size position</button><p id="sizer" role="status"></p></form>'
-   +'<form id="f" class="fx-card"><h2>Trade journal (paper)</h2><label>Date<input name="date" type="date" required></label><label>Symbol<input name="symbol" required maxlength="12"></label><label>Side<select name="side"><option>buy</option><option>sell</option></select></label><label>Quantity<input name="quantity" type="number" step="any" required></label><label>Entry price<input name="entryPrice" type="number" step="any" required></label><label>Exit price (optional)<input name="exitPrice" type="number" step="any"></label><label>Fees (optional)<input name="fees" type="number" step="any"></label><label>Notes (optional)<input name="notes"></label><button class="fx-btn" type="submit">Add journal entry</button><p id="msg" role="status"></p></form>'
-   +'<div class="fx-card"><h2>Paper signals — autonomous paper run</h2><p>Deterministic simulated prices only. The paper brain reads its own simulated signal, sizes by your risk rules, and journals paper fills. Kill switch halts it. No real money, no broker, no prediction of real markets.</p><button class="fx-btn" id="autorun" type="button">Start autonomous paper run</button> <button class="fx-btn" id="autopause" type="button" disabled>Pause</button><p id="autostate" role="status">Autonomous paper run idle.</p></div>'
+   +'<form id="f" class="fx-card"><h2>Trade journal (paper)</h2><label>Date<input name="date" type="date" required></label><label>Symbol<input name="symbol" required maxlength="12"></label><label>Side<select name="side"><option>buy</option><option>sell</option></select></label><label>Quantity<input name="quantity" type="number" step="any" required></label><label>Entry price<input name="entryPrice" type="number" step="any" required></label><label>Exit price — closes a buy only (optional)<input name="exitPrice" type="number" step="any"></label><label>Fees (optional)<input name="fees" type="number" step="any"></label><label>Notes (optional)<input name="notes"></label><button class="fx-btn" type="submit" disabled aria-disabled="true">Add journal entry</button><p id="msg" role="status"></p></form>'
+   +'<div class="fx-card"><h2>Paper signals — autonomous paper run</h2><p>Deterministic simulated prices only. The paper brain reads its own simulated signal, sizes by your risk rules, and journals paper fills. Kill switch halts it. No real money, no broker, no prediction of real markets.</p><button class="fx-btn" id="autorun" type="button" disabled>Start autonomous paper run</button> <button class="fx-btn" id="autopause" type="button" disabled>Pause</button><p id="autostate" role="status">Autonomous paper run idle.</p></div>'
    +'<div class="fx-card"><h2>Deterministic backtest</h2><p>Paste lawful price history you own or may use: one <code>date,close</code> per line, at most 5000 rows. Rule: buy when 3-day average crosses above 5-day average, sell on cross below. Same input always gives same result; the input fingerprint and result are saved with the app.</p><label>Price CSV<textarea id="csv" rows="8" placeholder="2026-01-01,100"></textarea></label><button class="fx-btn" id="backtest" type="button">Run backtest</button><p id="bt" role="status"></p><svg id="curve" viewBox="0 0 320 120" role="img" aria-label="Backtest equity curve" style="width:100%;height:auto"></svg></div>'
    +'<div class="fx-card"><label>Search journal<input id="q" placeholder="Search symbol or notes"></label><div id="rows">Loading…</div></div>',
   js:`const $=s=>document.querySelector(s);let all=[];
@@ -2244,52 +2245,65 @@ const GEN = {
     if(window.__storageWait)await window.__storageWait();}
    function saveRisk(){saveSettings().catch(e=>{$('#killstate').textContent='Risk settings NOT saved: '+e.message;});}
    for(const k of['capital','maxRiskPct','maxDailyLossPct'])document.querySelector('[name='+k+']').addEventListener('change',()=>{saveRisk();render();});
-   function pnl(r){if(r.exitPrice===''||r.exitPrice===undefined||r.exitPrice===null)return 0;const dir=r.side==='sell'?-1:1;return dir*(Number(r.exitPrice)-Number(r.entryPrice))*Number(r.quantity)-(Number(r.fees)||0);}
-   function account(cap){let cash=cap;const hold={};for(const r of[...all].sort((a,b)=>String(a.date).localeCompare(String(b.date)))){const notional=Number(r.quantity)*Number(r.entryPrice);const fees=Number(r.fees)||0;if(r.side==='buy'){cash-=notional+fees;hold[r.symbol]=(hold[r.symbol]||0)+Number(r.quantity);}else{cash+=notional-fees;hold[r.symbol]=(hold[r.symbol]||0)-Number(r.quantity);}}return{cash,hold};}
-   function render(){const total=all.reduce((a,r)=>a+pnl(r),0);const today=localDay();const todayPnl=all.filter(r=>r.date===today).reduce((a,r)=>a+pnl(r),0);const cap=Number(document.querySelector('[name=capital]').value)||10000;
-    const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);const signed=v=>(v>0?'+':'')+money(v);$('#pnl').textContent=signed(total);const eq=money(cap+total);$('#equity').textContent=eq;$('#equity').className=eq.length>10?'is-long':'';
-    const acct=account(cap);$('#cash').textContent=money(acct.cash);
-    const held=Object.entries(acct.hold).filter(([,v])=>Math.abs(v)>1e-9);
-    $('#holdings').textContent=held.length?held.map(([k,v])=>k+' '+v).join(', '):'none';
+   function ledger(cap){let cash=cap,realised=0,realisedToday=0;const pos={},mark={};const today=localDay();
+    const rows=all.map((r,i)=>[r,i]).sort((a,b)=>String(a[0].date).localeCompare(String(b[0].date))||a[1]-b[1]).map(x=>x[0]);
+    for(const r of rows){const qty=Number(r.quantity),entry=Number(r.entryPrice),fees=Number(r.fees)||0;mark[r.symbol]=entry;
+     const closed=r.side!=='sell'&&r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null;
+     if(closed){const gain=(Number(r.exitPrice)-entry)*qty-fees;realised+=gain;cash+=gain;if(r.date===today)realisedToday+=gain;mark[r.symbol]=Number(r.exitPrice);continue;}
+     const p=pos[r.symbol]||(pos[r.symbol]={qty:0,basis:0});
+     if(r.side==='buy'){cash-=qty*entry+fees;p.basis+=qty*entry+fees;p.qty+=qty;}
+     else{const avg=p.qty>0?p.basis/p.qty:entry;const gain=(entry-avg)*qty-fees;realised+=gain;if(r.date===today)realisedToday+=gain;cash+=qty*entry-fees;p.basis=Math.max(0,p.basis-avg*qty);p.qty-=qty;if(Math.abs(p.qty)<1e-9){p.qty=0;p.basis=0;}}}
+    let holdValue=0,unrealised=0;const hold={};
+    for(const [sym,p] of Object.entries(pos)){if(Math.abs(p.qty)<1e-9)continue;const m=mark[sym]!==undefined?mark[sym]:(p.qty?p.basis/p.qty:0);hold[sym]=p.qty;holdValue+=p.qty*m;unrealised+=p.qty*m-p.basis;p.mark=m;p.avg=p.qty?p.basis/p.qty:0;p.value=p.qty*m;}
+    const equity=cash+holdValue;return{cash,hold,pos,mark,holdValue,realised,realisedToday,unrealised,equity,totalPnl:equity-cap};}
+   function account(cap){const L=ledger(cap);return{cash:L.cash,hold:L.hold};}
+   function rowPnl(r,L){const closed=r.side!=='sell'&&r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null;if(closed){return (Number(r.exitPrice)-Number(r.entryPrice))*Number(r.quantity)-(Number(r.fees)||0);}return 0;}
+   function render(){const capRaw=Number(document.querySelector('[name=capital]').value);const cap=capRaw>0?capRaw:10000;const L=ledger(cap);const total=L.totalPnl;const todayPnl=L.realisedToday;
+    const money=v=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);const signed=v=>(v>0?'+':'')+money(v);$('#pnl').textContent=signed(total);const eq=money(L.equity);$('#equity').textContent=eq;$('#equity').className=eq.length>10?'is-long':'';
+    $('#cash').textContent=money(L.cash);const _re=$('#realised');if(_re)_re.textContent=signed(L.realised);const _un=$('#unrealised');if(_un)_un.textContent=signed(L.unrealised);
+    const held=Object.entries(L.pos).filter(([,p])=>Math.abs(p.qty)>1e-9);
+    const fmtQty=v=>String(Math.round(v*1e6)/1e6);
+    $('#holdings').textContent=held.length?held.map(([k,p])=>k+' '+fmtQty(p.qty)+' @ avg '+money(p.avg)+' (mark '+money(p.mark)+', value '+money(p.value)+')').join(', '):'none';
     const maxLoss=cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100;
     const breached=todayPnl<=-maxLoss;$('#riskstate').textContent=killed?'KILLED':breached?'LOSS LIMIT':'OK';
     const q=($('#q').value||'').toLowerCase();
     $('#rows').innerHTML=all.filter(r=>searchAll(r,q)).map(r=>'<div class="fx-entry"><div class="fx-grow"><b>'+esc(r.symbol)+'</b> '+esc(r.side)+' '+esc(r.quantity)+' @ '+esc(r.entryPrice)+
-     ' <small>'+esc(r.date)+(r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null?' exit '+esc(r.exitPrice):'')+(r.fees?' fees '+esc(r.fees):'')+' P&L '+signed(pnl(r))+' '+esc(r.notes||'')+'</small></div>'+rowBtns(r)+'</div>').join('')||'<p class="fx-muted">'+(all.length?'No journal entries match your search.':'No journal entries yet.')+'</p>';
+     ' <small>'+esc(r.date)+(r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null?' exit '+esc(r.exitPrice):'')+(r.fees?' fees '+esc(r.fees):'')+' P&L '+signed(rowPnl(r,L))+' '+esc(r.notes||'')+'</small></div>'+rowBtns(r)+'</div>').join('')||'<p class="fx-muted">'+(all.length?'No journal entries match your search.':'No journal entries yet.')+'</p>';
     paintKill();
     if(breached&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');}
+   function paintAuto(){const _ar=document.querySelector('#autorun'),_ap=document.querySelector('#autopause');if(_ar){_ar.disabled=!!killed||!!autoTimer;_ar.title=killed?'Kill switch ON — re-arm to start':autoTimer?'Autonomous paper run running':'Start autonomous paper run';_ar.style.opacity=_ar.disabled?'0.45':'1';_ar.style.cursor=_ar.disabled?'not-allowed':'pointer';_ar.setAttribute('aria-disabled',_ar.disabled?'true':'false');}if(_ap)_ap.disabled=!autoTimer;}
    function paintKill(){$('#kill').textContent='Kill switch: '+(killed?'ON — paper orders halted':'OFF — tap to halt paper orders');$('#kill').setAttribute('aria-pressed',killed?'true':'false');
     $('#killstate').textContent=settingsWarning||(killed?'All paper order controls blocked. Re-arm is a deliberate tap.':'Trading controls enabled (paper).');
-    document.querySelector('#f button[type=submit]').disabled=killed;const _ar=document.querySelector('#autorun');if(_ar&&killed){_ar.disabled=true;if(typeof autoStop==='function')autoStop('Kill switch ON — autonomous paper run halted.');}else if(_ar&&!autoTimer)_ar.disabled=false;
+    const _js=document.querySelector('#f button[type=submit]');_js.disabled=killed;_js.setAttribute('aria-disabled',killed?'true':'false');if(killed&&typeof autoStop==='function'&&autoTimer)autoStop('Kill switch ON — autonomous paper run halted.');paintAuto();
     for(const k of['capital','maxRiskPct','maxDailyLossPct'])document.querySelector('[name='+k+']').disabled=killed;
-    document.querySelectorAll('#rows [data-act]').forEach(b=>{b.disabled=killed;});}
-   async function setKill(on,why,reason){const prev=killed;killed=on;
+    document.querySelectorAll('#rows [data-act]').forEach(b=>{b.disabled=killed;b.setAttribute('aria-disabled',killed?'true':'false');});}
+   async function setKill(on,why,reason){const prev=killed,prevReason=settings.killReason,prevDay=settings.killDay;killed=on;
     settings.killReason=on?(reason||'manual'):null;settings.killDay=on&&reason==='daily-loss'?localDay():null;
     paintKill();if(why)$('#killstate').textContent=why;
     try{await saveSettings();}catch(e){
      if(on){$('#killstate').textContent='Kill switch ON in this session but NOT saved: '+e.message;}
-     else{killed=prev;settings.killReason='manual';paintKill();$('#killstate').textContent='Kill state NOT saved — still ON: '+e.message;}
+     else{killed=prev;settings.killReason=prevReason;settings.killDay=prevDay;paintKill();$('#killstate').textContent='Kill state NOT saved — still ON: '+e.message;}
      return;}
     render();}
    $('#kill').addEventListener('click',async()=>{
     if(!killed){setKill(true,'Kill switch engaged manually.','manual');return;}
     const cap=Number(document.querySelector('[name=capital]').value)||10000;
-    const todayPnl=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);
+    const todayPnl=ledger(cap).realisedToday;
     const maxLoss=cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100;
-    if(todayPnl<=-maxLoss){$('#killstate').textContent='Daily loss limit still breached today — kill stays ON until the next local day.';return;}
+    if(settings.killReason==='daily-loss'&&settings.killDay===localDay()){$('#killstate').textContent='Daily-loss kill stays ON until the next local day.';return;}if(todayPnl<=-maxLoss){$('#killstate').textContent='Daily loss limit still breached today — kill stays ON until the next local day.';return;}
     if(await confirmAction('Re-arm paper orders? The kill switch will turn OFF.','Re-arm'))setKill(false,'Trading controls enabled (paper).');});
    let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
    $('#risk').addEventListener('submit',ev=>{ev.preventDefault();saveRisk();const b=Object.fromEntries(new FormData(ev.target));
@@ -2304,8 +2318,8 @@ const GEN = {
     const notional=b.quantity*b.entryPrice;
     if(!/^[A-Z0-9.\\-]{1,12}$/.test(b.symbol)||!(b.quantity>0)||b.quantity>1000000||!(b.entryPrice>0)||b.entryPrice>1000000||!(notional<=10000000)||(b.exitPrice!==''&&!(b.exitPrice>0))||(b.fees!==''&&(!(b.fees>=0)||b.fees>notional))){$('#msg').textContent='Symbol, quantity above 0, entry price above 0, notional at most 10000000, and valid exit/fees are required.';return;}
     const editingId=ev.target.dataset.editing;
-    if(notional>(Number(document.querySelector('[name=capital]').value)||10000)){$('#msg').textContent='Blocked: paper notional '+notional.toFixed(2)+' exceeds paper capital. Raise Paper capital in risk settings first.';return;}
-    if(b.side==='sell'&&!editingId){const held=account(Number(document.querySelector('[name=capital]').value)||10000).hold[b.symbol]||0;
+    if(b.side==='buy'&&!editingId&&notional+(Number(b.fees)||0)>ledger(Number(document.querySelector('[name=capital]').value)||10000).cash+1e-9){$('#msg').textContent='Blocked: paper buy exceeds available paper cash (no margin in paper default).';return;}
+    if(b.side==='sell'&&b.exitPrice!==''){$('#msg').textContent='Blocked: a sell fill cannot carry an exit price — exit price closes a buy only.';return;}if(b.side==='sell'){const held=account(Number(document.querySelector('[name=capital]').value)||10000).hold[b.symbol]||0;
      if(b.quantity>held+1e-9){$('#msg').textContent='Blocked: paper sell exceeds holdings for '+b.symbol+' (no short selling in paper default).';return;}}
     try{const id=editingId;
      if(id){const existing=all.find(x=>x._id===id);if(existing&&existing.orderId)b.orderId=existing.orderId;
@@ -2320,7 +2334,7 @@ const GEN = {
     if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){$('#msg').textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();$('#msg').textContent='Deleted. Saved.';}});
    function fingerprint(text){let out='';for(let seed=0;seed<8;seed++){let h=0x811c9dc5^seed;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}out+=h.toString(16).padStart(8,'0');}return out;}
    function validCalDate(s){const m=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(s);if(!m)return false;const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3];}
-   $('#backtest').addEventListener('click',()=>{
+   $('#backtest').addEventListener('click',async()=>{
     const raw=$('#csv').value.trim();const lines=raw?raw.split(/\\n+/).filter(l=>l.trim()):[];
     if(lines.length>5000){$('#bt').textContent='Blocked: at most 5000 date,close rows.';return;}
     const parts=lines.map(l=>l.split(',').map(x=>x.trim()));
@@ -2334,13 +2348,20 @@ const GEN = {
       if(!shares&&pf<=ps&&fast>slow){shares=Math.floor(cash/rows[i].close);cash-=shares*rows[i].close;trades++;}
       else if(shares&&pf>=ps&&fast<slow){cash+=shares*rows[i].close;shares=0;trades++;}}
      curve.push(cash+shares*rows[i].close);}
-    const end=curve[curve.length-1];const inputHash=fingerprint(raw);
-    try{localStorage.setItem('paper-backtest',JSON.stringify({inputHash,rows:rows.length,end:Number(end.toFixed(2)),trades,at:new Date().toISOString()}));}catch(e){}
-    $('#bt').textContent='Backtest (deterministic SMA 3/5, paper): start 10000, end '+end.toFixed(2)+', trades '+trades+', rows '+rows.length+', input fingerprint '+inputHash+'. Signal fills at the same close shown (same-bar), fees/slippage 0 disclosed, all-in paper sizing. Past results do not predict future results; no profit guarantee.';
+    const end=curve[curve.length-1];const inputHash=fingerprint(rows.map(r=>r.date+','+r.close).join('\\n'));
+    const _btRec={v:2,inputHash,rows:rows.length,start:10000,end:Number(end.toFixed(2)),trades,at:new Date().toISOString(),curve:curve.filter((_,i)=>i%Math.max(1,Math.floor(curve.length/200))===0||i===curve.length-1).map(v=>Number(v.toFixed(2)))};
+    let _btSaved=true,_btErr='';$('#bt').textContent='Saving backtest…';
+    try{localStorage.setItem('paper-backtest',JSON.stringify(_btRec));if(window.__storageWait)await window.__storageWait();}catch(e){_btSaved=false;_btErr=e.message;}
+    $('#bt').textContent=(_btSaved?'Backtest saved. ':'Backtest NOT saved: '+_btErr+' — result below is for this run only. ')+'Backtest (deterministic SMA 3/5, paper): start 10000, end '+end.toFixed(2)+', trades '+trades+', rows '+rows.length+', input fingerprint (FNV-1a canonical rows, not SHA-256) '+inputHash+'. Signal fills at the same close shown (same-bar), fees/slippage 0 disclosed, all-in paper sizing. Past results do not predict future results; no profit guarantee.';
     const min=Math.min(...curve),max=Math.max(...curve),span=(max-min)||1;
     $('#curve').innerHTML='<polyline fill="none" stroke="#0f766e" stroke-width="3" points="'+curve.map((v,i)=>(i/(curve.length-1)*310+5)+','+(110-(v-min)/span*100)).join(' ')+'"/>';});
    $('#q').addEventListener('input',render);
-   document.querySelector('[name=date]').value=localDay();paintKill();load();`,
+   function paintBacktest(){try{const rawBt=localStorage.getItem('paper-backtest');if(!rawBt){$('#bt').textContent='No saved backtest yet.';return;}const b=JSON.parse(rawBt);
+    if(!b||!/^[a-f0-9]{64}$/.test(String(b.inputHash||''))||!(b.rows>=6)||typeof b.end!=='number'){$('#bt').textContent='Saved backtest could not be read.';return;}
+    $('#bt').textContent='Last backtest (saved '+(b.at||'earlier')+(b.v===2?'':', earlier version')+'): start '+(b.start||10000)+', end '+Number(b.end).toFixed(2)+', trades '+b.trades+', rows '+b.rows+', input fingerprint '+b.inputHash+'. Re-run with the same rows to verify identical fingerprint.';
+    if(Array.isArray(b.curve)&&b.curve.length>1){const mn=Math.min(...b.curve),mx=Math.max(...b.curve),sp=(mx-mn)||1;$('#curve').innerHTML='<polyline fill="none" stroke="#0f766e" stroke-width="3" points="'+b.curve.map((v,i)=>(i/(b.curve.length-1)*310+5)+','+(110-(v-mn)/sp*100)).join(' ')+'"/>';}
+   }catch(e){$('#bt').textContent='Saved backtest could not be read.';}}
+   document.querySelector('[name=date]').value=localDay();paintKill();paintBacktest();load();`,
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
@@ -2372,17 +2393,17 @@ const GEN = {
       +FIELDS.map(f=>'<b>'+esc(FLBL(f.name))+':</b> '+esc(r[f.name])).join(' · ')+(Number(r.quantity)<=1&&'quantity' in r?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
       :'<p class="fx-muted">'+(all.length?'No matching records.':'No records yet.')+'</p>';}
     let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0;
-   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=all.filter(r=>r.date===localDay()).reduce((a,r)=>a+pnl(r),0);if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
+   function autoStep(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
     autoTick++;const drift=((autoTick*37)%11-5)/100;autoPrice=Math.max(1,+(autoPrice*(1+drift)).toFixed(2));
     const signal=drift>0.01?'buy':drift<-0.01?'sell':'hold';
     $('#autostate').textContent='Autonomous paper tick '+autoTick+': simulated price '+autoPrice.toFixed(2)+', paper signal '+signal+(autoPos?', holding '+autoPos+' paper shares':'')+'.';
-    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.max(1,Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice));autoPos=qty;
-     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
+    if(signal==='buy'&&!autoPos){const cap=Number(document.querySelector('[name=capital]').value)||10000;const qty=Math.floor(cap*(Number(document.querySelector('[name=maxRiskPct]').value)||1)/100/autoPrice);if(qty<1){autoStop('Risk size below one share — no paper order placed.');return;}autoPos=qty;
+     addRecord({date:localDay(),symbol:'PAPER',side:'buy',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}
     else if(signal==='sell'&&autoPos){const qty=autoPos;autoPos=0;
-     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+autoTick+'-buy'}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
-   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;$('#autorun').disabled=false;$('#autopause').disabled=true;if(msg)$('#autostate').textContent=msg;}
+     addRecord({date:localDay(),symbol:'PAPER',side:'sell',quantity:qty,entryPrice:autoPrice,notes:'autonomous paper signal tick '+autoTick,orderId:'auto-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8)+'-'+signal}).then(load).catch(e=>{$('#autostate').textContent='Paper fill NOT saved: '+e.message;});}}
+   function autoStop(msg){if(autoTimer)clearInterval(autoTimer);autoTimer=null;if(msg)$('#autostate').textContent=msg;if(typeof paintAuto==='function')paintAuto();else{$('#autorun').disabled=!!(typeof killed!=='undefined'&&killed);$('#autopause').disabled=true;}}
    const _arb=$('#autorun');if(_arb)_arb.addEventListener('click',()=>{if(killed){$('#autostate').textContent='Kill switch is ON — autonomous paper run blocked.';return;}
-    if(autoTimer)return;$('#autorun').disabled=true;$('#autopause').disabled=false;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();autoTimer=setInterval(autoStep,1500);});
+    if(autoTimer)return;$('#autostate').textContent='Autonomous paper run started (simulated prices, paper fills only).';autoStep();if(!killed){autoTimer=setInterval(autoStep,1500);}if(typeof paintAuto==='function')paintAuto();});
    const _apb=$('#autopause');if(_apb)_apb.addEventListener('click',()=>autoStop('Autonomous paper run paused.'));
    async function load(){all=await listRecords();render();}
     $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
@@ -2502,6 +2523,13 @@ function subjectCss(v){
   +(patterns[v.key]||motifs[typeof v.motif==='number'?v.motif:1])
   +'.fx-card,.fx-entry{border-top:5px solid '+accent+'}.fx-stat{background:linear-gradient(180deg,'+soft+',#ffffff)}.fx-btn{background:'+dark+';color:#fff}\n';
 }
+export function assertGeneratedFiles(files){
+ const idx=files.find(f=>f.path==='index.html');
+ if(!idx||!/^<!doctype html>/i.test(idx.content)||!idx.content.includes('<link rel="stylesheet" href="styles.css">')||!idx.content.includes('<script src="app.js"></script>')||!/<\/body>\s*<\/html>\s*$/.test(idx.content))
+  return 'index.html must start <!doctype html>, link styles.css, load app.js, and end </body></html>';
+ for(const p of['styles.css','app.js']){const f=files.find(x=>x.path===p);if(!f||!f.content.trim())return p+' missing or empty';}
+ return null;
+}
 export async function generateFiles(intent,wsId){
  const g=(GEN[intent.kind]||GEN['generic-crud'])(intent);
  const apiBase=''; // records endpoint injected at preview; standalone uses on-device storage
@@ -2536,6 +2564,7 @@ export async function generateFiles(intent,wsId){
   manifestDigest:payload.digest,contentDigest:payload.digest,
   digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',
   files:payload.entries},null,2)+'\n'});
+ const __invalid=assertGeneratedFiles(files);if(__invalid)throw Object.assign(new Error('GENERATED_INVALID: '+__invalid),{code:'GENERATED_INVALID'});
  return files;
 }
 
@@ -2628,7 +2657,7 @@ function validatePreviewRecords(row,arr){
     if(typeof r.symbol==='string')r.symbol=r.symbol.trim().toUpperCase();
     const notional=Number(r.quantity)*Number(r.entryPrice);
     if(!validDateStr(r.date)||r.date>new Date(Date.now()+864e5).toISOString().slice(0,10)||!/^(?=.*[A-Z0-9])[A-Z0-9](?:[A-Z0-9.\-]{0,10}[A-Z0-9])?$/.test(String(r.symbol||''))||
-       !['buy','sell'].includes(r.side)||!numOk(r.quantity)||!(Number(r.quantity)>0)||Number(r.quantity)>1000000||
+       !['buy','sell'].includes(r.side)||(r.side==='sell'&&r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null)||!numOk(r.quantity)||!(Number(r.quantity)>0)||Number(r.quantity)>1000000||
        !numOk(r.entryPrice)||!(Number(r.entryPrice)>0)||Number(r.entryPrice)>1000000||!(notional<=10000000)||
        !optOk(r.exitPrice)||(r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null&&(!(Number(r.exitPrice)>0)||Number(r.exitPrice)>10000000||Number(r.quantity)*Number(r.exitPrice)>100000000))||
        !optOk(r.fees)||(r.fees!==''&&r.fees!==undefined&&r.fees!==null&&(!(Number(r.fees)>=0)||Number(r.fees)>1000000||Number(r.fees)>notional))||
@@ -2636,7 +2665,7 @@ function validatePreviewRecords(row,arr){
        (r.orderId!==undefined&&(typeof r.orderId!=='string'||!/^[A-Za-z0-9._-]{8,80}$/.test(r.orderId)||orderIds.has(r.orderId))))
      return 'paper trade needs real date, uppercase symbol, side buy/sell, numeric quantity/entry above 0, notional at most 10000000, exit/fees valid, notes up to 500 chars, unique order id, no unknown fields';
     if(r.orderId)orderIds.add(r.orderId);
-    const held=(holdings.get(r.symbol)||0)+(r.side==='buy'?Number(r.quantity):-Number(r.quantity));
+    const closedBuy=r.side==='buy'&&r.exitPrice!==''&&r.exitPrice!==undefined&&r.exitPrice!==null;const held=(holdings.get(r.symbol)||0)+(closedBuy?0:r.side==='buy'?Number(r.quantity):-Number(r.quantity));
     if(held<-1e-9)return 'paper sell exceeds holdings for '+r.symbol+' (no short selling in paper default)';
     holdings.set(r.symbol,held);
    }
@@ -2684,7 +2713,7 @@ function validateBridgeExtra(row,key,value){
   return null;
  }
  // paper-backtest
- if(Object.keys(v).some(k=>!['inputHash','rows','end','trades','at'].includes(k))||!/^[a-f0-9]{64}$/.test(String(v.inputHash||''))||
+ if(Object.keys(v).some(k=>!['v','inputHash','rows','start','end','trades','at','curve'].includes(k))||(v.curve!==undefined&&(!Array.isArray(v.curve)||v.curve.length>220||v.curve.some(x=>typeof x!=='number'||!Number.isFinite(x))))||(v.start!==undefined&&v.start!==10000)||!/^[a-f0-9]{64}$/.test(String(v.inputHash||''))||
     !Number.isInteger(v.rows)||v.rows<6||v.rows>5000||typeof v.end!=='number'||!Number.isFinite(v.end)||v.end<0||
     !Number.isInteger(v.trades)||v.trades<0||v.trades>5000||typeof v.at!=='string'||v.at.length>40)
   return 'paper-backtest needs 64-hex input fingerprint, rows 6-5000, end, trades, at';
@@ -2708,7 +2737,7 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS repair_events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,signature TEXT,stage TEXT,outcome TEXT,strategy TEXT,runbook TEXT,attempt INTEGER,workspace TEXT,manifest TEXT,run_id TEXT,created INTEGER)`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
- for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER','spec_json TEXT']){
+ for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER','spec_json TEXT','devon_verdict TEXT']){
   try{await db.prepare('ALTER TABLE workspaces ADD COLUMN '+col).run();}catch{}
  }
  for(const col of ['request_hash TEXT','exp INTEGER']){
@@ -2726,7 +2755,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-43',clientGen:43,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-44',clientGen:44,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
@@ -2815,7 +2844,7 @@ export default{async fetch(req,env){
    'cache-control':'no-store'};
   return new Response(f.content,{headers});
  }
- if(m=url.pathname.match(/^\/api\/workspaces\/([\w-]+)\/(records|logs|seal|approve|reject|deliver|manifest|preview-token|files|bootstrap|bridge)$/)){
+ if(m=url.pathname.match(/^\/api\/workspaces\/([\w-]+)\/(records|logs|seal|approve|reject|deliver|manifest|preview-token|files|bootstrap|bridge|devon-verdict)$/)){
   const[,id,action]=m;
   const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
   if(!row)return json({ok:false,error:'not found'},404,corsFor(req));
@@ -3067,11 +3096,25 @@ export default{async fetch(req,env){
    }
    return json(ack,200,corsFor(req));
   }
+  if(action==='devon-verdict'){
+   if(!isOwner)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));
+   if(req.method==='GET'){let dv=null;try{dv=JSON.parse(row.devon_verdict||'null');}catch{}return json({ok:true,devonVerdict:dv},200,corsFor(req));}
+   if(req.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,corsFor(req));
+   const rawD=await req.text();if(rawD.length>4096)return json({ok:false,error:'body too large'},413,corsFor(req));
+   let db2;try{db2=JSON.parse(rawD);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
+   if(!db2.manifestDigest||!timingSafeEq(String(db2.manifestDigest),row.manifest))return json({ok:false,error:'DIGEST_MISMATCH',detail:'Devon verdict must name the exact manifestDigest.'},409,corsFor(req));
+   if(!['PASS','FAIL','UNRUN','PENDING'].includes(db2.verdict))return json({ok:false,error:'VERDICT_INVALID'},422,corsFor(req));
+   const rec={verdict:db2.verdict,manifestDigest:row.manifest,workspace:id,taskId:db2.taskId||null,at:Date.now()};
+   await env.DB.prepare('UPDATE workspaces SET devon_verdict=? WHERE id=?').bind(JSON.stringify(rec),id).run();
+   return json({ok:true,devonVerdict:rec},200,corsFor(req));
+  }
   if(action==='seal'){
    if(row.state==='rejected')return json({ok:false,error:'rejected release cannot seal'},409);
    if(row.state==='approved')return json({ok:false,error:'already approved'},409);
    // Recompute from stored bytes; seal only if identity still matches generation manifest.
    const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=?').bind(id).all();
+   const __inv=assertGeneratedFiles(f.results);if(__inv)return json({ok:false,error:'GENERATED_INVALID',detail:__inv+' Nothing was sealed.'},409,corsFor(req));
+   {let __dv=null;try{__dv=JSON.parse(row.devon_verdict||'null');}catch{}if(!__dv||__dv.manifestDigest!==row.manifest||__dv.verdict!=='PASS')return json({ok:false,error:'DEVON_PASS_REQUIRED',detail:'Devon QA PASS on this exact digest is required before seal (verdict: '+(__dv?__dv.verdict:'none')+').'},409,corsFor(req));}
    const manifest=await manifestOf(f.results);
    if(manifest.digest!==row.manifest){await repairEvent(env,row.owner,{signature:'manifest-drift',runbook:'previous-label',stage:'sealed',outcome:'drift-refused',workspace:id,manifest:row.manifest});return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored files changed since build; nothing was sealed. Rebuild to get a fresh digest; your approved release stays downloadable.'},409);}
    await env.DB.prepare("UPDATE workspaces SET state='sealed' WHERE id=?").bind(id).run();
@@ -3086,6 +3129,7 @@ export default{async fetch(req,env){
    const rawA=await req.text();if(rawA.length>4096)return json({ok:false,error:'body too large'},413);
    let b;try{b=JSON.parse(rawA);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}
    if(row.state!=='sealed')return json({ok:false,error:'seal first (state='+row.state+')'},409);
+   {let __dv=null;try{__dv=JSON.parse(row.devon_verdict||'null');}catch{}if(!__dv||__dv.manifestDigest!==row.manifest||__dv.verdict!=='PASS')return json({ok:false,error:'DEVON_PASS_REQUIRED',detail:'Devon QA PASS on this exact digest is required before approve.'},409,corsFor(req));}
    if(!b.manifestDigest||!timingSafeEq(String(b.manifestDigest),row.manifest))
     return json({ok:false,error:'DIGEST_MISMATCH',detail:'Approval must name the exact sealed manifestDigest.'},409);
    if(!b.zipSha256)return json({ok:false,error:'ZIP_DIGEST_REQUIRED',detail:'Approval must bind the sealed zipSha256 from seal.'},409);

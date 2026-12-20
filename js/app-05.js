@@ -58,8 +58,8 @@
                            feedback cards. Newer ruling wins whole; a stale
                            saved copy cannot clobber a newer local decision. */
                         var __at = function (r) { return Date.parse(r.decidedAt || (r.operatorRuling && r.operatorRuling.at) || (r.watchdog && r.watchdog.at) || '') || 0; };
-                        var __savedDecided = (sr.status === 'approved' || sr.status === 'rejected');
-                        var __mineDecided = (mine.status === 'approved' || mine.status === 'rejected');
+                        var __savedDecided = (sr.status === 'approved' || sr.status === 'rejected' || sr.status === 'denied');
+                        var __mineDecided = (mine.status === 'approved' || mine.status === 'rejected' || mine.status === 'denied');
                         if (__savedDecided && __at(sr) > __at(mine)) { /* stale saved ruling never clobbers a newer in-memory merge/gate verdict (run7/8: rejected+verified=false resurrected over PASS) */
                             Object.keys(sr).forEach(function (k) { mine[k] = sr[k]; });
                         } else if (!__mineDecided && !__savedDecided) {
@@ -1255,6 +1255,8 @@
             }).join('\n\n');
             var doneCount = created.filter(function (t) { return t.status === 'done'; }).length;
             opLog('Landing seats finished: ' + doneCount + '/3 prose seats done. Finn aggregating bundle.');
+            function paintChain(){try{if(window.saveAppState)saveAppState();}catch(e){}try{if(window.renderDispatchBoard)renderDispatchBoard();}catch(e){}try{if(window.renderReviews)renderReviews();}catch(e){}try{if(window.renderDecisions)renderDecisions();}catch(e){}try{if(window.renderOfficeMap)renderOfficeMap();}catch(e){}}
+            function setReview(rev,status,gate){if(!rev)return;rev.status=status;rev.approvalChair=false;if(gate)rev.artifactGate=gate;rev.decidedAt=new Date().toISOString();paintChain();}
             if (__functionalMode) {
                 var __specMatch = /SPEC_JSON:\s*(\{[^\n]+\})/.exec(seatOutputs);
                 var __wsOrder = null, __wsRoute = '';
@@ -1267,34 +1269,49 @@
                     var __fd = Date.now() + 600000;
                     while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __finnReview = reviewFor(__finnTask);
-                    if (__finnReview && __finnReview.status === 'approved') { __finnReview.status = 'pending'; __finnReview.approvalChair = false; __finnReview.artifactGate = 'Finn approval held: no artifact yet — approval requires the exact workspace manifest.'; opLog('Finn prose held pending: approval requires the exact artifact manifest, prose alone is never approved.'); }
+                    if (__finnReview && __finnReview.status === 'approved') { setReview(__finnReview,'pending','Finn held: no artifact yet — approval requires the exact workspace manifest.'); opLog('Finn prose held pending: approval requires the exact artifact manifest, prose alone is never approved.'); }
                     __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report';
                     window.__lastLandingChain.seats.push({ seat: 'Finn', status: __finnTask.status, taskId: __finnTask.id, artifactGate: 'pending-artifact' });
                     var __wsRes = await window.IDirectorWorkspace.build(__wsOrder);
                     if (__wsRes && __wsRes.ok) {
                         __finnTask.artifactManifest = __wsRes.manifestDigest; __finnTask.artifactKind = __wsRes.kind;
-                        if (__finnReview && __finnTask.status === 'done' && /^CONFIRMED/m.test(String(__finnReview.content || ''))) { __finnReview.status = 'approved'; __finnReview.artifactAt = Date.now(); __finnReview.artifactFiles = (__wsRes.files || []).map(function(f){return f.path||f.name||String(f);}); __finnReview.artifactManifest = __wsRes.manifestDigest; __finnReview.artifactGate = 'Approved bound to exact artifact manifest ' + __wsRes.manifestDigest; }
-                        try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: 'PENDING', requiredFor: __wsRes.manifestDigest, manifestDigest: __wsRes.manifestDigest })); } catch(e) {} var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + ', files ' + JSON.stringify((__wsRes.files||[]).map(function(f){return f.path||f.name;})) + '. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: subject fidelity, self-contained files, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
-                        __devonTask.assignee = 'Devon'; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
+                        var __finnConfirmed = __finnTask.status === 'done' && /^CONFIRMED\s*$/m.test(String(__finnReview ? __finnReview.content || '' : '').split('\n').filter(function(l){return l.trim();})[0] || ''); if (__finnReview) { __finnReview.artifactAt = Date.now(); __finnReview.artifactFiles = (__wsRes.manifest || []).map(function(f){return f.path;}); __finnReview.artifactManifest = __wsRes.manifestDigest; setReview(__finnReview,'pending', __finnConfirmed ? 'Artifact bound to manifest ' + __wsRes.manifestDigest + ' — awaiting Devon verdict; Director approval happens in the Testing Room.' : 'Finn did not CONFIRM on first line — artifact bound to manifest ' + __wsRes.manifestDigest + ', awaiting Devon verdict.'); }
+                        try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: 'PENDING', workspaceId: __wsRes.workspaceId, manifestDigest: __wsRes.manifestDigest })); } catch(e) {}
+                        var __validityFacts = 'Deterministic validity facts (computed from stored bytes, do not contradict): manifest entries ' + JSON.stringify(__wsRes.manifest || []) + '; Worker assertGeneratedFiles passed at generation (index.html doctype/styles.css link/app.js script/closing </body></html>, app.js+styles.css non-empty) and re-asserts at seal.';
+                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: subject fidelity, self-contained files, buyer-clean. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                        __devonTask.assignee = 'Devon'; __devonTask.deliveryKind = 'report'; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
                         while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                         var __devonReview = reviewFor(__devonTask);
                         var __devonText = String(__devonReview ? __devonReview.content || '' : '');
-                        var __devonVerdict = (__devonTask.status === 'done' && /^VERDICT: PASS/m.test(__devonText)) ? 'PASS' : 'FAIL'; window.__devonVerdict = { verdict: __devonVerdict, manifestDigest: __wsRes.manifestDigest, at: Date.now() }; try { localStorage.setItem('idirector-devon-verdict', JSON.stringify(window.__devonVerdict)); } catch(e) {}
+                        var __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || '';
+                        var __vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__firstLine.trim());
+                        var __devonVerdict = (__devonTask.status !== 'done' || !__vm) ? 'UNRUN' : __vm[1];
+                        if (__devonReview && (__devonReview.shapeError || (__devonReview.checkErrors || []).length)) __devonVerdict = 'UNRUN';
+                        window.__devonVerdict = { verdict: __devonVerdict, workspaceId: __wsRes.workspaceId, manifestDigest: __wsRes.manifestDigest, taskId: __devonTask.id, at: Date.now() };
+                        try { localStorage.setItem('idirector-devon-verdict', JSON.stringify(window.__devonVerdict)); } catch(e) {}
+                        if (window.IDirectorWorkspace && window.IDirectorWorkspace.recordDevonVerdict) { try { await window.IDirectorWorkspace.recordDevonVerdict(__wsRes.workspaceId, __wsRes.manifestDigest, __devonVerdict, __devonTask.id); } catch(e) { if (__devonVerdict === 'PASS') __devonVerdict = 'UNRUN'; } }
+                        if (__devonReview) { __devonReview.feedback = 'VERDICT: ' + __devonVerdict + ' on manifest ' + __wsRes.manifestDigest; __devonReview.artifactManifest = __wsRes.manifestDigest; setReview(__devonReview, __devonVerdict === 'PASS' ? 'pending' : __devonVerdict === 'FAIL' ? 'rejected' : 'pending', 'Devon verdict ' + __devonVerdict + ' on manifest ' + __wsRes.manifestDigest); }
+                        if (__finnReview) setReview(__finnReview, __devonVerdict === 'PASS' ? 'pending' : __devonVerdict === 'FAIL' ? 'rejected' : 'pending', __devonVerdict === 'PASS' ? 'Artifact bound to manifest ' + __wsRes.manifestDigest + ' — Devon PASS; Director approval happens in the Testing Room.' : 'Devon ' + __devonVerdict + ' on manifest ' + __wsRes.manifestDigest + ' — not sealable.');
+                        paintChain();
                         window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonTask.status, taskId: __devonTask.id, manifestDigest: __wsRes.manifestDigest, verdict: __devonVerdict });
-                        if (__devonVerdict !== 'PASS') { var __dMsg = 'Built ' + __wsRes.title + ' manifest ' + __wsRes.manifestDigest + ' but Devon QA verdict is ' + __devonVerdict + ' — seal/ZIP not presented ready. Devon: ' + __devonText.slice(0, 400); opLog(__dMsg); opSetReport(__dMsg); if (window.openTestingRoom) window.openTestingRoom(null); return; }
+                        if (__devonVerdict !== 'PASS') { var __dMsg = 'Built ' + __wsRes.title + ' manifest ' + __wsRes.manifestDigest + ' but Devon QA verdict is ' + __devonVerdict + ' — seal/ZIP not presented ready. Devon: ' + __devonText.slice(0, 400); opLog(__dMsg); opSetReport(__dMsg); paintChain(); if (window.openTestingRoom) window.openTestingRoom(null); return; }
                         var __wsMsg = 'Built ' + __wsRes.title + ' (' + (__wsRes.kind || 'app') + ') in the Execution Workspace via ' + __wsRoute + ' — one build, seats Maya/Aria/Leo/Finn/Devon on this chain. Manifest SHA-256 ' + __wsRes.manifestDigest + '. Test the exact app in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
                         opLog(__wsMsg); opSetReport(__wsMsg);
                         if (window.openTestingRoom) window.openTestingRoom(null);
                         return;
                     }
-                    if (__finnReview) { __finnReview.status = 'denied'; __finnReview.approvalChair = false; __finnReview.artifactGate = 'Denied: workspace build produced no artifact — Finn cannot be approved without an artifact.'; }
+                    if (__finnReview) setReview(__finnReview,'rejected','Denied: workspace build produced no artifact — Finn cannot be approved without an artifact.');
                     var __devonFailTask = window.iDirector.createDispatch('Devon QA (build refused): ' + String(order).slice(0, 55), 'You are Devon, QA seat. The workspace build was refused: ' + ((__wsRes && __wsRes.error) || 'unknown') + '. Judge the refusal only: was it honest, was any substitute built, what exact restatement unblocks it? State FAIL for the build with reasons. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the refused build');
                     __devonFailTask.assignee = 'Devon'; __devonFailTask.planRole = 'landing-seat'; __devonFailTask.landingChain = true; __devonFailTask.functionalApp = true; __devonFailTask.originalOrder = String(order || ''); __devonFailTask.handoffFrom = 'Finn'; __devonFailTask.handoffTo = 'Director'; __devonFailTask.deliveryKind = 'report';
                     var __dfd = Date.now() + 600000;
                     while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __devonFailReview = reviewFor(__devonFailTask);
-                    window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonFailTask.status, taskId: __devonFailTask.id, verdict: 'FAIL (build refused)', text: String(__devonFailReview ? __devonFailReview.content || '' : '').slice(0, 400) });
+                    var __refText = String(__devonFailReview ? __devonFailReview.content || '' : '');
+                    var __refVerdict = __devonFailTask.status !== 'done' ? 'UNRUN' : (/refusal (was )?(wrong|incorrect)|should have built/i.test(__refText) ? 'REFUSAL_WRONG' : 'REFUSAL_CORRECT');
+                    if (__devonFailReview) { __devonFailReview.feedback = __refVerdict + ' (build refused)'; setReview(__devonFailReview, __refVerdict === 'REFUSAL_CORRECT' ? 'pending' : 'rejected', 'Devon judged refusal: ' + __refVerdict); }
+                    paintChain();
+                    window.__lastLandingChain.seats.push({ seat: 'Devon', status: __devonFailTask.status, taskId: __devonFailTask.id, verdict: __refVerdict, text: __refText.slice(0, 400) });
                     var __crudShaped = true; /* functional app orders never fall through to Finn bundle/skeleton */
                     if (__crudShaped) {
                         var __refMsg = 'Build refused honestly: ' + ((__wsRes && __wsRes.error) || 'workspace builder refused') + ' No substitute app was built and no prior approved ZIP was replaced. Restate the fields plainly (for example: build a Fishing Lures tracker with name, color and weight) or sign in and try again.';
