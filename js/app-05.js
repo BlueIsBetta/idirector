@@ -2331,8 +2331,9 @@
                     window.__lastLandingChain.visualGate = { round: round, verdict: __gatePass ? 'PASS' : 'FAIL', text: qgText.slice(0, 4000), artifactSha256: __gate.sha256, finalReviewId: buildReview.id, visibleFacts: __gate.facts, screenshots: __gate.screenshots, factErrors: __gate.factErrors, route: __gate.route };
                     buildReview.visualGate = { verdict: __gatePass ? 'PASS' : 'FAIL', artifactSha256: __gate.sha256, finalReviewId: buildReview.id };
                     if (__gatePass) {
-                        /* Release law: recorded Devon PASS is consumed
-                           as preview evidence (checked -> previewed);
+                        /* Release law: recorded Devon PASS is checked
+                           evidence only — previewed requires real
+                           Testing Room mounts by the Director (P1);
                            verdict logic itself is unchanged. */
                         try { if (typeof window.ensureRelease === 'function') window.ensureRelease(buildReview); } catch (e) {}
                         break;

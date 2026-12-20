@@ -617,18 +617,21 @@
             recordedBy: 'Director', at: new Date().toISOString(),
             route: 'Testing Room Director visual check at phone widths' };
         /* Release law: Director visual ruling is preview evidence
-           (PASS advances checked -> previewed with identity + mounts;
-           FAIL denies this exact version). Devon record is not
-           overwritten: an existing bound verdict already refused above. */
+           (PASS advances checked -> previewed with identity + real
+           mounts; FAIL denies this exact version at either width,
+           Quinn P8). Devon record is not overwritten: an existing
+           bound PASS already refused above; a FAIL may downgrade. */
         try {
             if (typeof window.ensureRelease === 'function') window.ensureRelease(rev);
-            if (verdict === 'PASS' && rev.release && rev.release.state === 'checked' &&
+            if (rev.release && (rev.release.state === 'checked' || rev.release.state === 'previewed') &&
                 typeof window.transitionRelease === 'function') {
                 window.transitionRelease(rev, 'preview-recorded', { identityOk: !!__trState.identityOk,
                     root: rev.release.root, mountedWidths: rev.visualGate.widths.slice(),
                     source: 'director', by: 'Director',
-                    basis: 'Testing Room identity + 390/320 mounts (Director)',
-                    visual: { verdict: 'PASS', artifactSha256: sha, finalReviewId: rev.id,
+                    basis: verdict === 'PASS'
+                        ? 'Testing Room identity + 390/320 mounts (Director)'
+                        : 'Testing Room visual FAIL at recorded width(s) (Director)',
+                    visual: { verdict: verdict, artifactSha256: sha, finalReviewId: rev.id,
                         widths: rev.visualGate.widths.slice(), at: rev.visualGate.at, source: 'director' } });
             }
         } catch (e) {}
@@ -780,12 +783,17 @@
                 rev.visualGate && rev.visualGate.verdict === 'PASS' &&
                 rev.visualGate.artifactSha256 === __trContentSha(rev) &&
                 typeof window.transitionRelease === 'function') {
+                /* Mounts are the widths actually seen in this room;
+                   visual widths are only what that verdict recorded
+                   (a Devon PASS records none — never invented, P1). */
                 window.transitionRelease(rev, 'preview-recorded', { identityOk: true,
-                    root: rev.release.root, mountedWidths: [390, 320],
+                    root: rev.release.root,
+                    mountedWidths: ['390', '320'].filter(function (w) { return !!seen[w]; }).map(Number),
                     source: 'director', by: 'Director',
                     basis: 'Testing Room identity + 390/320 mounts (Director)',
                     visual: { verdict: 'PASS', artifactSha256: rev.visualGate.artifactSha256,
-                        finalReviewId: rev.id, widths: [390, 320],
+                        finalReviewId: rev.id,
+                        widths: Array.isArray(rev.visualGate.widths) ? rev.visualGate.widths.slice() : [],
                         at: rev.visualGate.at || null,
                         source: rev.visualGate.recordedBy === 'Director' ? 'director' : 'devon' } });
             }
@@ -842,8 +850,16 @@
         var gateForApproval = !!(rev && typeof window.bundleGateOkForApproval === 'function'
             ? window.bundleGateOkForApproval(rev) : gateOk);
         var __relState = (rev && rev.release && rev.release.state) || null;
+        var __seenNow = rev ? __trVisualSeen(rev) : {};
+        var __vgBoundPass = !!(rev && rev.visualGate && rev.visualGate.verdict === 'PASS' &&
+            rev.visualGate.artifactSha256 === __trContentSha(rev));
+        /* Approve unlocks from previewed, or from checked once the
+           Director has really mounted both widths with identity PASS
+           and a bound visual PASS — __trApprove records that preview
+           evidence first (P1). Devon PASS alone never enables it. */
         var canApprove = !!(rev && gateForApproval && !downloadOk && rev.status !== 'rejected'
-            && __relState === 'previewed'
+            && (__relState === 'previewed' ||
+                (__relState === 'checked' && __trState.identityOk && __seenNow['390'] && __seenNow['320'] && __vgBoundPass))
             && ((rev.status || 'pending') === 'pending' || rev.status === 'approved'));
         var reason = rev && typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : denied;
         var head = '<div class="bg-slate-900 border border-slate-800 rounded-xl p-4 mb-3">'
@@ -853,7 +869,7 @@
             + __trBtn('Back', '__trBack()', true, false)
             + __trBtn('Reload preview', '__trReload()', !!rev && !denied, false)
             + __trBtn('Reset room', '__trReset()', true, false)
-            + __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true)
+            + __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true).replace('<button', '<button data-tr-approve="1"')
             + '</div>'
             + (rev && !downloadOk ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237(reason || '') + '</p>' : '')
             + '<label class="block text-[11px] font-medium text-slate-400 mt-3 mb-1" for="tr-note">Director note / report</label>'
@@ -959,6 +975,14 @@
                     failBtn.disabled = false; failBtn.removeAttribute('aria-disabled');
                     failBtn.setAttribute('onclick', "__trRecordVisual('FAIL')");
                     failBtn.className = failBtn.className.replace('bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed', 'bg-slate-800 hover:bg-slate-700 text-slate-200');
+                }
+                var approveBtn = document.querySelector('[data-tr-approve="1"]');
+                if (approveBtn && seenNow['390'] && seenNow['320'] && vgNow && vgNow.verdict === 'PASS' &&
+                    rev.release && (rev.release.state === 'checked' || rev.release.state === 'previewed') &&
+                    rev.status !== 'rejected') {
+                    approveBtn.disabled = false; approveBtn.removeAttribute('aria-disabled');
+                    approveBtn.setAttribute('onclick', '__trApprove()');
+                    approveBtn.className = approveBtn.className.replace('bg-slate-800 text-slate-500 opacity-60 cursor-not-allowed', 'bg-indigo-600 hover:bg-indigo-500 text-white');
                 }
                 var vLine = document.getElementById('tr-visual-line');
                 if (vLine && !vgNow) vLine.textContent = 'No visual check recorded for this exact build yet. Previewed at 390px: ' +

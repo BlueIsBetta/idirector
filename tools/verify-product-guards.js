@@ -46,10 +46,11 @@ function slugIsSubject(project, functional) {
   return /^[a-z0-9][a-z0-9-]*$/.test(project);
 }
 
-let app03, app04, app05, app08, indexHtml, skeletonRaw;
+let app03, app04, app05, app07, app08, indexHtml, skeletonRaw;
 check('read app-03', () => { app03 = readRequired('js/app-03.js'); return true; });
 check('read app-04', () => { app04 = readRequired('js/app-04.js'); return true; });
 check('read app-05', () => { app05 = readRequired('js/app-05.js'); return true; });
+check('read app-07', () => { app07 = readRequired('js/app-07.js'); return true; });
 check('read app-08', () => { app08 = readRequired('js/app-08.js'); return true; });
 check('read index.html', () => { indexHtml = readRequired('index.html'); return true; });
 check('read skeleton', () => { skeletonRaw = readRequired('assets/functional-skeleton.json'); return true; });
@@ -581,6 +582,51 @@ check('finn contract: skeleton CTA/filter gradient contrast >= 4.5', () => {
   }
   return true;
 });
+
+/* Release law Quinn P1/P2/P8/P11 (test-mode-16): source guards, fail-closed.
+   Behaviour proof is the Bruno harness; these stop the exact regressions
+   re-entering production source. */
+check('release P1: no invented mounted/visual widths default', () => {
+  for (const [name, src] of [['app-03', app03], ['app-07', app07]]) {
+    if (/mountedWidths:\s*\[390,\s*320\]/.test(src || '')) return name + ' invents mountedWidths [390,320]';
+    if (/widths:\s*\[390,\s*320\]/.test(src || '')) return name + ' invents visual widths [390,320]';
+    if (/vg\.widths[^\n]*:\s*\[390,\s*320\]/.test(src || '')) return name + ' defaults missing widths to [390,320]';
+  }
+  if ((app03 || '').indexOf("vg.recordedBy === 'Director'") === -1)
+    return 'ensureRelease no longer requires Director-recorded mounts for previewed';
+  return true;
+});
+check('release P8: visual FAIL denies before both-widths check', () => {
+  const src = app03 || '';
+  const failAt = src.indexOf("visual.verdict === 'FAIL'");
+  const widthsAt = src.indexOf("widths.indexOf(390) === -1 || widths.indexOf(320) === -1");
+  if (failAt === -1 || widthsAt === -1) return 'preview-recorded FAIL/widths branches missing';
+  return failAt < widthsAt || 'both-widths check precedes visual FAIL deny (P8 regression)';
+});
+check('release P2: mint consults denied history + directorDenial', () => {
+  const src = app03 || '';
+  if (src.indexOf('priorDenial') === -1) return 'denied-resurrection guard missing in mintRelease';
+  if (src.indexOf("h.state === 'denied' && __relSameIdentity(h, frozen)") === -1)
+    return 'mint does not scan releaseHistory for denied exact identity';
+  if (src.indexOf('rev.directorDenial.root === frozen.root') === -1)
+    return 'mint does not consult directorDenial';
+  return true;
+});
+check('release P11: IDs carry task/review/supersedes lineage', () => {
+  const src = app03 || '';
+  for (const needle of ['task:', 'review:', 'supersedes:', 'lineage)'])
+    if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
+  return true;
+});
+check('release fingerprint test-mode-16, licensing OFF', () => {
+  if ((indexHtml || '').indexOf('2026-12-19-test-mode-16') === -1) return 'index fingerprint not test-mode-16';
+  if ((indexHtml || '').indexOf('test-mode-15') !== -1) return 'stale test-mode-15 in index';
+  if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
+  return true;
+});
+check('release P1: Decisions approve refuses plain without room', () =>
+  (app03 || '').indexOf('Approve stopped: open the Testing Room first, preview this exact build at 390px and 320px') !== -1 ||
+  'plain Testing Room approve refusal missing');
 
 /* Negative / missing self-tests: each MUST be detected. A guard that
    passes these is vacuous and this run fails. */

@@ -877,7 +877,7 @@
         window.artifactApprovalOk = artifactApprovalOk;
         window.artifactDownloadOk = artifactDownloadOk;
         /* ---------- Release identity + state machine (049 slices 1-2,
-           test-mode-15) ----------
+           test-mode-16) ----------
            One internal manifest (rev.release, schema idirector-release/1)
            freezes the reviewed identity A; one transition guard is the
            only path a release may advance:
@@ -1055,7 +1055,11 @@
            existing record (denied stays denied: absorbing). Changed
            identity supersedes the old record (kept in
            rev.releaseHistory) and mints a successor whose approval and
-           receipts do not carry over. */
+           receipts do not carry over. Denied is absorbing across byte
+           changes too (Quinn P2): reverting A -> B -> A re-mints A as
+           denied, never as a fresh candidate. IDs carry lineage
+           (task/review/supersedes, Quinn P11) so identical bytes in
+           another task or review never collide. */
         function mintRelease(rev, opts) {
             opts = opts || {};
             var frozen = __relFrozenSet(rev);
@@ -1071,11 +1075,15 @@
                 }
                 rev.releaseHistory = (Array.isArray(rev.releaseHistory) ? rev.releaseHistory : []).concat([existing]);
             }
+            var lineage = 'task:' + (rev.taskId != null ? rev.taskId : 'none') +
+                '\nreview:' + (rev.id != null ? rev.id : 'none') +
+                '\nsupersedes:' + (supersedes || 'genesis');
             var rel = {
                 schema: RELEASE_SCHEMA,
-                applicationId: 'app-' + sha256HexSync(frozen.project + '\n' + frozen.entry).slice(0, 32),
-                revisionId: 'rev1-' + sha256HexSync(frozen.root + '\n' + frozen.contentSha256).slice(0, 32),
-                releaseId: 'rel1-' + sha256HexSync(frozen.root + '\n' + frozen.manifestSha256),
+                applicationId: 'app-' + sha256HexSync(frozen.project + '\n' + frozen.entry +
+                    '\ntask:' + (rev.taskId != null ? rev.taskId : 'review:' + (rev.id != null ? rev.id : 'none'))),
+                revisionId: 'rev1-' + sha256HexSync(frozen.root + '\n' + frozen.contentSha256 + '\n' + lineage),
+                releaseId: 'rel1-' + sha256HexSync(frozen.root + '\n' + frozen.manifestSha256 + '\n' + lineage),
                 reviewId: rev.id != null ? rev.id : null,
                 taskId: rev.taskId != null ? rev.taskId : null,
                 mintedAt: __relNow(opts),
@@ -1093,6 +1101,29 @@
                 { root: rel.root, manifestSha256: rel.manifestSha256, at: opts.at });
             rev.release = rel;
             rev.artifactRoot = rel.root;
+            /* P2: a previously denied exact identity (releaseHistory
+               denial, or a Director denial recorded without a release)
+               stays denied when the bytes revert to it. */
+            var priorDenial = null;
+            (Array.isArray(rev.releaseHistory) ? rev.releaseHistory : []).forEach(function (h) {
+                if (!priorDenial && h && h.state === 'denied' && __relSameIdentity(h, frozen))
+                    priorDenial = h.denial || { deniedBy: 'Director', deniedAt: null, reason: 'denied' };
+            });
+            if (!priorDenial && rev.directorDenial && rev.directorDenial.root === frozen.root &&
+                    rev.directorDenial.contentSha256 === frozen.contentSha256)
+                priorDenial = { deniedBy: rev.directorDenial.deniedBy || 'Director',
+                    deniedAt: rev.directorDenial.deniedAt || null, reason: 'denied' };
+            if (priorDenial) {
+                rel.denial = { root: rel.root, deniedAt: priorDenial.deniedAt || __relNow(opts),
+                    deniedBy: priorDenial.deniedBy || 'Director',
+                    reason: String(priorDenial.reason || 'denied') +
+                        ' (exact denied build reverted to; denial is absorbing)' };
+                __relAppendHistory(rel, 'candidate', 'denied', 'deny', rel.denial.deniedBy,
+                    { reason: rel.denial.reason, at: opts.at });
+                rev.status = 'rejected'; rev.directorApproval = null;
+                rev.directorDenial = { root: rel.root, contentSha256: rel.contentSha256,
+                    deniedAt: rel.denial.deniedAt, deniedBy: rel.denial.deniedBy };
+            }
             return rel;
         }
         window.mintRelease = mintRelease;
@@ -1161,26 +1192,32 @@
                 var widths = Array.isArray(evidence.mountedWidths) ? evidence.mountedWidths.map(Number) : [];
                 if (evidence.identityOk !== true || (evidence.root && evidence.root !== rel.root))
                     return __relRefuse(rel, 'Preview identity does not match the frozen build, so preview evidence was not recorded.');
-                if (isHtml && (widths.indexOf(390) === -1 || widths.indexOf(320) === -1))
-                    return __relRefuse(rel, 'Preview this exact build at 390px and at 320px in the Testing Room first, then record what you saw.');
                 var visual = evidence.visual || null;
+                /* P8: a bound visual FAIL denies at either width (or
+                   none recorded) BEFORE the both-widths PASS check, so
+                   a Director FAIL after one mount is absorbing. Visual
+                   widths stored are only the widths actually recorded
+                   for that verdict — never the mount widths (P1). */
                 if (visual && visual.verdict === 'FAIL' &&
                         visual.artifactSha256 === rel.contentSha256) {
                     rel.visual = { verdict: 'FAIL', artifactSha256: visual.artifactSha256,
                         finalReviewId: visual.finalReviewId != null ? visual.finalReviewId : rev.id,
-                        widths: widths, at: __relNow(evidence), source: visual.source || 'devon' };
+                        widths: Array.isArray(visual.widths) ? visual.widths.map(Number) : [],
+                        at: __relNow(evidence), source: visual.source || 'devon' };
                     var vDenied = transitionRelease(rev, 'deny', { by: rel.visual.source === 'director' ? 'Director' : 'devon',
                         at: evidence.at, reason: 'visual FAIL recorded for this exact build' });
                     vDenied.reason = 'The visual check failed for this exact build, so it is denied and locked.';
                     return vDenied;
                 }
+                if (isHtml && (widths.indexOf(390) === -1 || widths.indexOf(320) === -1))
+                    return __relRefuse(rel, 'Preview this exact build at 390px and at 320px in the Testing Room first, then record what you saw.');
                 if (isHtml && (!visual || visual.verdict !== 'PASS' ||
                         visual.artifactSha256 !== rel.contentSha256 ||
                         (visual.finalReviewId != null && visual.finalReviewId !== rev.id)))
                     return __relRefuse(rel, 'A visual PASS bound to this exact build is required before approval. Record it in the Testing Room at 390px + 320px.');
                 if (visual) rel.visual = { verdict: visual.verdict, artifactSha256: visual.artifactSha256,
                     finalReviewId: visual.finalReviewId != null ? visual.finalReviewId : rev.id,
-                    widths: widths.length ? widths : (visual.widths || []),
+                    widths: Array.isArray(visual.widths) ? visual.widths.map(Number) : [],
                     at: visual.at || __relNow(evidence), source: visual.source || 'devon' };
                 rel.preview = { identityOk: true, mountedWidths: widths, root: rel.root,
                     at: __relNow(evidence), source: evidence.source || (visual && visual.source) || 'testing-room',
@@ -1299,20 +1336,35 @@
                 if (rel.state === 'checked') {
                     var vg = rev.visualGate;
                     var isHtml = /\.html?$/i.test(rel.entry || '');
-                    if (vg && vg.artifactSha256 === rel.contentSha256 &&
-                            (vg.finalReviewId == null || vg.finalReviewId === rev.id)) {
-                        var widths = (Array.isArray(vg.widths) && vg.widths.length)
-                            ? vg.widths.map(Number) : [390, 320];
+                    var vgBound = !!(vg && vg.artifactSha256 === rel.contentSha256 &&
+                        (vg.finalReviewId == null || vg.finalReviewId === rev.id));
+                    var vgWidths = (vgBound && Array.isArray(vg.widths)) ? vg.widths.map(Number) : [];
+                    if (vgBound && vg.verdict === 'FAIL') {
+                        /* Bound visual FAIL denies at either width (P8),
+                           with only its real recorded widths. */
                         transitionRelease(rev, 'preview-recorded', { identityOk: true, root: rel.root,
-                            mountedWidths: widths,
+                            mountedWidths: vgWidths,
                             source: vg.recordedBy === 'Director' ? 'director' : 'devon',
-                            basis: vg.recordedBy === 'Director'
-                                ? 'Testing Room identity + 390/320 mounts (recorded)'
-                                : 'recorded Devon visual PASS hash-bound + frozen identity recompute',
-                            visual: { verdict: vg.verdict, artifactSha256: vg.artifactSha256,
-                                finalReviewId: vg.finalReviewId, widths: widths, at: vg.at || null,
+                            basis: 'recorded visual FAIL bound to this exact build',
+                            visual: { verdict: 'FAIL', artifactSha256: vg.artifactSha256,
+                                finalReviewId: vg.finalReviewId, widths: vgWidths, at: vg.at || null,
                                 source: vg.recordedBy === 'Director' ? 'director' : 'devon' } });
-                    } else if (!isHtml) {
+                    } else if (vgBound && vg.verdict === 'PASS' && vg.recordedBy === 'Director' &&
+                            vgWidths.indexOf(390) !== -1 && vgWidths.indexOf(320) !== -1) {
+                        /* Only a Director Testing Room PASS recorded after
+                           real 390+320 mounts advances to previewed (P1).
+                           A Devon PASS (production records carry no widths)
+                           is checked evidence only: it never invents
+                           mounts, and the Director still previews the
+                           exact build in the room before approval. */
+                        transitionRelease(rev, 'preview-recorded', { identityOk: true, root: rel.root,
+                            mountedWidths: vgWidths,
+                            source: 'director',
+                            basis: 'Testing Room identity + 390/320 mounts (recorded)',
+                            visual: { verdict: 'PASS', artifactSha256: vg.artifactSha256,
+                                finalReviewId: vg.finalReviewId, widths: vgWidths, at: vg.at || null,
+                                source: 'director' } });
+                    } else if (!isHtml && !vgBound) {
                         transitionRelease(rev, 'preview-recorded', { identityOk: true, root: rel.root,
                             mountedWidths: [], source: 'identity',
                             basis: 'non-html entry: frozen identity recompute (no visual gate in existing law)' });
@@ -1400,6 +1452,7 @@
                 if (!rev) return 'Nothing to open yet.';
                 if (releaseGateOk(rev, 'download')) return 'Open and Download ZIP are unlocked: you approved this exact build and it passed its checks and the visual gate.';
                 if (rev.release && rev.release.state === 'previewed') return 'Test this exact build in the Testing Room at 390px + 320px, then approve that exact version there. Download ZIP and APK unlock only for the version you approved.';
+                if (rev.release && rev.release.state === 'checked') return 'Checks passed for this exact build. Open the Testing Room, preview it at 390px and 320px, then approve that exact version there. Download ZIP and APK stay locked until then.';
                 if (rev.release && (rev.release.state === 'denied' || rev.release.state === 'superseded')) return 'Open and Download ZIP stay locked: this exact version is ' + rev.release.state + '. A changed build goes through checks, Testing Room preview, and your approval again.';
                 if (bundleGateOk(rev)) return 'Test this exact build in the Testing Room, then approve it there. Download ZIP and APK unlock only for the exact version you approved.';
                 if (!rev.bundle && rev.deliveryKind !== 'bundle' && !rev.requireBundle) return '';
@@ -6303,10 +6356,11 @@
                 /* Release law: approval is the previewed ->
                    director-approved transition, binding root +
                    manifest + the exact ZIP hash precomputed from the
-                   frozen files. Recorded Devon PASS + identity already
-                   advance to previewed via ensureRelease, so the
-                   Decisions approve path that worked live keeps
-                   working; anything less refuses with a plain reason. */
+                   frozen files. Previewed requires real Testing Room
+                   390+320 mounts (Quinn P1): a recorded Devon PASS alone
+                   stays checked, so Decisions approve refuses plainly
+                   until the Director previews the exact build in the
+                   room and approves there. */
                 const rel = ensureRelease(rev);
                 if (rel && RELEASE_RANK[rel.state] >= RELEASE_RANK['director-approved'] && releaseGateOk(rev, 'download')) return;
                 if (!rel || rel.state !== 'previewed') {
