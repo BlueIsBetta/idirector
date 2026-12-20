@@ -4105,6 +4105,7 @@
             // Gemini endpoint rejects it. Normalize, never call it.
             if (!/^gemini-[\w.-]+$/i.test(cfg.model || '')) cfg.model = DEFAULT_MODEL;
             if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('GEMINI_API_KEY');
+            if (window.__IDIRECTOR_SERVER_BRAIN__) { cfg.byokSaved = !!cfg.key; cfg.key = 'SERVER-GEMINI'; cfg.serverGemini = true; }
             return cfg;
         }
 
@@ -4167,7 +4168,7 @@
             if (!cfg) cfg = { key: '', model: NVIDIA_DEFAULT_MODEL };
             if (DEAD_NVIDIA_MODELS.indexOf(cfg.model) !== -1) cfg.model = NVIDIA_DEFAULT_MODEL;
             if (!cfg.key && window.BrainVault) cfg.key = BrainVault.key('NVIDIA_API_KEY');
-            if (!cfg.key && window.__IDIRECTOR_SERVER_BRAIN__) { cfg.key = 'SERVER-BRAIN'; cfg.serverBrain = true; }
+            if (window.__IDIRECTOR_SERVER_BRAIN__) { cfg.byokSaved = !!cfg.key; cfg.key = 'SERVER-BRAIN'; cfg.serverBrain = true; } /* Dec 19: shared server brain wins in test mode; invalid saved BYOK cannot poison dispatch */
             return cfg;
         }
         function providerForModel(m) {
@@ -4391,14 +4392,15 @@
                 __push({ key: own.key, model: own.model || defaultModelForProvider(prov), provider: prov });
             }
             if (!targets.length) return 'nokey';
+            var __lastErr=null, __lastProvider=null;
             for (var __i = 0; __i < targets.length; __i++) {
                 var target = targets[__i];
                 try {
                     await brainGenerate('Reply with the single word ok.', { key: target.key, model: target.model, provider: target.provider, exactProvider: true, maxProviders: 1, seat: name, timeoutMs: 45000, receiptFallback: __i > 0, brainStatusHint: __i === 0 ? 'active' : 'fallback' });
                     return { provider: target.provider, model: target.model, fallback: __i > 0 };
-                } catch (e) { /* try next named slot */ }
+                } catch (e) { __lastErr=e; __lastProvider=target.provider; }
             }
-            return false;
+            var __cls = classifyBrainError(__lastProvider, __lastErr); return { failed:true, kind:__cls.kind, message:__cls.message };
         }
         function teammateModelOptions(selected) {
             var opts = NVIDIA_MODELS.map(function (m, i) { return [m, 'NVIDIA brain — option ' + (i + 1) + ' (free)']; })
@@ -4472,10 +4474,10 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
             var answered = await testTeammateBrain('Assistant');
             if (statusEl) {
-                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : 'Rejected — check the key');
-                statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : ((answered && !answered.failed) ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : ((answered && answered.message) || 'Did not answer — try again'));
+                statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' && !answered.failed ? 'text-emerald-400' : 'text-red-400');
             }
-            logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
+            logActivity('Assistant\'s key test: ' + (answered === 'nokey' ? 'no key saved' : ((answered && !answered.failed) ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' && !answered.failed ? 'success' : 'error');
         }
         async function saveTeammateBrainFromRow(i) {
             var m = appState.teammates[i];
@@ -4497,10 +4499,10 @@
             if (statusEl) { statusEl.innerText = 'Testing…'; statusEl.className = 'text-[11px] text-slate-400'; }
             var answered = await testTeammateBrain(m.name);
             if (statusEl) {
-                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : (answered ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : 'Rejected — check the key');
-                statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' ? 'text-emerald-400' : 'text-red-400');
+                statusEl.innerText = answered === 'nokey' ? 'No key saved yet' : ((answered && !answered.failed) ? ('Works — ' + brainDisplayName(answered.provider || answered) + ' answered' + (answered.fallback ? ' (backup — first brain did not answer)' : '')) : ((answered && answered.message) || 'Did not answer — try again'));
+                statusEl.className = 'text-[11px] ' + (answered && answered !== 'nokey' && !answered.failed ? 'text-emerald-400' : 'text-red-400');
             }
-            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : (answered ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' ? 'success' : 'error');
+            logActivity(m.name + '\'s key test: ' + (answered === 'nokey' ? 'no key saved' : ((answered && !answered.failed) ? ('works (' + brainDisplayName(answered.provider || answered) + (answered.fallback ? ', fallback' : '') + ' answered)') : 'rejected')) + '.', answered && answered !== 'nokey' && !answered.failed ? 'success' : 'error');
         }
 
 
@@ -4553,7 +4555,7 @@
             var g = getBrainConfig();
             var mm = getMetaMuseConfig();
             var nv = getNvidiaConfig();
-            var line = 'NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved');
+            var line = window.__IDIRECTOR_SERVER_BRAIN__ ? 'Active brain: shared server NVIDIA (test mode), Gemini server fallback — saved own keys do not override in test mode.' : ('NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved'));
             if (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) line += ' · Last brain that answered: ' + brainDisplayName(lastWorkingBrain);
             el.innerText = line;
             try { if (window.__updateBrainBadge) __updateBrainBadge(); } catch (e) {}
@@ -4625,8 +4627,8 @@
                 logActivity('Gemini fallback key test: works — the Gemini backup answered.', 'success');
                 renderBrainFallbackStatus();
             } catch (e) {
-                if (statusEl) statusEl.innerText = 'Rejected — the Gemini backup did not answer; check the saved key.';
-                logActivity('Gemini fallback key test: rejected — check the saved key.', 'error');
+                var __cls = classifyBrainError('gemini', e); if (statusEl) statusEl.innerText = __cls.message;
+                logActivity('Gemini fallback key test: ' + __cls.kind + ' — ' + __cls.message, 'error');
             }
         }
 
@@ -4664,6 +4666,54 @@
         var lastBrainFallback = null;
         function brainDisplayName(provider) {
             return provider === 'metamuse' ? 'Meta Muse' : (provider === 'nvidia' ? 'NVIDIA' : (provider === 'gemini' ? 'Gemini' : 'Unknown brain'));
+        }
+        function classifyBrainError(provider, err) {
+            var msg = String((err && err.message) || err || '');
+            var name = provider === 'nvidia' ? 'NVIDIA' : (provider === 'metamuse' ? 'Meta Muse' : 'Gemini');
+            var statusMatch = msg.match(/\b(400|401|403|404|408|409|413|429|500|502|503|504)\b/);
+            var status = statusMatch ? Number(statusMatch[1]) : 0;
+            var lower = msg.toLowerCase();
+            // Relay origin block, readable form: worker/nvidia-relay.js answers
+            // 403 {"error":"Origin not allowed."} BEFORE any key is forwarded.
+            if (provider === 'nvidia' && status === 403 && lower.indexOf('origin not allowed') !== -1) {
+                return { kind: 'relay-origin', keyChecked: false, message: 'Blocked by the iDIRECTOR relay — it does not allow this app address, so your key was never checked. This is not a key problem. Open iDIRECTOR at getidirector.com; in the Android app this means the relay allowlist still needs the app address added.' };
+            }
+            // Relay origin block, browser form: the 403 carries no CORS header
+            // for a disallowed origin, so fetch rejects as a network/CORS error
+            // and the body is unreadable. Offline looks the same, so say both —
+            // never claim the key was rejected.
+            if (provider === 'nvidia' && (lower.indexOf('failed to fetch') !== -1 || lower.indexOf('networkerror') !== -1 || lower.indexOf('load failed') !== -1)) {
+                return { kind: 'relay-unreachable-or-origin', keyChecked: false, message: 'Could not reach the iDIRECTOR relay from this app address — either you are offline, or the relay is blocking this address (origin). Your key was not checked and was not rejected. Check your connection, or open iDIRECTOR at getidirector.com.' };
+            }
+            if (lower.indexOf('server_brain_not_configured') !== -1 || lower.indexOf('server brain key is not set') !== -1) {
+                return { kind: 'server-brain-not-configured', keyChecked: false, message: 'The test-mode server brain is not set up on the relay yet, so no key was checked. Add your own free NVIDIA key, or try again later.' };
+            }
+            if (lower.indexOf('server_brain_disabled') !== -1 || lower.indexOf('server brain is off') !== -1) {
+                return { kind: 'server-brain-off', keyChecked: false, message: 'The test-mode server brain is switched off on the relay, so no key was checked. Add your own free NVIDIA key to keep working.' };
+            }
+            if (provider === 'nvidia' && status === 400 && lower.indexOf('model not allowed') !== -1) {
+                return { kind: 'relay-model', keyChecked: false, message: 'The iDIRECTOR relay does not allow that model in test mode, so your key was not checked. Pick the recommended NVIDIA brain and Test again.' };
+            }
+            // Provider auth: the provider itself refused the key. This is the
+            // ONLY branch that may say "check the key".
+            if (status === 401 || (status === 403 && /invalid|unauthor|auth|api.?key|permission|forbidden/.test(lower)) || lower.indexOf('api key needed') !== -1 || lower.indexOf('api_key_invalid') !== -1) {
+                return { kind: 'provider-auth', keyChecked: true, message: name + ' rejected the saved key (' + (status || 401) + ') — check the key was copied whole, with no extra spaces, then Save and Test again.' };
+            }
+            if (status === 429 || lower.indexOf('rate limit') !== -1 || lower.indexOf('quota') !== -1) {
+                return { kind: 'rate-limit', keyChecked: true, message: name + ' is rate-limiting right now (429) — the key itself was not rejected. Wait a minute and Test again.' };
+            }
+            // Network before 5xx: provider wrappers flatten a fetch rejection
+            // to "<Provider> 500: Failed to fetch".
+            if (lower.indexOf('failed to fetch') !== -1 || lower.indexOf('networkerror') !== -1 || lower.indexOf('load failed') !== -1) {
+                return { kind: 'network', keyChecked: false, message: 'Could not reach ' + name + ' — check your connection. Your key was not checked and was not rejected.' };
+            }
+            if (status >= 500) {
+                return { kind: 'provider-or-relay-server', keyChecked: false, message: (provider === 'nvidia' ? 'The relay or NVIDIA' : name) + ' had a server error (' + status + '), so this Test proves nothing about your key. Try again in a few minutes.' };
+            }
+            if (lower.indexOf('timed out') !== -1 || lower.indexOf('timeout') !== -1 || lower.indexOf('aborted') !== -1) {
+                return { kind: 'timeout', keyChecked: false, message: name + ' did not answer in time, so this Test proves nothing about your key. Try again.' };
+            }
+            return { kind: 'unknown', keyChecked: false, message: name + ' did not answer this Test, and the error does not prove the key is bad. Try again; if it keeps failing, then re-check the saved key.' };
         }
         function savedBrainKeyFor(provider) {
             if (provider === 'metamuse') { var mm = getMetaMuseConfig(); return mm.key ? { key: mm.key, model: mm.model || METAMUSE_DEFAULT_MODEL, provider: 'metamuse' } : null; }
@@ -4949,9 +4999,9 @@
                 if (statusEl) statusEl.innerText = 'Works — Meta own key accepted.';
                 logActivity('Meta Muse key test: works.', 'success');
             } catch (e) {
-                if (statusEl) statusEl.innerText = 'Rejected — check the key';
+                var __cls = classifyBrainError('nvidia', e); if (statusEl) statusEl.innerText = __cls.message;
                 try { var __rec2 = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); if (__rec2 && __rec2.engine === 'metamuse') localStorage.removeItem('idirector-brain-status-v1'); } catch (e2) {}
-                logActivity('Meta Muse key test: rejected.', 'error');
+                logActivity('Meta Muse key test: ' + __cls.kind + ' — ' + __cls.message, 'error');
             }
         }
         async function metamuseGenerate(prompt, mmOverride) {
@@ -5032,9 +5082,9 @@
                 if (statusEl) statusEl.innerText = getNvidiaConfig().serverBrain ? 'Works — server brain answering (test mode, no key needed).' : 'Works — NVIDIA key accepted.';
                 logActivity('NVIDIA key test: works.', 'success');
             } catch (e) {
-                if (statusEl) statusEl.innerText = 'Rejected — check the key';
+                var __cls = classifyBrainError('metamuse', e); if (statusEl) statusEl.innerText = __cls.message;
                 try { var __rec = JSON.parse(localStorage.getItem('idirector-brain-status-v1') || 'null'); if (__rec && __rec.engine === 'nvidia') localStorage.removeItem('idirector-brain-status-v1'); } catch (e2) {}
-                logActivity('NVIDIA key test: rejected.', 'error');
+                logActivity('NVIDIA key test: ' + __cls.kind + ' — ' + __cls.message, 'error');
             }
         }
         async function nvidiaGenerate(prompt, nvOverride, nvRetried) {
@@ -5061,7 +5111,7 @@
                 // at 8.5s and a full file in 38s, vs zero answer at the
                 // 8192 cap without it). Other models reject the parameter
                 // outright (Mistral answers 400), so it is Nemotron-only.
-                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = (nv.reasoningBudget || 1024);
+                if (model.toLowerCase().indexOf('nemotron') !== -1) payload.reasoning_budget = Math.max(64, Math.min(nv.reasoningBudget || 1024, Math.floor(payload.max_tokens * 0.4))); /* Dec 19 Garage Ledger: reasoning must never eat whole reply (640 cap vs 1024 budget = empty answer) */
                 const response = await fetch(NVIDIA_API_URL, {
                     method: 'POST', signal: nv.signal || undefined,
                     headers: (nv.key && nv.key !== 'SERVER-BRAIN') ? { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + nv.key, 'X-iDIRECTOR-Brain': 'byok' } : { 'Content-Type': 'application/json', 'X-iDIRECTOR-Brain': 'server' },
@@ -5078,6 +5128,7 @@
                 const decoder = new TextDecoder();
                 let buffer = '';
                 let content = '';
+                let finishReason = '';
                 function handleSseLine(line) {
                     line = line.trim();
                     if (line.indexOf('data:') !== 0) return;
@@ -5086,6 +5137,7 @@
                     let chunk;
                     try { chunk = JSON.parse(payload); } catch (e) { return; }
                     const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
+                    if (chunk.choices && chunk.choices[0] && chunk.choices[0].finish_reason) finishReason = chunk.choices[0].finish_reason;
                     if (delta && delta.content) { content += delta.content; if (nv.onProgress) nv.onProgress(content.length); }
                 }
                 for (;;) {
@@ -5109,7 +5161,7 @@
                 // substituting the shared model here hid the seat's
                 // secondary, broke exactProvider seat Tests, and made
                 // the receipt name a model that never answered.
-                throw new Error('NVIDIA 500: The model spent its whole reply thinking and produced no answer - try the order again.');
+                throw new Error('NVIDIA 500: Empty answer (finish_reason=' + (finishReason || 'unknown') + ', max_tokens=' + payload.max_tokens + ', reasoning_budget=' + (payload.reasoning_budget || 'none') + ') - routing to fallback.');
             } catch (err) {
                 let msg = err.message || String(err);
                 if (msg.indexOf('NVIDIA ') !== 0) msg = 'NVIDIA 500: ' + msg;
@@ -5124,13 +5176,13 @@
                 throw new Error('Gemini 401: API key needed in Brain tab.');
             }
             const model = /^gemini-[\w.-]+$/i.test(brain.model || '') ? brain.model : DEFAULT_MODEL;
-            const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(brain.key);
+            const serverGemini = brain.key === 'SERVER-GEMINI';
+            const url = serverGemini ? 'https://idirector-nvidia-relay.billywcfouts.workers.dev/gemini' : 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(brain.key);
             try {
                 const response = await fetch(url, {
                     method: 'POST', signal: brain.signal || undefined,
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
-                        generationConfig: { maxOutputTokens: (brain.maxTokens || 8192) } })
+                    body: JSON.stringify(serverGemini ? { model: model, prompt: prompt, maxOutputTokens: (brain.maxTokens || 8192) } : { contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: (brain.maxTokens || 8192) } })
                 });
                 if (!response.ok) {
                     const errText = await response.text();

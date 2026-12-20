@@ -25,6 +25,7 @@ const ALLOWED_ORIGINS = new Set([
   'https://getidirector.com',
   'http://127.0.0.1:8471',
   'http://127.0.0.1:8472',
+  'https://localhost', /* Capacitor APK origin (Billy approved Dec 19) */
 ]);
 // Sunny guardrails Dec 19: Nemotron primary, Laguna coding-only, Kimi out.
 const ALLOWED_MODELS = new Set([
@@ -70,10 +71,46 @@ export default {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (url.pathname === '/health') {
-      return json({ ok: true, serverBrain: serverBrainState(env), models: Array.from(ALLOWED_MODELS) }, 200, cors);
+      return json({ ok: true, serverBrain: serverBrainState(env), geminiFallback: (!env || env.TEST_BRAIN_ENABLED !== 'true') ? 'disabled' : (env.GEMINI_API_KEY ? 'ready' : 'not_configured'), models: Array.from(ALLOWED_MODELS) }, 200, cors);
     }
     if (request.method !== 'POST') return json({ error: 'Method not allowed — POST only.' }, 405, cors);
     if (!cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.' }, 403, cors);
+
+    if (url.pathname === '/gemini') {
+      // Server Gemini overall fallback (Billy Dec 19): same guardrails
+      // as server NVIDIA — kill switch, origin allowlist above, rate
+      // limit, daily cap, model allowlist. Secret env.GEMINI_API_KEY
+      // set by Billy in dashboard only; honest 503 until then.
+      const gRaw = await request.text();
+      if (gRaw.length > MAX_BODY_BYTES) return json({ error: 'Request too large.' }, 413, cors);
+      let g; try { g = JSON.parse(gRaw); } catch (e) { return json({ error: 'Body must be JSON.' }, 400, cors); }
+      if (!g || typeof g.prompt !== 'string' || !g.prompt) return json({ error: 'prompt required.' }, 400, cors);
+      const gModel = /^gemini-[\w.-]+$/.test(g.model || '') ? g.model : 'gemini-3.5-flash-lite';
+      if (gModel !== 'gemini-3.5-flash-lite') return json({ error: 'Model not allowed in test mode: ' + gModel }, 400, cors);
+      if (!env || env.TEST_BRAIN_ENABLED !== 'true') return json({ error: 'Server brain is off (kill switch).', code: 'SERVER_BRAIN_DISABLED' }, 503, cors);
+      if (!env.GEMINI_API_KEY) return json({ error: 'Server Gemini fallback key is not set on the relay yet. Billy: set the GEMINI_API_KEY secret on the idirector-nvidia-relay Worker.', code: 'GEMINI_NOT_CONFIGURED' }, 503, cors);
+      const gIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (env.TEST_BRAIN_LIMITER && env.TEST_BRAIN_LIMITER.limit) {
+        const rl = await env.TEST_BRAIN_LIMITER.limit({ key: gIp });
+        if (!rl.success) return json({ error: 'Rate limit: too many server-brain requests.', code: 'RATE_LIMITED' }, 429, cors);
+      }
+      const gToday = new Date().toISOString().slice(0, 10);
+      if (dailyDay !== gToday) { dailyDay = gToday; dailyCount = 0; }
+      if (dailyCount >= SERVER_DAILY_CAP) return json({ error: 'Daily server-brain test cap reached.', code: 'DAILY_CAP' }, 429, cors);
+      dailyCount++;
+      let gUp;
+      try {
+        gUp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + gModel + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(env.GEMINI_API_KEY), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: g.prompt }] }], generationConfig: { maxOutputTokens: Math.min(Math.max(1, g.maxOutputTokens || 8192), MAX_TOKENS_CAP) } }),
+        });
+      } catch (err) { return json({ error: 'Relay could not reach the Gemini API.' }, 502, cors); }
+      const gHeaders = new Headers(cors);
+      const gCt = gUp.headers.get('content-type'); if (gCt) gHeaders.set('Content-Type', gCt);
+      gHeaders.set('X-iDIRECTOR-Brain-Mode', 'server-gemini');
+      gHeaders.set('X-iDIRECTOR-Model', gModel);
+      return new Response(gUp.body, { status: gUp.status, headers: gHeaders });
+    }
 
     const raw = await request.text();
     if (raw.length > MAX_BODY_BYTES) return json({ error: 'Request too large.' }, 413, cors);
@@ -86,6 +123,7 @@ export default {
       return json({ error: 'Model not allowed in test mode: ' + String(payload.model || '(none)') + '. Allowed: Nemotron primary, Laguna coding. Kimi is out.' }, 400, cors);
     }
     payload.max_tokens = Math.min(Math.max(1, payload.max_tokens || 1024), MAX_TOKENS_CAP);
+    if (payload.reasoning_budget) payload.reasoning_budget = Math.max(64, Math.min(payload.reasoning_budget, Math.floor(payload.max_tokens * 0.4))); /* reasoning never eats whole reply */
     delete payload.api_key;
 
     const auth = request.headers.get('Authorization') || '';

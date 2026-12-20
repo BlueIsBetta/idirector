@@ -13,10 +13,10 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-19-test-mode-8';
+        var BUILD_FINGERPRINT = '2026-12-19-test-mode-9';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
         // Server test brain (Billy Dec 19): relay holds the house key;
-        // no browser key needed in test mode. BYOK still wins if saved.
+        // no browser key needed in test mode. Shared server brain wins in test mode (Dec 19).
         window.__IDIRECTOR_SERVER_BRAIN__ = TEST_MODE_UNLOCKED;
         window.__IDIRECTOR_BUILD__ = BUILD_FINGERPRINT;
         var LICENSE_LS_KEY = 'idirector-license-v1';

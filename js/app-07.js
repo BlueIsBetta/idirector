@@ -592,7 +592,7 @@
         else if (s.state === 'fallback') { dot = 'bg-amber-500'; cls = 'text-amber-300'; label = 'Brain on Fallback' + (name ? ' · ' + name : '') + when; }
         else if (s.state === 'unverified') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain Key Saved — Not Verified Yet'; }
         else if (s.state === 'checking') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain — Checking…'; }
-        else { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Brain Offline — Check Keys' + when; }
+        else { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Brain Offline' + when; }
         el.innerHTML = '<span class="inline-block w-2 h-2 rounded-full ' + dot + '"></span> ' + label;
         el.className = 'text-[11px] font-medium ' + cls;
         var headerDot = document.getElementById('header-brain-dot');

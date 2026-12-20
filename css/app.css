@@ -314,3 +314,16 @@
         select option { background:#142E5C; color:#fff; }
         select option:checked { background:#1D4ED8; color:#fff; }
         select:disabled { opacity:1; color:#fff; -webkit-text-fill-color:#fff; }
+
+@media (max-width:640px) {
+    #tab-brain, #tab-settings { padding:12px; overflow-x:hidden; }
+    #tab-brain > div { padding:16px; min-width:0; }
+    #tab-brain input, #tab-brain select, #tab-settings input,
+    #tab-settings select, #tab-settings textarea { min-width:0; max-width:100%; }
+    #tab-brain .flex:has(> input[type="password"]) { flex-wrap:wrap; gap:8px; }
+    #tab-brain .flex:has(> input[type="password"]) > * { margin-left:0 !important; }
+    #tab-brain .flex:has(> input[type="password"]) > input,
+    #tab-brain .flex:has(> input[type="password"]) > select { flex:1 1 100%; min-width:0; }
+    #tab-brain .flex:has(> input[type="password"]) > button { flex:1 1 0; min-width:0; padding-left:8px; padding-right:8px; }
+    #tab-brain .grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+}
