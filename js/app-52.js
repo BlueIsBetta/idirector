@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-20).
+/* Execution Workspace client (msg063 honest wiring, test-mode-21).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -153,9 +153,15 @@
         // Transport shim only: inline the exact verified css/js bytes and inject
         // the API origin + short-lived preview token. Stored bytes/digest unchanged.
         var apiBase = cfg().endpoint.replace(/\/$/, '') + '/api/workspaces/' + state.workspace;
+        // Preview-only injection (never in stored/ZIP bytes): records API base +
+        // short-lived preview grant only; owner credential is never injected, no grant = no preview.
+        var before = js;
         js = js.replace("const API='';", function () { return 'const API=' + JSON.stringify(apiBase) + ';'; })
-               .replace("const PT='';", function () { return 'const PT=' + JSON.stringify(r.d.previewToken || '') + ';'; });
-        var doc = html
+               .replace("const PT='';", function () { return 'const PT=' + JSON.stringify(r.d.previewToken || '') + ';'; })
+               .replace("const AUTH='';", function () { return 'const AUTH=' + JSON.stringify('') + ';'; });
+        if (!r.d.previewToken) throw new Error('no preview grant minted; refusing preview (owner credential is never injected)');
+        if (js === before || js.indexOf("const API='';") >= 0 || js.indexOf("const PT='';") >= 0) throw new Error('preview records injection failed; refusing preview that would fall back to device storage');
+        var doc = html.replace('<head>', function () { return '<head><meta http-equiv="Content-Security-Policy" content="connect-src ' + cfg().endpoint.replace(/\/$/, '') + '">'; })
           .replace('<link rel="stylesheet" href="styles.css">', function () { return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>'; })
           .replace('<script src="app.js"></script>', function () { return '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\/script>'; });
         host.querySelector('#ws-frame').innerHTML =
