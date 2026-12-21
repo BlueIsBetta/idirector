@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-52).
+/* Execution Workspace client (msg063 honest wiring, test-mode-53).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -41,7 +41,7 @@
   var state = { workspace: null, manifestDigest: null, zipSha256: null, sealed: false, approved: false, title: null, kind: null, manifest: null, approvedRelease: null };
   function identity() {
     try { var sess = JSON.parse(localStorage.getItem('idirector-auth-session-v1') || 'null');
-      if (sess && sess.sub && sess.expires_at && sess.expires_at * 1000 > Date.now()) return sess; } catch (e) {}
+      if(sess&&sess.sub&&sess.access_token){var exp=sess.expires_at;if(!exp){try{exp=JSON.parse(atob(sess.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp;}catch(e){}}if(exp&&exp*1000>Date.now())return sess;if(window.IDirectorAuth&&window.IDirectorAuth.session)window.IDirectorAuth.session();} } catch (e) {}
     return null;
   }
   function stateKey() { var id = identity(); return id ? STATE_KEY + ':' + id.sub : null; }
@@ -110,7 +110,7 @@
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-52</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-53</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -160,10 +160,10 @@
     };
     host.querySelector('#ws-health').onclick = function () {
       saveCfg({ endpoint: host.querySelector('#ws-endpoint').value.trim(), token: host.querySelector('#ws-token').value });
-      api('/health', { noAuth: true }).then(function (d) { if (!d.ok) return status('Workspace service answered but is not ok.', false);
+      api('/health', { noAuth: true }).then(function (d) { if (!d.ok) return status('Workspace service answered but is not ok.', false); if(identity()){api('/api/entitlement').then(function(){status('Workspace service answering and your sign-in is accepted by the workspace (authed probe OK).',true);}).catch(function(e){status('Workspace answering but sign-in NOT accepted: '+e.message+' — sign in again in the account bar.',false);});}
         var note = host.querySelector('#ws-supabase-note');
         if (note) note.textContent = d.supabaseConfigured ? 'Supabase sign-in is configured; app records run on the workspace service.' : 'Supabase sign-in is not configured yet — records run on the workspace service.';
-        status('Workspace service answering (free Workers + D1, no container). Auth token configured: ' + (d.tokenConfigured ? 'yes' : 'no') + '. Supabase configured: ' + (d.supabaseConfigured ? 'yes' : 'not yet') + '.', true); })
+        status('Workspace service answering (free Workers + D1, no container). Sign-in: ' + (identity() ? 'signed in — your Supabase session authorizes workspace calls (no separate workspace token needed).' : 'signed out — sign in in the account bar; workspace calls need your session.') + ' Supabase configured: ' + (d.supabaseConfigured ? 'yes' : 'not yet') + '.', !!identity()); })
         .catch(function (e) { status('Workspace service not reachable: ' + e.message, false); });
     };
     var buildInFlight = false;
@@ -173,7 +173,7 @@
       return state.approvedRelease || null;
     }
     function refuseBuild(reason, statusCode, repair) { if(repair){ var rh='<strong>Build stopped.</strong><br>'+esc(repair.plain||'I could not repair that build automatically; nothing was replaced.')+(repair.learned?' I recorded why, so a similar order can benefit.':'')+'<br>Change: name the subject and the fields it should keep, then build again.'; state.repairCard=rh; repairCard(rh); persist(); }
-      var prefix = statusCode===401 ? 'Sign-in expired — sign in again, then rebuild. ' : (statusCode===429 ? 'Workspace service is rate-limited — wait a minute, then rebuild. ' : (!statusCode || statusCode>=500 ? 'Workspace service unreachable — nothing was replaced; try again when it answers. ' : ''));
+      var prefix = statusCode===401 ? (/AUTH_EXPIRED/.test(reason)?'Sign-in expired — sign in again, then rebuild. ':'Sign-in not accepted by workspace ('+String(reason).slice(0,80)+') — sign in again in the account bar, then rebuild. ') : (statusCode===429 ? 'Workspace service is rate-limited — wait a minute, then rebuild. ' : (!statusCode || statusCode>=500 ? 'Workspace service unreachable — nothing was replaced; try again when it answers. ' : ''));
       reason = prefix + reason;
       try { var id1 = identity(); if (id1) localStorage.removeItem('idirector-workspace-cleared:' + id1.sub); } catch (e) {}
       var prev = approvedSnapshot();
@@ -209,7 +209,7 @@
         .then(function (r) { buildInFlight = false; var b2=host.querySelector('#ws-create'); if(b2) b2.disabled = false; return r; });
     }
     host.querySelector('#ws-create').onclick = function () { var o=host.querySelector('#ws-order').value; var inp=document.getElementById('op-director-input'); if (window.submitOperatorOrder && inp) { inp.value=o; window.submitOperatorOrder(); } else buildWorkspace(o); };
-    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256 } }).then(function(r){try{if(r&&r.devonVerdict)localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, syncDevonGate: function(){bridgeButtons();syncSurfaces();reconcileDevon();} };
+    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256, reasons) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256, reasons: reasons ? String(reasons).slice(0,2000) : undefined } }).then(function(r){try{if(r&&r.devonVerdict)localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,reasons:r.devonVerdict.reasons||null,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, syncDevonGate: function(){bridgeButtons();syncSurfaces();reconcileDevon();} };
     // ---- MessageChannel storage bridge (phase 1, msg067) ----
     // Parent holds the JWT. Preview iframe: sandbox allow-scripts/forms (no modals: in-app confirm),
     // srcdoc with bridge shim FIRST. Shim = sync localStorage over bootstrap
@@ -228,14 +228,14 @@
       return null;
     }
     function paintBtn(el){ if(!el) return; el.style.opacity=el.disabled?'0.45':'1'; el.style.cursor=el.disabled?'not-allowed':'pointer'; el.style.filter=el.disabled?'grayscale(0.6)':'none'; if(el.disabled) el.setAttribute('aria-disabled','true'); else el.removeAttribute('aria-disabled'); }
-    var devonReconcileBusy=false;
+    var devonReconcileBusy=false; var autoRepairKeys=window.__wsAutoRepairKeys||(window.__wsAutoRepairKeys={});
     function reconcileDevon(){ if(devonReconcileBusy||!state.workspace||!identity())return; devonReconcileBusy=true;
       api('/api/workspaces/'+state.workspace+'/devon-verdict').then(function(d){var dv=d&&d.devonVerdict;
-        if(dv&&dv.manifestDigest===state.manifestDigest){try{localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:dv.verdict,workspaceId:state.workspace,manifestDigest:dv.manifestDigest,taskId:dv.taskId,at:dv.at}));}catch(e){}}else{try{localStorage.removeItem('idirector-devon-verdict');}catch(e){}}
+        if(dv&&dv.manifestDigest===state.manifestDigest){try{localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:dv.verdict,reasons:dv.reasons||null,workspaceId:state.workspace,manifestDigest:dv.manifestDigest,taskId:dv.taskId,at:dv.at}));}catch(e){}}else{try{localStorage.removeItem('idirector-devon-verdict');}catch(e){}}
         bridgeButtons();syncSurfaces();}).catch(function(){}).then(function(){devonReconcileBusy=false;}); }
     function devonGate() { var dv = null; try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
       if (dv && dv.manifestDigest === state.manifestDigest && dv.verdict === 'PASS' && dv.workspaceId === state.workspace) return null;
-      return 'Devon QA PASS required on this exact digest — seal/approve blocked (verdict: ' + (dv && dv.manifestDigest === state.manifestDigest ? dv.verdict : 'none for this digest') + '). Use Ask Devon to judge this exact digest — rebuilding creates a new digest and loses this preview. Devon PASS on this digest unlocks seal, then approve.'; }
+      return 'Devon QA PASS required on this exact digest — seal/approve blocked (verdict: ' + (dv && dv.manifestDigest === state.manifestDigest ? dv.verdict : 'none for this digest') + (dv && dv.manifestDigest===state.manifestDigest && dv.reasons ? '. Devon reasons: '+String(dv.reasons).slice(0,600) : '') + '). Use Ask Devon to judge this exact digest — rebuilding creates a new digest and loses this preview. Devon PASS on this digest unlocks seal, then approve.'; }
     function bridgeButtons() { window.__wsBridge = { workspace: bridge.workspace, ready: bridge.ready, dirty: bridgeDirty(), pending: bridgePending(), error: bridge.error }; if (window.__wsLastBridgeKey !== JSON.stringify(window.__wsBridge)) { window.__wsLastBridgeKey = JSON.stringify(window.__wsBridge); syncSurfaces(); }
       var seal = host.querySelector('#ws-seal'), approve = host.querySelector('#ws-approve');
       var gate = bridgeGate('Seal');
@@ -248,10 +248,10 @@
     }
     function bridgeStatus() {
       bridgeButtons();
-      if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); if (!bridge.autoRepairBudget) { bridge.autoRepairBudget = 1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-52.', true);
+      if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); var rk=(state.workspace||'')+'|'+(state.manifestDigest||'')+'|'+bridge.error; if (!autoRepairKeys[rk]) { autoRepairKeys[rk]=1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } else status('Preview Error persists after one automatic restart: '+bridge.error+' — seal blocked; fix the cause or rebuild. No further auto-restarts for this error.',false); }
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-53.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-52.', true);
+      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-53.', true); }
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -441,18 +441,18 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-52, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-53, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
     host.querySelector('#ws-seal').onclick = function () {
-      var __dg = devonGate(); if (__dg) { status(__dg, false); return; }
+      var __dg = devonGate(); if (__dg) { api('/api/workspaces/latest-approved').then(function(d){var r=d&&d.approvedRelease;if(r&&r.manifestDigest===state.manifestDigest){state.zipSha256=r.zipSha256;state.sealed=true;state.approved=true;state.approvedRelease=r;persist();bridgeButtons();status('Server already approved this exact digest — adopted. ZIP SHA-256 '+r.zipSha256+'.',true);}else status(__dg,false);}).catch(function(){status(__dg,false);}); return; }
       if (!state.workspace) return status('Build a workspace first.', false);
       var gate = bridgeGate('Seal'); if (gate) return status(gate, false);
       api('/api/workspaces/' + state.workspace + '/seal', { method: 'POST', body: { manifestDigest: state.manifestDigest } }).then(function (d) {
         if (d.manifestDigest !== state.manifestDigest) { status('Seal NOT confirmed: server digest differs from previewed digest.', false); return; } state.zipSha256 = d.zipSha256; state.sealed = true; persist(); bridgeButtons();
         status('Sealed. Manifest SHA-256 ' + d.manifestDigest + ' · ZIP SHA-256 ' + String(d.zipSha256 || '') + '. MANIFEST.json inside ZIP carries this same manifest digest. Approve this exact digest to unlock download.', true);
-      }).catch(function (e) { status('Seal failed: ' + e.message, false); });
+      }).catch(function (e) { if(/ALREADY_APPROVED|already approved/i.test(e.message||'')){api('/api/workspaces/latest-approved').then(function(d){var r=d&&d.approvedRelease;if(r&&r.manifestDigest===state.manifestDigest){state.zipSha256=r.zipSha256;state.sealed=true;state.approved=true;state.approvedRelease=r;persist();bridgeButtons();status('Server already approved this exact digest — adopted server state with ZIP SHA-256 '+r.zipSha256+'.',true);}else status('Server approved a different digest — not adopted; rebuild or check Decisions.',false);}).catch(function(e2){status('Seal adopt failed: '+e2.message,false);});return;} status('Seal failed: ' + e.message, false); });
     };
     host.querySelector('#ws-approve').onclick = function () {
       var __dg2 = devonGate(); if (__dg2) { status(__dg2, false); return; }

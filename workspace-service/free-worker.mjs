@@ -356,6 +356,7 @@ export function operatorSpec(intent){
 // intent neither writes nor benefits.
 export const REPAIR_RUNBOOKS=[
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
+ {id:'live52-unreachable-devon-reasons-approval-decisions',version:1,signature:'live52',class:'execution',diagnosis:'CORS opt-in unreachable, panel auth token dead end, Devon reasons stripped, restart budget reset, Decisions mismatch',fix:'CORS echo all responses, auth codes, identity JWT fallback, bridge HS256 owner, Devon reasons hash-bound stored+shown, restart budget keyed closure, Decisions workspace card, adopt ALREADY_APPROVED',strategies:[],verify:'CORS www health, reasons stored GET, live both orders seal approve ZIP',continue:'Testing Room'},
  {id:'live51-approval-devon-seal-signin-loading-average',version:1,signature:'live51',class:'execution',diagnosis:'Approval loop across Decisions/Testing Room/panel; Devon exact-digest gate with no same-digest rerun and seal circularity; stored pre-fix e.fields bytes indistinguishable; generated load() no catch Loading forever; average first-numeric narrow Frames$; duplicate sign-in bar+panel',fix:'Devon PASS exact digest gates seal/approve/deliver, same-digest rerun escape; same-digest Devon rerun button new taskId; server-truth verdict reconcile scoped key; idempotent approve; one sign-in surface account bar only; load catch error+Retry; average measurement predicate prefer avg field frames any position; assertGeneratedFiles rejects e.fields/unparseable; auto-restart budget; repaint dedupe',strategies:[],verify:'direct build Devon rerun same digest PASS, seal, approve ZIP rehash; seal without Devon 409; duplicate sign-in DOM one form; malformed record error not Loading; Beehive frames average; planted e.fields seal 409',continue:'Testing Room seal approve ZIP'},
  {id:'live50-negation-devon-unrun-approve-report-decisions-e-undefined-choices',version:1,signature:'live50',class:'execution',diagnosis:'Negated-paper laundered live intent and colon/zero/off disclaimers false-refused; Devon UNRUN evidence erased and retry-lock trap; Approve silent no-op and Create report disabled in workspace flow; blocked decisions had no ruling; generated app.js referenced worker-side e; ordered choices dropped/invented',fix:'Negated-paper default-deny + colon/zero/off disclaimer normalisation + inherited denial only with list cue; Devon idempotent replay, error code/status preserved, requireBundle=false, UNRUN reason logged; Approve label names Devon blocker, Create report from workspace release; blocked Archive/Redispatch rulings; e.fields guarded FIELDS; ordered choices exact overlay all routes + record membership validation',strategies:[],verify:'negation both directions, Devon PASS recorded seal ZIP, Approve/report honest, blocked ruling clears badge, Beehive preview zero console errors choices exact',continue:'Testing Room seal approve ZIP'},
  {id:'live44-elaborated-paper-devon-sync-reset-autorun',version:1,signature:'live44-elaborated-paper',class:'execution',diagnosis:'Elaborated paper order lost paper context across clauses and entry/stop explanation read as prediction; Devon PASS local gate desynced from server record; no reset; autorun Pause/entry unclear',fix:'Global paper context, simulated entry/stop explanation allowed, Devon verdict event+storage sync and record-failure downgrade persisted, acked reset paper account kill ON, Stop/one-tick autorun persisted holdings',strategies:['bridge-ack'],verify:'elaborated paper builds, live/guarantee refuse, Devon gate syncs seal, reset reload empty kill ON, autorun entry stop reload holdings',continue:'Testing Room seal ZIP'},
@@ -1225,27 +1226,27 @@ async function loadJwks(url){
  JWKS_CACHE.set(url,{exp:Date.now()+10*60*1000,data});
  return data;
 }
-async function verifySupabaseJwt(token,env){
- const parts=token.split('.');if(parts.length!==3)return null;
+async function verifySupabaseJwt(token,env,err){const fail=c=>{if(err)err.code=c;return null;};
+ const parts=token.split('.');if(parts.length!==3)return fail('AUTH_TOKEN_MALFORMED');
  let header,payload;
- try{header=JSON.parse(new TextDecoder().decode(b64uToBytes(parts[0])));payload=JSON.parse(new TextDecoder().decode(b64uToBytes(parts[1])));}catch{return null;}
+ try{header=JSON.parse(new TextDecoder().decode(b64uToBytes(parts[0])));payload=JSON.parse(new TextDecoder().decode(b64uToBytes(parts[1])));}catch{return fail('AUTH_VERIFY_UNAVAILABLE');}
  const now=Math.floor(Date.now()/1000);
- if(!payload.sub||typeof payload.exp!=='number'||payload.exp<now)return null;
- if(payload.nbf!==undefined&&(typeof payload.nbf!=='number'||payload.nbf>now))return null;
- if(payload.aud!=='authenticated')return null;
- if(!env.SUPABASE_URL)return null; // fail closed: no any-project issuer acceptance
- if(payload.iss!==env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1')return null;
- if(!header.kid&&header.alg!=='HS256')return null;
+ if(!payload.sub||typeof payload.exp!=='number')return fail('AUTH_TOKEN_MALFORMED');if(payload.exp<now)return fail('AUTH_EXPIRED');
+ if(payload.nbf!==undefined&&(typeof payload.nbf!=='number'||payload.nbf>now))return fail('AUTH_NOT_YET_VALID');
+ if(payload.aud!=='authenticated')return fail('AUTH_AUDIENCE');
+ if(!env.SUPABASE_URL)return fail('AUTH_NOT_CONFIGURED');
+ if(payload.iss!==env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1')return fail('AUTH_ISSUER');
+ if(!header.kid&&header.alg!=='HS256')return fail('AUTH_KEY_UNKNOWN');
  const signed=enc.encode(parts[0]+'.'+parts[1]);const sig=b64uToBytes(parts[2]);
  try{
   if(header.alg==='HS256'&&env.SUPABASE_JWT_SECRET){
    const key=await crypto.subtle.importKey('raw',enc.encode(env.SUPABASE_JWT_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify']);
    if(await crypto.subtle.verify('HMAC',key,sig,signed))return{sub:payload.sub,email:payload.email||null,via:'supabase-jwt-hs256'};
-   return null;
+   return fail('AUTH_SIGNATURE');
   }
   if(header.alg==='RS256'||header.alg==='ES256'){
    const jwks=await loadJwks(env.SUPABASE_URL.replace(/\/$/,'')+'/auth/v1/.well-known/jwks.json');
-   const jwk=(jwks.keys||[]).find(k=>k.kid===header.kid);if(!jwk)return null;
+   const jwk=(jwks.keys||[]).find(k=>k.kid===header.kid);if(!jwk)return fail('AUTH_KEY_UNKNOWN');
    if(jwk.use&&jwk.use!=='sig')return null;
    if(jwk.alg&&jwk.alg!==header.alg)return null;
    if(header.alg==='RS256'&&jwk.kty!=='RSA')return null;
@@ -1255,15 +1256,15 @@ async function verifySupabaseJwt(token,env){
    const verifyAlg=header.alg==='RS256'?'RSASSA-PKCS1-v1_5':{name:'ECDSA',hash:'SHA-256'};
    if(await crypto.subtle.verify(verifyAlg,key,sig,signed))return{sub:payload.sub,email:payload.email||null,via:'supabase-jwt-jwks'};
   }
- }catch{return null;}
- return null;
+ }catch{return fail('AUTH_VERIFY_UNAVAILABLE');}
+ return fail('AUTH_SIGNATURE');
 }
 async function principal(req,env){
  const h=req.headers.get('authorization')||'';
  if(!h.startsWith('Bearer '))return null;
  const token=h.slice(7);
  if(env.WORKSPACE_TOKEN&&timingSafeEq(token,env.WORKSPACE_TOKEN))return{sub:'workspace-token',via:'workspace-token'};
- if(token.split('.').length===3)return verifySupabaseJwt(token,env);
+ if(token.split('.').length===3){const err={};const p=await verifySupabaseJwt(token,env,err);if(!p&&err.code)req.__authError=err.code;return p;}
  return null;
 }
 // ---------- rate limit (D1 fixed window per IP+bucket) ----------
@@ -2889,11 +2890,12 @@ async function ensureSchema(db){
 }
 async function migrateRepair(db){try{await db.prepare('ALTER TABLE repair_memory ADD COLUMN owner TEXT').run();}catch{}try{await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS repair_memory_sig_owner ON repair_memory(signature,owner)').run();}catch{}}
 const CONTENT_TYPES={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',md:'text/markdown; charset=utf-8',sql:'text/plain; charset=utf-8',json:'application/json'};
-export default{async fetch(req,env){
+export default{async fetch(req,env){try{const __r=await handleFetch(req,env);const __o=req.headers.get('origin');if(__o&&(__o==='https://getidirector.com'||__o==='https://www.getidirector.com'||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(__o))){const __h=new Headers(__r.headers);__h.set('access-control-allow-origin',__o);return new Response(__r.body,{status:__r.status,headers:__h});}return __r;}catch(e){return json({ok:false,error:'WORKER_ERROR',detail:String(e&&e.message||e).slice(0,200)},500,corsFor(req));}}}
+async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-52',clientGen:52,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-53',clientGen:53,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
@@ -2912,7 +2914,7 @@ export default{async fetch(req,env){
  if(url.pathname==='/api/repair-memory'){
   if(!['GET','DELETE'].includes(req.method))return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET,DELETE'});
   const meRepair=await principal(req,env).catch(()=>null);
-  if(!meRepair)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));
+  if(!meRepair)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
   if(req.method==='DELETE'){
    try{await env.DB.prepare('DELETE FROM repair_memory WHERE owner=?').bind(meRepair.sub).run();
        await env.DB.prepare('DELETE FROM team_training WHERE owner=?').bind(meRepair.sub).run();
@@ -2927,10 +2929,10 @@ export default{async fetch(req,env){
  }
  if(await rateLimited(env.DB,ip,'general',240))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
  const me=await principal(req,env);
- if(url.pathname==='/api/entitlement'){if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);if(!me)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));return json({ok:true,owner:me.sub||me.id||null,plan:'test',licensed:false,sellingPaused:true,licenceGate:false,priceUsd:14.99,perpetual:true,note:'Licensing off in test mode; entitlement is server truth when selling resumes.'},200,corsFor(req));}
+ if(url.pathname==='/api/entitlement'){if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));return json({ok:true,owner:me.sub||me.id||null,plan:'test',licensed:false,sellingPaused:true,licenceGate:false,priceUsd:14.99,perpetual:true,note:'Licensing off in test mode; entitlement is server truth when selling resumes.'},200,corsFor(req));}
  let m;
  if(url.pathname==='/api/workspaces/latest-approved'&&req.method==='GET'){
-  if(!me)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));
+  if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
   const row=await env.DB.prepare("SELECT * FROM workspaces WHERE owner=? AND state='approved' ORDER BY COALESCE(approved_at,created) DESC,created DESC LIMIT 1").bind(me.sub).first();
   if(!row)return json({ok:true,approvedRelease:null},200,corsFor(req));
   const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=? ORDER BY path').bind(row.id).all();
@@ -2939,7 +2941,7 @@ export default{async fetch(req,env){
   return json({ok:true,approvedRelease:{workspace:row.id,kind:row.kind,title:row.title,manifestDigest:row.manifest,zipSha256:await shaHex(zipStored(f.results)),sealed:true,approved:true,manifest:manifest.entries,approvedAt:row.approved_at||null}},200,corsFor(req));
  }
  if(url.pathname==='/api/workspaces'&&req.method==='POST'){
-  if(!me)return json({ok:false,error:'AUTH_REQUIRED',detail:'Bearer WORKSPACE_TOKEN (server secret) or Supabase JWT required. Fail closed; no token is baked into client code.'},401);
+  if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED'),detail:'Bearer WORKSPACE_TOKEN (server secret) or Supabase JWT required. Fail closed; no token is baked into client code.'},401);
   if(await rateLimited(env.DB,ip,'create',20))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
   const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}const resolved=await resolveIntent(env,b.order,me.via==='workspace-token'?null:me.sub);const intent=resolved.intent;
   if(!intent.ok)return json({...intent,repair:resolved.repair},422);
@@ -3140,7 +3142,7 @@ export default{async fetch(req,env){
    // Bridge surface: parent panel only, owning Supabase JWT verified via JWKS.
    // No workspace token, no token in preview, no Origin:null.
    if(!originAllowed(req))return json({ok:false,error:'ORIGIN_NOT_ALLOWED'},403,corsFor(req));
-   if(!me||me.via!=='supabase-jwt-jwks'||me.sub!==row.owner)
+   if(!me||!['supabase-jwt-jwks','supabase-jwt-hs256'].includes(me.via)||me.sub!==row.owner)
     return json({ok:false,error:'BRIDGE_AUTH_REQUIRED',detail:'Owning Supabase JWT (JWKS-verified) required; parent panel holds the session.'},401,corsFor(req));
    if(row.state==='rejected')return json({ok:false,error:'rejected release'},403,corsFor(req));
   }
@@ -3234,21 +3236,21 @@ export default{async fetch(req,env){
    return json(ack,200,corsFor(req));
   }
   if(action==='devon-verdict'){
-   if(!isOwner)return json({ok:false,error:'AUTH_REQUIRED'},401,corsFor(req));
+   if(!isOwner)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
    if(req.method==='GET'){let dv=null;try{dv=JSON.parse(row.devon_verdict||'null');}catch{}return json({ok:true,devonVerdict:dv},200,corsFor(req));}
    if(req.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,corsFor(req));
-   const rawD=await req.text();if(rawD.length>4096)return json({ok:false,error:'body too large'},413,corsFor(req));
+   const rawD=await req.text();if(rawD.length>8192)return json({ok:false,error:'body too large'},413,corsFor(req));
    let db2;try{db2=JSON.parse(rawD);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
    if(!db2.manifestDigest||!timingSafeEq(String(db2.manifestDigest),row.manifest))return json({ok:false,error:'DIGEST_MISMATCH',detail:'Devon verdict must name the exact manifestDigest.'},409,corsFor(req));
    if(!['PASS','FAIL','UNRUN','PENDING'].includes(db2.verdict))return json({ok:false,error:'VERDICT_INVALID'},422,corsFor(req));
    if(db2.taskId==null||db2.taskId===''||!(typeof db2.taskId==='string'||typeof db2.taskId==='number')||String(db2.taskId).length>128)return json({ok:false,error:'DEVON_TASK_REQUIRED'},422,corsFor(req));
-   if(['PASS','FAIL'].includes(db2.verdict)&&!/^[a-f0-9]{64}$/.test(String(db2.evidenceSha256||'')))return json({ok:false,error:'DEVON_EVIDENCE_REQUIRED'},422,corsFor(req));
+   if(['PASS','FAIL'].includes(db2.verdict)&&!/^[a-f0-9]{64}$/.test(String(db2.evidenceSha256||'')))return json({ok:false,error:'DEVON_EVIDENCE_REQUIRED'},422,corsFor(req));if(['PASS','FAIL'].includes(db2.verdict)&&!(typeof db2.reasons==='string'&&db2.reasons.trim()))return json({ok:false,error:'DEVON_REASONS_REQUIRED'},422,corsFor(req));
    if(['sealed','approved','rejected'].includes(row.state))return json({ok:false,error:'DEVON_VERDICT_LOCKED'},409,corsFor(req));
    let priorDv=null;try{priorDv=JSON.parse(row.devon_verdict||'null');}catch{}
-   if(priorDv&&priorDv.taskId===String(db2.taskId)&&priorDv.verdict===db2.verdict&&priorDv.manifestDigest===row.manifest)return json({ok:true,devonVerdict:priorDv,idempotentReplay:true},200,corsFor(req));
+   if(priorDv&&priorDv.taskId===String(db2.taskId)&&priorDv.verdict===db2.verdict&&priorDv.manifestDigest===row.manifest){if((db2.reasons&&priorDv.reasons&&db2.reasons!==priorDv.reasons)||(db2.evidenceSha256&&priorDv.evidenceSha256&&db2.evidenceSha256!==priorDv.evidenceSha256))return json({ok:false,error:'DEVON_REPLAY_MISMATCH'},409,corsFor(req));return json({ok:true,devonVerdict:priorDv,idempotentReplay:true},200,corsFor(req));}
    if(priorDv&&priorDv.verdict==='PASS')return json({ok:false,error:'DEVON_VERDICT_LOCKED'},409,corsFor(req));
    if(priorDv&&['FAIL','UNRUN'].includes(priorDv.verdict)&&String(db2.taskId)===priorDv.taskId)return json({ok:false,error:'DEVON_RERUN_REQUIRED'},409,corsFor(req));
-   const rec={verdict:db2.verdict,manifestDigest:row.manifest,workspace:id,taskId:String(db2.taskId),evidenceSha256:db2.evidenceSha256||null,via:'owner',at:Date.now()};
+   const reasons=typeof db2.reasons==='string'?db2.reasons.slice(0,2000):'';if(reasons&&db2.evidenceSha256&&await shaHex(reasons)!==db2.evidenceSha256)return json({ok:false,error:'DEVON_REASONS_HASH_MISMATCH'},422,corsFor(req));const rec={verdict:db2.verdict,manifestDigest:row.manifest,workspace:id,taskId:String(db2.taskId),evidenceSha256:db2.evidenceSha256||null,reasons:reasons||null,history:(priorDv?[...(priorDv.history||[]),{verdict:priorDv.verdict,reasons:priorDv.reasons||null,taskId:priorDv.taskId,at:priorDv.at}]:[]),via:'owner',at:Date.now()};
    await env.DB.prepare('UPDATE workspaces SET devon_verdict=? WHERE id=?').bind(JSON.stringify(rec),id).run();
    return json({ok:true,devonVerdict:rec},200,corsFor(req));
   }
@@ -3317,4 +3319,4 @@ export default{async fetch(req,env){
   }
  }
  return json({ok:false,error:'not found'},404);
-}};
+}

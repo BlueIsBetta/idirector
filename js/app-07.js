@@ -343,13 +343,24 @@
         var list = document.getElementById('decisions-list');
         var pending = (appState.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; });
         var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
-        var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length + blocked.length;
+        var __ws=null,__dv=null; try{__ws=window.IDirectorWorkspace&&window.IDirectorWorkspace._state;}catch(e){} try{__dv=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');}catch(e){}
+        var __wsCard=!!(__ws&&__ws.workspace&&!__ws.approved&&!__ws.rejected&&((__dv&&__dv.manifestDigest===__ws.manifestDigest&&__dv.verdict!=='PASS')||__ws.sealed));
+        var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length + blocked.length + (__wsCard?1:0);
         if (!list) return;
         var drafts = {};
         var focusId = (document.activeElement && document.activeElement.id) || '';
         pending.forEach(function (r) { var el = document.getElementById('dec-feedback-' + r.id); if (el && el.value) drafts[r.id] = el.value; });
-        if (!pending.length && !blocked.length) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
-        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + pending.length + ' deliver' + (pending.length === 1 ? 'y' : 'ies') + ' awaiting your ruling · ' + blocked.length + ' blocked dispatch' + (blocked.length === 1 ? '' : 'es') + ' needing a decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
+        if (__wsCard) { var __wi=document.createElement('div'); __wi.className='bg-slate-900 border border-amber-800 rounded-xl p-5 shadow-xl mb-3';
+          __wi.innerHTML='<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-amber-300">Workspace app</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">'+__esc237(__ws.sealed?'Sealed — approve exact digest':'Devon '+((__dv&&__dv.verdict)||'pending'))+'</span></div>'
+          +'<h3 class="text-sm font-bold text-white mb-1">'+__esc237(__ws.title||__ws.kind||'Workspace app')+'</h3>'
+          +'<p class="text-[11px] text-slate-400 mb-2 break-all">Manifest SHA-256 '+__esc237(__ws.manifestDigest||'')+'</p>'
+          +((__dv&&__dv.reasons)?'<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">Devon reasons: '+__esc237(String(__dv.reasons).slice(0,600))+'</p>':'')
+          +'<p class="text-[11px] text-slate-500 mb-3">This is the one app decision. Seat cards below are reports; approving a seat card never approves this digest. Seal/approve happens in the Testing Room on this exact digest.</p>'
+          +'<button onclick="switchTab(\'testing-room\')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Open Testing Room</button>';
+          /* appended after summary below */ window.__wsDecisionCard=__wi; } else window.__wsDecisionCard=null;
+        if (!pending.length && !blocked.length && !__wsCard) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
+        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + (pending.length+(__wsCard?1:0)) + ' deliver' + (pending.length === 1 ? 'y' : 'ies') + ' awaiting your ruling · ' + blocked.length + ' blocked dispatch' + (blocked.length === 1 ? '' : 'es') + ' needing a decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
+        if (window.__wsDecisionCard) list.appendChild(window.__wsDecisionCard);
         blocked.forEach(function (t) {
             var bItem = document.createElement('div');
             bItem.className = 'bg-slate-900 border border-red-900/60 rounded-xl p-5 shadow-xl mb-3';
@@ -1115,8 +1126,8 @@
         var pc = document.getElementById('home-pending-count');
         var __blockedCt = (__state.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }).length;
         var __pendCt = (__state.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; }).length;
-        if (pc) pc.innerText = __pendCt + __blockedCt;
-        var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendCt + __blockedCt;
+        var __wsCt=0;try{var __w2=window.IDirectorWorkspace&&window.IDirectorWorkspace._state;var __d2=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');__wsCt=(__w2&&__w2.workspace&&!__w2.approved&&!__w2.rejected&&((__d2&&__d2.manifestDigest===__w2.manifestDigest&&__d2.verdict!=='PASS')||__w2.sealed))?1:0;}catch(e){} if (pc) pc.innerText = __pendCt + __blockedCt + __wsCt;
+        var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendCt + __blockedCt + __wsCt;
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
@@ -1128,7 +1139,7 @@
         if (nd) {
             var pend = (__state.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; });
             var __blk = (__state.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
-            nd.innerText = pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : (__blk.length ? ' Next decision waiting: blocked dispatch "' + __blk[0].title + '"' : '');
+            nd.innerText = __wsCt ? ' Next decision waiting: workspace app exact digest in Testing Room' : (pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : (__blk.length ? ' Next decision waiting: blocked dispatch "' + __blk[0].title + '"' : ''));
         }
         var lu = document.getElementById('home-last-update');
         if (lu && __state.activity && __state.activity.length) lu.innerText = __state.activity[0].time || '—';
