@@ -355,6 +355,7 @@ export function operatorSpec(intent){
 // order text, names, credentials, or secrets. Owner-scoped; unauthenticated
 // intent neither writes nor benefits.
 export const REPAIR_RUNBOOKS=[
+ {id:'live54-generator-strings-devon-bundle-approval-spam',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'Identifier gate regex-scanned generated string/comment text so ordered words in labels/choices GENERATED_INVALID own output; Devon bundle-shape noise overrode verdict; identical approval logs spammed',fix:'stripJsStrings code-only gate worker+preview keeping ${} code; Devon plain-text brief no trigger words, standalone VERDICT extracted, report verdict wins shape noise; log/opLog 60s dedupe setReview no-op',strategies:[],verify:'string-only e.fields passes real e.fields and ${e.fields} invalid; Devon PASS recorded seal ZIP; approval log once',continue:'Testing Room seal approve ZIP'},
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
  {id:'live52-unreachable-devon-reasons-approval-decisions',version:1,signature:'live52',class:'execution',diagnosis:'CORS opt-in unreachable, panel auth token dead end, Devon reasons stripped, restart budget reset, Decisions mismatch',fix:'CORS echo all responses, auth codes, identity JWT fallback, bridge HS256 owner, Devon reasons hash-bound stored+shown, restart budget keyed closure, Decisions workspace card, adopt ALREADY_APPROVED',strategies:[],verify:'CORS www health, reasons stored GET, live both orders seal approve ZIP',continue:'Testing Room'},
  {id:'live51-approval-devon-seal-signin-loading-average',version:1,signature:'live51',class:'execution',diagnosis:'Approval loop across Decisions/Testing Room/panel; Devon exact-digest gate with no same-digest rerun and seal circularity; stored pre-fix e.fields bytes indistinguishable; generated load() no catch Loading forever; average first-numeric narrow Frames$; duplicate sign-in bar+panel',fix:'Devon PASS exact digest gates seal/approve/deliver, same-digest rerun escape; same-digest Devon rerun button new taskId; server-truth verdict reconcile scoped key; idempotent approve; one sign-in surface account bar only; load catch error+Retry; average measurement predicate prefer avg field frames any position; assertGeneratedFiles rejects e.fields/unparseable; auto-restart budget; repaint dedupe',strategies:[],verify:'direct build Devon rerun same digest PASS, seal, approve ZIP rehash; seal without Devon 409; duplicate sign-in DOM one form; malformed record error not Loading; Beehive frames average; planted e.fields seal 409',continue:'Testing Room seal approve ZIP'},
@@ -2657,13 +2658,30 @@ function subjectCss(v){
   +(patterns[v.key]||motifs[typeof v.motif==='number'?v.motif:1])
   +'.fx-card,.fx-entry{border-top:5px solid '+accent+'}.fx-stat{background:linear-gradient(180deg,'+soft+',#ffffff)}.fx-btn{background:'+dark+';color:#fff}\n';
 }
+// Blank string/comment/template-literal text (keeping ${} code) so identifier
+// gates judge executable code only. Regex literals are left as code.
+export function stripJsStrings(src){
+ let out='',i=0;const n=src.length;
+ while(i<n){const c=src[i],d=src[i+1]||'';
+  if(c==='/'&&d!=='/'&&d!=='*'&&d){const prev=out.replace(/\s+$/,'').slice(-1);const prevWord=(out.match(/([A-Za-z_$][\w$]*)\s*$/)||[])[1]||'';if(!prev||'(=,:;!&|?{}[]+-*%<>^~'.includes(prev)||['return','typeof','case','in','of','new','delete','void','instanceof'].includes(prevWord)){let inClass=false;out+=' ';i++;while(i<n&&src[i]!=='\n'){const ch=src[i];if(ch==='\\'){out+='  ';i+=2;continue;}if(ch==='[')inClass=true;else if(ch===']')inClass=false;else if(ch==='/'&&!inClass){out+=' ';i++;break;}out+=' ';i++;}while(i<n&&/[a-z]/i.test(src[i])){out+=src[i];i++;}continue;}}
+  if(c==='/'&&d==='/'){while(i<n&&src[i]!=='\n'){out+=' ';i++;}continue;}
+  if(c==='/'&&d==='*'){out+='  ';i+=2;while(i<n&&!(src[i]==='*'&&src[i+1]==='/')){out+=src[i]==='\n'?'\n':' ';i++;}if(i<n){out+='  ';i+=2;}continue;}
+  if(c==="'"||c==='"'){const q=c;out+=' ';i++;while(i<n&&src[i]!==q){if(src[i]==='\\'){out+='  ';i+=2;continue;}out+=src[i]==='\n'?'\n':' ';i++;}if(i<n){out+=' ';i++;}continue;}
+  if(c==='`'){out+=' ';i++;while(i<n&&src[i]!=='`'){if(src[i]==='\\'){out+='  ';i+=2;continue;}if(src[i]==='$'&&src[i+1]==='{'){let depth=1;out+='  ';i+=2;while(i<n&&depth>0){const ch=src[i];if(ch==='{')depth++;else if(ch==='}'){depth--;if(!depth){out+=' ';i++;break;}}out+=ch;i++;}continue;}out+=src[i]==='\n'?'\n':' ';i++;}if(i<n){out+=' ';i++;}continue;}
+  out+=c;i++;}
+ return out;
+}
 export function assertGeneratedFiles(files){
  const idx=files.find(f=>f.path==='index.html');
  if(!idx||!/^<!doctype html>/i.test(idx.content)||!idx.content.includes('<link rel="stylesheet" href="styles.css">')||!idx.content.includes('<script src="app.js"></script>')||!/<\/body>\s*<\/html>\s*$/.test(idx.content))
   return 'index.html must start <!doctype html>, link styles.css, load app.js, and end </body></html>';
  for(const p of['styles.css','app.js']){const f=files.find(x=>x.path===p);if(!f||!f.content.trim())return p+' missing or empty';}
  const __js=(files.find(f=>f.path==='app.js')||{}).content||'';
- if(/\be\s*\.\s*fields\b|\bintent\s*\.\s*entities\b|\bentities\s*\[/.test(__js))return 'app.js references worker-side entity fields (e is not defined in the browser)';
+ // live54: scan code, not string/comment text. Generated apps legitimately
+ // carry ordered words (choices/labels/seed) like "e.fields" or "entities["
+ // inside string literals; a raw regex GENERATED_INVALIDs its own output.
+ const __code=stripJsStrings(__js);
+ if(/\be\s*\.\s*fields\b|\bintent\s*\.\s*entities\b|\bentities\s*\[/.test(__code))return 'app.js references worker-side entity fields (e is not defined in the browser)';
  try{new Function(__js);}catch(e){return 'app.js does not parse: '+e.message;}
  return null;
 }
@@ -2895,7 +2913,7 @@ async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-54',clientGen:54,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-55',clientGen:55,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
@@ -2946,7 +2964,7 @@ async function handleFetch(req,env){
   const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}const resolved=await resolveIntent(env,b.order,me.via==='workspace-token'?null:me.sub);const intent=resolved.intent;
   if(!intent.ok)return json({...intent,repair:resolved.repair},422);
   const id=crypto.randomUUID();
-  const files=await generateFiles(intent,id);
+  let files;try{files=await generateFiles(intent,id);}catch(e){if(e&&e.code==='GENERATED_INVALID')return json({ok:false,error:'GENERATED_INVALID',detail:String(e.message||e)+' Nothing was built or replaced.'},409,corsFor(req));throw e;}
   const manifest=await manifestOf(files);
   await env.DB.prepare('INSERT INTO workspaces(id,kind,title,theme,entities,state,manifest,manifest_json,owner,created,spec_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
    .bind(id,intent.kind,intent.title,intent.theme,JSON.stringify(intent.entities),'draft',manifest.digest,JSON.stringify(manifest.entries),me.sub,Date.now(),JSON.stringify(operatorSpec(intent))).run();

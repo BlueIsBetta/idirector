@@ -254,7 +254,8 @@
             } catch (e) { return false; }
         }
         var _logActivity = (typeof logActivity === 'function') ? logActivity : function () {};
-        logActivity = function (text, type) { _logActivity(text, type); try { saveAppState(); } catch (e) {} };
+        var __logSeen = {};
+        logActivity = function (text, type) { var k = String(type||'') + '|' + String(text||''); var now = Date.now(); if (__logSeen[k] && now - __logSeen[k] < 60000) return; __logSeen[k] = now; _logActivity(text, type); try { saveAppState(); } catch (e) {} }; /* live54 approval-spam dedupe */
         window.logActivity = logActivity;
         // Round 24: window.onload can fire twice (jsdom re-fires it when
         // the verifyDelivery sandbox iframe loads; a real browser fires
@@ -592,7 +593,9 @@
             return { text: text, questions: qCount, steps: sCount, metaSteps: metaCount, chars: text.length, ok: missing.length === 0, missing: missing };
         }
         window.__assemblePlan = __assemblePlan;
+        var __opLogSeen = {};
         function opLog(text) {
+            var __k = String(text || ''); var __now = Date.now(); if (__opLogSeen[__k] && __now - __opLogSeen[__k] < 60000) return; __opLogSeen[__k] = __now;
             var box = document.getElementById('op-translation-log');
             if (!box) return;
             var first = box.querySelector('.text-slate-500');
@@ -1270,7 +1273,7 @@
             var doneCount = created.filter(function (t) { return t.status === 'done'; }).length;
             opLog('Landing seats finished: ' + doneCount + '/3 prose seats done. Finn aggregating bundle.');
             function paintChain(){try{if(window.saveAppState)saveAppState();}catch(e){}try{if(window.renderDispatchBoard)renderDispatchBoard();}catch(e){}try{if(window.renderReviews)renderReviews();}catch(e){}try{if(window.renderDecisions)renderDecisions();}catch(e){}try{if(window.renderOfficeMap)renderOfficeMap();}catch(e){}}
-            function setReview(rev,status,gate){if(!rev)return;rev.status=status;rev.approvalChair=false;if(gate)rev.artifactGate=gate;rev.decidedAt=new Date().toISOString();paintChain();}
+            function setReview(rev,status,gate){if(!rev)return;if(rev.status===status&&(!gate||rev.artifactGate===gate))return;rev.status=status;rev.approvalChair=false;if(gate)rev.artifactGate=gate;rev.decidedAt=new Date().toISOString();paintChain();}
             if (__functionalMode) {
                 var __specMatch = /SPEC_JSON:\s*(\{[^\n]+\})/.exec(seatOutputs);
                 var __wsOrder = null, __wsRoute = '';
@@ -1292,7 +1295,7 @@
                         var __finnConfirmed = __finnTask.status === 'done' && /^CONFIRMED\s*$/m.test(String(__finnReview ? __finnReview.content || '' : '').split('\n').filter(function(l){return l.trim();})[0] || ''); if (__finnReview) { __finnReview.artifactAt = Date.now(); __finnReview.artifactFiles = (__wsRes.manifest || []).map(function(f){return f.path;}); __finnReview.artifactManifest = __wsRes.manifestDigest; setReview(__finnReview,'pending', __finnConfirmed ? 'Artifact bound to manifest ' + __wsRes.manifestDigest + ' — awaiting Devon verdict; Director approval happens in the Testing Room.' : 'Finn did not CONFIRM on first line — artifact bound to manifest ' + __wsRes.manifestDigest + ', awaiting Devon verdict.'); }
                         try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: 'PENDING', workspaceId: __wsRes.workspaceId, manifestDigest: __wsRes.manifestDigest })); window.dispatchEvent(new Event('idirector-devon-verdict')); } catch(e) {}
                         var __validityFacts = 'Deterministic validity facts (computed from stored bytes, do not contradict): manifest entries ' + JSON.stringify(__wsRes.manifest || []) + '; Worker assertGeneratedFiles passed at generation (index.html doctype/styles.css link/app.js script/closing </body></html>, app.js+styles.css non-empty) and re-asserts at seal.';
-                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' Report only. NO bundle, NO code, NO files. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature in the Director order present (name any missing feature and FAIL), subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' Report only, plain text. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature in the Director order present (name any missing feature and FAIL), subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                         __devonTask.assignee = 'Devon'; __devonTask.deliveryKind = 'report'; __devonTask.requireBundle = false; __devonTask.approvalChair = false; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
                         while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
@@ -1301,16 +1304,16 @@
                         var __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || '';
                         var __vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__firstLine.trim());
                         var __devonVerdict = (__devonTask.status !== 'done' || !__vm) ? 'UNRUN' : __vm[1];
-                        if (__devonReview && (__devonReview.shapeError || (__devonReview.checkErrors || []).length)) __devonVerdict = 'UNRUN';
+                        if (__devonReview && !__vm && (__devonReview.shapeError || (__devonReview.checkErrors || []).length)) __devonVerdict = 'UNRUN'; /* live54: report verdict wins over bundle-shape intake noise */
                         for (var __dtry = 0; __devonVerdict === 'UNRUN' && __dtry < 2; __dtry++) {
                             opLog('Devon UNRUN reason: status=' + __devonTask.status + ' firstLine=' + JSON.stringify(__firstLine.slice(0,120)) + ' shapeError=' + (__devonReview && __devonReview.shapeError || 'none') + ' checkErrors=' + JSON.stringify((__devonReview && __devonReview.checkErrors) || []) + ' — redispatching verdict-only, attempt ' + (__dtry + 2) + '/3.');
-                            var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), 'You are Devon, QA seat. Report only. NO bundle, NO code, NO files, NO ZIP. Judge exact manifest SHA-256 ' + __wsRes.manifestDigest + ' kind ' + (__wsRes.kind || 'unknown') + ' title ' + __wsRes.title + '. First line exactly VERDICT: PASS or VERDICT: FAIL. FAIL if any ordered feature is missing, duplicate fields, free-text choices, or raw true/false labels. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA verdict only');
+                            var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), 'You are Devon, QA seat. Report only, plain text. Judge exact manifest SHA-256 ' + __wsRes.manifestDigest + ' kind ' + (__wsRes.kind || 'unknown') + ' title ' + __wsRes.title + '. First line exactly VERDICT: PASS or VERDICT: FAIL. FAIL if any ordered feature is missing, duplicate fields, free-text choices, or raw true/false labels. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA verdict only');
                             __dretry.assignee = 'Devon'; __dretry.deliveryKind = 'report'; __dretry.requireBundle = false; __dretry.approvalChair = false; __dretry.planRole = 'landing-seat'; __dretry.landingChain = true; __dretry.functionalApp = true; __dretry.originalOrder = String(order || '');
                             var __drd = Date.now() + 600000;
                             while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                             __devonTask = __dretry; __devonReview = reviewFor(__devonTask); __devonText = String(__devonReview ? __devonReview.content || '' : '');
                             __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || ''; __vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__firstLine.trim());
-                            __devonVerdict = (__devonTask.status !== 'done' || !__vm || (__devonReview && (__devonReview.shapeError || (__devonReview.checkErrors || []).length))) ? 'UNRUN' : __vm[1];
+                            __devonVerdict = (__devonTask.status !== 'done' || !__vm) ? 'UNRUN' : __vm[1];
                         }
                         if (window.IDirectorWorkspace && window.IDirectorWorkspace.recordDevonVerdict) { try { await window.IDirectorWorkspace.recordDevonVerdict(__wsRes.workspaceId, __wsRes.manifestDigest, __devonVerdict, String(__devonTask.id), await __sha256(String(__devonText).slice(0,2000)), String(__devonText).slice(0,2000)); } catch(e) { opLog('Devon verdict record failed: ' + (e && e.message || e) + ' — retrying once.'); try { await window.IDirectorWorkspace.recordDevonVerdict(__wsRes.workspaceId, __wsRes.manifestDigest, __devonVerdict, String(__devonTask.id), await __sha256(String(__devonText).slice(0,2000)), String(__devonText).slice(0,2000)); } catch(e2) { if (/DEVON_RERUN_REQUIRED|DEVON_VERDICT_LOCKED|already/i.test(String((e2&&e2.code)||(e2&&e2.message)||e2))) { opLog('Devon verdict already recorded for this task — keeping verdict.'); } else { opLog('Devon verdict NOT recorded [' + ((e2 && e2.status) || 0) + ' ' + ((e2 && e2.code) || (e2 && e2.message) || e2) + ']: ' + (e2 && e2.message || e2)); __devonVerdict = 'UNRUN'; } } } }
                         window.__devonVerdict = { verdict: __devonVerdict, workspaceId: __wsRes.workspaceId, manifestDigest: __wsRes.manifestDigest, taskId: __devonTask.id, at: Date.now() };
@@ -2796,7 +2799,7 @@
         }
         window.__rerunDevon = async function (workspaceId, manifestDigest, title, kind) {
             var task = window.iDirector.createDispatch('Devon QA exact digest: ' + String(title || 'app').slice(0, 45),
-                'You are Devon, QA seat. Judge this exact build only: kind ' + (kind || 'unknown') + ', title ' + (title || 'app') + ', manifest SHA-256 ' + manifestDigest + '. Report only. NO bundle, NO code, NO files. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: ordered features present, subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels, list renders (not Loading), average correct. Reply under 500 characters.',
+                'You are Devon, QA seat. Judge this exact build only: kind ' + (kind || 'unknown') + ', title ' + (title || 'app') + ', manifest SHA-256 ' + manifestDigest + '. Report only, plain text. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: ordered features present, subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels, list renders (not Loading), average correct. Reply under 500 characters.',
                 'Devon', 'QA exact digest rerun');
             task.assignee = 'Devon'; task.deliveryKind = 'report'; task.requireBundle = false; task.approvalChair = false; task.planRole = 'landing-seat'; task.landingChain = true; task.functionalApp = true;
             var deadline = Date.now() + 600000;
@@ -2851,7 +2854,7 @@
                     if (__directRes && __directRes.ok) {
                         var __sdVerdict = 'UNRUN';
                         try {
-                            var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__directRes.kind || 'unknown') + ', title ' + __directRes.title + ', manifest SHA-256 ' + __directRes.manifestDigest + '. Report only. NO bundle, NO code, NO files. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present, choices exact, human labels, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                            var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__directRes.kind || 'unknown') + ', title ' + __directRes.title + ', manifest SHA-256 ' + __directRes.manifestDigest + '. Report only, plain text. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present, choices exact, human labels, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                             __sdTask.assignee = 'Devon'; __sdTask.deliveryKind = 'report'; __sdTask.requireBundle = false; __sdTask.approvalChair = false; __sdTask.originalOrder = String(order || '');
                             var __sdd = Date.now() + 600000;
                             while (Date.now() < __sdd && (__sdTask.status === 'queued' || __sdTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
