@@ -315,12 +315,42 @@
         if (btn) btn.textContent = window.__openFeedDeliveries[id] ? 'Hide the full delivery' : 'Read the full delivery';
     };
 
+    /* live59 stale-blocked supersede (Quinn-98 BLOCKER 1): a blocked task is
+       stale ONLY when a NEWER (id greater), unarchived done task for the SAME
+       assignee matches its title (retry suffixes ignored) or its digest.
+       originalOrder alone never supersedes: every seat in a chain shares it,
+       so Finn done must not hide a genuine current Devon blocked. One helper
+       feeds Decisions, the office board and the home strip so they agree. */
+    /* __visibleBlocked:start */
+    function __taskDigest(t) { return t ? String(t.artifactManifest || t.manifestDigest || t.digest || '') : ''; }
+    function __taskTitleKey(t) { return String((t && t.title) || '').replace(/ \(intake retry\)| \(verdict retry\)/g, ''); }
+    function __blockedSuperseded(t, tasks) {
+        if (!t || t.status !== 'blocked' || !t.assignee) return false;
+        var tid = Number(t.id); if (!isFinite(tid)) return false;
+        var title = __taskTitleKey(t), digest = __taskDigest(t);
+        return (tasks || []).some(function (d) {
+            if (!d || d.archived || d.status !== 'done' || d.assignee !== t.assignee) return false;
+            var did = Number(d.id); if (!isFinite(did) || did <= tid) return false;
+            if (title && __taskTitleKey(d) === title) return true;
+            var dd = __taskDigest(d); return !!(digest && dd && dd === digest);
+        });
+    }
+    function __visibleBlocked(tasks) {
+        var blocked = (tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked' && !__blockedSuperseded(t, tasks); });
+        blocked.sort(function (a, b) { return (Number(b.id) || 0) - (Number(a.id) || 0); });
+        var seen = {};
+        return blocked.filter(function (t) { var k = (t.assignee || '') + '|' + String(t.title || ''); if (seen[k]) return false; seen[k] = 1; return true; });
+    }
+    /* __visibleBlocked:end */
+    window.__visibleBlocked = __visibleBlocked;
+
     // ---------- Office Map (live from board state, never frozen) ----------
     function renderOfficeMap() {
         if (typeof appState === 'undefined') return;
         var tasks = (appState.tasks || []).filter(function (t) { return t && !t.archived; });
         var c = { queued: 0, working: 0, blocked: 0, done: 0 };
-        var __seenC={}; tasks.forEach(function (t) { if(t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||''); if(__seenC[k])return; __seenC[k]=1;} if (c[t.status] !== undefined) c[t.status]++; });
+        tasks.forEach(function (t) { if (t.status !== 'blocked' && c[t.status] !== undefined) c[t.status]++; });
+        var __visBlocked = __visibleBlocked(tasks); c.blocked = __visBlocked.length;
         var head = document.getElementById('office-active-count');
         if (head) head.textContent = '5 builder desks shown · Assistant + Operator manage · 5 builders on the team';
         var line = document.getElementById('office-board-line');
@@ -328,7 +358,7 @@
         ['Finn', 'Maya', 'Aria', 'Leo', 'Devon'].forEach(function (name) {
             var mine = tasks.filter(function (t) { return t.assignee === name; });
             var cur = mine.filter(function (t) { return t.status === 'working'; })[0]
-                || mine.filter(function (t) { return t.status === 'blocked'; })[0]
+                || __visBlocked.filter(function (t) { return t.assignee === name; })[0]
                 || mine.filter(function (t) { return t.status === 'queued'; })[0];
             var st = document.querySelector('[data-office-status="' + name + '"]');
             var on = document.querySelector('[data-office-online="' + name + '"]');
@@ -343,8 +373,7 @@
     function __decisionCounts() {
         var pending = (appState.reviews || []).filter(function (r) { return r && !r.archived && (r.status || 'pending') === 'pending'; });
         var seen = {}; pending = pending.filter(function (r) { var k = r.artifactManifest ? 'm|' + r.artifactManifest : (r.author || '') + '|' + String(r.title || '').replace(/ \(intake retry\)| \(verdict retry\)/g, ''); if (seen[k]) return false; seen[k] = 1; return true; });
-        var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
-        /* live58 stale blocked: superseded by newer done/sealed/PASS for same order/digest; newest per assignee+title wins */ var __doneOrders={}; (appState.tasks||[]).forEach(function(t){if(t&&(t.status==='done')&&t.originalOrder)__doneOrders[t.originalOrder]=1;}); blocked=blocked.filter(function(t){return !(t.originalOrder&&__doneOrders[t.originalOrder]);}); blocked.sort(function(a,b){return (b.id||0)-(a.id||0);}); var bseen = {}; blocked = blocked.filter(function (t) { var k = (t.assignee || '') + '|' + String(t.title || ''); if (bseen[k]) return false; bseen[k] = 1; return true; });
+        var blocked = __visibleBlocked(appState.tasks || []);
         var ws = null, dv = null; try { ws = window.IDirectorWorkspace && window.IDirectorWorkspace._state; } catch (e) {} try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
         var wsCard = !!(ws && ws.workspace && !ws.approved && !ws.rejected && ((dv && dv.manifestDigest === ws.manifestDigest && dv.verdict !== 'PASS') || ws.sealed));
         if (wsCard && pending.some(function (r) { return r.artifactManifest === ws.manifestDigest; })) wsCard = false;
@@ -1156,7 +1185,7 @@
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
-            var __seenH={}; (__state.tasks || []).forEach(function (t) { if(t&&t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||''); if(__seenH[k])return; __seenH[k]=1;} if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
+            (__state.tasks || []).forEach(function (t) { if (t && !t.archived && t.status !== 'blocked' && c[t.status] !== undefined) c[t.status]++; }); c.blocked = __visibleBlocked(__state.tasks || []).length;
             var __bcTxt = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done'; if (bc.innerText !== __bcTxt) bc.innerText = __bcTxt;
             ['queued','working','blocked','done'].forEach(function (k) { var el = document.getElementById('surface-count-' + k); if (el && el.innerText !== String(c[k])) el.innerText = c[k]; });
         }
