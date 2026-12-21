@@ -2794,6 +2794,27 @@
             try { return await submitOperatorOrderInner(context, __slot); }
             finally { opReleaseOrderSlot(__slot); }
         }
+        window.__rerunDevon = async function (workspaceId, manifestDigest, title, kind) {
+            var task = window.iDirector.createDispatch('Devon QA exact digest: ' + String(title || 'app').slice(0, 45),
+                'You are Devon, QA seat. Judge this exact build only: kind ' + (kind || 'unknown') + ', title ' + (title || 'app') + ', manifest SHA-256 ' + manifestDigest + '. Report only. NO bundle, NO code, NO files. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: ordered features present, subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels, list renders (not Loading), average correct. Reply under 500 characters.',
+                'Devon', 'QA exact digest rerun');
+            task.assignee = 'Devon'; task.deliveryKind = 'report'; task.requireBundle = false; task.approvalChair = false; task.planRole = 'landing-seat'; task.landingChain = true; task.functionalApp = true;
+            var deadline = Date.now() + 600000;
+            while (Date.now() < deadline && (task.status === 'queued' || task.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+            var rev = (appState.reviews || []).find(function (r) { return r.taskId != null && r.taskId === task.id; });
+            var text = String(rev ? rev.content || '' : '');
+            var first = text.split('\n').filter(function (l) { return l.trim(); })[0] || '';
+            var vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(first.trim());
+            var verdict = (task.status !== 'done' || !vm || (rev && (rev.shapeError || (rev.checkErrors || []).length))) ? 'UNRUN' : vm[1];
+            var evidence = null;
+            try { var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)); evidence = Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) {}
+            if ((verdict === 'PASS' || verdict === 'FAIL') && !evidence) verdict = 'UNRUN';
+            if (window.IDirectorWorkspace && window.IDirectorWorkspace.recordDevonVerdict)
+                await window.IDirectorWorkspace.recordDevonVerdict(workspaceId, manifestDigest, verdict, String(task.id), evidence);
+            if (rev) { rev.feedback = 'VERDICT: ' + verdict + ' on manifest ' + manifestDigest; rev.artifactManifest = manifestDigest; rev.status = verdict === 'FAIL' ? 'rejected' : 'pending'; rev.approvalChair = false; }
+            try { if (window.saveAppState) saveAppState(); if (window.renderDecisions) renderDecisions(); } catch (e) {}
+            return verdict;
+        };
         async function submitOperatorOrderInner(context, __slot) {
             var surface = (context === 'surface');
             var input = document.getElementById(surface ? 'surface-director-input' : 'op-director-input');

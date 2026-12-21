@@ -595,9 +595,11 @@
         visualSeenKey: null, visualSeen: {}, visualMsg: '', previewSession: {} };
     window.__testingRoom = __trState;
     var __wsRelease = null; var __wsCleared = false; var __wsApprovedRelease = null; var __wsBridge = null; var __wsManifest = null;
+    window.__trWsSeal = function () { var b = document.querySelector('#ws-seal'); if (!b) return; if (b.disabled) { var g = document.querySelector('#ws-gate-reason'); if (g) g.scrollIntoView({block:'center'}); return; } b.click(); };
     window.__trWsApprove = function () { var b = document.querySelector('#ws-approve'); if (!b) return; if (b.disabled) { var g = document.querySelector('#ws-gate-reason'); if (g) g.scrollIntoView({block:'center'}); return; } b.click(); };
     window.__trWsDownload = function () { var b = document.querySelector('#ws-deliver'); if (b && !b.disabled) b.click(); };
-    window.addEventListener('idirector-workspace-release', function (e) {
+    var __lastWsKey=''; window.addEventListener('idirector-workspace-release', function (e) {
+        var __k=JSON.stringify(e&&e.detail||null); if(__k===__lastWsKey&&document.getElementById('tr-host'))return; __lastWsKey=__k;
         var __noteEl = document.getElementById('tr-note'); if (__noteEl) __trState.note = __noteEl.value;
         var __focusId = document.activeElement && document.activeElement.id;
         __wsRelease = (e && e.detail && e.detail.manifestDigest) ? e.detail : null; __wsCleared = false; __wsApprovedRelease = (e && e.detail && e.detail.approvedRelease) || null; __wsBridge = (e && e.detail && e.detail.bridge) || null; __wsManifest = (e && e.detail && e.detail.manifest) || null;
@@ -955,7 +957,7 @@
             + __trBtn('Reload preview', '__trReload()', !!rev && !denied && !__wsRelease, false)
             + __trBtn('Reset Testing Room panel only', '__trReset()', true, false)
             + (__wsRelease
-                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? 'Approve (seal first — Devon PASS + preview Saved)' : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest)' : (__wsBridge && __wsBridge.ready && !__wsBridge.dirty) ? 'Approve exact digest in Execution Workspace' : 'Approve (start preview, wait for Saved)', '__trWsApprove()', !!__wsRelease.sealed && !__wsRelease.approved && __wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty), true)
+                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? 'Seal exact digest (Devon PASS + preview Saved)' : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest — Ask Devon in Execution Workspace)' : 'Approve exact digest in Execution Workspace', !__wsRelease.sealed && !__wsRelease.approved ? '__trWsSeal()' : '__trWsApprove()', __wsRelease.approved ? false : !__wsRelease.sealed ? (__wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty)) : __wsRelease.devonVerdict === 'PASS' && !(__wsBridge && __wsBridge.dirty), true)
                   + __trBtn(__wsRelease.approved ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!(__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
                 : __wsApprovedRelease
                 ? __trBtn('Download previous approved ZIP', '__trWsDownload()', !!__wsApprovedRelease.zipSha256, false)
