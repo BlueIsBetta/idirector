@@ -870,7 +870,7 @@
             + '<div class="flex flex-wrap gap-2">'
             + __trBtn('Looks right at 390 + 320 — record visual PASS', "__trRecordVisual('PASS')", canPass, true).replace('<button', '<button data-tr-visual="pass"')
             + __trBtn('Record visual FAIL', "__trRecordVisual('FAIL')", canFail, false).replace('<button', '<button data-tr-visual="fail"')
-            + __trBtn('Clear preview test data', '__trClearPreviewData()', true, false)
+            + __trBtn('Clear preview records only', '__trClearPreviewData()', true, false)
             + '</div><p class="text-[11px] text-slate-500 mt-2">Preview data is isolated test storage for this exact build — it never touches your keys or the team board, and it survives preview reloads until you clear it.</p></div>';
     }
     async function renderTestingRoom(remount) {
@@ -907,7 +907,7 @@
             + '<div class="tr-actions flex flex-wrap gap-2">'
             + __trBtn('Back', '__trBack()', true, false)
             + __trBtn('Reload preview', '__trReload()', !!rev && !denied && !__wsRelease, false)
-            + __trBtn('Reset room', '__trReset()', true, false)
+            + __trBtn('Reset Testing Room panel only', '__trReset()', true, false)
             + (__wsRelease
                 ? __trBtn(__wsRelease.approved ? 'Approved exact version' : (__wsBridge && __wsBridge.ready && !__wsBridge.dirty ? 'Approve exact digest in Execution Workspace' : 'Approve (start preview, wait for Saved)'), '__trWsApprove()', !!__wsRelease.sealed && !__wsRelease.approved && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty), true)
                   + __trBtn(__wsRelease.approved ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!(__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)

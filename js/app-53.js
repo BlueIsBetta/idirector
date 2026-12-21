@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-44).
+/* iDIRECTOR account isolation (msg071, test-mode-49).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -271,8 +271,8 @@
     var fit = window.indexedDB ? 'Fit: largest area ' + mb(largest) + ' moves via staging, so no copy headroom is needed.'
       : 'Warning: staging (IndexedDB) unavailable in this browser; a near-full store may block large areas and retry will not help until space is freed.';
     slot.innerHTML = '<span>Claim ' + inv.rows.length + ' earlier stored area(s) (' + mb(inv.legacyBytes) + ' of ' + mb(inv.totalBytes) + ' stored on this browser, incl. any saved keys) into <strong>' + esc(displayName(s)) + '</strong>? Plan: ' + cnt('import') + ' import, ' + cnt('vault') + ' oversized vault to IndexedDB, ' + cnt('conflict') + ' conflict-quarantine (not overwritten), ' + cnt('identical') + ' identical, ' + cnt('prune') + ' ephemeral prune. ' + (eph.length ? eph.length + ' ephemeral heartbeat/presence area(s) (' + mb(eph.reduce(function(n,r){return n+r.bytes;},0)) + ') will be pruned, not imported (they regenerate). ' : '') + fit + ' Oversized/checkpoint areas are vaulted to IndexedDB (kept, restorable from the account bar, not loaded into localStorage). Only if it is yours.</span>' +
-      '<button id="ida-claim-yes" style="min-height:44px;font-weight:700">Yes, claim it</button>' +
-      '<button id="ida-claim-no" style="min-height:44px">Cancel</button>';
+      '<button id="ida-claim-yes" style="min-height:45px;font-weight:700">Yes, claim it</button>' +
+      '<button id="ida-claim-no" style="min-height:45px">Cancel</button>';
     bar.appendChild(slot);
     document.getElementById('ida-claim-no').onclick = function () { slot.remove(); var m=document.getElementById('ida-msg'); if(m)m.textContent='Claim cancelled — nothing moved.'; }; slot.onkeydown=function(e){if(e.key==='Escape')document.getElementById('ida-claim-no').click();};
     document.getElementById('ida-claim-yes').onclick = function () {
@@ -330,13 +330,13 @@
         } catch (e) { failed.push('claim record could not be saved (' + (e && e.message || e) + '); import outcome above still stands'); }
         if (failed.length) {
           ['ida-claim','ida-notmine'].forEach(function(id){var b=document.getElementById(id);if(b)b.remove();}); slot.innerHTML = '<span role="alert">Claim partly done: ' + imported + ' imported, ' + vaulted + ' oversized vaulted to IndexedDB (kept, not loaded into localStorage), ' + quarantined + ' quarantined, ' + identical + ' identical, ' + pruned + ' ephemeral pruned. Still blocked: ' + esc(failed.join('; ')) + '. Those earlier areas are untouched (or kept in staging) — retry, or hide with Not mine.</span>' +
-            '<button id="ida-claim-retry" style="min-height:44px;font-weight:700">Retry claim</button>' +
-            '<button id="ida-claim-close" style="min-height:44px">Close</button>';
+            '<button id="ida-claim-retry" style="min-height:45px;font-weight:700">Retry claim</button>' +
+            '<button id="ida-claim-close" style="min-height:45px">Close</button>';
           document.getElementById('ida-claim-retry').onclick = claimLegacy;
           document.getElementById('ida-claim-close').onclick = function () { slot.remove(); };
         } else {
           ['ida-claim','ida-notmine'].forEach(function(id){var b=document.getElementById(id);if(b)b.remove();}); slot.innerHTML = '<span role="status">Claimed: ' + imported + ' imported, ' + vaulted + ' oversized vaulted to IndexedDB (kept safely, frees localStorage), ' + quarantined + ' quarantined as conflicts (not overwritten), ' + identical + ' identical, ' + pruned + ' ephemeral pruned.</span>' +
-            '<button id="ida-claim-reload" style="min-height:44px;font-weight:700">Reload to use imported workspace</button>';
+            '<button id="ida-claim-reload" style="min-height:45px;font-weight:700">Reload to use imported workspace</button>';
           document.getElementById('ida-claim-reload').onclick = function () { location.reload(); }; setTimeout(function(){ location.reload(); }, 1500);
         }
       });
@@ -460,8 +460,8 @@
     slot.id = 'ida-confirm'; slot.setAttribute('role', 'alertdialog');
     slot.setAttribute('style', 'display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center;background:#1e293b;border:1px solid #f59e0b;border-radius:10px;padding:8px;max-width:100%;overflow-wrap:anywhere');
     slot.innerHTML = '<span>' + esc(text) + '</span>' +
-      '<button id="ida-confirm-yes" style="min-height:44px;font-weight:700">' + esc(yesLabel) + '</button>' +
-      '<button id="ida-confirm-no" style="min-height:44px">Cancel</button>';
+      '<button id="ida-confirm-yes" style="min-height:45px;font-weight:700">' + esc(yesLabel) + '</button>' +
+      '<button id="ida-confirm-no" style="min-height:45px">Cancel</button>';
     bar.appendChild(slot);
     document.getElementById('ida-confirm-no').onclick = function () { slot.remove(); };
     document.getElementById('ida-confirm-yes').onclick = function () { slot.remove(); fn(); };
@@ -483,8 +483,8 @@
       else if (!showClaim && resolved && resolved.state === 'declined')
         resolvedNote = '<span id="ida-claim-resolved" style="color:#94a3b8">Earlier workspace hidden for this account (Not mine).</span>';
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(displayName(s)) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-44 · your workspace only</span>' + resolvedNote +
-        (showClaim ? '<button id="ida-claim" style="min-height:44px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:44px">Not mine — hide it</button>' : '') +
+        '<span style="color:#94a3b8">test-mode-49 · your workspace only</span>' + resolvedNote +
+        (showClaim ? '<button id="ida-claim" style="min-height:45px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:45px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px;display:none">Restore vaulted areas</button><button id="ida-vault-discard" style="min-height:36px;display:none">Discard vaulted</button>' +
         (quarantineKeys(s.sub).length ? '<button id="ida-quar-restore" style="min-height:36px">Restore quarantined (' + quarantineKeys(s.sub).length + ')</button><button id="ida-quar-discard" style="min-height:36px">Discard quarantined</button>' : '') +
         '<button id="ida-signout" style="min-height:36px">Sign out</button><span id="ida-msg" role="status"></span>';
@@ -496,9 +496,9 @@
       });
     } else {
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
-        '<button id="ida-google" style="min-height:44px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
+        '<button id="ida-google" style="min-height:45px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span><span style="color:#94a3b8">By continuing you agree to <a href="/terms.html" style="color:#7dd3fc">Terms</a> and <a href="/privacy.html" style="color:#7dd3fc">Privacy</a>.</span>' +
-        '<span style="color:#94a3b8">test-mode-44 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-49 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
