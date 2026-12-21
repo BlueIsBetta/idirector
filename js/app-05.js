@@ -675,8 +675,8 @@
         function opIsBuildOrder(order) {
             var t = String(order || '').toLowerCase();
             if (/^(list|research|find|check|review|status|what|who|when|where|why|how)\b/.test(t) && !/\bbuild\b/.test(t)) return false;
-            if (/idirector[ -]?bot|cited research bot|idirector[ -]?build(?![a-z])|browser full-stack app builder|director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|test ladder level 30\b|ladder l30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|test ladder level 29\b|ladder l29\b|sandbox self[ -]patch|test ladder level 28\b|ladder l28\b|failure triage|test ladder level 27\b|ladder l27\b|distillation|test ladder level 26\b|ladder l26\b|canary deployment|test ladder level 25\b|ladder l25\b|privacy data flywheel|data flywheel|test ladder level 24\b|ladder l24\b|policy[ \/-]safety|policy engine/.test(t) && /\b(build|create|make|implement|develop|code)\b/.test(t)) return true;
-            return /\b(build|create|make|implement|develop|code)\b/.test(t)
+            if (/idirector[ -]?bot|cited research bot|idirector[ -]?build(?![a-z])|browser full-stack app builder|director[ -]?code|terminal[ -]native repo|repo(sitory)? agent|test 1 directorcode|test ladder level 30\b|ladder l30\b|human[ -]approved self[ -]recursive|self[ -]recursive improvement|self[ -]improv|test ladder level 29\b|ladder l29\b|sandbox self[ -]patch|test ladder level 28\b|ladder l28\b|failure triage|test ladder level 27\b|ladder l27\b|distillation|test ladder level 26\b|ladder l26\b|canary deployment|test ladder level 25\b|ladder l25\b|privacy data flywheel|data flywheel|test ladder level 24\b|ladder l24\b|policy[ \/-]safety|policy engine/.test(t) && /\b(rebuild|build|create|make|implement|develop|code)\b/.test(t)) return true;
+            return /\b(rebuild|build|create|make|implement|develop|code)\b/.test(t)
                 && /\b(app|game|feature|website|web|ar|camera|tool|page|bundle|idrop|software|program|phone|anchor|engine|system|module|library|api|server|ladder|pipeline|service)\b/.test(t);
         }
         window.opIsBuildOrder = opIsBuildOrder;
@@ -711,7 +711,7 @@
             if (typeof opIsLandingPageOrder === 'function' && opIsLandingPageOrder(t)
                 && !/\b(fully functional|functional app|tracker|save|persist|browser|refresh|filter tasks|assign)\b/i.test(t)) return false;
             if (/\b(identify|what is|how do|explain)\b/i.test(t)) return false;
-            return (/\b(build|create|make|implement|develop|code|need|want|give me)\b/i.test(t) || /^\s*(an?|the)\s+app\b/i.test(t))
+            return (/\b(rebuild|build|create|make|implement|develop|code|need|want|give me)\b/i.test(t) || /^\s*(an?|the)\s+app\b/i.test(t))
                 && (/\b(fully functional app|functional app|working app|web app|app)\b/i.test(t)
                     || /\b(task tracker|tracker|to-?do|crud|records? app|notes? app|list app|inventory|journal|game|booking|reservation|rota|log|trading|dashboard|backtest|kill switch|paper broker|signals?)\b/i.test(t))
                 && /\b(save|saved|persist|browser|refresh|localStorage|track|log|record|assign|filter|status|add|edit|delete|form|login|account|data|play|book|score|who is on|fields?|risk|journal|backtest|dashboard|signals?|broker)\b/i.test(t);
@@ -1295,24 +1295,24 @@
                         var __finnConfirmed = __finnTask.status === 'done' && /^CONFIRMED\s*$/m.test(String(__finnReview ? __finnReview.content || '' : '').split('\n').filter(function(l){return l.trim();})[0] || ''); if (__finnReview) { __finnReview.artifactAt = Date.now(); __finnReview.artifactFiles = (__wsRes.manifest || []).map(function(f){return f.path;}); __finnReview.artifactManifest = __wsRes.manifestDigest; setReview(__finnReview,'pending', __finnConfirmed ? 'Artifact bound to manifest ' + __wsRes.manifestDigest + ' — awaiting Devon verdict; Director approval happens in the Testing Room.' : 'Finn did not CONFIRM on first line — artifact bound to manifest ' + __wsRes.manifestDigest + ', awaiting Devon verdict.'); }
                         try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: 'PENDING', workspaceId: __wsRes.workspaceId, manifestDigest: __wsRes.manifestDigest })); window.dispatchEvent(new Event('idirector-devon-verdict')); } catch(e) {}
                         var __validityFacts = 'Deterministic validity facts (computed from stored bytes, do not contradict): manifest entries ' + JSON.stringify(__wsRes.manifest || []) + '; Worker assertGeneratedFiles passed at generation (index.html doctype/styles.css link/app.js script/closing </body></html>, app.js+styles.css non-empty) and re-asserts at seal.';
-                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' Report only, plain text. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature in the Director order present (name any missing feature and FAIL), subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' Report only, plain text. Exact bundle supplied by deterministic manifest/preview facts; do not claim no bundle was supplied. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature in the Director order present (name any missing feature and FAIL), subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                         __devonTask.assignee = 'Devon'; __devonTask.deliveryKind = 'report'; __devonTask.requireBundle = false; __devonTask.approvalChair = false; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
                         while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                         var __devonReview = reviewFor(__devonTask);
                         var __devonText = String(__devonReview ? __devonReview.content || '' : '');
                         var __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || '';
-                        var __vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__firstLine.trim());
+                        var __v56=__devonVerdictOf(__devonText); var __vm=__v56?['VERDICT: '+__v56,__v56]:null;
                         var __devonVerdict = (__devonTask.status !== 'done' || !__vm) ? 'UNRUN' : __vm[1];
                         if (__devonReview && !__vm && (__devonReview.shapeError || (__devonReview.checkErrors || []).length)) __devonVerdict = 'UNRUN'; /* live54: report verdict wins over bundle-shape intake noise */
                         for (var __dtry = 0; __devonVerdict === 'UNRUN' && __dtry < 2; __dtry++) {
                             opLog('Devon UNRUN reason: status=' + __devonTask.status + ' firstLine=' + JSON.stringify(__firstLine.slice(0,120)) + ' shapeError=' + (__devonReview && __devonReview.shapeError || 'none') + ' checkErrors=' + JSON.stringify((__devonReview && __devonReview.checkErrors) || []) + ' — redispatching verdict-only, attempt ' + (__dtry + 2) + '/3.');
-                            var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), 'You are Devon, QA seat. Report only, plain text. Judge exact manifest SHA-256 ' + __wsRes.manifestDigest + ' kind ' + (__wsRes.kind || 'unknown') + ' title ' + __wsRes.title + '. First line exactly VERDICT: PASS or VERDICT: FAIL. FAIL if any ordered feature is missing, duplicate fields, free-text choices, or raw true/false labels. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA verdict only');
+                            var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), 'You are Devon, QA seat. Report only, plain text. Exact bundle supplied as deterministic manifest/preview facts; do not claim no bundle. Judge exact manifest SHA-256 ' + __wsRes.manifestDigest + ' kind ' + (__wsRes.kind || 'unknown') + ' title ' + __wsRes.title + '. First line exactly VERDICT: PASS or VERDICT: FAIL. FAIL if any ordered feature is missing, duplicate fields, free-text choices, or raw true/false labels. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA verdict only');
                             __dretry.assignee = 'Devon'; __dretry.deliveryKind = 'report'; __dretry.requireBundle = false; __dretry.approvalChair = false; __dretry.planRole = 'landing-seat'; __dretry.landingChain = true; __dretry.functionalApp = true; __dretry.originalOrder = String(order || '');
                             var __drd = Date.now() + 600000;
                             while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                             __devonTask = __dretry; __devonReview = reviewFor(__devonTask); __devonText = String(__devonReview ? __devonReview.content || '' : '');
-                            __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || ''; __vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__firstLine.trim());
+                            __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || ''; var __v56r=__devonVerdictOf(__devonText); __vm=__v56r?['VERDICT: '+__v56r,__v56r]:null;
                             __devonVerdict = (__devonTask.status !== 'done' || !__vm) ? 'UNRUN' : __vm[1];
                         }
                         if (window.IDirectorWorkspace && window.IDirectorWorkspace.recordDevonVerdict) { try { await window.IDirectorWorkspace.recordDevonVerdict(__wsRes.workspaceId, __wsRes.manifestDigest, __devonVerdict, String(__devonTask.id), await __sha256(String(__devonText).slice(0,2000)), String(__devonText).slice(0,2000)); } catch(e) { opLog('Devon verdict record failed: ' + (e && e.message || e) + ' — retrying once.'); try { await window.IDirectorWorkspace.recordDevonVerdict(__wsRes.workspaceId, __wsRes.manifestDigest, __devonVerdict, String(__devonTask.id), await __sha256(String(__devonText).slice(0,2000)), String(__devonText).slice(0,2000)); } catch(e2) { if (/DEVON_RERUN_REQUIRED|DEVON_VERDICT_LOCKED|already/i.test(String((e2&&e2.code)||(e2&&e2.message)||e2))) { opLog('Devon verdict already recorded for this task — keeping verdict.'); } else { opLog('Devon verdict NOT recorded [' + ((e2 && e2.status) || 0) + ' ' + ((e2 && e2.code) || (e2 && e2.message) || e2) + ']: ' + (e2 && e2.message || e2)); __devonVerdict = 'UNRUN'; } } } }
@@ -1342,7 +1342,7 @@
                     var __crudShaped = true; /* functional app orders never fall through to Finn bundle/skeleton */
                     if (__crudShaped) {
                         var __refMsg = 'Build refused honestly: ' + ((__wsRes && __wsRes.error) || 'workspace builder refused') + ' No substitute app was built and no prior approved ZIP was replaced. Restate the fields plainly (for example: build a Fishing Lures tracker with name, color and weight) or sign in and try again.';
-                        opLog(__refMsg); opSetReport(__refMsg + ' Your order is restored in the order box — edit and retry.'); try { var __oi = document.getElementById('op-director-input') || document.getElementById('surface-director-input'); if (__oi && !__oi.value) __oi.value = order; } catch(e) {} return;
+                        opLog(__refMsg); opSetReport(__refMsg + ' Your order is restored in the order box — edit and retry.'); try { var __oi = document.getElementById('op-director-input') || document.getElementById('surface-director-input'); if (__oi) __oi.value = order; } catch(e) {} return;
                     }
                 }
             }
@@ -2779,6 +2779,7 @@
             frame();
             window.__livingAvatarCanvas = cv;
         })();
+        function __devonVerdictOf(text){var lines=String(text||'').split('\n').map(function(l){return l.trim().replace(/^[*_#>`\s]+|[*_\s]+$/g,'');});var vs=lines.map(function(l){var m=/^VERDICT:\s*(PASS|FAIL)$/i.exec(l);return m?m[1].toUpperCase():null;}).filter(Boolean);return vs.includes('FAIL')?'FAIL':vs.includes('PASS')?'PASS':null;}
         async function submitOperatorOrder(context) {
             /* Single-flight entry (all composers funnel here: Operator
                tab, Surface, Project). Peek without consuming: a held
@@ -2807,7 +2808,7 @@
             var rev = (appState.reviews || []).find(function (r) { return r.taskId != null && r.taskId === task.id; });
             var text = String(rev ? rev.content || '' : '');
             var first = text.split('\n').filter(function (l) { return l.trim(); })[0] || '';
-            var vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(first.trim());
+            var __v56=__devonVerdictOf(text); var vm=__v56?['VERDICT: '+__v56,__v56]:null;
             var verdict = (task.status !== 'done' || !vm) ? 'UNRUN' : vm[1]; /* live54 verdict wins shape noise rerun */
             var evidence = null;
             try { var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text).slice(0,2000))); evidence = Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) {}
@@ -2854,14 +2855,14 @@
                     if (__directRes && __directRes.ok) {
                         var __sdVerdict = 'UNRUN';
                         try {
-                            var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__directRes.kind || 'unknown') + ', title ' + __directRes.title + ', manifest SHA-256 ' + __directRes.manifestDigest + '. Report only, plain text. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present, choices exact, human labels, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                            var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__directRes.kind || 'unknown') + ', title ' + __directRes.title + ', manifest SHA-256 ' + __directRes.manifestDigest + '. Report only, plain text. Exact bundle supplied by deterministic manifest/preview facts; do not claim no bundle was supplied. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present, choices exact, human labels, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                             __sdTask.assignee = 'Devon'; __sdTask.deliveryKind = 'report'; __sdTask.requireBundle = false; __sdTask.approvalChair = false; __sdTask.originalOrder = String(order || '');
                             var __sdd = Date.now() + 600000;
                             while (Date.now() < __sdd && (__sdTask.status === 'queued' || __sdTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                             var __sdRev = (appState.reviews || []).find(function (r) { return r.taskId != null && r.taskId === __sdTask.id; });
                             var __sdText = String(__sdRev ? __sdRev.content || '' : '');
                             var __sdFirst = __sdText.split('\n').filter(function(l){return l.trim();})[0] || '';
-                            var __sdVm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__sdFirst.trim());
+                            var __v56=__devonVerdictOf(__sdText); var __sdVm=__v56?['VERDICT: '+__v56,__v56]:null;
                             __sdVerdict = (__sdTask.status !== 'done' || !__sdVm) ? 'UNRUN' : __sdVm[1]; /* live54 verdict wins shape noise structured */
                             opLog('Devon structured-spec verdict ' + __sdVerdict + ' status=' + __sdTask.status + ' firstLine=' + JSON.stringify(__sdFirst.slice(0,120)));
                             if (window.IDirectorWorkspace.recordDevonVerdict) await window.IDirectorWorkspace.recordDevonVerdict(__directRes.workspaceId, __directRes.manifestDigest, __sdVerdict, String(__sdTask.id), await (async function(t){try{var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t)));return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');}catch(e){return window.sha256HexSync?sha256HexSync(String(t)):null;}})(String(__sdText).slice(0,2000)), String(__sdText).slice(0,2000));

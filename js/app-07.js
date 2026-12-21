@@ -320,7 +320,7 @@
         if (typeof appState === 'undefined') return;
         var tasks = (appState.tasks || []).filter(function (t) { return t && !t.archived; });
         var c = { queued: 0, working: 0, blocked: 0, done: 0 };
-        tasks.forEach(function (t) { if (c[t.status] !== undefined) c[t.status]++; });
+        var __seenC={}; tasks.forEach(function (t) { if(t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||''); if(__seenC[k])return; __seenC[k]=1;} if (c[t.status] !== undefined) c[t.status]++; });
         var head = document.getElementById('office-active-count');
         if (head) head.textContent = '5 builder desks shown · Assistant + Operator manage · 5 builders on the team';
         var line = document.getElementById('office-board-line');
@@ -1136,9 +1136,9 @@
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
-            (__state.tasks || []).forEach(function (t) { if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
+            var __seenH={}; (__state.tasks || []).forEach(function (t) { if(t&&t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||''); if(__seenH[k])return; __seenH[k]=1;} if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
             bc.innerText = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
-            ['queued','working','blocked','done'].forEach(function (k) { var el = document.getElementById('surface-count-' + k); if (el && (el.innerText === '—' || typeof appState === 'undefined')) el.innerText = c[k]; });
+            ['queued','working','blocked','done'].forEach(function (k) { var el = document.getElementById('surface-count-' + k); if (el) el.innerText = c[k]; });
         }
         var nd = document.getElementById('home-next-decision');
         if (nd) {
@@ -1265,7 +1265,7 @@
     }
     window.__updateBrainBadge = __updateBrainBadge;
     function renderLiveViews() {
-        __updateBrainBadge();
+        __updateBrainBadge(); try{updateHomeStrip();renderOfficeMap();}catch(e){}
         var pt = document.getElementById('tab-project');
         if (pt && !pt.classList.contains('hidden')) renderProjectFeed();
         var dt = document.getElementById('tab-decisions');
@@ -1280,7 +1280,7 @@
     __presenceBeat();
     setInterval(__presenceBeat, 2000);
     setInterval(__updateBrainBadge, 5000);
-    setInterval(renderLiveViews, 15000);
+    setInterval(renderLiveViews, 2000);
     window.addEventListener('storage', function (e) {
         if (!e.key) return;
         if (e.key === 'idirector-feed-v1') renderLiveViews();

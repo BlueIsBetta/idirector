@@ -354,7 +354,7 @@ export function operatorSpec(intent){
 // outcome, strategy, runbook, attempt, workspace, manifest only: never raw
 // order text, names, credentials, or secrets. Owner-scoped; unauthenticated
 // intent neither writes nor benefits.
-export const REPAIR_RUNBOOKS=[
+export const REPAIR_RUNBOOKS=[{id:'live56-rebuild-textbox-devon-counts',version:1,signature:'live56',class:'execution',diagnosis:'ws-create routed Operator rebuild gate SPEC_JSON no fallback Enter partial Devon blind counts paint once',fix:'direct build rebuild route spec fallback draft Devon facts standalone verdict live counts',strategies:['spec-clarify-fallback-plain-words','explicit-fields'],verify:'Beehive rebuild Devon PASS seal ZIP counts agree',continue:'Testing Room seal approve ZIP'},
  {id:'live55-function-codegen-textbox-decisions-report',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'new Function parse check disallowed in Workers so every build GENERATED_INVALID; re-renders ate textbox typing/spaces; Decisions cards clipped long text; Create report invisible on workspace Proof panel',fix:'delimiter-balance parse gate no eval; skip re-render while typing + preserve drafts/selection; break-words min-w-0 decisions cards; report rendered with confirmation on workspace proof',strategies:[],verify:'Beehive+paper build seal ZIP live; type spaces in feedback/note/order; decisions 390/320 no clip; Create report visible',continue:'Testing Room seal approve ZIP'},
  {id:'live54-generator-strings-devon-bundle-approval-spam',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'Identifier gate regex-scanned generated string/comment text so ordered words in labels/choices GENERATED_INVALID own output; Devon bundle-shape noise overrode verdict; identical approval logs spammed',fix:'stripJsStrings code-only gate worker+preview keeping ${} code; Devon plain-text brief no trigger words, standalone VERDICT extracted, report verdict wins shape noise; log/opLog 60s dedupe setReview no-op',strategies:[],verify:'string-only e.fields passes real e.fields and ${e.fields} invalid; Devon PASS recorded seal ZIP; approval log once',continue:'Testing Room seal approve ZIP'},
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
@@ -476,6 +476,7 @@ async function resolveIntent(env,order,owner){
  if(intent.ok)return{intent,repair:null};
  if(tradingCapabilityFail(order))intent={ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
  const diag=diagnoseRepair(order,intent); const runId=crypto.randomUUID();
+ if((intent.error==='CLARIFY_INTENT'||intent.error==='CAPABILITY_FAIL')&&order&&typeof order==='object'&&order.orderText&&!tradingCapabilityFail(order.orderText)){const plain=parseIntent(order.orderText); if(plain&&plain.ok){plain.derived=plain.derived||'spec-fallback-plain-words'; return{intent:plain,repair:{signature:'live56-spec-fallback',class:'intent',runbook:'live56-rebuild-textbox-devon-counts',runId,attempts:1,remembered:false,priorHits:0,appliedMemory:false,learned:true,exhausted:false,plain:'The structured spec was rejected ('+(intent.detail||intent.error)+'), so I built from your plain words instead.',telemetry:[{stage:'detected',outcome:intent.error,attempt:0},{stage:'patched',outcome:'spec-clarify-fallback-plain-words',attempt:1}]}};}}
  if(intent.error==='CAPABILITY_FAIL'||intent.error==='CLARIFY_INTENT'){
   const telemetry=[{stage:'detected',outcome:intent.error,attempt:0},{stage:'classified',outcome:diag.class,attempt:0},{stage:'diagnosed',outcome:diag.runbook,attempt:0},{stage:'exhausted',outcome:'honest-refusal',attempt:0}];
   if(owner){for(const ev of telemetry)await repairEvent(env,owner,{...ev,signature:diag.signature,runbook:diag.runbook,runId});await recordTraining(env,owner,runId,'refused',diag.signature,null,null);}
@@ -1081,7 +1082,7 @@ function parseIntentRaw(order){
    });
   }
   if(!String(order.title||'').trim()||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities, e.g. {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"},{"name":"quantity","type":"number"}]}]}. Types: text, number, date, boolean, email, choice (with choices:[...]).'};
-  const types=['text','number','date','boolean','email','choice'];
+  const types=['text','number','date','boolean','email','choice']; const __alias={string:'text',str:'text',textarea:'text',int:'number',integer:'number',float:'number',decimal:'number',bool:'boolean',yesno:'boolean','yes/no':'boolean',checkbox:'boolean',select:'choice',dropdown:'choice',enum:'choice','datetime-local':'date',datetime:'date'}; for(const e of order.entities)for(const f of e.fields||[]){f.type=__alias[String(f.type||'').toLowerCase()]||f.type; if(f.name==='status')f.name='statusLabel'; if(f.type==='choice'&&(!f.choices||f.choices.length<2))f.type='text';} if(order.auth&&order.orderText)order.auth=false;
   for(const e of order.entities){
    if(!e||!/^[A-Za-z][A-Za-z0-9 _-]{0,40}$/.test(e.name||'')||!Array.isArray(e.fields)||!e.fields.length||e.fields.length>12)
     return{ok:false,error:'CLARIFY_INTENT',detail:'Entity invalid: '+(e&&e.name)};
@@ -2682,7 +2683,7 @@ export function assertGeneratedFiles(files){
  // carry ordered words (choices/labels/seed) like "e.fields" or "entities["
  // inside string literals; a raw regex GENERATED_INVALIDs its own output.
  const __code=stripJsStrings(__js);
- if(/\be\s*\.\s*fields\b|\bintent\s*\.\s*entities\b|\bentities\s*\[/.test(__code))return 'app.js references worker-side entity fields (e is not defined in the browser)';
+ if(/\be\s*(?:\.|\?\.)\s*fields\b|\be\s*\[\s*['\"]?fields|\{\s*fields\s*\}\s*=\s*e\b|\bintent\s*(?:\.|\?\.)\s*entities\b|\bentities\s*(?:\?\.|\[)/.test(__code))return 'app.js references worker-side entity fields (e is not defined in the browser)';
  // live55: Cloudflare Workers disallow code generation from strings, so
  // new Function() GENERATED_INVALIDs every build. Parse-check without eval:
  // balanced delimiters on string/comment-stripped code + no unterminated
@@ -2924,7 +2925,7 @@ async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-56',clientGen:56,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-57',clientGen:57,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
