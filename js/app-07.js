@@ -344,7 +344,7 @@
         var pending = (appState.reviews || []).filter(function (r) { return r && !r.archived && (r.status || 'pending') === 'pending'; });
         var seen = {}; pending = pending.filter(function (r) { var k = r.artifactManifest ? 'm|' + r.artifactManifest : (r.author || '') + '|' + String(r.title || '').replace(/ \(intake retry\)| \(verdict retry\)/g, ''); if (seen[k]) return false; seen[k] = 1; return true; });
         var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
-        var bseen = {}; blocked = blocked.filter(function (t) { var k = (t.assignee || '') + '|' + String(t.title || ''); if (bseen[k]) return false; bseen[k] = 1; return true; });
+        /* live58 stale blocked: superseded by newer done/sealed/PASS for same order/digest; newest per assignee+title wins */ var __doneOrders={}; (appState.tasks||[]).forEach(function(t){if(t&&(t.status==='done')&&t.originalOrder)__doneOrders[t.originalOrder]=1;}); blocked=blocked.filter(function(t){return !(t.originalOrder&&__doneOrders[t.originalOrder]);}); blocked.sort(function(a,b){return (b.id||0)-(a.id||0);}); var bseen = {}; blocked = blocked.filter(function (t) { var k = (t.assignee || '') + '|' + String(t.title || ''); if (bseen[k]) return false; bseen[k] = 1; return true; });
         var ws = null, dv = null; try { ws = window.IDirectorWorkspace && window.IDirectorWorkspace._state; } catch (e) {} try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
         var wsCard = !!(ws && ws.workspace && !ws.approved && !ws.rejected && ((dv && dv.manifestDigest === ws.manifestDigest && dv.verdict !== 'PASS') || ws.sealed));
         if (wsCard && pending.some(function (r) { return r.artifactManifest === ws.manifestDigest; })) wsCard = false;
@@ -365,7 +365,7 @@
         var __ae=document.activeElement;
         if(__ae&&list.contains(__ae)&&/^(INPUT|TEXTAREA)$/.test(__ae.tagName))return;
         __setText('decisions-badge', __dc.total);
-        var __sig = pending.map(function(r){return r.id+':'+r.status;}).join(',')+'|'+blocked.map(function(t){return t.id+':'+t.status;}).join(',')+'|'+(__wsCard?(__ws.manifestDigest+':'+(__ws.sealed?'sealed':(__dv&&__dv.verdict))):'');
+        var __sig = pending.map(function(r){return r.id+':'+r.status;}).join(',')+'|'+blocked.map(function(t){return t.id+':'+t.status+':'+String(t.error||'').slice(0,80);}).join(',')+'|'+(__wsCard?(__ws.manifestDigest+':'+(__ws.sealed?'sealed':(__dv&&__dv.verdict))):'');
         if (window.__decisionsSig === __sig && list.children.length) return;
         window.__decisionsSig = __sig;
         var drafts = {};
@@ -853,7 +853,7 @@
     window.__trBack = function () { if (typeof switchTab === 'function') switchTab('surface'); };
     window.__trPanel = function (panel) { __trState.panel = panel; renderTestingRoom(false); };
     window.__trWidth = function (w) { __trState.width = w; renderTestingRoom(false); };
-    window.__trReload = function () { renderTestingRoom(true); };
+    window.__trReload = function () { if (window.IDirectorWorkspace && window.IDirectorWorkspace.reloadPreview && window.IDirectorWorkspace.reloadPreview()) { renderTestingRoom(false); return; } renderTestingRoom(true); };
     window.__trReset = function () {
         __trState.panel = 'test'; __trState.width = 'fit'; __trState.codePath = null;
         __trState.report = ''; __trState.note = ''; renderTestingRoom(true);
@@ -990,7 +990,7 @@
             + '<p class="text-[11px] text-slate-400 mb-3 break-all">' + __esc237(__wsRelease ? ('Execution Workspace release \u00b7 manifest SHA-256 ' + __wsRelease.manifestDigest + (__wsRelease.zipSha256 ? ' \u00b7 ZIP SHA-256 ' + __wsRelease.zipSha256 : '') + ' \u00b7 ' + (__wsRelease.approved ? 'approved exact digest \u2014 Download ZIP unlocked here, in Execution Workspace and Project.' : __wsRelease.sealed ? 'sealed \u2014 approve the exact digest in Execution Workspace.' : 'built \u2014 preview, seal and approve in Execution Workspace below.') + (__wsApprovedRelease && __wsApprovedRelease.manifestDigest !== __wsRelease.manifestDigest ? ' Previous approved release preserved: ' + (__wsApprovedRelease.title || 'Workspace app') + ' \u00b7 manifest SHA-256 ' + __wsApprovedRelease.manifestDigest + ' \u00b7 ZIP SHA-256 ' + (__wsApprovedRelease.zipSha256 || '') + '.' : '')) : (__wsApprovedRelease ? ('Previous approved release preserved \u00b7 manifest SHA-256 ' + __wsApprovedRelease.manifestDigest + ' \u00b7 ZIP SHA-256 ' + (__wsApprovedRelease.zipSha256 || '') + ' \u2014 a refused build never replaces it. Build again in Execution Workspace below.') : (rev ? ('Status: ' + (rev.status || 'pending') + ' \u00b7 ' + (downloadOk ? 'You approved this exact version. ZIP is unlocked; APK still needs the Android build service.' : 'ZIP and APK stay locked until you approve this exact version here.')) : denied))) + '</p>'
             + '<div class="tr-actions flex flex-wrap gap-2">'
             + __trBtn('Back', '__trBack()', true, false)
-            + __trBtn('Reload preview', '__trReload()', !!rev && !denied && !__wsRelease, false)
+            + __trBtn('Reload preview', '__trReload()', !!__wsRelease || (!!rev && !denied), false)
             + __trBtn('Reset Testing Room panel only', '__trReset()', true, false)
             + (__wsRelease
                 ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? 'Seal exact digest (Devon PASS + preview Saved)' : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest — Ask Devon in Execution Workspace)' : 'Approve exact digest in Execution Workspace', !__wsRelease.sealed && !__wsRelease.approved ? '__trWsSeal()' : '__trWsApprove()', __wsRelease.approved ? false : !__wsRelease.sealed ? (__wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty)) : __wsRelease.devonVerdict === 'PASS' && !(__wsBridge && __wsBridge.dirty), true)
