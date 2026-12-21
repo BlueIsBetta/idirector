@@ -339,18 +339,35 @@
     window.renderOfficeMap = renderOfficeMap;
 
     // ---------- Decisions ----------
+    /* live57 counts: ONE derivation for badge/Home/Decisions. */
+    function __decisionCounts() {
+        var pending = (appState.reviews || []).filter(function (r) { return r && !r.archived && (r.status || 'pending') === 'pending'; });
+        var seen = {}; pending = pending.filter(function (r) { var k = r.artifactManifest ? 'm|' + r.artifactManifest : (r.author || '') + '|' + String(r.title || '').replace(/ \(intake retry\)| \(verdict retry\)/g, ''); if (seen[k]) return false; seen[k] = 1; return true; });
+        var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
+        var bseen = {}; blocked = blocked.filter(function (t) { var k = (t.assignee || '') + '|' + String(t.title || ''); if (bseen[k]) return false; bseen[k] = 1; return true; });
+        var ws = null, dv = null; try { ws = window.IDirectorWorkspace && window.IDirectorWorkspace._state; } catch (e) {} try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
+        var wsCard = !!(ws && ws.workspace && !ws.approved && !ws.rejected && ((dv && dv.manifestDigest === ws.manifestDigest && dv.verdict !== 'PASS') || ws.sealed));
+        if (wsCard && pending.some(function (r) { return r.artifactManifest === ws.manifestDigest; })) wsCard = false;
+        var appDecision = wsCard || pending.some(function (r) { return r.artifactManifest; });
+        var seatPending = pending.filter(function (r) { return !r.artifactManifest && /^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || ''); });
+        var countPending = appDecision ? pending.filter(function (r) { return r.artifactManifest || !/^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || ''); })
+          : pending.filter(function (r) { return r.artifactManifest || !/^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || ''); }).concat(seatPending.length ? [seatPending[0]] : []);
+        return { pending: pending, blocked: blocked, ws: ws, dv: dv, wsCard: wsCard, total: countPending.length + blocked.length + (wsCard ? 1 : 0) };
+    }
+    window.__decisionCounts = __decisionCounts;
+    function __setText(id, v) { var el = document.getElementById(id); if (el && el.innerText !== String(v)) el.innerText = String(v); }
     function renderDecisions() {
         var list = document.getElementById('decisions-list');
-        var pending = (appState.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; }); var __seen={}; pending=pending.filter(function(r){var k=(r.artifactManifest||'')+'|'+(r.author||'')+'|'+String(r.title||'').replace(/ \(intake retry\)| \(verdict retry\)/g,''); if(__seen[k])return false; __seen[k]=1; return true;});
-        var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }); var __bseen={}; blocked=blocked.filter(function(t){var k=(t.assignee||'')+'|'+String(t.title||''); if(__bseen[k])return false; __bseen[k]=1; return true;});
-        var __ws=null,__dv=null; try{__ws=window.IDirectorWorkspace&&window.IDirectorWorkspace._state;}catch(e){} try{__dv=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');}catch(e){}
-        var __wsCard=!!(__ws&&__ws.workspace&&!__ws.approved&&!__ws.rejected&&((__dv&&__dv.manifestDigest===__ws.manifestDigest&&__dv.verdict!=='PASS')||__ws.sealed));
-        var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length + blocked.length + (__wsCard?1:0);
-        if (!list) return;
+        var __dc = __decisionCounts(); var pending = __dc.pending, blocked = __dc.blocked, __ws = __dc.ws, __dv = __dc.dv, __wsCard = __dc.wsCard;
+        if (!list) { __setText('decisions-badge', __dc.total); return; }
         // live55: never re-render under the Director's fingers — recreating
         // the feedback/ruling textbox ate typed spaces and focus every poll.
         var __ae=document.activeElement;
         if(__ae&&list.contains(__ae)&&/^(INPUT|TEXTAREA)$/.test(__ae.tagName))return;
+        __setText('decisions-badge', __dc.total);
+        var __sig = pending.map(function(r){return r.id+':'+r.status;}).join(',')+'|'+blocked.map(function(t){return t.id+':'+t.status;}).join(',')+'|'+(__wsCard?(__ws.manifestDigest+':'+(__ws.sealed?'sealed':(__dv&&__dv.verdict))):'');
+        if (window.__decisionsSig === __sig && list.children.length) return;
+        window.__decisionsSig = __sig;
         var drafts = {};
         var focusId = (document.activeElement && document.activeElement.id) || '';
         pending.forEach(function (r) { var el = document.getElementById('dec-feedback-' + r.id); if (el && el.value) drafts[r.id] = el.value; });
@@ -363,7 +380,7 @@
           +'<button onclick="switchTab(\'testing-room\')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Open Testing Room</button>';
           /* appended after summary below */ window.__wsDecisionCard=__wi; } else window.__wsDecisionCard=null;
         if (!pending.length && !blocked.length && !__wsCard) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
-        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + (pending.length+(__wsCard?1:0)) + ' deliver' + (pending.length === 1 ? 'y' : 'ies') + ' awaiting your ruling · ' + blocked.length + ' blocked dispatch' + (blocked.length === 1 ? '' : 'es') + ' needing a decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
+        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + __dc.total + ' decision' + (__dc.total === 1 ? '' : 's') + ' awaiting your ruling (' + blocked.length + ' blocked). Seat cards below are reports for the one app decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
         if (window.__wsDecisionCard) list.appendChild(window.__wsDecisionCard);
         blocked.forEach(function (t) {
             var bItem = document.createElement('div');
@@ -432,7 +449,7 @@
         var inp = document.getElementById('dec-blocked-' + id);
         var ruling = inp ? inp.value.trim() : '';
         var nt = window.iDirector.createDispatch(t.title, String(t.brief || t.title) + (ruling ? '\n\nDirector ruling on previous blocked attempt: ' + ruling : '') + '\n\nPrevious attempt blocked: ' + (t.error || 'no error recorded'), t.assignee, 'redispatch after Director ruling');
-        if (nt) { nt.assignee = t.assignee; nt.originalOrder = t.originalOrder || ''; }
+        if (nt) { nt.assignee = t.assignee; nt.originalOrder = t.originalOrder || ''; if (t.assignee === 'Devon') { nt.requireBundle = false; nt.deliveryKind = 'report'; nt.approvalChair = false; } }
         t.archived = true; t.status = 'archived';
         t.archiveReason = 'Redispatched by Director ruling' + (ruling ? ': ' + ruling : '');
         if (window.logFeed) logFeed('decision', 'Director', 'Redispatched blocked dispatch "' + t.title + '"' + (ruling ? ' — ' + ruling : ''), id, null);
@@ -516,6 +533,9 @@
                      document.getElementById('project-delivery-controls')]
             .filter(function (h) { return !!h; });
         if (!hosts.length) return;
+        var __dcSig = String((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.manifestDigest)||'')+'|'+String((typeof __wsApprovedRelease!=='undefined'&&__wsApprovedRelease&&__wsApprovedRelease.manifestDigest)||'')+'|'+String((typeof __wsRelease!=='undefined'&&__wsRelease&&(__wsRelease.state||''))+':'+((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.zipSha256)||''))+'|'+hosts.map(function(h){return h.id;}).join(',');
+        if (window.__deliverySig === __dcSig && hosts[0].children.length) return;
+        window.__deliverySig = __dcSig;
         if (typeof __wsRelease !== 'undefined' && (__wsRelease || __wsApprovedRelease)) {
             var wsBtnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
             var wsBtnOff = 'bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed';
@@ -525,7 +545,7 @@
                     + (__wsRelease
                         ? '<p class="text-[11px] text-slate-400 mb-3">' + __esc237((__wsRelease.title || 'Workspace app') + ' \u00b7 manifest SHA-256 ' + __wsRelease.manifestDigest + (__wsRelease.zipSha256 ? ' \u00b7 ZIP SHA-256 ' + __wsRelease.zipSha256 : '')) + '</p>'
                           + '<div class="flex flex-wrap gap-2">'
-                          + (__wsRelease.approved
+                          + (__wsRelease.approved && __wsRelease.zipSha256
                               ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download ZIP</button>'
                               : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 && __wsApprovedRelease ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>' : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download ZIP</button>'))
                           + '<button onclick="openTestingRoom(null)" class="' + wsBtnOn + '">Testing Room</button>'
@@ -974,7 +994,7 @@
             + __trBtn('Reset Testing Room panel only', '__trReset()', true, false)
             + (__wsRelease
                 ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? 'Seal exact digest (Devon PASS + preview Saved)' : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest — Ask Devon in Execution Workspace)' : 'Approve exact digest in Execution Workspace', !__wsRelease.sealed && !__wsRelease.approved ? '__trWsSeal()' : '__trWsApprove()', __wsRelease.approved ? false : !__wsRelease.sealed ? (__wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty)) : __wsRelease.devonVerdict === 'PASS' && !(__wsBridge && __wsBridge.dirty), true)
-                  + __trBtn(__wsRelease.approved ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!(__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
+                  + __trBtn(__wsRelease.approved && __wsRelease.zipSha256 ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!((__wsRelease.approved && __wsRelease.zipSha256) || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
                 : __wsApprovedRelease
                 ? __trBtn('Download previous approved ZIP', '__trWsDownload()', !!__wsApprovedRelease.zipSha256, false)
                 : __trBtn(downloadOk ? 'Approved exact version' : 'Approve this exact version', '__trApprove()', canApprove, true).replace('<button', '<button data-tr-approve="1"'))
@@ -1129,25 +1149,25 @@
         if (!__state) { try { __state = JSON.parse(localStorage.getItem('idirector-app-state-v1') || 'null'); } catch (e) {} }
         if (!__state) __state = { tasks: [], reviews: [], activity: [] };
         var pc = document.getElementById('home-pending-count');
-        var __blockedCt = (function(){var seen={},n=0;(__state.tasks||[]).forEach(function(t){if(t&&!t.archived&&t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||'');if(!seen[k]){seen[k]=1;n++;}}});return n;})();
-        var __pendCt = (function(){var seen={},n=0;(__state.reviews||[]).forEach(function(r){if((r.status||'pending')==='pending'){var k=(r.artifactManifest||'')+'|'+(r.author||'')+'|'+String(r.title||'').replace(/ \(intake retry\)| \(verdict retry\)/g,'');if(!seen[k]){seen[k]=1;n++;}}});return n;})();
-        var __wsCt=0;try{var __w2=window.IDirectorWorkspace&&window.IDirectorWorkspace._state;var __d2=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');__wsCt=(__w2&&__w2.workspace&&!__w2.approved&&!__w2.rejected&&((__d2&&__d2.manifestDigest===__w2.manifestDigest&&__d2.verdict!=='PASS')||__w2.sealed))?1:0;}catch(e){} if (pc) pc.innerText = __pendCt + __blockedCt + __wsCt;
-        var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendCt + __blockedCt + __wsCt;
+        var __dc2 = (typeof __decisionCounts === 'function') ? __decisionCounts() : { total: 0, wsCard: false };
+        var __wsCt = __dc2.wsCard ? 1 : 0;
+        if (pc && pc.innerText !== String(__dc2.total)) pc.innerText = __dc2.total;
+        var __db = document.getElementById('decisions-badge'); var __typingDec = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.getElementById('decisions-list') && document.getElementById('decisions-list').contains(document.activeElement); if (__db && !__typingDec && __db.innerText !== String(__dc2.total)) __db.innerText = __dc2.total;
         var bc = document.getElementById('home-board-counts');
         if (bc) {
             var c = { queued: 0, working: 0, blocked: 0, done: 0 };
             var __seenH={}; (__state.tasks || []).forEach(function (t) { if(t&&t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||''); if(__seenH[k])return; __seenH[k]=1;} if (t && !t.archived && c[t.status] !== undefined) c[t.status]++; });
-            bc.innerText = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
-            ['queued','working','blocked','done'].forEach(function (k) { var el = document.getElementById('surface-count-' + k); if (el) el.innerText = c[k]; });
+            var __bcTxt = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done'; if (bc.innerText !== __bcTxt) bc.innerText = __bcTxt;
+            ['queued','working','blocked','done'].forEach(function (k) { var el = document.getElementById('surface-count-' + k); if (el && el.innerText !== String(c[k])) el.innerText = c[k]; });
         }
         var nd = document.getElementById('home-next-decision');
         if (nd) {
-            var pend = (__state.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; });
-            var __blk = (__state.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
-            nd.innerText = __wsCt ? ' Next decision waiting: workspace app exact digest in Testing Room' : (pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : (__blk.length ? ' Next decision waiting: blocked dispatch "' + __blk[0].title + '"' : ''));
+            var pend = __dc2.pending || [];
+            var __blk = __dc2.blocked || [];
+            var __ndTxt = __wsCt ? ' Next decision waiting: workspace app exact digest in Testing Room' : (pend.length ? ' Next decision waiting: "' + pend[0].title + '"' : (__blk.length ? ' Next decision waiting: blocked dispatch "' + __blk[0].title + '"' : '')); if (nd.innerText !== __ndTxt) nd.innerText = __ndTxt;
         }
         var lu = document.getElementById('home-last-update');
-        if (lu && __state.activity && __state.activity.length) lu.innerText = __state.activity[0].time || '—';
+        if (lu && __state.activity && __state.activity.length && lu.innerText !== (__state.activity[0].time || '—')) lu.innerText = __state.activity[0].time || '—';
         renderDeliveryControls();
     }
     window.updateHomeStrip = updateHomeStrip;
@@ -1270,8 +1290,7 @@
         if (pt && !pt.classList.contains('hidden')) renderProjectFeed();
         var dt = document.getElementById('tab-decisions');
         if (dt && !dt.classList.contains('hidden')) renderDecisions();
-        var st = document.getElementById('tab-surface');
-        if (st && !st.classList.contains('hidden')) updateHomeStrip();
+        /* surface counts already written by updateHomeStrip above — no second write (live57 spam) */
     }
     window.renderLiveViews = renderLiveViews;
     window.__idirectorVersion = '2.49';

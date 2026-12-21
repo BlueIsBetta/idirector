@@ -40,39 +40,47 @@ const KINDS = [
 ];
 
 function plainGenericIntent(order){
- if(tradingCapabilityFail(order))return null;
+ if(tradingCapabilityFail(order)&&!(/\bfields?\b/i.test(String(order||''))&&!/\b(trad\w*|broker|stock|market|live|funded|guarantee|portfolio|invest\w*)\b/i.test(String(order||''))))return null;
  let s=String(order||'');
- const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1]; s=stripChoicePhrases(s);
+ const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1]; s=s.replace(/whether (?:I |we |they )?saw the queen/gi,'queen seen'); s=s.replace(/\bwith just\s+([a-z][a-z ]*?)([.;]|$)/i,'with $1 only$2'); if(!/\bfields?\b/i.test(s))s=s.replace(/\b[a-z]+(?:ing|s)?\s+(?:only|just|solely)\s+([a-z][a-z ]*?)(?=,|\s+and\s+flag\b|\s+(?:every|each|daily)\b|[.;]|$)/i,'with $1 only'); s=s.replace(/\s+(?:every|each)\s+(?:day|morning|evening|night|week)\b/gi,''); s=s.replace(/\s+(?:daily|weekly|monthly|hourly)\b/gi,''); s=s.replace(/\b(?:tracking|tracks|track|logging|logs|log|recording|records|record|monitoring|monitors|monitor|keeping|keeps|keep)\s+(?:only|just)\s+(?!with\b)([a-z][a-z ]*?)([.;]|$)/i,'with $1 only$2'); s=s.replace(/\b(?:tracking|tracks|track|logging|logs|log|recording|records|record|monitoring|monitors|monitor)\s+(?!with\b)([a-z][a-z ]*?)\s+only([.;]|$)/i,'with $1 only$2'); s=s.replace(/\bjust\s+(?=[a-z]+\s+and\s+)/i,''); s=s.replace(/\bfields are\s+/i,'fields: '); if(/\bwith\b|\bfields?\b/i.test(s))s=s.replace(/\b(?!(?:below|above|under|over|than)\b)([a-z][a-z]*)\s+-\d+(\.\d+)?/gi,'$1'); s=s.replace(/\bwith only\s+([a-z][a-z ]*?)([.;]|$)/i,'with $1 only$2'); s=s.replace(/\b(temperature|temp|balance|delta|change)\s+[+-]\d+(\.\d+)?/gi,'$1'); s=stripChoicePhrases(s);
  const _famHits=SUBJECTS.filter(x=>x.match.test(s)).filter(x=>!['school','travel'].includes(x.key));
  if(_famHits.length>1&&/\band\b/i.test(s))return inferSubjectIntent(s);
  if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker|beehive|hives?|bees?|aquarium|field trips?|kiln|insulin|guitar|bowling|practice|sessions?|scores?|doses|tank|apiary|outings)\b/i.test(s)&&!(s.trim().split(/\s+/).length<=6&&!/\b(something|anything|nice|cool|whatever|teleport|identify|website|landing)\b/i.test(s)))return null;
  if(/\b(identify|what is|how do|explain|landing page)\b/i.test(s)||(/\bwebsite\b/i.test(s)&&!/\bwebsite fields?\b/i.test(s)))return null;
  let seg=null;
- const pats=[/\bapp\s+to\s+(?:log|track|record)\s+([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20})+)(?:;|\band flag\b|$)/i,/^\s*(?:log|track|record)\s+([a-z][a-z ,]{2,60}?)(?:;|\band flag\b|$)/i,/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}(?:,\s*[A-Za-z][A-Za-z ]{1,30})+(?:,?\s+and\s+[A-Za-z][A-Za-z ]{1,30})?)/i,/\bwith\s+([A-Za-z][A-Za-z0-9 ]{1,30}\s+and\s+[A-Za-z][A-Za-z0-9 ]{1,30}?)\s+fields?\b/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
+ const pats=[/\bapp\s+to\s+(?:log|track|record)\s+([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20})+)(?:;|\band flag\b|$)/i,/^\s*(?:log|track|record)\s+([a-z][a-z ,]{2,60}?)(?:\s+only)?(?:;|\band flag\b|$)/i,/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}(?:,\s*[A-Za-z][A-Za-z ]{1,30})+(?:,?\s+and\s+[A-Za-z][A-Za-z ]{1,30})?)/i,/\bwith\s+([A-Za-z][A-Za-z0-9 ]{1,30}\s+and\s+[A-Za-z][A-Za-z0-9 ]{1,30}?)\s+fields?\b/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}\s+and\s+[A-Za-z][A-Za-z ]{1,30}?)(?:\s+only)?(?:[.;]|$)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}?)\s+only(?:[.;]|$|\s+and\s+flag\b|,\s*flag\b)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}\s+and\s+[A-Za-z][A-Za-z ]{1,30}?)(?=\s+and\s+(?:flag|no)\b|,\s*(?:flag|no)\b)/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
  for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
  if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return inferSubjectIntent(s); }
  seg=seg.replace(/\s+(and )?(search|filter by|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below|only)\b.*$/i,'');
  const raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
- if((/\b(who|whether|which|how many|how high)\b/i.test(s)&&!/\brota\b/i.test(s))||raw.some(x=>x.replace(/([a-z])([A-Z])/g,'$1 $2').split(/\s+/).length>3))return inferSubjectIntent(s);
- if(raw.length<2||raw.length>12)return inferSubjectIntent(s);
+ /* live57: clause/verbose items salvage below, never discard explicit list */
+ if(raw.length<1||raw.length>12||(raw.length<2&&!/\bfields?\b|\bonly\b/i.test(s)))return inferSubjectIntent(s);
  const fields=[];const seen=new Set();
  for(let item of raw){
   item=item.replace(/\bpH\b/g,'ph').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^(and|or)\s+/i,'').replace(/^(a|an|the|its|their|my)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
-  item=item.replace(/^(who is on which|who|which)\s+/i,''); if(!/^[a-z][a-z ]{0,30}$/i.test(item))return inferSubjectIntent(s);
-  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for','optional'].includes(x));
-  if(!words.length||words.length>3)return inferSubjectIntent(s);
+  if(/^(no|not|without|never)\s+/i.test(item))continue; /* live57 negated field is excluded, never a field */
+  item=item.replace(/\s+only$/i,'').replace(/\s+choices?\b.*$/i,'').replace(/\s+yes or no$/i,''); if(item.includes('/'))item=item.split(/\s+/).filter(x=>!x.includes('/')).join(' ');
+  if(/whether/i.test(item)&&/queen/i.test(item))item='queen seen';
+  else if(/^how many\s+(.+)$/i.test(item))item=item.replace(/^how many\s+/i,'')+' count';
+  else if(/^which\s+/i.test(item))item=item.replace(/^which\s+/i,'');
+  item=item.replace(/^(who is on which|who)\s+/i,'');
+  item=item.split(/\s+to\s+(?:track|log|record|flag)\b/i)[0].trim(); item=item.split(/\s+(?:of|for|with|in)\s+/i)[0].trim(); /* verbose item salvage: brood frames of capped brood -> brood frames */
+  if(!/^[a-z][a-z ]{0,30}$/i.test(item))continue;
+  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for','optional'].includes(x)).slice(0,3);
+  if(!words.length)continue;
   let name=words[0]+words.slice(1).map(x=>x[0].toUpperCase()+x.slice(1)).join('');
-  if(name==='status')name='statusLabel'; if(name==='sample')name='sampleLabel'; name={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive',inspectionDate:'date'}[name]||name;
+  if(name==='status')name='statusLabel'; if(name==='sample')name='sampleLabel'; name=canonicalFieldName(name,s);
   if(seen.has(name))continue; seen.add(name);
   let type='text';
   if(/\b(date|day|expiry|expires|due|when)\b/.test(item.toLowerCase()))type='date';
   else if(/\b(email)\b/.test(item.toLowerCase()))type='email';
   else if(/\b(done|complete|completed|retired|active|checked|favorite|favourite|yes|no|boolean|seen|found|present)\b/.test(item.toLowerCase()))type='boolean';
-  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp|debit|credit|balance|income|expenses?|rainfall|wind|pressure|sets|reps|dose|elevation|distance|frames|count)\b/.test(item.toLowerCase()))type='number';
+  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp|debit|credit|balance|income|expenses?|rainfall|wind|pressure|sets|reps|dose|elevation|distance|frames|litres|liters|jars|laps|fees|shares|units|servings|calories|steps|miles|streak|bottles|crates|seats|tickets|pages|dollars|days|width|radius|boxes|items|guests|rooms|books|orders|customers|members|children|pets|trees|coins|cards|bags|cups|delta|change|profit|loss|balance|offset|pnl|longitude|latitude|altitude|variance|deviation|difference|drift|correction|margin|widgets|gizmos|spread|residual|surplus|deficit|gradient|slope|elevation|velocity|skew|hand|stock|gain|percent|point|torque|acceleration|heading|yield|overage|shortfall|humidity)\b/.test(item.toLowerCase())||(/s$/.test(item.toLowerCase())&&!/^(notes|ingredients|steps|details|address|status|business|glass|class)$/.test(item.toLowerCase())))type='number';
+  type=canonicalFieldType(name,type);
   fields.push({name,type,...((/\boptional\b/.test(item.toLowerCase())||/^(notes?|comments?)$/.test(name))?{optional:true}:{})});
  }
  {const _choices=['Calm','Nervous','Defensive','Aggressive'].filter(c=>new RegExp('\\b'+c+'\\b','i').test(s));for(let i=fields.length-1;i>=0;i--)if(['calm','nervous','defensive','aggressive','choices','choice'].includes(fields[i].name))fields.splice(i,1);const _tf=fields.find(f=>f.name==='temperament');if(_tf&&_choices.length>=2){_tf.type='choice';_tf.choices=_choices;}}
- if(fields.length<2)return null;
+ if(fields.length<1)return null;
  let title=null,custom=false;
  const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40}?)(?:["']|\s+with\b|\s*:|[.;]|$)/i.exec(s);
  const tm=cm||/\bapp\s+to\s+(?:log|track|record|plan|manage)\s+(?:my\s+|the\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)||/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/.exec(s)||/\b(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,34}?)(?:\s+with\b|\s+on\b|\s+in\b|\s+at\b|\s*:|\s+\u2014|\s+-\s|[.;]|$)/i.exec(s)||/\b(shift rota|volunteer rota)\b/i.exec(s)||/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z0-9 ]{1,40}?)\s+(?:app|tracker|list|log)\b/i.exec(s)||/\b(volunteer rota|shift rota|rota)\b/i.exec(s);
@@ -84,17 +92,19 @@ function plainGenericIntent(order){
  {const fam=SUBJECTS.find(x=>x.key==='fieldtrip'&&x.match.test(s))||SUBJECTS.find(x=>x.match.test(s));if(fam&&(title==='My Records'||fam.key==='freezer'&&title.toLowerCase().includes('freezer')))title=fam.title;}
  if(!custom&&!/\b(app|tracker|list|box|ledger|inventory|log|rota)\b/i.test(title))title+=' Tracker';
  const entity=title.replace(/\b(Tracker|App|List)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record';
- return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:entity.slice(0,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|out of range|overdue|total|average|summary|low stock)\b/i.test(s),rules:thresholdRules(s,fields),visual:subjectVisual(s,title)};
+ return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:entity.slice(0,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|out of range|overdue|total|average|summary|low stock)\b/i.test(s),rules:(()=>{const __r=thresholdRules(s,fields);for(const __x of __r){const __f=fields.find(f=>f.name===__x.field);if(__f&&__f.type==='text')__f.type='number';if(__f&&(__x.value<0||(__x.op==='<'&&__x.value<=0)))__f.signed=true;}return __r;})(),visual:subjectVisual(s,title)};
 }
 
 function thresholdRules(s,fields){
  const rules=[];const names=new Set((fields||[]).map(f=>f.name));
  const re=/\bflag\s+(?:when\s+)?([a-z][a-z ]{0,24}?)\s+(above|over|warmer than|greater than|below|under|colder than|less than)\s+([+-]?(?:\d+\.?\d*|\.\d+))/gi;let m;
  while((m=re.exec(String(s||'')))){
-  let field=m[1].trim().toLowerCase().replace(/\s+/g,'');
+  let field=m[1].trim().replace(/\s+/g,''); field=[...names].find(n=>n.toLowerCase()===field.toLowerCase())||field.toLowerCase();
   if(field==='ph')field='ph'; if(/temperature|warmer|colder/.test(m[1]+m[2])&&names.has('temperature'))field='temperature';
   if(names.has(field))rules.push({field,op:/above|over|warmer|greater/.test(m[2])?'>':'<',value:Number(m[3])});
  }
+ const bare=/\bflag\s+(below|under|above|over)\s+([+-]?(?:\d+\.?\d*|\.\d+))/i.exec(String(s||''));
+ if(bare&&!rules.length){const __cands=(fields||[]).filter(f=>f.type!=='date'&&f.type!=='boolean'&&f.type!=='choice'&&!/^(notes?|comments?|label|title|name)$/.test(f.name));const __sf=(__cands.find(f=>f.type==='number')||__cands[__cands.length-1]||{}).name;if(__sf)rules.push({field:__sf,op:/above|over/.test(bare[1])?'>':'<',value:Number(bare[2])});}
  const warm=/\bflag\s+warmer than\s+([+-]?(?:\d+\.?\d*|\.\d+))/i.exec(String(s||''));
  if(warm&&names.has('temperature')&&!rules.some(r=>r.field==='temperature'))rules.push({field:'temperature',op:'>',value:Number(warm[1])});
  return rules;
@@ -107,6 +117,29 @@ function thresholdRules(s,fields){
 // with honest general fields (never a substitute kind, never refusal for
 // a plain build/track order).
 const F=(name,type,optional,choices)=>({name,type,...(optional?{optional:true}:{}),...(choices?{choices}:{})});
+// live57 negative validation: ONE constraint source for input attrs, generated
+// submit handler and server validator. Signed domains stay signed; count /
+// measure semantics are non-negative; unknown numeric fields get no invented
+// restriction. Token-based (camelCase split), never substring (ph bug).
+export function fieldConstraints(name){
+ const toks=String(name||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
+ const has=(...ws)=>ws.some(x=>toks.includes(x));
+ if(name==='ph'||name==='phLevel')return{min:0,max:14};
+ if(has('temperature','temp','change','delta','adjustment','balance','profit','loss','offset','pnl','longitude','latitude','altitude','variance','deviation','difference','drift','correction','margin','return','gain','spread','residual','surplus','deficit','gradient','slope','elevation','velocity','skew','signed','elevationchange')||/elevationChange$|netGain$/.test(name))return{};
+ if(has('frames','students','slips','rows','wins','rank','eggs','sets','reps','points','count','jars','laps','steps','servings','units','shares')||/Count$/.test(name)||/^countOf/.test(name))return{min:0,integer:true};
+ return{min:0}; /* numeric fields are counts/measures unless signed semantics above */
+}
+export function canonicalFieldName(name,ctx){
+ let n=String(name||'');
+ n={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive',inspectionDate:'date'}[n]||n;
+ if(n==='saw'&&/queen|bee|hive/i.test(String(ctx||'')))n='queenSeen';
+ return n;
+}
+export function canonicalFieldType(name,type){
+ if(/Frames$/.test(name))return 'number';
+ if(name==='queenSeen')return 'boolean';
+ return type;
+}
 const SUBJECTS=[
  {key:'beehive',match:/\b(bees?|beehives?|hives?|apiary|honey)\b/i,title:'Beehive Inspections',entity:'HiveInspection',
   fields:[F('hive','text'),F('date','date'),F('queenSeen','boolean'),F('broodFrames','number'),F('honeyFrames','number'),F('temperament','choice',false,['Calm','Nervous','Defensive']),F('notes','text',true)],
@@ -315,7 +348,7 @@ function inferSubjectIntent(order){
   if(hw)add({high:'height',far:'distance',long:'minutes',deep:'depth',much:'amount',often:'frequency'}[hw[1].toLowerCase()],'number');
   const wh=/\bwhich ([a-z]+)/i.exec(s); if(wh)add(wh[1],'text',true);
   if(/\bwho\b/i.test(s)&&!/\brota\b/i.test(s))add(/\bwon\b/i.test(s)?'opponent':'person','text',true);
-  const wb=/\bwhether (?:they |we |I )?(\w+)/i.exec(s); if(wb)add(wb[1]==='won'?'won':wb[1],'boolean');
+  const wb=/\bwhether (?:they |we |I )?(\w+)/i.exec(s); if(wb&&!(wb[1]==='saw'&&fields.some(f=>f.name==='queenSeen')))add(wb[1]==='won'?'won':(wb[1]==='saw'?'queenSeen':wb[1]),'boolean');
  }
  if(!fam){
   if(/\b(temperature|temp|weight|amount|cost|price|score|rating|distance|minutes|hours|count|quantity)\b/i.test(s)){
@@ -326,19 +359,19 @@ function inferSubjectIntent(order){
  }
  return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',
   entities:[{name:entity.slice(0,41),fields}],auth:false,derived:fam?'subject-inference:'+fam.key:'subject-fallback',rules:thresholdRules(s,fields),
-  unknowns:fam?[]:['fields chosen from subject wording; rebuild naming fields to change them'],visual:subjectVisual(s,title)};
+  unknowns:fam?['fields inferred from subject ('+fields.map(f=>f.name).join(', ')+'); rebuild naming fields to change them']:['fields chosen from subject wording; rebuild naming fields to change them'],visual:subjectVisual(s,title)};
 }
 // ---------- msg076 Operator + team runbooks: realign, record, train ----------
 // Every seat works from a recorded runbook; every build records which
 // runbooks fired so apps stick and unseen repeats need zero manual steps.
 export const TEAM_RUNBOOKS=[
- {seat:'Assistant',version:3,owns:['intent','unknowns'],steps:['Restate Director intent in plain words','Name unknowns, never invent facts','Refuse capability/ambiguity plainly','Trading capability refuse + named paper unknowns','Intake retry visible bounded'],never:['invent fields the Director contradicted','promise unbuilt capability'],proof:'intent + unknowns in operator spec'},
- {seat:'Operator',version:3,owns:['spec','tickets','identity'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance','Intake retry, Devon verdict gates seal'],never:['rebuild on delivery','resolve latest instead of exact digest'],proof:'operator spec + manifest digest in create response'},
- {seat:'Maya',version:3,owns:['subject','fields','copy'],steps:['Infer subject entity/fields from natural language','Explicit Director fields win','Clause derivation: how many/how high/which/who/whether','Trading paper fields, no guarantee copy','Autonomous paper subject fidelity'],never:['generic shell presented as domain app','internal stamps in generated app'],proof:'domain fields + chosen-vs-named card'},
- {seat:'Aria',version:3,owns:['visual','accessibility'],steps:['Subject palette/glyph/pattern/radius/font distinct beyond hex','390/320, contrast, tap targets, reduced motion','Premium depth/material, never wireframe','Trading dark terminal candlestick 390/320','Paper signals card 390/320'],never:['recolour-only subjects','blank white words-only'],proof:'stripped-CSS distinct + blind-read live'},
- {seat:'Leo',version:3,owns:['responsive','preview'],steps:['Sandboxed preview, MessageChannel bridge, acked saves','Seal blocked pending/error','Persistent repair/inference card outside preview','Trading bridge settings kill repaint ack','Autonomous run kill halt reload'],never:['allow-same-origin on builder origin','credential in preview'],proof:'Saved ack + seal gate live'},
- {seat:'Finn',version:3,owns:['build','bundle','numeric'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger','Approved requires exact artifact manifest; prose never approved'],never:['template substitution','fake data or dead controls'],proof:'repeat unseen same digest + records round-trip'},
- {seat:'Devon',version:3,owns:['qa','evidence','buyer-clean'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn','Devon dispatched on exact manifest, verdict gates seal'],never:['builder verifies own work','harness pass as live proof'],proof:'Quinn independent verdict + live packet'},
+ {seat:'Assistant',version:4,owns:['intent','unknowns','Explicit field list is closed set; negated fields excluded'],steps:['Restate Director intent in plain words','Name unknowns, never invent facts','Refuse capability/ambiguity plainly','Trading capability refuse + named paper unknowns','Intake retry visible bounded'],never:['invent fields the Director contradicted','promise unbuilt capability'],proof:'intent + unknowns in operator spec'},
+ {seat:'Operator',version:4,owns:['spec','tickets','identity','Gate buttons disabled until Devon PASS+sealed; counts one derivation'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance','Intake retry, Devon verdict gates seal'],never:['rebuild on delivery','resolve latest instead of exact digest'],proof:'operator spec + manifest digest in create response'},
+ {seat:'Maya',version:4,owns:['subject','fields','copy','Explicit fields exact salvage canonical, no template extras'],steps:['Infer subject entity/fields from natural language','Explicit Director fields win','Clause derivation: how many/how high/which/who/whether','Trading paper fields, no guarantee copy','Autonomous paper subject fidelity'],never:['generic shell presented as domain app','internal stamps in generated app'],proof:'domain fields + chosen-vs-named card'},
+ {seat:'Aria',version:4,owns:['visual','accessibility','Disabled gate paint with reason, no count churn'],steps:['Subject palette/glyph/pattern/radius/font distinct beyond hex','390/320, contrast, tap targets, reduced motion','Premium depth/material, never wireframe','Trading dark terminal candlestick 390/320','Paper signals card 390/320'],never:['recolour-only subjects','blank white words-only'],proof:'stripped-CSS distinct + blind-read live'},
+ {seat:'Leo',version:4,owns:['responsive','preview','Counts signature-guarded, badge atomic with cards'],steps:['Sandboxed preview, MessageChannel bridge, acked saves','Seal blocked pending/error','Persistent repair/inference card outside preview','Trading bridge settings kill repaint ack','Autonomous run kill halt reload'],never:['allow-same-origin on builder origin','credential in preview'],proof:'Saved ack + seal gate live'},
+ {seat:'Finn',version:4,owns:['build','bundle','numeric','One fieldConstraints source client+server, signed domains stay signed'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger','Approved requires exact artifact manifest; prose never approved'],never:['template substitution','fake data or dead controls'],proof:'repeat unseen same digest + records round-trip'},
+ {seat:'Devon',version:4,owns:['qa','evidence','buyer-clean','Judge only with bundle facts packet exact digest, report never bundle'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn','Devon dispatched on exact manifest, verdict gates seal'],never:['builder verifies own work','harness pass as live proof'],proof:'Quinn independent verdict + live packet'},
 ];
 export function operatorSpec(intent){
  return{title:intent.title,entity:intent.entities[0].name,
@@ -354,7 +387,8 @@ export function operatorSpec(intent){
 // outcome, strategy, runbook, attempt, workspace, manifest only: never raw
 // order text, names, credentials, or secrets. Owner-scoped; unauthenticated
 // intent neither writes nor benefits.
-export const REPAIR_RUNBOOKS=[{id:'live56-rebuild-textbox-devon-counts',version:1,signature:'live56',class:'execution',diagnosis:'ws-create routed Operator rebuild gate SPEC_JSON no fallback Enter partial Devon blind counts paint once',fix:'direct build rebuild route spec fallback draft Devon facts standalone verdict live counts',strategies:['spec-clarify-fallback-plain-words','explicit-fields'],verify:'Beehive rebuild Devon PASS seal ZIP counts agree',continue:'Testing Room seal approve ZIP'},
+export const REPAIR_RUNBOOKS=[{id:'live57-devon-bundle-gate-fields-negative-counts',version:1,signature:'live57',class:'execution',diagnosis:'Devon dispatched blind no bundle facts; seal/approve enabled despite Devon block; explicit fields discarded for templates; negative validation name allowlist; counts repaint spam',fix:'devon facts packet from stored bytes all sites report-only; gate disabled truth table; explicit fields exact salvage canonical; one fieldConstraints source client+server; counts single derivation signature-guarded',strategies:['explicit-fields'],verify:'Devon PASS exact digest seal ZIP; gate disabled on FAIL; explicit fields exact; negative refused signed allowed; counts agree no churn',continue:'Testing Room seal approve ZIP'},
+ {id:'live56-rebuild-textbox-devon-counts',version:1,signature:'live56',class:'execution',diagnosis:'ws-create routed Operator rebuild gate SPEC_JSON no fallback Enter partial Devon blind counts paint once',fix:'direct build rebuild route spec fallback draft Devon facts standalone verdict live counts',strategies:['spec-clarify-fallback-plain-words','explicit-fields'],verify:'Beehive rebuild Devon PASS seal ZIP counts agree',continue:'Testing Room seal approve ZIP'},
  {id:'live55-function-codegen-textbox-decisions-report',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'new Function parse check disallowed in Workers so every build GENERATED_INVALID; re-renders ate textbox typing/spaces; Decisions cards clipped long text; Create report invisible on workspace Proof panel',fix:'delimiter-balance parse gate no eval; skip re-render while typing + preserve drafts/selection; break-words min-w-0 decisions cards; report rendered with confirmation on workspace proof',strategies:[],verify:'Beehive+paper build seal ZIP live; type spaces in feedback/note/order; decisions 390/320 no clip; Create report visible',continue:'Testing Room seal approve ZIP'},
  {id:'live54-generator-strings-devon-bundle-approval-spam',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'Identifier gate regex-scanned generated string/comment text so ordered words in labels/choices GENERATED_INVALID own output; Devon bundle-shape noise overrode verdict; identical approval logs spammed',fix:'stripJsStrings code-only gate worker+preview keeping ${} code; Devon plain-text brief no trigger words, standalone VERDICT extracted, report verdict wins shape noise; log/opLog 60s dedupe setReview no-op',strategies:[],verify:'string-only e.fields passes real e.fields and ${e.fields} invalid; Devon PASS recorded seal ZIP; approval log once',continue:'Testing Room seal approve ZIP'},
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
@@ -1076,9 +1110,10 @@ function parseIntentRaw(order){
     e.fields=Object.entries(e.fields).map(([name,type])=>({name,type:String(type)}));
    if(e&&Array.isArray(e.fields))e.fields=e.fields.map(f=>{
     if(typeof f==='string'){const [nm0,tp]=f.split(':');const clean=nm0.replace(/[^a-zA-Z0-9_]/g,'').replace(/^and(?=[A-Z])/,'').replace(/^pH$/,'ph');
-     return{name:clean.charAt(0).toLowerCase()+clean.slice(1),type:ALIAS[String(tp||'text').trim().toLowerCase()]||String(tp||'text').trim().toLowerCase()};}
+     const cn0=canonicalFieldName(clean.charAt(0).toLowerCase()+clean.slice(1),order.title||'');
+     return{name:cn0,type:canonicalFieldType(cn0,ALIAS[String(tp||'text').trim().toLowerCase()]||String(tp||'text').trim().toLowerCase()),...(/^(notes?|comments?)$/.test(cn0)?{optional:true}:{})};}
     if(!f)return f;let nm=String(f.name||'').replace(/[^a-zA-Z0-9_]/g,'');nm=nm.replace(/^and(?=[A-Z])/,'').replace(/^pH$/,'ph');
-    let cn=nm.charAt(0).toLowerCase()+nm.slice(1);cn={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive',inspectionDate:'date'}[cn]||cn;return{name:cn,type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase(),...(f.optional||/^(notes?|comments?)$/.test(cn)?{optional:true}:{}),...(Array.isArray(f.choices)?{choices:f.choices.map(c=>String(c).trim()).filter(Boolean)}:{})};
+    let cn=nm.charAt(0).toLowerCase()+nm.slice(1);cn=canonicalFieldName(cn,order.title||'');return{name:cn,type:canonicalFieldType(cn,ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase()),...(f.optional||/^(notes?|comments?)$/.test(cn)?{optional:true}:{}),...(Array.isArray(f.choices)?{choices:f.choices.map(c=>String(c).trim()).filter(Boolean)}:{})};
    });
   }
   if(!String(order.title||'').trim()||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities, e.g. {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"},{"name":"quantity","type":"number"}]}]}. Types: text, number, date, boolean, email, choice (with choices:[...]).'};
@@ -1106,13 +1141,14 @@ function parseIntentRaw(order){
     if(order.orderText&&tradingCapabilityFail(order.orderText))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};const k=KINDS.find(x=>x.kind==='trading-paper');const pd=paperDefaultsFromOrder(order.orderText||order.title);
     if(pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};
     return{ok:true,kind:'trading-paper',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,paperDefaults:pd.defaults,unknowns:pd.unknowns};}}
-  return{ok:true,kind:'generic-crud',title:String(order.title).slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:order.entities,auth:false,visual:subjectVisual(order.title,order.title)};
+  {let __unknowns=[];if(order.orderText){const __plain=plainGenericIntent(String(order.orderText));if(__plain&&__plain.derived==='plain-words-fields'){const __named=new Set(__plain.entities[0].fields.map(f=>f.name));for(const e of order.entities){const __extra=e.fields.filter(f=>!__named.has(f.name));if(__extra.length&&e.fields.length>__extra.length){__unknowns.push('spec fields not named in Director order stripped: '+__extra.map(f=>f.name).join(', '));e.fields=e.fields.filter(f=>__named.has(f.name));}const __missing=__plain.entities[0].fields.filter(f=>!e.fields.some(x=>x.name===f.name));if(__missing.length){__unknowns.push('ordered fields missing from spec restored: '+__missing.map(f=>f.name).join(', '));e.fields.push(...__missing);}for(const __pf of __plain.entities[0].fields){const __ef=e.fields.find(x=>x.name===__pf.name);if(__ef&&__pf.signed)__ef.signed=true;if(__ef&&__pf.type==='number'&&__ef.type==='text')__ef.type='number';}order.__plainRules=__plain.rules||[];}}}
+  return{ok:true,kind:'generic-crud',title:String(order.title).slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:order.entities,auth:false,unknowns:__unknowns,rules:order.__plainRules||[],visual:subjectVisual(order.title,order.title)};}
  }
  if(typeof order!=='string'||order.trim().length<8)return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Order too short to derive entities/actions.'};
- if(tradingCapabilityFail(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
+ if(tradingCapabilityFail(order)&&!(/\bfields?\b/i.test(order)&&!/\b(trad\w*|broker|stock|market|live|funded|guarantee|portfolio|invest\w*)\b/i.test(order)))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'};
  if(/\bchore trading\b|\bsticker trading\b|\btrading cards?\b|\breal estate brokers?\b|\bbroker cards?\b|\bbroker open[ -]house\b|\b(mortgage|insurance|boat|yacht) broker\b/i.test(order)){const clean=order.replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\b(mortgage|insurance|boat|yacht) broker\b/gi,'$1 agent');const gen=plainGenericIntent(clean)||inferSubjectIntent(clean);if(gen&&gen.ok)return gen;return{ok:true,kind:'generic-crud',title:'Estate Agent Contacts',theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:'Contact',fields:[{name:'name',type:'text'},{name:'phone',type:'text',optional:true},{name:'notes',type:'text',optional:true}]}],auth:false,visual:subjectVisual(clean,'Estate Agent Contacts')};}
  if(/\b(teleport\w*|time travel|mind read|levitat\w*|gps tracking|send sms|text messages? to|charge (a )?card|payment processing|diagnos\w*|prescrib\w*|what medicine|medicine to take|makes? me money automatically|symptoms are serious|assess my symptoms|whether to see a doctor|recommend treatment|triage|predict (the )?lottery|lottery numbers)/i.test(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'No physical integration exists for this order. Explicit capability FAIL; no substitute app generated.'};
- if(/\b(change|delta|adjustment|balance|temperature|quantity)\s+[+-]\d/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'A signed value in the order would corrupt the schema; repair memory can learn this failure class.'};
+ if(/\bquantity\s+[+-]\d/i.test(order)||(/\b(change|delta|adjustment|balance|temperature)\s+[+-]\d/i.test(order)&&!/\bwith\b|\bfields?\b/i.test(order)))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'A signed value in the order would corrupt the schema; repair memory can learn this failure class.'};
  {const other=tradingMultiSubject(order);if(other)return{ok:false,error:'CLARIFY_INTENT',detail:'That names a trading app and another subject ('+other+'). Which one should this build be? Nothing was silently dropped.'};}
  {const mm=/\b(?:track|log|record|keep track of)\s+my\s+([a-z][a-z ]{1,30}?)\s+and\s+my\s+([a-z][a-z ]{1,30}?)(?:\s+and\b|\s+all together|[.;]|$)/i.exec(order);
   if(mm&&!/\b(how|which|whether|who|when)\b/i.test(mm[2]))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+mm[1].trim()+' and '+mm[2].trim()+'). Which one should this app be for? No subject was silently dropped.'};}
@@ -1125,7 +1161,7 @@ function parseIntentRaw(order){
  if(negKinds.size){const kept=hits.filter(k=>!negKinds.has(k.kind));
   if(kept.length===1)hits=kept;
   else if(hits.length){const gen=plainGenericIntent(order);if(gen)return gen;return{ok:false,error:'CLARIFY_INTENT',detail:'That says what not to build without naming the alternative clearly. Name the app and its fields, for example: build a shift rota app with person, shift and date.'};}}
- if(hits.length===1&&hits[0].kind!=='trading-paper'){const gen=plainGenericIntent(order);if(gen&&gen.derived==='plain-words-fields'){const kindFields=new Set(hits[0].entities[0].fields.map(f=>f.name));const genFields=gen.entities[0].fields.map(f=>f.name);const bait=/\b(on|in|at) the (pantry|garage|kitchen|salon) (shelf|room|corner)\b/i.test(order);if(bait||genFields.filter(f=>!kindFields.has(f)).length>=3)return gen;}}
+ if(hits.length===1&&(!/game|canvas/i.test(hits[0].kind+' '+(hits[0].layout||''))&&hits[0].kind!=='trading-paper'||/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order))){const gen=plainGenericIntent(order);if(gen&&gen.derived==='plain-words-fields'){const kindFields=hits[0].entities[0].fields.map(f=>f.name);const genFields=gen.entities[0].fields.map(f=>f.name);const exactSame=genFields.length===kindFields.length&&genFields.every(f=>kindFields.includes(f));const strongCue=/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order)||/\bfields?\b|\beach (?:one )?(?:with|has)\b|\bwith\s+[a-z][a-z ]*,\s*[a-z][a-z ]*\s+and\b|\bflag\b|\bno\s+[a-z]+\s*$/i.test(order)||genFields.length>=3||(/\bwith\s+[a-z]+(?: [a-z]+)?\s+and\s+[a-z]+(?: [a-z]+)?$/i.test(order.trim())&&genFields.some(f=>/^(name|item|title|date|quantity|qty|count|amount)$/.test(f)));const featureProse=genFields.some(f=>/^(mpg|average|eat|grow)$/.test(f));const outside=genFields.some(f=>!kindFields.includes(f))&&genFields.every(f=>(f.match(/[A-Z]/g)||[]).length<=1);if(!exactSame&&!featureProse&&(strongCue||outside))return gen;}} /* live57 explicit fields exact on strong cue/outside-kind fields; feature prose keeps kind logic */
  if(hits.length!==1){const gen=hits.length?null:plainGenericIntent(order);if(gen&&(gen.ok||gen.error==='CLARIFY_INTENT'))return gen;return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'That could be more than one kind of app. Restate which one to build, with its fields.':'I could not tell what records this app should keep. Name the app and its fields plainly, for example: build a Fishing Lures tracker with name, color and weight. No substitute app was built.'};}
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
@@ -1193,11 +1229,12 @@ export function parseIntent(order){
  for(const {candidates,vals} of orderedChoices(orderText)){
   const fields=intent.entities[0].fields;
   let f=null,name=candidates[0];
-  for(const c of candidates){f=fields.find(x=>x.name===c);if(f){name=c;break;}}
+  for(const c of candidates){f=fields.find(x=>x.name===c||x.name===c+'Label');if(f){name=f.name;break;}}
   if(!f)for(const c of candidates){f=fields.find(x=>x.name.toLowerCase().endsWith(c.toLowerCase())&&x.name.length>c.length);if(f){name=f.name;break;}}
   if(!f)for(const c of candidates){f=fields.find(x=>x.name.toLowerCase().startsWith(c.toLowerCase()));if(f){name=c;break;}}
-  if(!f){f={name,type:'choice'};fields.push(f);}
-  f.name=name;f.type='choice';f.choices=[...vals];delete f.optional;
+  if(!f)continue; /* live57 choice attaches to named field only, never invents one */
+  if(f.name===candidates[0]+'Label')f.name=candidates[0];
+  f.type='choice';f.choices=[...vals];
   for(let i=fields.length-1;i>=0;i--)if(fields[i]!==f&&(candidates.includes(fields[i].name)||vals.some(v=>fields[i].name.toLowerCase()===v.toLowerCase().replace(/\s+/g,''))))fields.splice(i,1);
  }
  return intent;
@@ -2500,14 +2537,14 @@ const GEN = {
  'generic-crud': intent => {
   const e=intent.entities[0];
   const human=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};
-  const fields=e.fields.map(f=>f.type==='choice'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option>'+(f.choices||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label>':f.type==='boolean'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option><option value="true">Yes</option><option value="false">No</option></select></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?' step="any" inputmode="decimal"'+(f.name==='ph'?' min="0" max="14"':/^(ammonia|nitrite|nitrate)$/.test(f.name)?' min="0"':''):'')+(f.optional?'':' required')+'></label>').join('');
+  const fields=e.fields.map(f=>f.type==='choice'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option>'+(f.choices||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label>':f.type==='boolean'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option><option value="true">Yes</option><option value="false">No</option></select></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?(()=>{const c=f.signed?{}:fieldConstraints(f.name);return ' step="'+(c.integer?'1':'any')+'" inputmode="decimal"'+(c.min!==undefined?' min="'+c.min+'"':'')+(c.max!==undefined?' max="'+c.max+'"':'');})():'')+(f.optional?'':' required')+'></label>').join('');
   return {
    sub:e.name+' records — create, edit, search all fields and delete, saved on this device.',
    body:'<form id="f" class="fx-card"><h2>Add '+esc(human(e.name))+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
     +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">—</b><span id="gderivedlabel">'+esc((()=>{const nf=e.fields.find(f=>f.type==='number');return nf?(/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level|score|weight|height)$|frames/i.test(nf.name)?'Average ':'Total ')+human(nf.name):'Summary';})())+'</span></div><div class="fx-stat"><b id="gflagged">0</b><span id="gflaggedlabel">'+(e.fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':((typeof FIELDS!=='undefined'&&FIELDS.some(f=>f.name==='queenSeen'))?'Queen not seen':'Flagged'))+'</span></div></div>'
     +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
-   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};const RULES=${JSON.stringify(intent.rules||[])};const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
+   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields.map(f=>f.signed?{...f}:{...f,...fieldConstraints(f.name)}))};const RULES=${JSON.stringify(intent.rules||[])};const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
@@ -2545,8 +2582,11 @@ const GEN = {
    async function load(){try{all=await listRecords();render();}catch(e){const r=document.querySelector('#rows,#scores');if(r)r.innerHTML='<p class="fx-muted">Could not load records: '+esc(e&&e.message||e)+' <button type="button" onclick="location.reload()">Retry</button></p>';const m=document.querySelector('#msg,#status');if(m)m.textContent='Load failed: '+(e&&e.message||e);}}
     $('#f').addEventListener('submit',async ev=>{ev.preventDefault();const b=Object.fromEntries(new FormData(ev.target));
      for(const f of FIELDS){if(f.type==='number')b[f.name]=(b[f.name]===''||b[f.name]===undefined)?'':Number(b[f.name]);if(f.type==='boolean')b[f.name]=b[f.name]==='true';}
-     if(b.ph!==undefined&&b.ph!==''&&(b.ph<0||b.ph>14)){$('#msg').textContent='pH must be between 0 and 14.';return;}
-     for(const k of['ammonia','nitrite','nitrate'])if(b[k]!==undefined&&b[k]!==''&&b[k]<0){$('#msg').textContent=FLBL(k)+' cannot be negative.';return;}
+     for(const f of FIELDS){if(f.type!=='number'||b[f.name]===''||b[f.name]===undefined)continue;const v=b[f.name];
+      if(!Number.isFinite(v)){$('#msg').textContent=FLBL(f.name)+' must be a number.';return;}
+      if(f.min!==undefined&&v<f.min){$('#msg').textContent=FLBL(f.name)+' cannot be negative.';return;}
+      if(f.max!==undefined&&v>f.max){$('#msg').textContent=FLBL(f.name)+' must be between '+(f.min??0)+' and '+f.max+'.';return;}
+      if(f.integer&&!Number.isInteger(v)){$('#msg').textContent=FLBL(f.name)+' must be a whole number.';return;}}
      try{const id=ev.target.dataset.editing;
       if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
       else{const r=await addRecord(b);all.push(r.record);resetForm(ev.target,'Add');}
@@ -2848,11 +2888,10 @@ function validatePreviewRecords(row,arr){
     if(v===undefined||v===null||v===''){if(!f.optional)return f.name+' is required';continue;}
     if(f.type==='number'){if(typeof v==='boolean'||Array.isArray(v)||typeof v==='object'||(typeof v==='string'&&!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim()))||!Number.isFinite(Number(v)))return f.name+' must be a decimal number';
      if(typeof v==='string')r[f.name]=Number(v);
-     if(/ph/i.test(f.name)&&(Number(v)<0||Number(v)>14))return f.name+' must be between 0 and 14';
-     if(/ammonia|nitrite|nitrate/i.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';
-     if(/^(students|permissionSlips|broodFrames|honeyFrames|rows|count|wins|rank|eggs)$/.test(f.name)||/Count$/.test(f.name)){if(!Number.isInteger(Number(v))||Number(v)<0)return f.name+' must be a whole number at least 0';}
-     if(/^(minutes|duration|hours)$/.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';
-     if(kind==='pantry-inventory'&&f.name==='quantity'&&Number(v)<0)return 'quantity cannot be negative in pantry stock';}
+     const __c=f.signed?{}:fieldConstraints(f.name);
+     if(__c.min!==undefined&&Number(v)<__c.min)return f.name+' cannot be negative';
+     if(__c.max!==undefined&&Number(v)>__c.max)return f.name+' must be at most '+__c.max;
+     if(__c.integer&&!Number.isInteger(Number(v)))return f.name+' must be a whole number';}
     if(f.type==='choice'&&!(typeof v==='string'&&Array.isArray(f.choices)&&f.choices.includes(v)))return f.name+' must be one of: '+(f.choices||[]).join(', ');
     if(f.type==='boolean'&&!(typeof v==='boolean'||v==='true'||v==='false'))return f.name+' must be boolean';
     if(f.type==='date'&&!validDateStr(String(v)))return f.name+' must be a real date';
@@ -2925,7 +2964,7 @@ async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-57',clientGen:57,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-58',clientGen:58,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},

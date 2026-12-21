@@ -816,7 +816,7 @@
                     if (!mate) { failed.push(seat + ' (not on the roster under that name)'); opLog('All-seat dispatch: ' + seat + ' is not on the roster under that name — skipped, the other seats continue.'); return; }
                     try {
                         var task = window.iDirector.createDispatch(seat + ': ' + String(order).slice(0, 70),
-                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 5 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order + __contract,
+                            'You are ' + mate.name + ' (' + (mate.role || 'teammate') + '), one of all 5 seats the Director dispatched individually. Do your own seat\'s part of this order and deliver your own result — do not wait for, merge with, or narrate another seat\'s work.\n\nDirector order (verbatim): ' + order + (seat === 'Devon' ? '\n\nReport only, plain text, never a bundle/code envelope. Judge the order for QA risks; first line exactly VERDICT: PASS or VERDICT: FAIL only if an exact artifact digest is named above, else state risks without a verdict.' : __contract),
                             mate.name, '');
                         task.originalOrder = String(order || '');
                         task.allSeatFanOut = true;
@@ -1294,8 +1294,8 @@
                         __finnTask.artifactManifest = __wsRes.manifestDigest; __finnTask.artifactKind = __wsRes.kind;
                         var __finnConfirmed = __finnTask.status === 'done' && /^CONFIRMED\s*$/m.test(String(__finnReview ? __finnReview.content || '' : '').split('\n').filter(function(l){return l.trim();})[0] || ''); if (__finnReview) { __finnReview.artifactAt = Date.now(); __finnReview.artifactFiles = (__wsRes.manifest || []).map(function(f){return f.path;}); __finnReview.artifactManifest = __wsRes.manifestDigest; setReview(__finnReview,'pending', __finnConfirmed ? 'Artifact bound to manifest ' + __wsRes.manifestDigest + ' — awaiting Devon verdict; Director approval happens in the Testing Room.' : 'Finn did not CONFIRM on first line — artifact bound to manifest ' + __wsRes.manifestDigest + ', awaiting Devon verdict.'); }
                         try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: 'PENDING', workspaceId: __wsRes.workspaceId, manifestDigest: __wsRes.manifestDigest })); window.dispatchEvent(new Event('idirector-devon-verdict')); } catch(e) {}
-                        var __validityFacts = 'Deterministic validity facts (computed from stored bytes, do not contradict): manifest entries ' + JSON.stringify(__wsRes.manifest || []) + '; Worker assertGeneratedFiles passed at generation (index.html doctype/styles.css link/app.js script/closing </body></html>, app.js+styles.css non-empty) and re-asserts at seal.';
-                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' Report only, plain text. Exact bundle supplied by deterministic manifest/preview facts; do not claim no bundle was supplied. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature in the Director order present (name any missing feature and FAIL), subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                        var __validityFacts = await __devonFacts(__wsRes.workspaceId, __wsRes.manifestDigest, 'Manifest entries ' + JSON.stringify(__wsRes.manifest || []) + '; fields ' + JSON.stringify((__wsRes.entities && __wsRes.entities[0] && __wsRes.entities[0].fields) || []));
+                        var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), __devonBrief(__wsRes.kind, __wsRes.title, __wsRes.manifestDigest, __validityFacts, order), 'Devon', 'QA the exact build');
                         __devonTask.assignee = 'Devon'; __devonTask.deliveryKind = 'report'; __devonTask.requireBundle = false; __devonTask.approvalChair = false; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
                         while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
@@ -1307,7 +1307,7 @@
                         if (__devonReview && !__vm && (__devonReview.shapeError || (__devonReview.checkErrors || []).length)) __devonVerdict = 'UNRUN'; /* live54: report verdict wins over bundle-shape intake noise */
                         for (var __dtry = 0; __devonVerdict === 'UNRUN' && __dtry < 2; __dtry++) {
                             opLog('Devon UNRUN reason: status=' + __devonTask.status + ' firstLine=' + JSON.stringify(__firstLine.slice(0,120)) + ' shapeError=' + (__devonReview && __devonReview.shapeError || 'none') + ' checkErrors=' + JSON.stringify((__devonReview && __devonReview.checkErrors) || []) + ' — redispatching verdict-only, attempt ' + (__dtry + 2) + '/3.');
-                            var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), 'You are Devon, QA seat. Report only, plain text. Exact bundle supplied as deterministic manifest/preview facts; do not claim no bundle. Judge exact manifest SHA-256 ' + __wsRes.manifestDigest + ' kind ' + (__wsRes.kind || 'unknown') + ' title ' + __wsRes.title + '. First line exactly VERDICT: PASS or VERDICT: FAIL. FAIL if any ordered feature is missing, duplicate fields, free-text choices, or raw true/false labels. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA verdict only');
+                            var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), __devonBrief(__wsRes.kind, __wsRes.title, __wsRes.manifestDigest, __validityFacts, order), 'Devon', 'QA verdict only');
                             __dretry.assignee = 'Devon'; __dretry.deliveryKind = 'report'; __dretry.requireBundle = false; __dretry.approvalChair = false; __dretry.planRole = 'landing-seat'; __dretry.landingChain = true; __dretry.functionalApp = true; __dretry.originalOrder = String(order || '');
                             var __drd = Date.now() + 600000;
                             while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
@@ -1330,7 +1330,7 @@
                     }
                     if (__finnReview) setReview(__finnReview,'rejected','Denied: workspace build produced no artifact — Finn cannot be approved without an artifact.');
                     var __devonFailTask = window.iDirector.createDispatch('Devon QA (build refused): ' + String(order).slice(0, 55), 'You are Devon, QA seat. The workspace build was refused: ' + ((__wsRes && __wsRes.error) || 'unknown') + '. Judge the refusal only: was it honest, was any substitute built, what exact restatement unblocks it? State FAIL for the build with reasons. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the refused build');
-                    __devonFailTask.assignee = 'Devon'; __devonFailTask.planRole = 'landing-seat'; __devonFailTask.landingChain = true; __devonFailTask.functionalApp = true; __devonFailTask.originalOrder = String(order || ''); __devonFailTask.handoffFrom = 'Finn'; __devonFailTask.handoffTo = 'Director'; __devonFailTask.deliveryKind = 'report';
+                    __devonFailTask.assignee = 'Devon'; __devonFailTask.planRole = 'landing-seat'; __devonFailTask.landingChain = true; __devonFailTask.functionalApp = true; __devonFailTask.originalOrder = String(order || ''); __devonFailTask.handoffFrom = 'Finn'; __devonFailTask.handoffTo = 'Director'; __devonFailTask.deliveryKind = 'report'; __devonFailTask.requireBundle = false; __devonFailTask.approvalChair = false;
                     var __dfd = Date.now() + 600000;
                     while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __devonFailReview = reviewFor(__devonFailTask);
@@ -2468,8 +2468,8 @@
                     'Critique the DENIED landing bundle on exact evidence. Gate errors: ' + (((buildReview && buildReview.checkErrors) || []).concat(buildTask.error ? [buildTask.error] : [])).join(' | ')
                     + '\nName exact fixes. End with PATCH_PLAN JSON one line. No code. Claim no device test.\n\nDenied delivery (truncated):\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 10000),
                     'Devon', 'Test a build and list failures');
-                critiqueTask.assignee = 'Devon'; /* critique is Devon, never builder Finn */
-                critiqueTask.planRole = 'qa'; critiqueTask.landingChain = true; critiqueTask.functionalApp = __functionalMode; critiqueTask.originalOrder = String(order || '');
+                critiqueTask.assignee = 'Devon'; critiqueTask.requireBundle=false; critiqueTask.deliveryKind='report'; critiqueTask.approvalChair=false; /* critique is Devon, never builder Finn */
+                critiqueTask.planRole = 'qa'; critiqueTask.requireBundle=false; critiqueTask.deliveryKind='report'; critiqueTask.approvalChair=false; critiqueTask.landingChain = true; critiqueTask.functionalApp = __functionalMode; critiqueTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(critiqueTask.id);
                 var cr = reviewFor(critiqueTask);
                 critiqueText = String(cr ? cr.content || '' : '').slice(0, 5000);
@@ -2510,8 +2510,8 @@
                     'Check the approved landing bundle evidence against the order. Bundle files: ' + (((buildReview.bundle || {}).files || []).map(function (f) { return f.path; }).join(', ') || 'see delivery')
                     + '. Grade VISUAL rubric explicitly: hero impact, hierarchy, palette cohesion, spacing, card/button polish, template-plain or premium verdict — plain fails. Report what evidence proves, what is unproven (mobile render, publish), exact next test. Claim NO device/browser test you did not run. No invented facts.\n\nDirector order: ' + order,
                     'Devon', 'Test a build and list failures');
-                qaTask.assignee = 'Devon';
-                qaTask.planRole = 'qa'; qaTask.landingChain = true; qaTask.functionalApp = __functionalMode; qaTask.originalOrder = String(order || '');
+                qaTask.assignee = 'Devon'; qaTask.requireBundle=false; qaTask.deliveryKind='report'; qaTask.approvalChair=false;
+                qaTask.planRole = 'qa'; qaTask.requireBundle=false; qaTask.deliveryKind='report'; qaTask.approvalChair=false; qaTask.landingChain = true; qaTask.functionalApp = __functionalMode; qaTask.originalOrder = String(order || '');
                 await window.iDirector.runDispatch(qaTask.id);
                 var qr = reviewFor(qaTask);
                 qaNote = ' Devon QA: ' + (qr ? qr.status : 'no review') + ', visual gate ' + ((window.__lastLandingChain.visualGate || {}).verdict || 'unrun') + '.';
@@ -2668,7 +2668,7 @@
                 var critiqueTask = window.iDirector.createDispatch('Plan critique round ' + round + ': ' + String(order).slice(0, 50),
                     'Critique the DENIED build delivery "' + buildTask.title + '" by ' + lead.name + ' against the Director order' + (specText ? ' and the acceptance spec' : '') + '. Name the exact fixes ' + lead.name + ' must make in patch round ' + (round + 1) + ', including every missing referenced file by exact path. End with one line exactly: PATCH_PLAN: {"target_files":["scene.js"],"findings":["exact defect"],"assertions":["contains:frame.getHitTestResults(hitTestSource)","not-contains:renderer.xr.getHitTestResults","file:scene.js"]} as valid JSON on one line. Assertions MUST use the machine-checkable forms contains:<exact text>, not-contains:<exact text>, file:<path> — machinery judges them. No code, no bundle — a critique report. Your critique is a seat step, not a verification pass; intake machinery judges the patch.\n\nDirector order (verbatim): ' + order + (specText ? '\n\nAcceptance spec:\n' + specText : '') + '\n\nDenied build evidence handed over by ' + lead.name + ': ' + reviewEvidenceLine(buildReview) + '\n\nDenied delivery (verbatim, truncated):\n' + String(buildReview ? buildReview.content || '' : '').slice(0, 12000),
                     qa.name, '');
-                critiqueTask.planRole = 'qa';
+                critiqueTask.planRole = 'qa'; critiqueTask.requireBundle=false; critiqueTask.deliveryKind='report'; critiqueTask.approvalChair=false;
                 critiqueTask.planRound = round;
                 critiqueTask.originalOrder = String(order || '');
                 critiqueTask.handoffFrom = lead.name;
@@ -2685,7 +2685,7 @@
                 var qaTask = window.iDirector.createDispatch('Plan QA: ' + String(order).slice(0, 60),
                     'Check the approved build delivery "' + buildTask.title + '" by ' + lead.name + ' against the Director order' + (specText ? ' and the acceptance spec' : '') + '. Report plainly what passes, what is unproven, and the exact Director device test. No code, no bundle — a QA report.\n\nDirector order (verbatim): ' + order + (specText ? '\n\nAcceptance spec:\n' + specText : '') + '\n\nBuild evidence handed over by ' + lead.name + ': ' + reviewEvidenceLine(buildReview),
                     qa.name, '');
-                qaTask.planRole = 'qa';
+                qaTask.planRole = 'qa'; qaTask.requireBundle=false; qaTask.deliveryKind='report'; qaTask.approvalChair=false;
                 qaTask.originalOrder = String(order || '');
                 qaTask.handoffFrom = lead.name;
                 qaTask.handoffTo = 'Operator';
@@ -2779,7 +2779,9 @@
             frame();
             window.__livingAvatarCanvas = cv;
         })();
-        function __devonVerdictOf(text){var lines=String(text||'').split('\n').map(function(l){return l.trim().replace(/^[*_#>`\s]+|[*_\s]+$/g,'');});var vs=lines.map(function(l){var m=/^VERDICT:\s*(PASS|FAIL)$/i.exec(l);return m?m[1].toUpperCase():null;}).filter(Boolean);return vs.includes('FAIL')?'FAIL':vs.includes('PASS')?'PASS':null;}
+        function __devonVerdictOf(text){var __fence=false;var lines=String(text||'').split('\n').filter(function(l){var t=l.trim();if(t.indexOf('```')===0){__fence=!__fence;return false;}return t&&!__fence&&t[0]!=='>';}).map(function(l){return l.trim().replace(/^[*_#\s]+|[*_\s]+$/g,'');});var vs=lines.map(function(l){var m=/^VERDICT:\s*(PASS|FAIL)$/i.exec(l);return m?m[1].toUpperCase():null;}).filter(Boolean);return vs.includes('FAIL')?'FAIL':vs.includes('PASS')?'PASS':null;}
+        async function __devonFacts(wsId,digest,fallback){try{if(window.IDirectorWorkspace&&window.IDirectorWorkspace.devonFacts){var d=await window.IDirectorWorkspace.devonFacts(wsId,digest);return d.facts;}}catch(e){}return fallback||null;}
+        function __devonBrief(kind,title,digest,facts,order){return 'You are Devon, QA seat. Judge this exact build only: kind '+(kind||'unknown')+', title '+(title||'app')+', manifest SHA-256 '+digest+'. '+(facts||'Bundle facts unavailable — verdict UNRUN is honest; do not invent.')+' Report only, plain text, never a bundle/code envelope. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present in fields/files (name any missing and FAIL), no unrequested/duplicate fields, choices are choices, human labels, buyer-clean, negative validation on count fields. Never cite content the facts contradict. Reply under 500 characters.'+(order?'\n\nDirector order (verbatim): '+order:'');}
         async function submitOperatorOrder(context) {
             /* Single-flight entry (all composers funnel here: Operator
                tab, Surface, Project). Peek without consuming: a held
@@ -2798,9 +2800,11 @@
             try { return await submitOperatorOrderInner(context, __slot); }
             finally { opReleaseOrderSlot(__slot); }
         }
-        window.__rerunDevon = async function (workspaceId, manifestDigest, title, kind) {
+        window.__rerunDevon = async function (workspaceId, manifestDigest, title, kind, order) {
+            var __facts = await __devonFacts(workspaceId, manifestDigest, null);
+            if (!__facts) throw new Error('bundle facts unavailable for exact digest — Devon not dispatched blind; check sign-in/workspace service, then Ask Devon again');
             var task = window.iDirector.createDispatch('Devon QA exact digest: ' + String(title || 'app').slice(0, 45),
-                'You are Devon, QA seat. Judge this exact build only: kind ' + (kind || 'unknown') + ', title ' + (title || 'app') + ', manifest SHA-256 ' + manifestDigest + '. Report only, plain text. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: ordered features present, subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels, list renders (not Loading), average correct. Reply under 500 characters.',
+                __devonBrief(kind, title, manifestDigest, __facts, order || '(Director order not stored for this restored workspace — judge fields/files for internal consistency and buyer-clean only, and say order fidelity is UNRUN)'),
                 'Devon', 'QA exact digest rerun');
             task.assignee = 'Devon'; task.deliveryKind = 'report'; task.requireBundle = false; task.approvalChair = false; task.planRole = 'landing-seat'; task.landingChain = true; task.functionalApp = true;
             var deadline = Date.now() + 600000;
@@ -2855,7 +2859,7 @@
                     if (__directRes && __directRes.ok) {
                         var __sdVerdict = 'UNRUN';
                         try {
-                            var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__directRes.kind || 'unknown') + ', title ' + __directRes.title + ', manifest SHA-256 ' + __directRes.manifestDigest + '. Report only, plain text. Exact bundle supplied by deterministic manifest/preview facts; do not claim no bundle was supplied. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present, choices exact, human labels, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
+                            var __sdFacts = await __devonFacts(__directRes.workspaceId, __directRes.manifestDigest, 'Manifest entries ' + JSON.stringify(__directRes.manifest || []) + '; fields ' + JSON.stringify((__directRes.entities && __directRes.entities[0] && __directRes.entities[0].fields) || [])); var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), __devonBrief(__directRes.kind, __directRes.title, __directRes.manifestDigest, __sdFacts, order), 'Devon', 'QA the exact build');
                             __sdTask.assignee = 'Devon'; __sdTask.deliveryKind = 'report'; __sdTask.requireBundle = false; __sdTask.approvalChair = false; __sdTask.originalOrder = String(order || '');
                             var __sdd = Date.now() + 600000;
                             while (Date.now() < __sdd && (__sdTask.status === 'queued' || __sdTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
@@ -3008,6 +3012,7 @@
                     opLog('Dispatching to ' + assignee + (plan.skill ? ' (' + plan.skill + ')' : '') + ': ' + plan.title + (plan.brief ? ' — ' + plan.brief.slice(0, 140) : ''));
                     if (window.__pendingNamedAssignee && assignee !== window.__pendingNamedAssignee) { opRefuseLoudly(order, 'You named ' + window.__pendingNamedAssignee + ' for this order, but the plan assigned ' + assignee + '. Dispatch stopped — nothing was sent.'); opLog('Named-assignee mismatch — dispatch stopped.'); window.__pendingNamedAssignee = ''; renderOperatorTab(); renderReviews(); return; }
                     var task = window.iDirector.createDispatch(plan.title, plan.brief || '', assignee, plan.skill || '');
+                    if (assignee === 'Devon') { task.requireBundle = false; task.deliveryKind = 'report'; task.approvalChair = false; }
                     task.originalOrder = String(order || task.originalOrder || '');
                     window.__pendingOriginalOrder = '';
                     window.__pendingNamedAssignee = '';
