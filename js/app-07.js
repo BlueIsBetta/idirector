@@ -347,12 +347,16 @@
         var __wsCard=!!(__ws&&__ws.workspace&&!__ws.approved&&!__ws.rejected&&((__dv&&__dv.manifestDigest===__ws.manifestDigest&&__dv.verdict!=='PASS')||__ws.sealed));
         var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length + blocked.length + (__wsCard?1:0);
         if (!list) return;
+        // live55: never re-render under the Director's fingers — recreating
+        // the feedback/ruling textbox ate typed spaces and focus every poll.
+        var __ae=document.activeElement;
+        if(__ae&&list.contains(__ae)&&/^(INPUT|TEXTAREA)$/.test(__ae.tagName))return;
         var drafts = {};
         var focusId = (document.activeElement && document.activeElement.id) || '';
         pending.forEach(function (r) { var el = document.getElementById('dec-feedback-' + r.id); if (el && el.value) drafts[r.id] = el.value; });
-        if (__wsCard) { var __wi=document.createElement('div'); __wi.className='bg-slate-900 border border-amber-800 rounded-xl p-5 shadow-xl mb-3';
-          __wi.innerHTML='<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-amber-300">Workspace app</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">'+__esc237(__ws.sealed?'Sealed — approve exact digest':'Devon '+((__dv&&__dv.verdict)||'pending'))+'</span></div>'
-          +'<h3 class="text-sm font-bold text-white mb-1">'+__esc237(__ws.title||__ws.kind||'Workspace app')+'</h3>'
+        if (__wsCard) { var __wi=document.createElement('div'); __wi.className='bg-slate-900 border border-amber-800 rounded-xl p-5 shadow-xl mb-3 min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere]';
+          __wi.innerHTML='<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="text-xs font-bold text-amber-300">Workspace app</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">'+__esc237(__ws.sealed?'Sealed — approve exact digest':'Devon '+((__dv&&__dv.verdict)||'pending'))+'</span></div>'
+          +'<h3 class="text-sm font-bold text-white mb-1 break-words [overflow-wrap:anywhere]">'+__esc237(__ws.title||__ws.kind||'Workspace app')+'</h3>'
           +'<p class="text-[11px] text-slate-400 mb-2 break-all">Manifest SHA-256 '+__esc237(__ws.manifestDigest||'')+'</p>'
           +((__dv&&__dv.reasons)?'<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">Devon reasons: '+__esc237(String(__dv.reasons).slice(0,600))+'</p>':'')
           +'<p class="text-[11px] text-slate-500 mb-3">This is the one app decision. Seat cards below are reports; approving a seat card never approves this digest. Seal/approve happens in the Testing Room on this exact digest.</p>'
@@ -363,9 +367,9 @@
         if (window.__wsDecisionCard) list.appendChild(window.__wsDecisionCard);
         blocked.forEach(function (t) {
             var bItem = document.createElement('div');
-            bItem.className = 'bg-slate-900 border border-red-900/60 rounded-xl p-5 shadow-xl mb-3';
-            bItem.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(t.assignee || 'Unknown seat') + '</span><span class="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded uppercase font-mono">Blocked dispatch</span></div>'
-                + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(t.title || 'Untitled dispatch') + '</h3>'
+            bItem.className = 'bg-slate-900 border border-red-900/60 rounded-xl p-5 shadow-xl mb-3 min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere]';
+            bItem.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(t.assignee || 'Unknown seat') + '</span><span class="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded uppercase font-mono">Blocked dispatch</span></div>'
+                + '<h3 class="text-sm font-bold text-white mb-1 break-words [overflow-wrap:anywhere]">' + __esc237(t.title || 'Untitled dispatch') + '</h3>'
                 + '<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">' + __esc237(t.error || 'Blocked with no error recorded.') + '</p>'
                 + (t.escalation ? '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(t.escalation) + '</p>' : '')
                 + '<p class="text-[11px] text-slate-500 mb-3">Blocked dispatch — rule on it here: archive it with your ruling, or redispatch the same brief with your ruling attached. Approving a seat delivery never approves an app digest; that happens in the Testing Room.</p>'
@@ -378,7 +382,7 @@
         });
         pending.forEach(function (rev) {
             var item = document.createElement('div');
-            item.className = 'bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl';
+            item.className = 'bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-xl min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere]';
             var evidence;
             evidence = (typeof pendingReviewLine === 'function') ? pendingReviewLine(rev) : (rev.verified === true ? 'Pending review — RAN CLEAN' : (rev.verified === false ? 'Pending review — HAS ERRORS' : 'Checks: not tested.'));
             var __numOr = function (v, suffix) { return (v == null || !isFinite(v)) ? 'not recorded' : (v + suffix); };
@@ -394,8 +398,8 @@
                 + (rev.bundle ? '<span class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-1.5">' + (rev.bundle.files || []).length + ' files · ' + __esc237(__zipName) + '</span>' : '')
                 + ((rev.content && (typeof window.releaseGateOk === 'function' && window.releaseGateOk(rev, 'download'))) ? '<button onclick="downloadDelivery(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">' + ((typeof window.licenseIsActive === 'function' && !window.licenseIsActive()) ? 'Download (.txt demo)' : (rev.bundle ? 'Download ZIP' : 'Download')) + '</button>' : (rev.bundle ? '<button disabled aria-disabled="true" class="bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed">Download ZIP</button><span class="text-[11px] text-amber-300">' + __esc237(typeof window.bundleGateReason === 'function' ? window.bundleGateReason(rev) : 'Open and Download ZIP unlock when this build passes its checks and is approved.') + '</span>' : ''))
                 + '</div>';
-            item.innerHTML = '<div class="flex items-center justify-between mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(rev.author) + '</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Awaiting your review</span></div>'
-                + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(rev.title) + '</h3>'
+            item.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(rev.author) + '</span><span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded uppercase font-mono">Awaiting your review</span></div>'
+                + '<h3 class="text-sm font-bold text-white mb-1 break-words [overflow-wrap:anywhere]">' + __esc237(rev.title) + '</h3>'
                 + '<p class="text-xs text-slate-300 mb-2 bg-slate-950/60 p-3 rounded-lg border border-slate-800">' + __esc237(rev.summary || '') + '</p>'
                 + (__fullDeliveryAllowed(rev) ? '<button id="dec-full-btn-' + rev.id + '" onclick="toggleDelivery(' + rev.id + ')" class="text-[11px] text-indigo-300 underline mb-2">' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="dec-full-' + rev.id + '" class="' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? '' : 'hidden ') + 'mb-3 bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>' : '')
                 + '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(evidence) + '</p>' + scoreLine + evLine + bundleLine + shapeLine
@@ -614,8 +618,9 @@
         var __noteEl = document.getElementById('tr-note'); if (__noteEl) __trState.note = __noteEl.value;
         var __focusId = document.activeElement && document.activeElement.id;
         __wsRelease = (e && e.detail && e.detail.manifestDigest) ? e.detail : null; __wsCleared = false; __wsApprovedRelease = (e && e.detail && e.detail.approvedRelease) || null; __wsBridge = (e && e.detail && e.detail.bridge) || null; __wsManifest = (e && e.detail && e.detail.manifest) || null;
-        if (document.getElementById('tr-host')) renderTestingRoom(false);
-        if (__focusId) { var __f = document.getElementById(__focusId); if (__f) __f.focus(); }
+        var __typingNote = __focusId === 'tr-note';
+        if (document.getElementById('tr-host') && !__typingNote) renderTestingRoom(false);
+        if (__focusId && !__typingNote) { var __f = document.getElementById(__focusId); if (__f) __f.focus(); }
         if (typeof renderDeliveryControls === 'function') renderDeliveryControls();
     });
     function __trReview() {
@@ -987,7 +992,7 @@
                 + '<p>ZIP SHA-256: ' + __esc237(__wsRelease.zipSha256 || 'UNRUN \u2014 seal the release first') + '</p>'
                 + (__wsApprovedRelease && __wsApprovedRelease.manifestDigest !== __wsRelease.manifestDigest ? '<p>Previous approved release preserved: ' + __esc237(__wsApprovedRelease.title || '') + ' \u00b7 manifest SHA-256 ' + __esc237(__wsApprovedRelease.manifestDigest) + ' \u00b7 ZIP SHA-256 ' + __esc237(__wsApprovedRelease.zipSha256 || '') + '</p>' : '')
                 + (__trState.panel === 'files' ? '<p><strong class="text-white">Files</strong></p>' + (__wsFiles || '<p>File list loads with the workspace panel below.</p>')
-                  : __trState.panel === 'proof' ? '<p><strong class="text-white">Proof:</strong> reviewed = previewed = packaged by manifest digest above; ZIP hash-verified on download.</p>'
+                  : __trState.panel === 'proof' ? '<p><strong class="text-white">Proof:</strong> reviewed = previewed = packaged by manifest digest above; ZIP hash-verified on download.</p>' + (__trState.report ? '<p role="status" class="text-emerald-300"><strong>Report created</strong> — copy it below.</p><label class="block text-[11px] text-slate-400" for="tr-report-text">Report</label><textarea id="tr-report-text" rows="9" readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200">' + __esc237(__trState.report) + '</textarea><div class="mt-2">' + __trBtn('Copy report', '__trCopyReport()', true, false) + '</div>' : '<p class="text-slate-400">No report yet — write a Director note above and press Create report.</p>')
                   : __trState.panel === 'checks' ? '<p><strong class="text-white">Checks:</strong> spec-contract fields/search/edit/delete generated; bridge ' + __esc237(__wsBridge && __wsBridge.ready ? (__wsBridge.dirty ? 'Saving/Error — seal blocked' : 'Saved') : 'not connected — start preview below') + '.</p>'
                   : __trState.panel === 'code' ? '<p><strong class="text-white">Code:</strong> exact stored files are listed in Files; preview below runs those hash-verified bytes.</p>' + __wsFiles
                   : '<p>Test, seal and approve this exact release in the Execution Workspace panel below.</p>')
@@ -1048,7 +1053,7 @@
                 + '<p class="break-all"><strong class="text-white">Execution Workspace ZIP SHA-256:</strong> ' + __esc237(__wsRelease.zipSha256 || 'UNRUN \u2014 seal the release first') + '</p>'
                 + '<p><strong class="text-white">Execution Workspace state:</strong> ' + __esc237(__wsRelease.approved ? 'approved exact digest' : __wsRelease.sealed ? 'sealed, awaiting approval' : 'built, not sealed') + '</p>' : '')
                 + '<p><strong class="text-white">APK:</strong> ' + __esc237((rev && rev.release && rev.release.apk) ? ('interim receipt ' + rev.release.apk.packageId + ' ' + rev.release.apk.versionName + ' (' + rev.release.apk.versionCode + ') · ' + rev.release.apk.apkSha256) : 'not available yet — Android build service is not proven in product.') + '</p>'
-                + (__trState.report ? '<label class="block text-[11px] text-slate-400" for="tr-report-text">Report</label><textarea id="tr-report-text" rows="9" readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200">' + __esc237(__trState.report) + '</textarea><div class="mt-2">' + __trBtn('Copy report', '__trCopyReport()', true, false) + '</div>' : '')
+                + (__trState.report ? '<p role="status" class="text-emerald-300"><strong>Report created</strong> — copy it below.</p><label class="block text-[11px] text-slate-400" for="tr-report-text">Report</label><textarea id="tr-report-text" rows="9" readonly class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-200">' + __esc237(__trState.report) + '</textarea><div class="mt-2">' + __trBtn('Copy report', '__trCopyReport()', true, false) + '</div>' : '')
                 + '</div>';
         }
         host.innerHTML = head + '<div role="tablist" aria-label="Testing Room panels" class="tr-tabs flex flex-wrap gap-2 mb-3">' + tabs + '</div>' + body;

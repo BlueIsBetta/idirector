@@ -355,6 +355,7 @@ export function operatorSpec(intent){
 // order text, names, credentials, or secrets. Owner-scoped; unauthenticated
 // intent neither writes nor benefits.
 export const REPAIR_RUNBOOKS=[
+ {id:'live55-function-codegen-textbox-decisions-report',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'new Function parse check disallowed in Workers so every build GENERATED_INVALID; re-renders ate textbox typing/spaces; Decisions cards clipped long text; Create report invisible on workspace Proof panel',fix:'delimiter-balance parse gate no eval; skip re-render while typing + preserve drafts/selection; break-words min-w-0 decisions cards; report rendered with confirmation on workspace proof',strategies:[],verify:'Beehive+paper build seal ZIP live; type spaces in feedback/note/order; decisions 390/320 no clip; Create report visible',continue:'Testing Room seal approve ZIP'},
  {id:'live54-generator-strings-devon-bundle-approval-spam',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'Identifier gate regex-scanned generated string/comment text so ordered words in labels/choices GENERATED_INVALID own output; Devon bundle-shape noise overrode verdict; identical approval logs spammed',fix:'stripJsStrings code-only gate worker+preview keeping ${} code; Devon plain-text brief no trigger words, standalone VERDICT extracted, report verdict wins shape noise; log/opLog 60s dedupe setReview no-op',strategies:[],verify:'string-only e.fields passes real e.fields and ${e.fields} invalid; Devon PASS recorded seal ZIP; approval log once',continue:'Testing Room seal approve ZIP'},
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
  {id:'live52-unreachable-devon-reasons-approval-decisions',version:1,signature:'live52',class:'execution',diagnosis:'CORS opt-in unreachable, panel auth token dead end, Devon reasons stripped, restart budget reset, Decisions mismatch',fix:'CORS echo all responses, auth codes, identity JWT fallback, bridge HS256 owner, Devon reasons hash-bound stored+shown, restart budget keyed closure, Decisions workspace card, adopt ALREADY_APPROVED',strategies:[],verify:'CORS www health, reasons stored GET, live both orders seal approve ZIP',continue:'Testing Room'},
@@ -2682,7 +2683,17 @@ export function assertGeneratedFiles(files){
  // inside string literals; a raw regex GENERATED_INVALIDs its own output.
  const __code=stripJsStrings(__js);
  if(/\be\s*\.\s*fields\b|\bintent\s*\.\s*entities\b|\bentities\s*\[/.test(__code))return 'app.js references worker-side entity fields (e is not defined in the browser)';
- try{new Function(__js);}catch(e){return 'app.js does not parse: '+e.message;}
+ // live55: Cloudflare Workers disallow code generation from strings, so
+ // new Function() GENERATED_INVALIDs every build. Parse-check without eval:
+ // balanced delimiters on string/comment-stripped code + no unterminated
+ // string/comment/template (stripper leaves those consuming to EOF).
+ {const stack=[];const pairs={')':'(',']':'[','}':'{'};let bad=null;
+  for(let i=0;i<__code.length;i++){const c=__code[i];
+   if(c==='('||c==='['||c==='{')stack.push(c);
+   else if(pairs[c]){if(stack.pop()!==pairs[c]){bad='unbalanced '+c+' at offset '+i;break;}}}
+  if(!bad&&stack.length)bad='unclosed '+stack[stack.length-1];
+  if(!bad&&/(^|[;{}])\s*(const|let|var)\s*[=;,)]/.test(__code))bad='empty declaration/assignment';
+  if(bad)return 'app.js does not parse: '+bad;}
  return null;
 }
 export async function generateFiles(intent,wsId){
@@ -2913,7 +2924,7 @@ async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-55',clientGen:55,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-56',clientGen:56,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
