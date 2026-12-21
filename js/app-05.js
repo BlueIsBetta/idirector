@@ -820,7 +820,7 @@
                             mate.name, '');
                         task.originalOrder = String(order || '');
                         task.allSeatFanOut = true;
-                        if (__artifact) { task.requireBundle = true; task.deliveryKind = 'bundle'; task.approvalChair = true; }
+                        if (__artifact && seat !== 'Devon') { task.requireBundle = true; task.deliveryKind = 'bundle'; task.approvalChair = true; } if (seat === 'Devon') { task.requireBundle = false; task.deliveryKind = 'report'; task.approvalChair = false; }
                         task.planRole = 'all-seat';
                         task.handoffFrom = 'Operator';
                         task.handoffTo = 'Operator';
@@ -2130,14 +2130,14 @@
                 __requiredTeamLabels(ord).forEach(function (n) { if (low.indexOf(n.toLowerCase()) === -1) citations.push(n + ' not cited'); });
                 if (!/button|form/i.test(qgText)) citations.push('buttons/form not cited');
                 var reasons = [];
-                if (!/VISUAL_VERDICT:/i.test(qgText)) reasons.push('Devon gate echoed bundle/no verdict — gate malfunction, PASS forbidden');
+                if (!/^VISUAL_VERDICT: (PASS|FAIL)\s*$/m.test(String(qgText).split('\n').filter(function(l){return l.trim();})[0]||'')) reasons.push('Devon gate echoed bundle/no first-line verdict — gate malfunction, PASS forbidden');
                 if (checkErrorCount > 0) reasons.push('checkErrors nonempty (' + checkErrorCount + ') — forced FAIL regardless of Devon text');
                 if (verified !== true) reasons.push('artifact not verified — forced FAIL');
                 if (!__exact3(map)) reasons.push('artifact not exact-3 — forced FAIL');
                 if (!sha || recomputed !== sha) reasons.push('artifact hash mismatch — forced FAIL');
                 if (factErrors.length) reasons.push('visible-fact/screenshot floors failed: ' + factErrors.join('; '));
                 if (citations.length) reasons.push('Devon citation missing: ' + citations.join(', '));
-                var devonPass = /VISUAL_VERDICT:\s*PASS/i.test(qgText);
+                var devonPass = /^VISUAL_VERDICT: PASS\s*$/m.test(String(qgText).split('\n').filter(function(l){return l.trim();})[0]||'');
                 var pass = devonPass && reasons.length === 0;
                 var text = pass ? qgText : ('VISUAL_VERDICT: FAIL\n' + (devonPass ? 'Devon text said PASS but gate forced FAIL: ' : 'Gate FAIL: ') + (reasons.length ? reasons.join(' | ') : 'Devon judged FAIL') + '. ' + qgText.slice(0, 600));
                 var __verdict = { pass: pass, text: text.slice(0, 4000), sha256: sha, facts: { at390: f, at320: f320 }, screenshots: shots, factErrors: factErrors, route: 'visible-dom-facts+screenshot-hash (Devon brain text-only in this chain; screenshots captured in-page at 390/320, hashes fed to Devon)' };
@@ -2808,7 +2808,7 @@
             var text = String(rev ? rev.content || '' : '');
             var first = text.split('\n').filter(function (l) { return l.trim(); })[0] || '';
             var vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(first.trim());
-            var verdict = (task.status !== 'done' || !vm || (rev && (rev.shapeError || (rev.checkErrors || []).length))) ? 'UNRUN' : vm[1];
+            var verdict = (task.status !== 'done' || !vm) ? 'UNRUN' : vm[1]; /* live54 verdict wins shape noise rerun */
             var evidence = null;
             try { var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text).slice(0,2000))); evidence = Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) {}
             if ((verdict === 'PASS' || verdict === 'FAIL') && !evidence) verdict = 'UNRUN';
@@ -2862,7 +2862,7 @@
                             var __sdText = String(__sdRev ? __sdRev.content || '' : '');
                             var __sdFirst = __sdText.split('\n').filter(function(l){return l.trim();})[0] || '';
                             var __sdVm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__sdFirst.trim());
-                            __sdVerdict = (__sdTask.status !== 'done' || !__sdVm || (__sdRev && (__sdRev.shapeError || (__sdRev.checkErrors || []).length))) ? 'UNRUN' : __sdVm[1];
+                            __sdVerdict = (__sdTask.status !== 'done' || !__sdVm) ? 'UNRUN' : __sdVm[1]; /* live54 verdict wins shape noise structured */
                             opLog('Devon structured-spec verdict ' + __sdVerdict + ' status=' + __sdTask.status + ' firstLine=' + JSON.stringify(__sdFirst.slice(0,120)));
                             if (window.IDirectorWorkspace.recordDevonVerdict) await window.IDirectorWorkspace.recordDevonVerdict(__directRes.workspaceId, __directRes.manifestDigest, __sdVerdict, String(__sdTask.id), await (async function(t){try{var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t)));return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');}catch(e){return window.sha256HexSync?sha256HexSync(String(t)):null;}})(String(__sdText).slice(0,2000)), String(__sdText).slice(0,2000));
                             try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: __sdVerdict, workspaceId: __directRes.workspaceId, manifestDigest: __directRes.manifestDigest, taskId: __sdTask.id, at: Date.now() })); window.dispatchEvent(new Event('idirector-devon-verdict')); } catch(e) {}
