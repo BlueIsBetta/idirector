@@ -357,8 +357,12 @@
                 + '<h3 class="text-sm font-bold text-white mb-1">' + __esc237(t.title || 'Untitled dispatch') + '</h3>'
                 + '<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">' + __esc237(t.error || 'Blocked with no error recorded.') + '</p>'
                 + (t.escalation ? '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(t.escalation) + '</p>' : '')
-                + '<p class="text-[11px] text-slate-500 mb-3">This is a blocked dispatch, not a delivery — there is nothing to approve. Change the order, the route, or the seat, then redispatch from the board.</p>'
-                + '<button onclick="switchTab(\'dispatch\')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Open Dispatch Board</button>';
+                + '<p class="text-[11px] text-slate-500 mb-3">Blocked dispatch — rule on it here: archive it with your ruling, or redispatch the same brief with your ruling attached. Approving a seat delivery never approves an app digest; that happens in the Testing Room.</p>'
+                + '<label class="block text-[11px] font-medium text-slate-400 mb-1">Your ruling</label>'
+                + '<input type="text" id="dec-blocked-' + t.id + '" placeholder="Verdict / Works / Improve…" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 mb-3">'
+                + '<div class="flex flex-wrap gap-2"><button onclick="decideBlockedArchive(' + t.id + ')" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Archive with ruling</button>'
+                + '<button onclick="decideBlockedRedispatch(' + t.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Redispatch</button>'
+                + '<button onclick="switchTab(\'dispatch\')" class="bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold">Open Dispatch Board</button></div>';
             list.appendChild(bItem);
         });
         pending.forEach(function (rev) {
@@ -384,7 +388,7 @@
                 + '<p class="text-xs text-slate-300 mb-2 bg-slate-950/60 p-3 rounded-lg border border-slate-800">' + __esc237(rev.summary || '') + '</p>'
                 + (__fullDeliveryAllowed(rev) ? '<button id="dec-full-btn-' + rev.id + '" onclick="toggleDelivery(' + rev.id + ')" class="text-[11px] text-indigo-300 underline mb-2">' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? 'Hide the full delivery' : 'Read the full delivery') + '</button><div id="dec-full-' + rev.id + '" class="' + ((window.__openDeliveries && window.__openDeliveries[rev.id]) ? '' : 'hidden ') + 'mb-3 bg-slate-950/60 border border-slate-800 rounded-lg p-3 max-h-96 overflow-y-auto"><div class="text-xs text-slate-200 whitespace-pre-wrap">' + __esc237(__deliveryText(rev.content)) + '</div></div>' : '')
                 + '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(evidence) + '</p>' + scoreLine + evLine + bundleLine + shapeLine
-                + '<p class="text-[11px] text-slate-500 mb-3">Approving marks this delivery accepted and records your feedback. It does not deploy or send anything.</p>'
+                + '<p class="text-[11px] text-slate-500 mb-3">Approving marks this seat delivery accepted and records your feedback. It does not approve an app digest or unlock ZIP — the app itself is approved by exact digest in the Testing Room after Devon PASS + seal.</p>'
                 + '<label class="block text-[11px] font-medium text-slate-400 mb-1">Your feedback (required to deny)</label>'
                 + '<input type="text" id="dec-feedback-' + rev.id + '" placeholder="Verdict / Works / Improve…" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 mb-3">'
                 + '<div class="flex flex-wrap items-center gap-3"><button onclick="openTestingRoom(' + rev.id + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Testing Room</button><button onclick="decideApprove(' + rev.id + ')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Approve</button><button onclick="decideDeny(' + rev.id + ')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-xs font-semibold transition-all">Deny</button></div>';
@@ -395,6 +399,33 @@
             if (hadDraft && focusId === 'dec-feedback-' + rev.id) { try { fb.focus(); fb.setSelectionRange(fb.value.length, fb.value.length); } catch (e) {} }
         });
     }
+    window.decideBlockedArchive = function (id) {
+        var t = (appState.tasks || []).find(function (x) { return x.id === id; });
+        if (!t) return;
+        var inp = document.getElementById('dec-blocked-' + id);
+        var ruling = inp ? inp.value.trim() : '';
+        t.archived = true; t.status = 'archived';
+        t.archiveReason = 'Director ruling: ' + (ruling || 'archived blocked dispatch') + ' (was blocked: ' + (t.error || 'no error recorded') + ')';
+        if (window.logFeed) logFeed('decision', 'Director', 'Archived blocked dispatch "' + t.title + '"' + (ruling ? ' — ' + ruling : ''), id, null);
+        if (window.saveAppState) saveAppState();
+        renderDecisions();
+        if (typeof renderDispatchBoard === 'function') renderDispatchBoard();
+    };
+    window.decideBlockedRedispatch = function (id) {
+        var t = (appState.tasks || []).find(function (x) { return x.id === id; });
+        if (!t || !window.iDirector || !window.iDirector.createDispatch) return;
+        var inp = document.getElementById('dec-blocked-' + id);
+        var ruling = inp ? inp.value.trim() : '';
+        var nt = window.iDirector.createDispatch(t.title, String(t.brief || t.title) + (ruling ? '\n\nDirector ruling on previous blocked attempt: ' + ruling : '') + '\n\nPrevious attempt blocked: ' + (t.error || 'no error recorded'), t.assignee, 'redispatch after Director ruling');
+        if (nt) { nt.assignee = t.assignee; nt.originalOrder = t.originalOrder || ''; }
+        t.archived = true; t.status = 'archived';
+        t.archiveReason = 'Redispatched by Director ruling' + (ruling ? ': ' + ruling : '');
+        if (window.logFeed) logFeed('decision', 'Director', 'Redispatched blocked dispatch "' + t.title + '"' + (ruling ? ' — ' + ruling : ''), id, null);
+        if (window.saveAppState) saveAppState();
+        renderDecisions();
+        if (typeof renderDispatchBoard === 'function') renderDispatchBoard();
+        if (window.pumpQueuedDispatches) pumpQueuedDispatches();
+    };
     window.decideApprove = function (id) {
         var inp = document.getElementById('dec-feedback-' + id);
         approveReview(id, inp || undefined);
@@ -564,7 +595,7 @@
         visualSeenKey: null, visualSeen: {}, visualMsg: '', previewSession: {} };
     window.__testingRoom = __trState;
     var __wsRelease = null; var __wsCleared = false; var __wsApprovedRelease = null; var __wsBridge = null; var __wsManifest = null;
-    window.__trWsApprove = function () { var b = document.querySelector('#ws-approve'); if (b) b.click(); };
+    window.__trWsApprove = function () { var b = document.querySelector('#ws-approve'); if (!b) return; if (b.disabled) { var g = document.querySelector('#ws-gate-reason'); if (g) g.scrollIntoView({block:'center'}); return; } b.click(); };
     window.__trWsDownload = function () { var b = document.querySelector('#ws-deliver'); if (b && !b.disabled) b.click(); };
     window.addEventListener('idirector-workspace-release', function (e) {
         var __noteEl = document.getElementById('tr-note'); if (__noteEl) __trState.note = __noteEl.value;
@@ -791,7 +822,22 @@
     };
     window.__trCode = function (sel) { __trState.codePath = sel.value; renderTestingRoom(false); };
     window.__trReport = function () {
-        var rev = __trReview(); if (!rev) return;
+        var rev = __trReview();
+        if (__wsRelease || __wsApprovedRelease) {
+            var rel = __wsRelease || __wsApprovedRelease;
+            var noteEl2 = document.getElementById('tr-note');
+            __trState.note = noteEl2 ? noteEl2.value : '';
+            __trState.report = ['Testing Room report', 'Build: ' + (window.__IDIRECTOR_BUILD__ || ''),
+                'Delivery: ' + (rel.title || 'Workspace app'),
+                'Manifest SHA-256: ' + rel.manifestDigest,
+                'ZIP SHA-256: ' + (rel.zipSha256 || 'UNRUN — not sealed'),
+                'State: ' + (rel.approved ? 'approved exact digest' : rel.sealed ? 'sealed, awaiting Director approval' : 'built, not sealed'),
+                'Devon verdict: ' + ((__wsRelease && __wsRelease.devonVerdict) || 'none for this digest'),
+                'Preview bridge: ' + (__wsBridge && __wsBridge.ready ? (__wsBridge.dirty ? 'Saving/Error — seal blocked' : 'Saved') : 'not connected — start preview'),
+                'Director note: ' + __trState.note].join('\n');
+            __trState.panel = 'proof'; renderTestingRoom(false); return;
+        }
+        if (!rev) { __trState.report = 'Testing Room report\nDelivery: none yet — build an app first.'; __trState.panel = 'proof'; renderTestingRoom(false); return; }
         var noteEl = document.getElementById('tr-note');
         __trState.note = noteEl ? noteEl.value : '';
         __trState.report = ['Testing Room report', 'Build: ' + (window.__IDIRECTOR_BUILD__ || ''),
@@ -909,7 +955,7 @@
             + __trBtn('Reload preview', '__trReload()', !!rev && !denied && !__wsRelease, false)
             + __trBtn('Reset Testing Room panel only', '__trReset()', true, false)
             + (__wsRelease
-                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : (__wsBridge && __wsBridge.ready && !__wsBridge.dirty ? 'Approve exact digest in Execution Workspace' : 'Approve (start preview, wait for Saved)'), '__trWsApprove()', !!__wsRelease.sealed && !__wsRelease.approved && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty), true)
+                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? 'Approve (seal first — Devon PASS + preview Saved)' : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest)' : (__wsBridge && __wsBridge.ready && !__wsBridge.dirty) ? 'Approve exact digest in Execution Workspace' : 'Approve (start preview, wait for Saved)', '__trWsApprove()', !!__wsRelease.sealed && !__wsRelease.approved && __wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty), true)
                   + __trBtn(__wsRelease.approved ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!(__wsRelease.approved || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
                 : __wsApprovedRelease
                 ? __trBtn('Download previous approved ZIP', '__trWsDownload()', !!__wsApprovedRelease.zipSha256, false)
@@ -918,7 +964,7 @@
             + (rev && !downloadOk && !__wsRelease ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237(reason || '') + '</p>' : '')
             + '<label class="block text-[11px] font-medium text-slate-400 mt-3 mb-1" for="tr-note">Director note / report</label>'
             + '<textarea id="tr-note" rows="2" class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-200" placeholder="What did you test? What broke?">' + __esc237(__trState.note || '') + '</textarea>'
-            + '<div class="mt-2">' + __trBtn('Create report', '__trReport()', !!rev && !__wsRelease, false) + '</div></div>';
+            + '<div class="mt-2">' + __trBtn('Create report', '__trReport()', !!rev || !!__wsRelease || !!__wsApprovedRelease, false) + '</div></div>';
         var body = '';
         if (__wsRelease) {
             var __wsFiles = (__wsManifest || []).map(function(f){ return '<p>' + __esc237(f.path) + ' \u00b7 ' + Number(f.bytes||0) + ' B \u00b7 sha256 ' + __esc237(f.sha256||'') + '</p>'; }).join('');

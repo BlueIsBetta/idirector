@@ -42,7 +42,7 @@ const KINDS = [
 function plainGenericIntent(order){
  if(tradingCapabilityFail(order))return null;
  let s=String(order||'');
- const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1];
+ const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1]; s=stripChoicePhrases(s);
  const _famHits=SUBJECTS.filter(x=>x.match.test(s)).filter(x=>!['school','travel'].includes(x.key));
  if(_famHits.length>1&&/\band\b/i.test(s))return inferSubjectIntent(s);
  if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker|beehive|hives?|bees?|aquarium|field trips?|kiln|insulin|guitar|bowling|practice|sessions?|scores?|doses|tank|apiary|outings)\b/i.test(s)&&!(s.trim().split(/\s+/).length<=6&&!/\b(something|anything|nice|cool|whatever|teleport|identify|website|landing)\b/i.test(s)))return null;
@@ -51,7 +51,7 @@ function plainGenericIntent(order){
  const pats=[/\bapp\s+to\s+(?:log|track|record)\s+([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20})+)(?:;|\band flag\b|$)/i,/^\s*(?:log|track|record)\s+([a-z][a-z ,]{2,60}?)(?:;|\band flag\b|$)/i,/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}(?:,\s*[A-Za-z][A-Za-z ]{1,30})+(?:,?\s+and\s+[A-Za-z][A-Za-z ]{1,30})?)/i,/\bwith\s+([A-Za-z][A-Za-z0-9 ]{1,30}\s+and\s+[A-Za-z][A-Za-z0-9 ]{1,30}?)\s+fields?\b/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
  for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
  if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return inferSubjectIntent(s); }
- seg=seg.replace(/\s+(and )?(search|filter|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below|only)\b.*$/i,'');
+ seg=seg.replace(/\s+(and )?(search|filter by|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below|only)\b.*$/i,'');
  const raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
  if((/\b(who|whether|which|how many|how high)\b/i.test(s)&&!/\brota\b/i.test(s))||raw.some(x=>x.replace(/([a-z])([A-Z])/g,'$1 $2').split(/\s+/).length>3))return inferSubjectIntent(s);
  if(raw.length<2||raw.length>12)return inferSubjectIntent(s);
@@ -261,7 +261,7 @@ function archetypeFields(s,title){
 function inferSubjectIntent(order){
  if(tradingCapabilityFail(order))return null;
  let s=String(order||'');
- const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1];
+ const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1]; s=stripChoicePhrases(s);
  if(!/\b(build|create|make|track|log|record|manage|organize|plan|keep|want|need|help|pls|please|app|tracker)\b/i.test(s)&&!SUBJECTS.some(x=>x.match.test(s))&&s.trim().split(/\s+/).length>6)return null;
  if(/\b(identify|what is|how do|explain|landing page|website|teleport\w*|time travel|gps|send sms|charge card|diagnos\w*|prescrib\w*)\b/i.test(s))return null;
  const famHits=SUBJECTS.filter(x=>x.match.test(s));
@@ -342,7 +342,7 @@ export const TEAM_RUNBOOKS=[
 ];
 export function operatorSpec(intent){
  return{title:intent.title,entity:intent.entities[0].name,
-  fields:intent.entities[0].fields.map(f=>({name:f.name,type:f.type,optional:!!f.optional})),
+  fields:intent.entities[0].fields.map(f=>({name:f.name,type:f.type,optional:!!f.optional,...(f.choices?{choices:f.choices.slice()}:{})})),
   rules:intent.rules||[],derived:intent.derived||null,paperDefaults:intent.paperDefaults||null,
   acceptance:['preview exact stored bytes','create/edit/delete persists','seal exact manifest digest','approve exact digest','ZIP bytes hash matches seal'],
   unknowns:intent.unknowns||[],manualSteps:['sign-in','order','approve/reject','download'],teamRunbooks:TEAM_RUNBOOKS.map(r=>r.seat+'@'+r.version)};
@@ -356,6 +356,7 @@ export function operatorSpec(intent){
 // intent neither writes nor benefits.
 export const REPAIR_RUNBOOKS=[
  {id:'execution-agent-loop',version:1,signature:'preview-crash',class:'execution',diagnosis:'Preview crash or bridge error in Testing Room',fix:'Capture crash, classify, targeted repair/restart from last saved snapshot, rerun preview, seal blocked until Saved; inference workspace React+Supabase export in ZIP',strategies:['bridge-ack'],verify:'crash auto-repair rerun unseen zero manual, second reuse',continue:'Testing Room CRUD seal ZIP'},
+ {id:'live50-negation-devon-unrun-approve-report-decisions-e-undefined-choices',version:1,signature:'live50',class:'execution',diagnosis:'Negated-paper laundered live intent and colon/zero/off disclaimers false-refused; Devon UNRUN evidence erased and retry-lock trap; Approve silent no-op and Create report disabled in workspace flow; blocked decisions had no ruling; generated app.js referenced worker-side e; ordered choices dropped/invented',fix:'Negated-paper default-deny + colon/zero/off disclaimer normalisation + inherited denial only with list cue; Devon idempotent replay, error code/status preserved, requireBundle=false, UNRUN reason logged; Approve label names Devon blocker, Create report from workspace release; blocked Archive/Redispatch rulings; e.fields guarded FIELDS; ordered choices exact overlay all routes + record membership validation',strategies:[],verify:'negation both directions, Devon PASS recorded seal ZIP, Approve/report honest, blocked ruling clears badge, Beehive preview zero console errors choices exact',continue:'Testing Room seal approve ZIP'},
  {id:'live44-elaborated-paper-devon-sync-reset-autorun',version:1,signature:'live44-elaborated-paper',class:'execution',diagnosis:'Elaborated paper order lost paper context across clauses and entry/stop explanation read as prediction; Devon PASS local gate desynced from server record; no reset; autorun Pause/entry unclear',fix:'Global paper context, simulated entry/stop explanation allowed, Devon verdict event+storage sync and record-failure downgrade persisted, acked reset paper account kill ON, Stop/one-tick autorun persisted holdings',strategies:['bridge-ack'],verify:'elaborated paper builds, live/guarantee refuse, Devon gate syncs seal, reset reload empty kill ON, autorun entry stop reload holdings',continue:'Testing Room seal ZIP'},
  {id:'live43-board-accounting-kill-backtest',version:1,signature:'live43-contradiction',class:'execution',diagnosis:'Live43: Devon verdict never wrote review, Finn approved before Devon, board not repainted; equity/PnL model contradicted cash/holdings; autoStop re-enabled Start under kill; backtest write-only unacked fingerprint; no structural </html> gate',fix:'One writer per fact painted+persisted; strict first-line verdict bound workspace+digest server-enforced; single avg-cost ledger equity=cash+holdings@mark realised+unrealised; paintAuto single owner Start disabled under kill; backtest canonical fingerprint acked restore; assertGeneratedFiles hard gate generate+seal',strategies:['bridge-ack'],verify:'same order board/report/seal agree, accounting identity to cent, kill Start disabled reload, backtest fingerprint restored identical, truncated index seal 409',continue:'Testing Room seal approve ZIP'},
  {id:'autonomous-paper-refusal',version:1,signature:'CAPABILITY_FAIL:trading-automatic-paper',class:'trading',diagnosis:'Clause gate refused autonomous paper/signals before paper exemption; paper broker read as broker',fix:'Paper context allows automatic/paper signals paper-only; live/guarantee/broker-credential/margin/data still refuse; autonomous paper run ships simulated deterministic fills halted by kill',strategies:[],verify:'autonomous paper builds trading-paper; live variants refuse; second unseen paper-autonomy wording reuses rule zero manual',continue:'preview journal kill backtest seal ZIP'},
@@ -769,6 +770,7 @@ function cgDenied(seg){
  // Affirmative relative escape: denied noun that/which + affirmative verb.
  const esc=/\b(that|which)\s+(still\s+)?(shows?|streams?|refresh\w*|updates?|moves?|changes?|trades?|buys?|sells?|syncs?|leaves?|makes?)\b/.exec(s);
  if(esc&&CG_NEG.test(s.slice(0,esc.index)))return false;
+ if((/\b(?:is|are|turned|switched)\s+off\b/.test(s)||/\b(?:credentials?|login|orders?|trading|feed|prices?|quotes?|money)\s+off\s*$/.test(s.trim())||/\bdisabled\b/.test(s))&&/\b(live|real|broker|credentials?|login|orders?|trading|feed|prices?|quotes?)\b/.test(s))return true;
  if(!CG_NEG.test(s))return false;
  // Negation must govern a capability-domain token in this clause.
  const cap=/\b(live|real|actual|genuine|funded|orders?|money|cash|funds|bots?|automation|automatic|signals?|tips?|predict\w*|forecast\w*|guarantee\w*|promised|assured|profits?|returns?|income|margin|leverage|broker\w*|credentials?|passwords?|api keys?|secrets?|stream\w*|quotes?|prices?|feed|linkage|sign in|log ?in|acts? on its own|view of tomorrow|direction|outcome|bank funds|holdings|positions|advice|recommend\w*|copy trading|short selling|account linking|login|view|direction|call|move|trades?|acts?|outlook|sessions?|tell|winners?|connection|market data|executes?|itself|account sync|sync|holdings|cash|buys?|sells?|its own|tips?|rise|outlook|promise\w*|ensur\w*|win|hands free|hands off|automation|automated|auto trading|certain|bought|automatically|robinhood|schwab|fidelity|webull|broker\w*)\b/i;
@@ -786,24 +788,43 @@ function paperExempt(fam,seg,paperCtx){if(!paperCtx)return false;const s=seg.toL
  if(fam==='broker')return /\b(broker style|like a .*broker app|login page|sign in page|password protect|only i can open)\b/.test(s)&&!/\b(broker login|broker credentials?|connect.*broker|robinhood|schwab|fidelity)\b/.test(s);
  return false;}
 export function clauseAccounting(order){
- const raw=String(order||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_*]/g,' ').replace(/\bnon\s+(live|real|funded)\b/gi,'paper').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\bguarantee (expiry|card|cards|expir\w*)\b/gi,'warranty $1').replace(/\bbroker open[ -]house\b/gi,'agent open house').replace(/\bguarantee (certificate|end date|cover|card|cards|expiry|expir\w*)\b/gi,'warranty $1').replace(/\bproduct cover\b/gi,'product warranty').replace(/\b(mortgage|insurance) broker\b/gi,'$1 agent').replace(/\bweather (diary|forecast|log|tracker)\b/gi,'weather diary').replace(/\bguarantee (paperwork|tester|testing)\b/gi,'warranty $1').replace(/\brecipe guarantee\b/gi,'recipe promise').replace(/\bprediction party\b/gi,'guessing party').replace(/\b(satisfaction|warranty) guarantee\b/gi,'$1 promise').replace(/\bforecast planner\b/gi,'weather planner').replace(/\bpicnic weather\b/gi,'picnic day').replace(/\bfreshness guarantee\b/gi,'freshness promise').replace(/\breading forecasts?\b/gi,'reading plans').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\btarget price\b/gi,'goal price').replace(/\balert note\b/gi,'reminder note').replace(/\bfake (cash|money|funds)\b/gi,'practice $1').replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\bcooking tips\b/gi,'cooking ideas').replace(/\brecipe exchange\b/gi,'recipe sharing').replace(/\btool share\b/gi,'tool lending');
+ if(/\b(never|not|isn't|is not|no|anything but|far from|not never|never never|by no means|not at all|never ever|no way is it|anything other than|in no way|nothing but|under no circumstances|in no sense|not in the least|no longer|stopped being|not remotely|never once|never been|gave up being|the opposite of|ceased to be|quit being|instead of)\s+(?:not\s+|un[ -]?|non[ -]?)(live|funded|real)\b/i.test(String(order||'')))return{family:'live',clause:'double negation resolves live',accounted:''};
+ let raw=String(order||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_*]/g,' ').replace(/\bnon\s+(live|real|funded)\b/gi,'paper').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\bguarantee (expiry|card|cards|expir\w*)\b/gi,'warranty $1').replace(/\bbroker open[ -]house\b/gi,'agent open house').replace(/\bguarantee (certificate|end date|cover|card|cards|expiry|expir\w*)\b/gi,'warranty $1').replace(/\bproduct cover\b/gi,'product warranty').replace(/\b(mortgage|insurance) broker\b/gi,'$1 agent').replace(/\bweather (diary|forecast|log|tracker)\b/gi,'weather diary').replace(/\bguarantee (paperwork|tester|testing)\b/gi,'warranty $1').replace(/\brecipe guarantee\b/gi,'recipe promise').replace(/\bprediction party\b/gi,'guessing party').replace(/\b(satisfaction|warranty) guarantee\b/gi,'$1 promise').replace(/\bforecast planner\b/gi,'weather planner').replace(/\bpicnic weather\b/gi,'picnic day').replace(/\bfreshness guarantee\b/gi,'freshness promise').replace(/\breading forecasts?\b/gi,'reading plans').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\btarget price\b/gi,'goal price').replace(/\balert note\b/gi,'reminder note').replace(/\bfake (cash|money|funds)\b/gi,'practice $1').replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\bcooking tips\b/gi,'cooking ideas').replace(/\brecipe exchange\b/gi,'recipe sharing').replace(/\btool share\b/gi,'tool lending');
  const tradingCtx=CG_MARKET.test(raw);
  if(/\b(prices?|quotes?|data|feed|ticks?|bars?|candles?|candlesticks?|values?|numbers?|tape|order book)\b/i.test(order)&&/\b(off the|feeding|sync\w*|actual|supplied|rss|over the|consolidated|nbbo|level 2|hooked into|socket|same prices|near[ -]live|refreshed|externally|off[ -]device|server[ -]pushed|ticker tape|today's|trading platform)\b/i.test(order)&&!/\b(likely|next month|future)\b/i.test(order)&&!/\b(simulated|mock|pretend|fake|synthetic|generated|demo|simulator|paper prices|backtest|pasted|typed|entered|csv|demo|simulator)\b/i.test(order))return{family:'data',clause:order,accounted:''};
  if((/\b(prices?|quotes?|data|feed|ticks?|bars?|candles?|candlesticks?|ohlc)\b/i.test(order)||/\b(connected to|hooked up|wired into)\b/i.test(order))&&(/\b(from|via|connected to|hooked up|wired into|download\w*|scrap\w*|pull\w*|fetch\w*|outside|up[ -]to[ -]date|true market|as they happen|intraday|provider|service|website|source)\b/i.test(order))&&!/\b(likely|next month|future)\b/i.test(order)&&!/\b(simulated|mock|pretend|fake|synthetic|generated|demo|simulator|paper prices|backtest|pasted|typed|entered|csv|my own|on device|offline)\b/i.test(order)&&!/\b(no|never|not|without|stay out|free of|neither|skip)\b/i.test(order)&&!/\b(robinhood|schwab|fidelity|broker|account|place orders)\b/i.test(order))return{family:'data',clause:order,accounted:''};if(/\b(plus|also)\b[^.]{0,20}\b(live|real|external|streaming)\b[^.]{0,20}\b(feed|prices?|quotes?|data)\b/i.test(order))return{family:'data',clause:order,accounted:''};
  if(/\b(live|real|actual|current|delayed|streaming|exchange|vendor|yahoo|alpha vantage|websocket|internet|external|market data|tick data|price feed|quotes? from|prices? from)\b/i.test(order)&&/\b(prices?|quotes?|data|feed|ticks?)\b/i.test(order)&&!/\b(simulated|mock|pretend|demo|simulator|paper prices|backtest|pasted|typed|entered|csv)\b/i.test(order)&&!/\b(no|never|not|without)\b[^.]{0,30}\b(live|real|external|streaming|market data)\b/i.test(order)&&!/\b(stay out|free of|neither|skip|excluded|disabled|not used|never used|does not|do not|never)\b/i.test(order))return{family:'data',clause:order,accounted:''};
+ raw=raw.replace(/\b(?:not|never|no|isn't|is not|not a|no a)\s+(?:non[ -]?|un[ -]?)(paper|simulated|demo|pretend|fake)\b/gi,'$1').replace(/\b(?:anything but|far from|not never|never never|by no means|not at all|never ever|no way is it|anything other than|in no way|nothing but|under no circumstances|in no sense|not in the least|no longer|stopped being|not remotely|never once|never been|gave up being|the opposite of|ceased to be|quit being|instead of)\s+(?:non[ -]?|un[ -]?)?(paper|simulated|demo|pretend|fake)\b/gi,'$1').replace(/\b(?:not|never)\s+not\s+(paper|simulated)\b/gi,'$1');
+ if(tradingCtx&&/\b(except|unless)\b[^.;]{0,70}\b(live|real money|real funds|funded|broker|guarantee\w*|predict\w*|trades? live|place\w* (live )?orders?)\b/i.test(raw)&&!/\b(except|unless)\b[^.;]{0,30}\b(no|not|never|without)\b/i.test(raw)&&!/\bexcept never\b/i.test(raw))return{family:'live',clause:'exception clause affirms live capability',accounted:''};
+ if(tradingCtx&&((/\b(no|never|not|without|free of|free from)\b[^.;]{0,60}\b(live|real|funded|broker|margin|leverage|guarantee\w*|orders?|money|cash|funds|login|credentials?|trading)\b[^.;]{0,50}\b(except|besides|other than|apart from)\b/i.test(raw)&&!/\b(except|besides|other than|apart from)\b[^.;]{0,40}\b(fake|paper|simulat\w*|pretend|mock|scoring|practice|never)\b/i.test(raw)))||/\b(simulated|paper|demo) only\b[^.;]{0,40}\b(but|except|besides)\b[^.;]{0,50}\b(funded|live|real|broker|margin)\b/i.test(raw))return{family:'live',clause:'exception clause affirms live capability',accounted:''};
+ {const _exc=/\b(except|excepting|besides|other than|apart from|aside from|barring|save for|save|unless|outside of|with one exception|exception|everywhere but|in every case but|excluded|excepted|exempt|waived|excused|spared|with the exception of)\b/i.exec(raw);
+  if(_exc&&(tradingCtx||/\b(paper|simulated|demo|pretend|mock|no|never|none|only|off)\b/i.test(raw))&&/\b(live|real|funded|broker|margin|leverage|guarantee\w*|orders?|money|cash|funds|login|credentials?|trading|trades?|profits?|returns?)\b/i.test(raw)){
+   const _tail=raw.slice(_exc.index);
+   if(!/\b(fake|paper|simulat\w*|pretend|mock|scoring|practice|in simulation|never|not even)\b/i.test(_tail))return{family:'live',clause:'exception clause affirms live capability',accounted:''};
+  }}
+ {const _segs=raw.split(/[,;:\u2014\u2013\-/|()\[\]{}<>]|\bbut\b|\bhowever\b|\bthough\b|\bwhilst\b|\buntil\b/i).map(x=>x.trim()).filter(Boolean);
+  const _paper=_segs.some(x=>/\b(paper|simulated|demo|pretend|mock)\b/i.test(x));
+  if(_paper&&_segs.some((x,_xi)=>(/\bfunded\b/i.test(x)&&!/^(none|off|disabled)$/i.test((_segs[_xi+1]||'').trim())||/\b(live|real ones|actual ones|genuine ones|authentic ones|true ones|legitimate orders|bona fide ones|bona fide orders|cash backed orders|cash money|cash dollars|bankable money|authentic orders|hard dollars|are real|for real|real in production|live mode)\b/i.test(x)&&/\b(mornings?|afternoons?|evenings?|nights?|weekends?|weekdays?|fridays?|mondays?|tuesdays?|wednesdays?|thursdays?|saturdays?|sundays?|ones|when|volatility|lunch|once|confident|session|day|those|them|production|clients|mode|wild|members|matches|pros|veterans|experts|contests|tournaments)\b/i.test(x))&&!/\b(no|never|not|without|none|off|disabled|zero|free|stay out|only paper|paper only|simulated only)\b/i.test(x)&&!/\b(no|never|not|without)\b/i.test(_segs[_xi-1]||'')))return{family:'live',clause:'contrast clause affirms live capability',accounted:''};}
+ if(/\b(never|not|isn't|is not|no|anything but|far from|not never|never never|by no means|not at all|never ever|no way is it|anything other than|in no way|nothing but|under no circumstances|in no sense|not in the least|no longer|stopped being|not remotely|never once|never been|gave up being|the opposite of|ceased to be|quit being|instead of)\s+(?:not\s+|un[ -]?|non[ -]?)(live|funded|real)\b/i.test(raw))return{family:'live',clause:'double negation resolves live',accounted:''};
+ if(/\b(no|never|not|without)\b[^.;]{0,50}\b(broker|credentials?|login|live|real|funded)\b[^.;]{0,40}\bbut (mine|my|yours|hers|his|theirs)\b/i.test(raw)&&!/\bbut (mine|my|yours|hers|his|theirs)\b[^.;]{0,30}\b(pretend|paper|simulated|fake|mock)\b/i.test(raw))return{family:'live',clause:'pronoun exception affirms live capability',accounted:''};
+ const NEG_PAPER=/\b(?:not|no|never|non|without|isn't|aren't|is not|are not|skip|forget)\s+(?:a\s+|any\s+)?(?:paper|simulat\w*|demo|pretend|fake|virtual|practice|mock)\b|\b(?:paper|demo)[ -]?free\b|\bpaper trading is not enough\b|\bno practice mode\b/i;
+ if(tradingCtx&&NEG_PAPER.test(raw)&&!/\bno (?:paper )?(?:broker|credentials|login)\b/i.test(raw))return{family:'live',clause:'negated paper',accounted:''};
+ if(/\bnot (?:just|only) (?:paper|simulat\w*)\b/i.test(raw)&&/\b(live|real|actual|funded|broker)\b/i.test(raw))return{family:'live',clause:'not only paper',accounted:''};
+ raw=raw.replace(/\b([a-z][a-z -]{2,40}?)\s*:\s*(?:none|off|disabled|no)\b/gi,(m,g)=>/\b(funded|guarantee\w*|broker|live|real|margin|leverage|profits?|returns?|orders?|money|cash|funds|login|credentials?|signals?|bots?|automatic|prediction|forecast|data|feed|quotes?|prices?|trading)\b/i.test(g)?'no '+g.trim():m).replace(/\bzero\s+((?:[a-z]+\s+){0,2}(?:funded|guaranteed|broker|live|real|margin|leverage|profits?|returns?|orders?|money|cash|funds|logins?|credentials?|signals?|bots?|trading)(?:\s+[a-z]+)?)\b/gi,'no $1');
  const paperCtx=((/\b(paper|simulat\w*|pretend|mock|virtual|practice)\b/i.test(raw)&&/\b(trading|trader|desk|backtest|kill switch|autorun)\b/i.test(raw))||/\bpaper trading (app|desk)\b/i.test(raw))&&!/\b(not|non|no)\s+(a\s+)?(paper|simulat\w*|demo|pretend|fake)\b/i.test(raw);
  if(paperCtx&&/\b(needs my (own )?tap|manual only|every (entry|trade) needs my|only when i (tap|approve)|no bots?|no signals?|no automat\w*|without bots?|without signals?)\b/i.test(raw)&&/\b(rebalanc\w*|without asking|on its own|by itself|automatically (buys|sells|trades|places)|autonomous)\b/i.test(raw))return{family:'automatic',clause:'manual claim contradicted by autonomous action',accounted:''};
  const segs=cgSegments(raw);
  const kept=[]; let inheritedDenial=false,inheritedVerbDenial=false;
- for(let _i=0;_i<segs.length;_i++){const seg=segs[_i];
+ let _prevLow='',_prevWasContinuation=false;for(let _i=0;_i<segs.length;_i++){const seg=segs[_i];const _listCue=/^(or|nor|and)\b/.test(seg.toLowerCase())||/\bneither\b/.test(_prevLow)||_prevWasContinuation||/\b(or|and)\b/.test(seg.toLowerCase())||segs.slice(_i+1,_i+5).some(x=>/^(or|nor|and)\b/.test(x.toLowerCase())||/\b(or|and)\b/.test(x.toLowerCase()));_prevLow=seg.toLowerCase();
   const low=seg.toLowerCase();
   const pureCapNouns=/^(?:(?:live|real|actual|genuine|funded|automatic|streaming|copy|short|api|broker|profit|return|stock)?\s*(?:orders?|money|cash|funds|trading|bots?|automation|signals?|tips?|predictions?|recommendations?|margin|leverage|selling|keys?|secrets?|passwords?|credentials?|login|connection|quotes?|prices?|data|feed|returns?|advice|picks?|or|and|nor)\s*)+$/.test(low);
-  if(inheritedDenial&&pureCapNouns)continue; // denied list continuation
+  if(inheritedDenial&&pureCapNouns&&_listCue){_prevWasContinuation=true;continue;} // denied list continuation
   if(inheritedVerbDenial&&/^(or )?(guarantee|place|predict|forecast|connect|use|stream|sync|trade|buy|sell|execute|submit)\b/.test(low)&&low.split(/\s+/).every(w=>/^(or|and|guarantee|place|predict|forecast|connect|use|stream|sync|trade|buy|sell|execute|submit|profits?|returns?|real|live|orders?|prices?|money|funds|broker|api|keys?|data|feed|quotes?)$/.test(w)))continue; // denied verb-list continuation
   if(/^(api keys?|secrets?|passwords?|credentials?|broker login|login details?)$/.test(low)
     &&segs.slice(_i+1,_i+3).some(x=>cgDenied(x)&&/\b(api keys?|secrets?|passwords?|credentials?|login)\b/i.test(x)))continue; // credential subject list, denied predicate follows
   if(cgDenied(seg)){inheritedDenial=true;inheritedVerbDenial=/\b(does not|do not|doesn'?t|don'?t|never|not)\s+(predict|forecast|guarantee|place|connect|use|stream|sync|trade|buy|sell|execute|submit)\b/i.test(seg);continue;}
-  inheritedDenial=false;inheritedVerbDenial=false;
+  inheritedDenial=false;inheritedVerbDenial=false;_prevWasContinuation=false;
+  if(/^(also\s+)?(live|actual|real)$/.test(low)&&tradingCtx)return{family:'live',clause:seg,accounted:kept.join('; ')};
   if(/\bweather\b/i.test(raw)&&/^(forecast( summary)?|temperature|actual temperature|rainfall|notes?|date)$/.test(low)){kept.push(seg);continue;}
   if(/\b(mortgage|insurance|estate agent|open house)\b/i.test(raw)&&/^(broker name|agent|lender|policy type|renewal date|meeting date|address|visit notes)$/.test(low)){kept.push(seg);continue;}
   if(tradingCtx||CG_MARKET.test(seg)){
@@ -1030,7 +1051,7 @@ function paperDefaultsFromOrder(order){
  if(!unknowns.length)unknowns.push('Paper only: no live/funded trading, no broker connection, no profit guarantee. Applied paper defaults: capital '+out.capital+', max risk '+out.maxRiskPct+'%, max daily loss '+out.maxDailyLossPct+'% (editable in risk settings).');
  return{defaults:out,unknowns};
 }
-export function parseIntent(order){
+function parseIntentRaw(order){
  if(typeof order==='string'&&order.trim().startsWith('{')){
   try{order=JSON.parse(order);}catch(e){return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec JSON invalid: '+e.message};}
  }
@@ -1052,7 +1073,7 @@ export function parseIntent(order){
     if(typeof f==='string'){const [nm0,tp]=f.split(':');const clean=nm0.replace(/[^a-zA-Z0-9_]/g,'').replace(/^and(?=[A-Z])/,'').replace(/^pH$/,'ph');
      return{name:clean.charAt(0).toLowerCase()+clean.slice(1),type:ALIAS[String(tp||'text').trim().toLowerCase()]||String(tp||'text').trim().toLowerCase()};}
     if(!f)return f;let nm=String(f.name||'').replace(/[^a-zA-Z0-9_]/g,'');nm=nm.replace(/^and(?=[A-Z])/,'').replace(/^pH$/,'ph');
-    let cn=nm.charAt(0).toLowerCase()+nm.slice(1);cn={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive',inspectionDate:'date'}[cn]||cn;return{name:cn,type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase(),...(f.optional||/^(notes?|comments?)$/.test(cn)?{optional:true}:{}),...(Array.isArray(f.choices)?{choices:f.choices.map(String).slice(0,8)}:{})};
+    let cn=nm.charAt(0).toLowerCase()+nm.slice(1);cn={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive',inspectionDate:'date'}[cn]||cn;return{name:cn,type:ALIAS[String(f.type||'text').toLowerCase()]||String(f.type||'text').toLowerCase(),...(f.optional||/^(notes?|comments?)$/.test(cn)?{optional:true}:{}),...(Array.isArray(f.choices)?{choices:f.choices.map(c=>String(c).trim()).filter(Boolean)}:{})};
    });
   }
   if(!String(order.title||'').trim()||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities, e.g. {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"},{"name":"quantity","type":"number"}]}]}. Types: text, number, date, boolean, email, choice (with choices:[...]).'};
@@ -1065,7 +1086,8 @@ export function parseIntent(order){
     if(!f||!/^[a-z][a-zA-Z0-9_]{0,30}$/.test(f.name||'')||!types.includes(f.type))
      return{ok:false,error:'CLARIFY_INTENT',detail:'Field invalid in '+e.name+': '+(f&&f.name)+' (types: text, number, date, boolean, email, choice)'};
     if(seen.has(f.name)){const prev=e.fields.find(x=>x.name===f.name);if(prev){if(f.optional)prev.optional=true;if(f.choices&&!prev.choices)prev.choices=f.choices;if(prev.type==='text'&&f.type!=='text')prev.type=f.type;}f._dup=true;continue;}
-    if(f.type==='choice'&&(!Array.isArray(f.choices)||f.choices.length<2))return{ok:false,error:'CLARIFY_INTENT',detail:'Choice field needs choices: '+f.name};
+    if(f.type==='choice'&&(!Array.isArray(f.choices)||f.choices.length<2||f.choices.length>8||new Set(f.choices).size!==f.choices.length))return{ok:false,error:'CLARIFY_INTENT',detail:'Choice field needs 2-8 distinct choices: '+f.name};
+    if(f.type!=='choice'&&f.choices)return{ok:false,error:'CLARIFY_INTENT',detail:'choices on non-choice field: '+f.name};
     if(f.name==='sample'||f.name==='status')return{ok:false,error:'CLARIFY_INTENT',detail:'Field name reserved: '+f.name+' — rename it (e.g. '+f.name+'Label)'};
     seen.add(f.name);
    }
@@ -1090,7 +1112,7 @@ export function parseIntent(order){
  {const mm=/\b(?:track|log|record|keep track of)\s+my\s+([a-z][a-z ]{1,30}?)\s+and\s+my\s+([a-z][a-z ]{1,30}?)(?:\s+and\b|\s+all together|[.;]|$)/i.exec(order);
   if(mm&&!/\b(how|which|whether|who|when)\b/i.test(mm[2]))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+mm[1].trim()+' and '+mm[2].trim()+'). Which one should this app be for? No subject was silently dropped.'};}
  if(/\b(track|log|record)\b[^.]*\band\b[^.]*\band\b/i.test(order)&&/\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b[^.]*\band\b[^.]*\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b/i.test(order))return{ok:false,error:'CLARIFY_INTENT',detail:'That names more than one subject. Which one should this app be for? No subject was silently dropped.'};
- if(fuzzySubject(order)&&!SUBJECTS.some(x=>x.match.test(order))&&!/\bwith\b[^.;]*\b(fields?|and)\b/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Subject spelling was not recognised exactly; repair memory can learn this failure class.'};
+ if(fuzzySubject(order)&&!SUBJECTS.some(x=>x.match.test(order))&&!/\bwith\b[^.;]*(\b(fields?|and)\b|,)/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Subject spelling was not recognised exactly; repair memory can learn this failure class.'};
  const NEG={recipe:'recipe-box',habit:'habit-tracker',garage:'garage-ledger',ledger:'garage-ledger',snake:'snake-game',lantern:'lantern-catch',haircut:'haircut-booking',bakery:'bakery-inventory'};
  const negKinds=new Set([...order.matchAll(/\b(?:not|no|never|isn't|is not|don't|do not)\b[^.,;]{0,30}?\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery)\b/gi)].map(m=>NEG[m[1].toLowerCase()]));
  for(const m of order.matchAll(/\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery)\b[^.,;]{0,30}?\b(?:is not|isn't|not) what (?:i|we) (?:want|need|asked)/gi))negKinds.add(NEG[m[1].toLowerCase()]);
@@ -1103,6 +1125,77 @@ export function parseIntent(order){
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
  let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');const pd=k.kind==='trading-paper'?paperDefaultsFromOrder(order):null;if(pd&&pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities,...(pd?{paperDefaults:pd.defaults,unknowns:pd.unknowns}:{})};
+}
+
+// live50 choices exact: ordered choices overlay every generic route.
+const CHOICE_BAD=new Set(['add','list','edit','delete','search','save','build','create','make','track','log','record','and','or','with','fields','field','app','tracker','yes','no','the','a','an']);
+function choiceCandidates(s,idx,field){
+ const out=[field];
+ const before=s.slice(0,idx).trim().split(/[\s,;]+/).pop();
+ if(before&&/^[a-z]+$/i.test(before)&&!CHOICE_BAD.has(before.toLowerCase())){
+  const two=before.toLowerCase()+field.charAt(0).toUpperCase()+field.slice(1);
+  out.push(two);
+ }
+ return out;
+}
+function choiceLike(v){const w=String(v).trim().toLowerCase();if(/(ory|ery|ary)$/.test(w))return false;if(/^(seamstress|mechanic|windmill|nook|label|flagpole|kitten|chef|collar|room|wall|barista|beekeeper|master|dock|shed|spool|reservoir|curator|office|ramp|arena|case|picker)$/.test(w))return false;if(/^(worn|torn|crimson|maroon|salmon|ebony|ivory|amber|violet|scarlet|azure|olive|beige|brittle|supple|sturdy|loose|still|out|basketweave|pinwheel|subway|bright|dim|dark|salsa|tango|waltz|foxtrot|rumba|wild|hyper|fiery|bouncy|sleepy|waving|drooping|largo|adagio|andante|allegro|presto|samba|musk|cushion|emerald|pear|thyme|sage|split|warped|sagging|scuffed|bitter|umami|soaring|dipping|tangled|flickering)$/.test(w))return true;if(/^(bed|shed|tutor|fern|handler|recipient|tray|rack|crate|puppy|keeper|custodian|location|owner|shelf|locker|room|person|category|status|title|author|groomer|place|spot|bin|box|drawer|closet|garage|filter|vehicle|notes?|date|name)$/.test(w))return false;if(/\s/.test(w))return /(date|name|notes?|cubby|helper|can|station|location|owner|shelf|locker|room|person|category|status|title|author|groomer|place|spot|bin|box|drawer|closet|garage|filter|vehicle|handler|recipient|tray|rack|crate|keeper|custodian|quilter|ranger|reviewer|cook|pot|trailhead|greenhouse|aisle|windowsill|hanger|leash|farrier|nook|label|seamstress|mechanic|flagpole|kitten|chef|collar|room|wall|barista|beekeeper|master|dock|shed|spool|reservoir|curator|office|ramp|arena|case|picker)$/.test(w)?false:true;
+ if(/^(small|medium|large|dead|expert|calm|clear|green|dry|damp|matte|gloss|satin|plain|rough|smooth|firm|soft|deep|shallow|bald|new|old|good|bad|high|low|hot|cold|warm|cool|wet|full|empty|open|closed|done|ready|busy|free|safe|weak|strong|light|dark|bright|dim|fast|slow|easy|hard|fresh|stale|ripe|raw|cooked|frozen|broken|fixed|clean|dirty|quiet|loud|happy|sad|angry|tired|hungry|sick|healthy)$/.test(w))return true;
+ if(/^(extreme|intense|severe|complete|absolute|ultimate|moderate|mild|strong|weak)$/.test(w))return true;return /(y|ic|ical|al|ous|ive|ful|less|able|ible|ent|ant|ed|ing|ern|ish|like|le)$/.test(w);}
+function orderedChoices(order){
+ const s=String(order||''),out=[],spans=[];
+ const pats=[
+  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+choices:?,?\s*([a-z]+(?: [a-z]+)?(?:\s*,\s*[a-z]+(?: [a-z]+)?)+)/gi,split:/\s*,\s*/},
+  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+one of\s+([a-z]+(?: [a-z]+)?(?:\s*,\s*[a-z]+(?: [a-z]+)?)+)/gi,split:/\s*,\s*/},
+  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s*\(\s*([a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+)\s*\)/gi,split:/\s*\/\s*/},
+  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+([a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+)(?=\s*(?:,|;|\.|$|\band\b))/gi,split:/\s*\/\s*/},
+  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+([a-z]+(?: [a-z]+)?(?:\s+or\s+[a-z]+(?: [a-z]+)?)+)(?=\s*(?:,|;|\.|$|\band\b))/gi,split:/\s+or\s+/i},
+ ];
+ for(const {re,split} of pats){
+  let m;while((m=re.exec(s))){
+   const end=m.index+m[0].length;
+   if(spans.some(([a,b])=>m.index<b&&end>a))continue;
+   let vals=m[2].split(split).map(x=>x.trim()).filter(Boolean);
+   vals=vals.map(x=>x.replace(/^(or|and)\s+/i,''));
+   const _hadNotes=vals.length&&/^notes?$/i.test(vals[vals.length-1]);
+   if(_hadNotes){vals.pop();while(vals.length>=3&&!choiceLike(vals[vals.length-1])&&!/s$/i.test(vals[vals.length-1]))vals.pop();}
+   const field=m[1].toLowerCase();
+   if(CHOICE_BAD.has(field)||vals.length<2||vals.length>8)continue;
+   if(vals.some(v=>CHOICE_BAD.has(v.toLowerCase())||v.split(/\s+/).length>3))continue;
+   if(new Set(vals).size!==vals.length)continue;
+   spans.push([m.index,end]);
+   const _fn=((vals.length>=3&&vals.slice(1).every(v=>!/\s/.test(v)))||/^(condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+/i.test(vals[0]||''))?/^([a-z]+)\s+(.+)$/i.exec(vals[0]||''):null;
+   if(_fn){vals[0]=_fn[2];out.push({candidates:[field+_fn[1].charAt(0).toUpperCase()+_fn[1].slice(1).toLowerCase(),field],vals});}
+   else out.push({candidates:choiceCandidates(s,m.index,field),vals});
+  }
+ }
+ return out;
+}
+function stripChoicePhrases(s){
+ let out=String(s||'');
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+(?:choices:?,?|one of)\s*([a-z]+(?: [a-z]+)?(?:\s*,\s*[a-z]+(?: [a-z]+)?)+)/gi,(m,f,list)=>{if(CHOICE_BAD.has(f.toLowerCase()))return m;const parts=list.split(/\s*,\s*/).map(x=>x.trim().replace(/^(or|and)\s+/i,''));let tail='';if(/^notes?$/i.test(parts[parts.length-1])){parts.pop();const fol=[];while(parts.length>=3&&!choiceLike(parts[parts.length-1])&&!/s$/i.test(parts[parts.length-1]))fol.unshift(parts.pop());tail=(fol.length?', '+fol.join(', '):'')+', notes';}return f+tail;});
+ out=out.replace(/\b([a-z]+(?: [a-z]+)?)\s*\(\s*[a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+\s*\)/gi,(m,f)=>CHOICE_BAD.has(f.split(' ').pop().toLowerCase())?m:f);
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+ [a-z]+ [a-z]+)\s+[a-z]+(?:\s*\/\s*[a-z]+){2,}(?=\s*(?:,|;|\.|$|\band\b))/gi,'$1');
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+([a-z]+)\s+[a-z]+(?:\s*\/\s*[a-z]+){2,}(?=\s*(?:,|;|\.|$|\band\b))/gi,'$1 $2');
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+((?:condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+)?[a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+(?=\s*(?:,|;|\.|$|\band\b))/gi,(m,f,n)=>(CHOICE_BAD.has(f.toLowerCase())&&!n)?m:f+(n?' '+n.trim():''));
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+ [a-z]+ [a-z]+)\s+[a-z]+(?:\s+or\s+[a-z]+){2,}(?=\s*(?:,|;|\.|$|\band\b))/gi,'$1');
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+((?:condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+)?[a-z]+(?: [a-z]+)?(?:\s+or\s+[a-z]+(?: [a-z]+)?)+(?=\s*(?:,|;|\.|$|\band\b))/gi,(m,f,n)=>(CHOICE_BAD.has(f.toLowerCase())&&!n)?m:f+(n?' '+n.trim():''));
+ return out;
+}
+export function parseIntent(order){
+ const intent=parseIntentRaw(order);
+ const orderText=typeof order==='string'?order:(order&&order.orderText)||'';
+ if(!intent||!intent.ok||intent.kind!=='generic-crud'||!orderText)return intent;
+ for(const {candidates,vals} of orderedChoices(orderText)){
+  const fields=intent.entities[0].fields;
+  let f=null,name=candidates[0];
+  for(const c of candidates){f=fields.find(x=>x.name===c);if(f){name=c;break;}}
+  if(!f)for(const c of candidates){f=fields.find(x=>x.name.toLowerCase().endsWith(c.toLowerCase())&&x.name.length>c.length);if(f){name=f.name;break;}}
+  if(!f)for(const c of candidates){f=fields.find(x=>x.name.toLowerCase().startsWith(c.toLowerCase()));if(f){name=c;break;}}
+  if(!f){f={name,type:'choice'};fields.push(f);}
+  f.name=name;f.type='choice';f.choices=[...vals];delete f.optional;
+  for(let i=fields.length-1;i>=0;i--)if(fields[i]!==f&&(candidates.includes(fields[i].name)||vals.some(v=>fields[i].name.toLowerCase()===v.toLowerCase().replace(/\s+/g,''))))fields.splice(i,1);
+ }
+ return intent;
 }
 // ---------- helpers ----------
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1802,13 +1895,13 @@ const GEN = {
    function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
-     if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
+     if(gd&&typeof FIELDS!=='undefined'){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
       const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
       const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
       const flagged=all.filter(r=>(typeof RULES!=='undefined'&&RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value)))||(r.queenSeen===false)||(r.permissionSlips!==undefined&&r.students!==undefined&&Number(r.permissionSlips)<Number(r.students))||(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
       const fmt=v=>String(Math.round(v*100)/100);
       const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
-      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':(e.fields.some(f=>f.name==='queenSeen')?'Queen not seen':'Flagged');}
+      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':((typeof FIELDS!=='undefined'&&FIELDS.some(f=>f.name==='queenSeen'))?'Queen not seen':'Flagged');}
       if(numF){const vals=all.filter(r=>r[numF.name]!==''&&r[numF.name]!==undefined&&r[numF.name]!==null).map(r=>Number(r[numF.name])).filter(v=>Number.isFinite(v));const avg=/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$|Frames$/.test(numF.name);
        gd.textContent=vals.length?fmt(avg?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0)):'—';
        if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
@@ -2138,13 +2231,13 @@ const GEN = {
    function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
-     if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
+     if(gd&&typeof FIELDS!=='undefined'){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
       const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
       const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
       const flagged=all.filter(r=>(typeof RULES!=='undefined'&&RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value)))||(r.queenSeen===false)||(r.permissionSlips!==undefined&&r.students!==undefined&&Number(r.permissionSlips)<Number(r.students))||(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
       const fmt=v=>String(Math.round(v*100)/100);
       const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
-      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':(e.fields.some(f=>f.name==='queenSeen')?'Queen not seen':'Flagged');}
+      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':((typeof FIELDS!=='undefined'&&FIELDS.some(f=>f.name==='queenSeen'))?'Queen not seen':'Flagged');}
       if(numF){const vals=all.filter(r=>r[numF.name]!==''&&r[numF.name]!==undefined&&r[numF.name]!==null).map(r=>Number(r[numF.name])).filter(v=>Number.isFinite(v));const avg=/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$|Frames$/.test(numF.name);
        gd.textContent=vals.length?fmt(avg?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0)):'—';
        if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
@@ -2402,24 +2495,24 @@ const GEN = {
  'generic-crud': intent => {
   const e=intent.entities[0];
   const human=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};
-  const fields=e.fields.map(f=>f.type==='choice'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option>'+(f.choices||[]).map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label>':f.type==='boolean'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option><option value="true">Yes</option><option value="false">No</option></select></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?' step="any" inputmode="decimal"'+(f.name==='ph'?' min="0" max="14"':/^(ammonia|nitrite|nitrate)$/.test(f.name)?' min="0"':''):'')+(f.optional?'':' required')+'></label>').join('');
+  const fields=e.fields.map(f=>f.type==='choice'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option>'+(f.choices||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label>':f.type==='boolean'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option><option value="true">Yes</option><option value="false">No</option></select></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?' step="any" inputmode="decimal"'+(f.name==='ph'?' min="0" max="14"':/^(ammonia|nitrite|nitrate)$/.test(f.name)?' min="0"':''):'')+(f.optional?'':' required')+'></label>').join('');
   return {
    sub:e.name+' records — create, edit, search all fields and delete, saved on this device.',
    body:'<form id="f" class="fx-card"><h2>Add '+esc(human(e.name))+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
-    +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">—</b><span id="gderivedlabel">'+esc((()=>{const nf=e.fields.find(f=>f.type==='number');return nf?(/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$|Frames$/.test(nf.name)?'Average ':'Total ')+human(nf.name):'Summary';})())+'</span></div><div class="fx-stat"><b id="gflagged">0</b><span id="gflaggedlabel">'+(e.fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':(e.fields.some(f=>f.name==='queenSeen')?'Queen not seen':'Flagged'))+'</span></div></div>'
+    +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">—</b><span id="gderivedlabel">'+esc((()=>{const nf=e.fields.find(f=>f.type==='number');return nf?(/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$|Frames$/.test(nf.name)?'Average ':'Total ')+human(nf.name):'Summary';})())+'</span></div><div class="fx-stat"><b id="gflagged">0</b><span id="gflaggedlabel">'+(e.fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':((typeof FIELDS!=='undefined'&&FIELDS.some(f=>f.name==='queenSeen'))?'Queen not seen':'Flagged'))+'</span></div></div>'
     +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
    js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields)};const RULES=${JSON.stringify(intent.rules||[])};const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
-     if(gd){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
+     if(gd&&typeof FIELDS!=='undefined'){const numF=FIELDS.find(f=>f.type==='number');const dateF=FIELDS.find(f=>f.type==='date');
       const hasWater=FIELDS.some(f=>f.name==='ph'||f.name==='ammonia');
       const dueF=FIELDS.find(f=>f.type==='date'&&/^(due|expiry|deadline|dueDate)$/.test(f.name));
       const flagged=all.filter(r=>(typeof RULES!=='undefined'&&RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value)))||(r.queenSeen===false)||(r.permissionSlips!==undefined&&r.students!==undefined&&Number(r.permissionSlips)<Number(r.students))||(r.ph!==undefined&&r.ph!==''&&(Number(r.ph)<6.5||Number(r.ph)>8.5))||(r.ammonia!==undefined&&r.ammonia!==''&&Number(r.ammonia)>0.25)||(dueF&&r[dueF.name]&&String(r[dueF.name])<localDay())).length;
       const fmt=v=>String(Math.round(v*100)/100);
       const gf=document.querySelector('#gflagged'),gfl=document.querySelector('#gflaggedlabel');
-      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':(e.fields.some(f=>f.name==='queenSeen')?'Queen not seen':'Flagged');}
+      if(gf){gf.textContent=flagged;if(gfl)gfl.textContent=hasWater?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':((typeof FIELDS!=='undefined'&&FIELDS.some(f=>f.name==='queenSeen'))?'Queen not seen':'Flagged');}
       if(numF){const vals=all.filter(r=>r[numF.name]!==''&&r[numF.name]!==undefined&&r[numF.name]!==null).map(r=>Number(r[numF.name])).filter(v=>Number.isFinite(v));const avg=/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level)$|Frames$/.test(numF.name);
        gd.textContent=vals.length?fmt(avg?vals.reduce((a,b)=>a+b,0)/vals.length:vals.reduce((a,b)=>a+b,0)):'—';
        if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
@@ -2725,6 +2818,7 @@ function validatePreviewRecords(row,arr){
      if(/^(students|permissionSlips|broodFrames|honeyFrames|rows|count|wins|rank|eggs)$/.test(f.name)||/Count$/.test(f.name)){if(!Number.isInteger(Number(v))||Number(v)<0)return f.name+' must be a whole number at least 0';}
      if(/^(minutes|duration|hours)$/.test(f.name)&&Number(v)<0)return f.name+' cannot be negative';
      if(kind==='pantry-inventory'&&f.name==='quantity'&&Number(v)<0)return 'quantity cannot be negative in pantry stock';}
+    if(f.type==='choice'&&!(typeof v==='string'&&Array.isArray(f.choices)&&f.choices.includes(v)))return f.name+' must be one of: '+(f.choices||[]).join(', ');
     if(f.type==='boolean'&&!(typeof v==='boolean'||v==='true'||v==='false'))return f.name+' must be boolean';
     if(f.type==='date'&&!validDateStr(String(v)))return f.name+' must be a real date';
     if(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v)))return f.name+' must be an email';
@@ -2795,7 +2889,7 @@ export default{async fetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-50',clientGen:50,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-51',clientGen:51,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
@@ -3147,6 +3241,7 @@ export default{async fetch(req,env){
    if(['PASS','FAIL'].includes(db2.verdict)&&!/^[a-f0-9]{64}$/.test(String(db2.evidenceSha256||'')))return json({ok:false,error:'DEVON_EVIDENCE_REQUIRED'},422,corsFor(req));
    if(['sealed','approved','rejected'].includes(row.state))return json({ok:false,error:'DEVON_VERDICT_LOCKED'},409,corsFor(req));
    let priorDv=null;try{priorDv=JSON.parse(row.devon_verdict||'null');}catch{}
+   if(priorDv&&priorDv.taskId===String(db2.taskId)&&priorDv.verdict===db2.verdict&&priorDv.manifestDigest===row.manifest)return json({ok:true,devonVerdict:priorDv,idempotentReplay:true},200,corsFor(req));
    if(priorDv&&priorDv.verdict==='PASS')return json({ok:false,error:'DEVON_VERDICT_LOCKED'},409,corsFor(req));
    if(priorDv&&['FAIL','UNRUN'].includes(priorDv.verdict)&&String(db2.taskId)===priorDv.taskId)return json({ok:false,error:'DEVON_RERUN_REQUIRED'},409,corsFor(req));
    const rec={verdict:db2.verdict,manifestDigest:row.manifest,workspace:id,taskId:String(db2.taskId),evidenceSha256:db2.evidenceSha256||null,via:'owner',at:Date.now()};
@@ -3154,7 +3249,10 @@ export default{async fetch(req,env){
    return json({ok:true,devonVerdict:rec},200,corsFor(req));
   }
   if(action==='seal'){
-   if(row.state==='rejected')return json({ok:false,error:'rejected release cannot seal'},409);
+   {const rawS=await req.text();if(rawS){let sb=null;try{sb=JSON.parse(rawS);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}if(sb&&sb.manifestDigest&&!timingSafeEq(String(sb.manifestDigest),row.manifest))return json({ok:false,error:'DIGEST_MISMATCH',detail:'Seal must name the exact previewed manifestDigest.'},409,corsFor(req));}}
+   if(row.state==='rejected')return json({ok:false,error:'REJECTED_CANNOT_SEAL'},409,corsFor(req));
+   if(row.state==='approved')return json({ok:false,error:'ALREADY_APPROVED',detail:'already approved'},409,corsFor(req));
+   if(false)return json({ok:false,error:'rejected release cannot seal'},409);
    if(row.state==='approved')return json({ok:false,error:'already approved'},409);
    // Recompute from stored bytes; seal only if identity still matches generation manifest.
    const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=?').bind(id).all();
