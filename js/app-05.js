@@ -844,7 +844,7 @@
             // blocks or errors never stops the others.
             var deadline = Date.now() + 1800000; /* all-seat: 15 seats through the seat cap needs >15min */
             while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
-                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {}
+                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {}
                 if (!created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) break;
                 await new Promise(function (r) { setTimeout(r, 500); });
             }
@@ -1234,7 +1234,7 @@
             });
             var deadline = Date.now() + 1800000;
             while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
-                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {}
+                try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {}
                 await new Promise(function (r) { setTimeout(r, 500); });
             }
             /* Exact task identity first: title+author matching picked up a
@@ -1246,7 +1246,7 @@
                     var __retry = window.iDirector.createDispatch(__rt.title + ' (intake retry)', 'Your delivery was refused at intake with exact errors: ' + __errs.join('; ') + '. Fix exactly those and redeliver.\n\nDirector order (verbatim): ' + order, __rt.assignee, 'Intake retry');
                     __retry.assignee = __rt.assignee; __retry.planRole = 'landing-seat'; __retry.landingChain = true; __retry.originalOrder = String(order || '');
                     var __rd = Date.now() + 600000;
-                    while (Date.now() < __rd && (__retry.status === 'queued' || __retry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __rd && (__retry.status === 'queued' || __retry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     created[__ri] = __retry; } }
             for (var __si = 0; __si < created.length; __si++) { var __st = created[__si]; var __sr = reviewFor(__st); var __stext = String(__sr ? __sr.content || '' : '');
                 if (/^\s*VERDICT:\s*FAIL\b/im.test(__stext) || __st.status === 'failed' || __st.status === 'blocked') {
@@ -1255,7 +1255,7 @@
                     var __sretry = window.iDirector.createDispatch(__st.title + ' (verdict retry)', 'Your delivery said VERDICT: FAIL. You are not the QA seat; do not emit VERDICT. Deliver your spec/design/architecture for this order, naming missing ordered features as requirements to build, not as a verdict.\n\nDirector order (verbatim): ' + order, __st.assignee, 'Verdict retry');
                     __sretry.assignee = __st.assignee; __sretry.planRole = 'landing-seat'; __sretry.landingChain = true; __sretry.originalOrder = String(order || '');
                     var __sd = Date.now() + 600000;
-                    while (Date.now() < __sd && (__sretry.status === 'queued' || __sretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __sd && (__sretry.status === 'queued' || __sretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __srr = reviewFor(__sretry);
                     if (__srr && /^\s*VERDICT:\s*FAIL\b/im.test(String(__srr.content || ''))) setReview(__srr, 'rejected', 'Seat returned VERDICT: FAIL again — DENIED, not approved.');
                     else if (__srr && __srr.status === 'approved') setReview(__srr, 'pending', 'Awaiting Operator ruling — seat approval is not Director approval.');
@@ -1281,7 +1281,7 @@
                     var __finnTask = window.iDirector.createDispatch('Finn build: ' + String(order).slice(0, 55), 'You are Finn, build seat. Artifact contract: approval requires the exact workspace artifact manifest; prose alone is never approved. First line exactly CONFIRMED if the subject/files are buildable self-contained, else FAIL with reason. Reply under 500 characters.\n\nDirector order (verbatim): ' + order + '\n\nTeam inputs:\n' + seatOutputs.slice(0, 2400), 'Finn', 'Build the app bundle');
                     __finnTask.assignee = 'Finn'; __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report'; __finnTask.requireBundle = false; __finnTask.approvalChair = false; __finnTask.artifactContractAt = Date.now(); __finnTask.planRole = 'landing-seat'; __finnTask.landingChain = true; __finnTask.functionalApp = true; __finnTask.originalOrder = String(order || ''); __finnTask.handoffFrom = 'Operator'; __finnTask.handoffTo = 'Devon';
                     var __fd = Date.now() + 600000;
-                    while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __finnReview = reviewFor(__finnTask);
                     if (__finnReview && __finnReview.status === 'approved') { setReview(__finnReview,'pending','Finn held: no artifact yet — approval requires the exact workspace manifest.'); opLog('Finn prose held pending: approval requires the exact artifact manifest, prose alone is never approved.'); }
                     __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report';
@@ -1295,7 +1295,7 @@
                         var __devonTask = window.iDirector.createDispatch('Devon QA: ' + String(order).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__wsRes.kind || 'unknown') + ', title ' + __wsRes.title + ', manifest SHA-256 ' + __wsRes.manifestDigest + '. ' + __validityFacts + ' Report only. NO bundle, NO code, NO files. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature in the Director order present (name any missing feature and FAIL), subject fidelity, self-contained files, buyer-clean, no duplicate fields, choices are choices, human labels. Never cite content the facts contradict. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                         __devonTask.assignee = 'Devon'; __devonTask.deliveryKind = 'report'; __devonTask.requireBundle = false; __devonTask.approvalChair = false; __devonTask.planRole = 'landing-seat'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.originalOrder = String(order || ''); __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
-                        while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                        while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                         var __devonReview = reviewFor(__devonTask);
                         var __devonText = String(__devonReview ? __devonReview.content || '' : '');
                         var __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || '';
@@ -1307,7 +1307,7 @@
                             var __dretry = window.iDirector.createDispatch('Devon QA verdict only: ' + String(order).slice(0, 45), 'You are Devon, QA seat. Report only. NO bundle, NO code, NO files, NO ZIP. Judge exact manifest SHA-256 ' + __wsRes.manifestDigest + ' kind ' + (__wsRes.kind || 'unknown') + ' title ' + __wsRes.title + '. First line exactly VERDICT: PASS or VERDICT: FAIL. FAIL if any ordered feature is missing, duplicate fields, free-text choices, or raw true/false labels. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA verdict only');
                             __dretry.assignee = 'Devon'; __dretry.deliveryKind = 'report'; __dretry.requireBundle = false; __dretry.approvalChair = false; __dretry.planRole = 'landing-seat'; __dretry.landingChain = true; __dretry.functionalApp = true; __dretry.originalOrder = String(order || '');
                             var __drd = Date.now() + 600000;
-                            while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                            while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                             __devonTask = __dretry; __devonReview = reviewFor(__devonTask); __devonText = String(__devonReview ? __devonReview.content || '' : '');
                             __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || ''; __vm = /^VERDICT: (PASS|FAIL)\s*$/.exec(__firstLine.trim());
                             __devonVerdict = (__devonTask.status !== 'done' || !__vm || (__devonReview && (__devonReview.shapeError || (__devonReview.checkErrors || []).length))) ? 'UNRUN' : __vm[1];
@@ -1329,7 +1329,7 @@
                     var __devonFailTask = window.iDirector.createDispatch('Devon QA (build refused): ' + String(order).slice(0, 55), 'You are Devon, QA seat. The workspace build was refused: ' + ((__wsRes && __wsRes.error) || 'unknown') + '. Judge the refusal only: was it honest, was any substitute built, what exact restatement unblocks it? State FAIL for the build with reasons. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the refused build');
                     __devonFailTask.assignee = 'Devon'; __devonFailTask.planRole = 'landing-seat'; __devonFailTask.landingChain = true; __devonFailTask.functionalApp = true; __devonFailTask.originalOrder = String(order || ''); __devonFailTask.handoffFrom = 'Finn'; __devonFailTask.handoffTo = 'Director'; __devonFailTask.deliveryKind = 'report';
                     var __dfd = Date.now() + 600000;
-                    while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __devonFailReview = reviewFor(__devonFailTask);
                     var __refText = String(__devonFailReview ? __devonFailReview.content || '' : '');
                     var __refVerdict = __devonFailTask.status !== 'done' ? 'UNRUN' : (/refusal (was )?(wrong|incorrect)|should have built/i.test(__refText) ? 'REFUSAL_WRONG' : 'REFUSAL_CORRECT');
@@ -2800,7 +2800,7 @@
                 'Devon', 'QA exact digest rerun');
             task.assignee = 'Devon'; task.deliveryKind = 'report'; task.requireBundle = false; task.approvalChair = false; task.planRole = 'landing-seat'; task.landingChain = true; task.functionalApp = true;
             var deadline = Date.now() + 600000;
-            while (Date.now() < deadline && (task.status === 'queued' || task.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+            while (Date.now() < deadline && (task.status === 'queued' || task.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
             var rev = (appState.reviews || []).find(function (r) { return r.taskId != null && r.taskId === task.id; });
             var text = String(rev ? rev.content || '' : '');
             var first = text.split('\n').filter(function (l) { return l.trim(); })[0] || '';
@@ -2854,7 +2854,7 @@
                             var __sdTask = window.iDirector.createDispatch('Devon QA: ' + String(__directRes.title).slice(0, 55), 'You are Devon, QA seat. Judge this exact build only: kind ' + (__directRes.kind || 'unknown') + ', title ' + __directRes.title + ', manifest SHA-256 ' + __directRes.manifestDigest + '. Report only. NO bundle, NO code, NO files. First line exactly VERDICT: PASS or VERDICT: FAIL, then reasons: every ordered feature present, choices exact, human labels, buyer-clean. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'QA the exact build');
                             __sdTask.assignee = 'Devon'; __sdTask.deliveryKind = 'report'; __sdTask.requireBundle = false; __sdTask.approvalChair = false; __sdTask.originalOrder = String(order || '');
                             var __sdd = Date.now() + 600000;
-                            while (Date.now() < __sdd && (__sdTask.status === 'queued' || __sdTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                            while (Date.now() < __sdd && (__sdTask.status === 'queued' || __sdTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                             var __sdRev = (appState.reviews || []).find(function (r) { return r.taskId != null && r.taskId === __sdTask.id; });
                             var __sdText = String(__sdRev ? __sdRev.content || '' : '');
                             var __sdFirst = __sdText.split('\n').filter(function(l){return l.trim();})[0] || '';

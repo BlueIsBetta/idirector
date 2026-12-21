@@ -322,7 +322,7 @@
         var c = { queued: 0, working: 0, blocked: 0, done: 0 };
         tasks.forEach(function (t) { if (c[t.status] !== undefined) c[t.status]++; });
         var head = document.getElementById('office-active-count');
-        if (head) head.textContent = '4 hero desks shown · Assistant + Operator manage · 5 builders on the team';
+        if (head) head.textContent = '5 builder desks shown · Assistant + Operator manage · 5 builders on the team';
         var line = document.getElementById('office-board-line');
         if (line) line.textContent = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
         ['Finn', 'Maya', 'Aria', 'Leo', 'Devon'].forEach(function (name) {
@@ -1124,8 +1124,8 @@
         if (!__state) { try { __state = JSON.parse(localStorage.getItem('idirector-app-state-v1') || 'null'); } catch (e) {} }
         if (!__state) __state = { tasks: [], reviews: [], activity: [] };
         var pc = document.getElementById('home-pending-count');
-        var __blockedCt = (__state.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }).length;
-        var __pendCt = (__state.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; }).length;
+        var __blockedCt = (function(){var seen={},n=0;(__state.tasks||[]).forEach(function(t){if(t&&!t.archived&&t.status==='blocked'){var k=(t.assignee||'')+'|'+String(t.title||'');if(!seen[k]){seen[k]=1;n++;}}});return n;})();
+        var __pendCt = (function(){var seen={},n=0;(__state.reviews||[]).forEach(function(r){if((r.status||'pending')==='pending'){var k=(r.artifactManifest||'')+'|'+(r.author||'')+'|'+String(r.title||'').replace(/ \(intake retry\)| \(verdict retry\)/g,'');if(!seen[k]){seen[k]=1;n++;}}});return n;})();
         var __wsCt=0;try{var __w2=window.IDirectorWorkspace&&window.IDirectorWorkspace._state;var __d2=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');__wsCt=(__w2&&__w2.workspace&&!__w2.approved&&!__w2.rejected&&((__d2&&__d2.manifestDigest===__w2.manifestDigest&&__d2.verdict!=='PASS')||__w2.sealed))?1:0;}catch(e){} if (pc) pc.innerText = __pendCt + __blockedCt + __wsCt;
         var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendCt + __blockedCt + __wsCt;
         var bc = document.getElementById('home-board-counts');
