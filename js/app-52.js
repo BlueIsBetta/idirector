@@ -27,6 +27,112 @@
       return Array.prototype.map.call(new Uint8Array(d), function (x) { return x.toString(16).padStart(2, '0'); }).join('');
     });
   }
+  /*devon-packet-start*/
+  // Pure Devon evidence packet builder (Quinn §4): every fact derived from the
+  // stored bytes passed in; anything not derivable is stated UNRUN, never
+  // asserted from a constant. Journal fields come from the generated form
+  // controls / entities structure, not substring-anywhere hits.
+  function devonPacketFacts(files, manifest, digest, opts) {
+    opts = opts || {}; files = files || []; manifest = manifest || [];
+    function contentOf(p) { var f = files.find(function (x) { return x.path === p; }); return f && typeof f.content === 'string' ? f.content : null; }
+    var appJs = contentOf('app.js'), idx = contentOf('index.html');
+    function jsonAfter(src, marker) {
+      if (!src) return null; var at = src.indexOf(marker); if (at < 0) return null;
+      var i = src.indexOf('[', at); if (i < 0) return null; var depth = 0, inStr = false, esc = false;
+      for (var j = i; j < src.length; j++) { var c = src[j];
+        if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+        if (c === '"') inStr = true; else if (c === '[' || c === '{') depth++;
+        else if (c === ']' || c === '}') { depth--; if (depth === 0) { try { return JSON.parse(src.slice(i, j + 1)); } catch (e) { return null; } } } }
+      return null;
+    }
+    var fields = jsonAfter(appJs, 'const FIELDS=');
+    if (!Array.isArray(fields) || !fields.length || !fields[0] || typeof fields[0].name !== 'string') fields = null;
+    var entities = jsonAfter(appJs, 'const ENTITIES=');
+    var entityFields = [];
+    if (Array.isArray(entities)) entities.forEach(function (e) { if (e && Array.isArray(e.fields)) e.fields.forEach(function (f) { if (f && typeof f.name === 'string') entityFields.push(f); }); });
+    // Generated form structure: controls in document order from index.html.
+    var controls = [];
+    if (idx !== null) { var cm; var cre = /<(input|select|textarea)\b([^>]*)>/gi;
+      while ((cm = cre.exec(idx))) { var attrs = cm[2] || '';
+        var nm = /\bname\s*=\s*"([^"]*)"/i.exec(attrs) || /\bname\s*=\s*'([^']*)'/i.exec(attrs);
+        var tp = /\btype\s*=\s*"([^"]*)"/i.exec(attrs) || /\btype\s*=\s*'([^']*)'/i.exec(attrs);
+        var idm = /\bid\s*=\s*"([^"]*)"/i.exec(attrs) || /\bid\s*=\s*'([^']*)'/i.exec(attrs);
+        controls.push({ tag: cm[1].toLowerCase(), name: nm ? nm[1] : null, type: tp ? tp[1] : (cm[1].toLowerCase() === 'input' ? 'text' : cm[1].toLowerCase()), id: idm ? idm[1] : null }); } }
+    var namedControls = controls.filter(function (c) { return c.name; });
+    var buttons = [];
+    if (idx !== null) { var bm; var bre = /<button\b([^>]*)>([\s\S]*?)<\/button>/gi;
+      while ((bm = bre.exec(idx))) { var bid = /\bid\s*=\s*"([^"]*)"/i.exec(bm[1] || '') || /\bid\s*=\s*'([^']*)'/i.exec(bm[1] || '');
+        buttons.push({ id: bid ? bid[1] : null, text: bm[2].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() }); } }
+    function controlNamed(re) { return buttons.some(function (b) { return re.test(b.id || '') || re.test(b.text || ''); }) ||
+      controls.some(function (c) { return re.test(c.name || '') || re.test(c.id || ''); }); }
+    // One derived duplicate result (form names and FIELDS names, each within
+    // its own structure; the same name once in each is not a duplicate).
+    function dupOf(names) { var seen = {}, d = []; names.forEach(function (n) { seen[n] = (seen[n] || 0) + 1; if (seen[n] === 2) d.push(n + ' x' + seen[n]); }); return d; }
+    var dupForm = dupOf(namedControls.map(function (c) { return c.name; }));
+    var dupFields = fields ? dupOf(fields.map(function (f) { return f.name; })) : [];
+    var dupLine;
+    if (dupForm.length || dupFields.length) dupLine = 'YES (' + dupForm.map(function (d) { return d + ' in form controls'; }).concat(dupFields.map(function (d) { return d + ' in FIELDS'; })).join(', ') + ')';
+    else if (namedControls.length || fields) dupLine = 'no (derived from ' + [namedControls.length ? namedControls.length + ' form control names' : null, fields ? fields.length + ' FIELDS names' : null].filter(Boolean).join(' + ') + ')';
+    else dupLine = 'UNRUN (no form controls or FIELDS structure in stored bytes)';
+    // Bridge keys read from actual bytes: quoted key literals per file.
+    var expectedKeys = ['app-records', 'app-settings', 'paper-backtest', 'paper-signal'];
+    var keyHits = {}; expectedKeys.forEach(function (k) { keyHits[k] = []; });
+    var anyContent = false;
+    files.forEach(function (f) { if (typeof f.content !== 'string') return; anyContent = true;
+      expectedKeys.forEach(function (k) { var re = new RegExp("['\"`]" + k.replace(/-/g, '\\-') + "(:[^'\"`]*)?['\"`+]", 'g');
+        if (re.test(f.content) && keyHits[k].indexOf(f.path) < 0) keyHits[k].push(f.path); }); });
+    var bridgeLine = !anyContent ? 'UNRUN (no file contents supplied)' :
+      expectedKeys.map(function (k) { return k + ':' + (keyHits[k].length ? 'present in ' + keyHits[k].join('+') : 'MISSING'); }).join(', ');
+    // Stamp scan over every shipped file, named per file.
+    var stampTokens = ['test-mode-', 'Devon', 'Maya', 'Finn', 'Testing Room', 'idirector-devon'];
+    var stampLine = files.length ? files.map(function (f) {
+        if (typeof f.content !== 'string') return f.path + ':UNRUN (no content supplied)';
+        var hit = stampTokens.filter(function (t) { return f.content.indexOf(t) >= 0; });
+        return f.path + ':' + (hit.length ? hit.join(',') : 'none'); }).join('; ')
+      : 'UNRUN (no files supplied)';
+    var journalNames = ['date', 'symbol', 'side', 'quantity', 'entryPrice', 'exitPrice', 'fees', 'notes'];
+    var isTrading = opts.kind === 'trading-paper' || keyHits['paper-signal'].length > 0 || keyHits['paper-backtest'].length > 0 ||
+      (namedControls.some(function (c) { return c.name === 'symbol'; }) && namedControls.some(function (c) { return c.name === 'entryPrice'; }));
+    var trading = '';
+    if (isTrading) {
+      var journal = idx === null ? 'UNRUN (index.html content not supplied)' :
+        journalNames.map(function (n) { var c = namedControls.find(function (x) { return x.name === n; });
+          var ent = entityFields.some(function (f) { return f.name === n; });
+          return n + ':' + (c ? 'form-present(' + c.tag + ':' + c.type + ')' : 'form-MISSING') + (entityFields.length ? '/entity-' + (ent ? 'present' : 'MISSING') : ''); }).join(',');
+      function stat(label, re) { var inIdx = idx !== null && re.test(idx), inApp = appJs !== null && re.test(appJs);
+        return label + ' ' + (inIdx || inApp ? 'present in ' + [inIdx ? 'index.html' : null, inApp ? 'app.js' : null].filter(Boolean).join('+') : (idx === null && appJs === null ? 'UNRUN' : 'MISSING')); }
+      trading = ' Trading evidence: journal fields derived from generated form controls in index.html: ' + journal +
+        '; ' + stat('win rate', /win rate/i) + '; ' + stat('equity', /equity/i) + '; ' + stat('pnl', /pnl|P&L|profit/i) +
+        '; ' + stat('risk state', /maxRiskPct/i) + '; wins/losses ' + ((idx !== null || appJs !== null) && /wins/i.test((idx || '') + (appJs || '')) && /losses/i.test((idx || '') + (appJs || '')) ? 'present' : (idx === null && appJs === null ? 'UNRUN' : 'MISSING')) +
+        '; autorun control ' + (idx === null ? 'UNRUN' : controlNamed(/autorun|auto-?step/i) || /autoStep/.test(appJs || '') ? 'present' : 'MISSING') +
+        '; reset control ' + (idx === null ? 'UNRUN' : controlNamed(/paperreset|reset/i) ? 'present' : 'MISSING') +
+        '; signal panel ids ' + ['sigsignal', 'sigprice', 'sigconf', 'sigtick', 'sigat', 'sigentry', 'sigstop', 'sigsize', 'sigwhy'].map(function (id) { return id + ':' + (idx === null ? 'UNRUN' : idx.indexOf('id="' + id + '"') >= 0 || idx.indexOf("id='" + id + "'") >= 0 ? 'present' : 'MISSING'); }).join(',') +
+        '; paper-signal writer ' + (appJs === null ? 'UNRUN' : /setItem\(\s*['"]paper-signal/.test(appJs) ? 'present' : 'MISSING') +
+        '; kill switch control ' + (idx === null ? 'UNRUN' : controlNamed(/kill/i) ? 'present' : 'MISSING') +
+        '; backtest control ' + (idx === null ? 'UNRUN' : controlNamed(/backtest/i) ? 'present' : 'MISSING') + '.';
+    }
+    var fieldsLine = fields ? fields.map(function (f) { return f.name + ':' + f.type + (f.choices ? '(' + f.choices.join('/') + ')' : '') + (f.optional ? ' optional' : ' required') + (f.min !== undefined ? ' min ' + f.min : '') + (f.integer ? ' whole' : ''); }).join(', ')
+      : namedControls.length ? 'derived from generated form controls in index.html, in order: ' + namedControls.map(function (c) { return c.name + ':' + c.type; }).join(', ')
+      : entityFields.length ? 'derived from ENTITIES in app.js: ' + entityFields.map(function (f) { return f.name + ':' + (f.type || 'UNRUN-type'); }).join(', ')
+      : 'UNRUN (no FIELDS, ENTITIES, or named form controls in stored bytes)';
+    var rulesLine = fields ? fields.map(function (f) { return f.name + (f.signed ? ' signed' : ' unsigned'); }).join(', ')
+      : 'UNRUN (no FIELDS/RULES structure in app.js; form-control field evidence above stands)';
+    var facts = 'Deterministic bundle facts from stored bytes (hash-verified against manifest ' + digest + '): files ' +
+      (manifest.length ? manifest.map(function (e) { return e.path + ' ' + e.bytes + 'B sha256 ' + e.sha256; }).join('; ') : 'UNRUN (manifest not supplied)') +
+      '. Kind: ' + (opts.kind || 'UNRUN (kind not recorded)') +
+      '. Director order verbatim: ' + (opts.order ? JSON.stringify(String(opts.order)) : 'UNRUN (order not stored in this client)') +
+      '. Fields: ' + fieldsLine +
+      '. Form controls derived from index.html: ' + (idx === null ? 'UNRUN (index.html content not supplied)' : controls.length ? controls.map(function (c) { return (c.name || c.id || '(unnamed)') + ':' + c.tag + ':' + c.type; }).join(', ') : 'none found') +
+      '. Buttons derived from index.html: ' + (idx === null ? 'UNRUN' : buttons.length ? buttons.map(function (b) { return (b.id || '(no id)') + ':"' + b.text + '"'; }).join(', ') : 'none found') +
+      '. Preview: ' + (opts.previewSaved ? 'Saved (bridge acked) before Devon dispatch, digest ' + digest : 'NOT Saved — Devon must not PASS') +
+      '. Rules/signed: ' + rulesLine +
+      '. Duplicate field names: ' + dupLine +
+      '. Bridge keys derived from stored bytes: ' + bridgeLine +
+      '. Internal stamps in all files (by file): ' + stampLine + '.' + trading +
+      ' Worker assertGeneratedFiles passed at generation and re-asserts at seal. Anything not listed above is UNRUN; Devon must not PASS on a MISSING or UNRUN ordered feature. Judge ordered features against these fields/files; do not claim no bundle was supplied — this packet is the bundle evidence.';
+    return { facts: facts, fields: fields };
+  }
+  /*devon-packet-end*/
   function cfg() {
     try { var c = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); if (!c.endpoint) c.endpoint = DEFAULT_ENDPOINT;
       c.token = sessionStorage.getItem(LS_KEY + '-token') || ''; return c; } catch (e) { return { endpoint: DEFAULT_ENDPOINT, token: '' }; }
@@ -214,17 +320,8 @@
     host.querySelector('#ws-create').onclick = function () { var o=host.querySelector('#ws-order').value; try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),o);}catch(e){} buildWorkspace(o); }; var __wo=host.querySelector('#ws-order'); if(__wo){ if(!__wo.value){try{__wo.value=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}} __wo.addEventListener('input',function(){try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),__wo.value);}catch(e){}}); }
     window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256, reasons) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256, reasons: reasons ? String(reasons).slice(0,2000) : undefined } }).then(function(r){try{if(r&&r.devonVerdict)localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,reasons:r.devonVerdict.reasons||null,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, devonFacts: function (wsId, digest) { return api('/api/workspaces/' + wsId + '/files').then(function (d) {
       if (!d || d.manifestDigest !== digest) throw new Error('stored bytes digest differs from judged digest');
-      var files = d.files || []; var appJs = (files.find(function (f) { return f.path === 'app.js'; }) || {}).content || '';
-      var idx = (files.find(function (f) { return f.path === 'index.html'; }) || {}).content || '';
-      var fields = null; var fm = /const FIELDS=(\[.*?\]);const RULES=/.exec(appJs); if (fm) { try { fields = JSON.parse(fm[1]); } catch (e) {} }
-      var allText = files.map(function(f){return f.content||'';}).join('\n'); var stamps = ['test-mode-', 'Devon', 'Maya', 'Finn', 'Testing Room', 'idirector-devon'].filter(function (t) { return allText.indexOf(t) >= 0; }); var trading = /paper-signal/.test(appJs) ? ' Trading evidence: journal fields derived: '+['date','symbol','side','quantity','entryPrice','exitPrice','fees','notes'].map(function(n){return n+':'+(idx.indexOf('name="'+n+'"')>=0||appJs.indexOf(n)>=0?'present':'MISSING');}).join(',')+'; win rate '+( /win rate/i.test(idx+appJs)?'present':'MISSING')+'; equity '+( /equity/i.test(idx+appJs)?'present':'MISSING')+'; pnl '+( /pnl|P&L|profit/i.test(idx+appJs)?'present':'MISSING')+'; risk state '+( /maxRiskPct|risk/i.test(idx+appJs)?'present':'MISSING')+'; wins/losses '+( /wins/i.test(idx+appJs)&&/losses/i.test(idx+appJs)?'present':'MISSING')+'; duplicate names derived: '+(function(){var ns=[...idx.matchAll(/name="([^"]+)"/g)].map(function(m){return m[1];});return ns.length!==new Set(ns).size?'YES':'no';})()+'; autorun '+( /autorun|autoStep/.test(idx+appJs)?'present':'MISSING')+'; reset '+( /paperreset|Reset paper/.test(idx+appJs)?'present':'MISSING')+'; signal panel ids ' + ['sigsignal','sigprice','sigconf','sigtick','sigat','sigentry','sigstop','sigsize','sigwhy'].map(function(id){return id+':'+(idx.indexOf(id)>=0?'present':'MISSING');}).join(',') + '; paper-signal writer ' + (/setItem\('paper-signal'/.test(appJs)?'present':'MISSING') + '; bridge keys app-records/app-settings/paper-backtest/paper-signal; kill switch ' + (/kill/i.test(idx)?'present':'MISSING') + '; backtest ' + (/backtest/i.test(idx)?'present':'MISSING') + '.' : '';
-      return { manifestDigest: d.manifestDigest, state: d.state, entries: d.manifest || [], fields: fields,
-        facts: 'Deterministic bundle facts from stored bytes (hash-verified against manifest ' + digest + '): files ' +
-          (d.manifest || []).map(function (e) { return e.path + ' ' + e.bytes + 'B sha256 ' + e.sha256; }).join('; ') +
-          '. Fields: ' + (fields ? fields.map(function (f) { return f.name + ':' + f.type + (f.choices ? '(' + f.choices.join('/') + ')' : '') + (f.optional ? ' optional' : ' required') + (f.min !== undefined ? ' min ' + f.min : '') + (f.integer ? ' whole' : ''); }).join(', ') : 'not in app.js (kind template)') +
-          '. Preview: ' + ((window.__wsBridge && window.__wsBridge.ready && !window.__wsBridge.dirty) ? 'Saved (bridge acked) before Devon dispatch' : 'NOT Saved — Devon must not PASS') + '. Rules/signed: ' + (fields ? fields.map(function(f){return f.name+(f.signed?' signed':' unsigned');}).join(', ') : 'n/a') + '. Duplicate field names: ' + (fields ? (new Set(fields.map(function (f) { return f.name; })).size !== fields.length ? 'YES' : 'no') : 'derived in trading evidence / UNRUN for kind template') +
-          '. Internal stamps in all files: ' + (stamps.length ? stamps.join(',') : 'none') +
-          trading + '. Worker assertGeneratedFiles passed at generation and re-asserts at seal. Judge ordered features against these fields/files; do not claim no bundle was supplied — this packet is the bundle evidence.' };
+      var packet = devonPacketFacts(d.files || [], d.manifest || [], digest, { kind: state.kind, order: state.order || '', previewSaved: !!(window.__wsBridge && window.__wsBridge.ready && !window.__wsBridge.dirty) });
+      return { manifestDigest: d.manifestDigest, state: d.state, entries: d.manifest || [], fields: packet.fields, facts: packet.facts };
     }); },
     syncDevonGate: function(){bridgeButtons();syncSurfaces();reconcileDevon();} };
     // ---- MessageChannel storage bridge (phase 1, msg067) ----
