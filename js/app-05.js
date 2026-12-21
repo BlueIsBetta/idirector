@@ -1193,7 +1193,7 @@
             if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — upgrade to Studio & Command for the full team chain.'); return; }
             if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'The premium landing-page chain needs Studio & Command; nothing was created on the demo.'); return; }
             if (surface) switchSurfaceView('dispatch'); else switchTab('dispatch');
-            var augmented = '';
+            var augmented = ''; opLog('Assistant intake working — seat chain starting (Assistant, Operator, Maya, Aria, Leo, Finn, Devon).'); try{if(window.renderDispatchBoard)renderDispatchBoard();if(window.renderOfficeMap)renderOfficeMap();}catch(e){}
             async function intakeRetry(fn, label) { var lastErr = null;
                 for (var attempt = 1; attempt <= 3; attempt++) { try { var out = await fn();
                     if (out && String(out).trim()) { if (attempt > 1) opLog(label + ' intake retry succeeded on attempt ' + attempt + '/3.'); return out; }
@@ -1277,7 +1277,7 @@
                 var __tradingOrder = /\b(trading|paper broker|backtest|kill switch)\b/i.test(order); if (__specMatch && !__tradingOrder) { try { __wsOrder = JSON.parse(__specMatch[1]); __wsOrder.orderText = order; __wsRoute = 'Maya SPEC_JSON'; } catch (e) { __wsOrder = null; } } if (__tradingOrder) { __wsOrder = order; __wsRoute = 'trading fidelity: original order to workspace trading-paper (Maya spec advisory only)'; }
                 if (!__wsOrder) { __wsOrder = order; __wsRoute = 'plain-words workspace intent'; }
                 if (window.IDirectorWorkspace && window.IDirectorWorkspace.mount) { try { window.IDirectorWorkspace.mount(); } catch (e) {} }
-                if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
+                if (!(window.IDirectorWorkspace && window.IDirectorWorkspace.build)) { opRefuseLoudly(order,'Workspace build API missing — manifest unchanged, nothing substituted. Reload iDIRECTOR and retry.'); return; } if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
                     var __finnTask = window.iDirector.createDispatch('Finn build: ' + String(order).slice(0, 55), 'You are Finn, build seat. Artifact contract: approval requires the exact workspace artifact manifest; prose alone is never approved. First line exactly CONFIRMED if the subject/files are buildable self-contained, else FAIL with reason. Reply under 500 characters.\n\nDirector order (verbatim): ' + order + '\n\nTeam inputs:\n' + seatOutputs.slice(0, 2400), 'Finn', 'Build the app bundle');
                     __finnTask.assignee = 'Finn'; __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report'; __finnTask.requireBundle = false; __finnTask.approvalChair = false; __finnTask.artifactContractAt = Date.now(); __finnTask.planRole = 'landing-seat'; __finnTask.landingChain = true; __finnTask.functionalApp = true; __finnTask.originalOrder = String(order || ''); __finnTask.handoffFrom = 'Operator'; __finnTask.handoffTo = 'Devon';
                     var __fd = Date.now() + 600000;

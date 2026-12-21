@@ -325,7 +325,7 @@
         if (head) head.textContent = '4 hero desks shown · Assistant + Operator manage · 5 builders on the team';
         var line = document.getElementById('office-board-line');
         if (line) line.textContent = c.queued + ' queued · ' + c.working + ' working · ' + c.blocked + ' blocked · ' + c.done + ' done';
-        ['Finn', 'Maya', 'Aria', 'Devon'].forEach(function (name) {
+        ['Finn', 'Maya', 'Aria', 'Leo', 'Devon'].forEach(function (name) {
             var mine = tasks.filter(function (t) { return t.assignee === name; });
             var cur = mine.filter(function (t) { return t.status === 'working'; })[0]
                 || mine.filter(function (t) { return t.status === 'blocked'; })[0]
@@ -341,8 +341,8 @@
     // ---------- Decisions ----------
     function renderDecisions() {
         var list = document.getElementById('decisions-list');
-        var pending = (appState.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; });
-        var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; });
+        var pending = (appState.reviews || []).filter(function (r) { return (r.status || 'pending') === 'pending'; }); var __seen={}; pending=pending.filter(function(r){var k=(r.artifactManifest||'')+'|'+(r.author||'')+'|'+String(r.title||'').replace(/ \(intake retry\)| \(verdict retry\)/g,''); if(__seen[k])return false; __seen[k]=1; return true;});
+        var blocked = (appState.tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked'; }); var __bseen={}; blocked=blocked.filter(function(t){var k=(t.assignee||'')+'|'+String(t.title||''); if(__bseen[k])return false; __bseen[k]=1; return true;});
         var __ws=null,__dv=null; try{__ws=window.IDirectorWorkspace&&window.IDirectorWorkspace._state;}catch(e){} try{__dv=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');}catch(e){}
         var __wsCard=!!(__ws&&__ws.workspace&&!__ws.approved&&!__ws.rejected&&((__dv&&__dv.manifestDigest===__ws.manifestDigest&&__dv.verdict!=='PASS')||__ws.sealed));
         var db = document.getElementById('decisions-badge'); if (db) db.innerText = pending.length + blocked.length + (__wsCard?1:0);
@@ -439,7 +439,7 @@
     };
     window.decideApprove = function (id) {
         var inp = document.getElementById('dec-feedback-' + id);
-        approveReview(id, inp || undefined);
+        if(window.__deciding===id)return; window.__deciding=id; try{approveReview(id, inp || undefined);}finally{setTimeout(function(){window.__deciding=null;renderDecisions();},300);}
         renderDecisions();
         if (typeof renderProjectFeed === 'function') renderProjectFeed();
     };
