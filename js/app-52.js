@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-49).
+/* Execution Workspace client (msg063 honest wiring, test-mode-50).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -110,7 +110,7 @@
     var c = cfg();
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-49</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-50</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -244,8 +244,8 @@
       }).catch(function (e) { return refuseBuild(e.message, e.status, e.repair); })
         .then(function (r) { buildInFlight = false; var b2=host.querySelector('#ws-create'); if(b2) b2.disabled = false; return r; });
     }
-    host.querySelector('#ws-create').onclick = function () { buildWorkspace(host.querySelector('#ws-order').value); };
-    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: taskId, evidenceSha256: evidenceSha256 } }).then(function(r){bridgeButtons();syncSurfaces();return r;}); }, syncDevonGate: function(){bridgeButtons();syncSurfaces();reconcileDevon();} };
+    host.querySelector('#ws-create').onclick = function () { var o=host.querySelector('#ws-order').value; if (window.opRunAllSeatFanOut) { window.opRunAllSeatFanOut(o,'workspace-panel'); } else buildWorkspace(o); };
+    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256 } }).then(function(r){bridgeButtons();syncSurfaces();return r;}); }, syncDevonGate: function(){bridgeButtons();syncSurfaces();reconcileDevon();} };
     // ---- MessageChannel storage bridge (phase 1, msg067) ----
     // Parent holds the JWT. Preview iframe: sandbox allow-scripts/forms (no modals: in-app confirm),
     // srcdoc with bridge shim FIRST. Shim = sync localStorage over bootstrap
@@ -267,7 +267,7 @@
     var devonReconcileBusy=false;
     function reconcileDevon(){ if(devonReconcileBusy||!state.workspace||!identity())return; devonReconcileBusy=true;
       api('/api/workspaces/'+state.workspace+'/devon-verdict').then(function(d){var dv=d&&d.devonVerdict;
-        if(dv&&dv.manifestDigest===state.manifestDigest){try{localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:dv.verdict,workspaceId:state.workspace,manifestDigest:dv.manifestDigest,taskId:dv.taskId,at:dv.at}));}catch(e){}}else{try{localStorage.removeItem('idirector-devon-verdict');}catch(e){}}
+        if(dv&&dv.manifestDigest===state.manifestDigest){try{localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:dv.verdict,workspaceId:state.workspace,manifestDigest:dv.manifestDigest,taskId:dv.taskId,at:dv.at}));}catch(e){}}else{try{var _cur=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');if(!_cur||_cur.workspaceId!==state.workspace||_cur.manifestDigest!==state.manifestDigest)localStorage.removeItem('idirector-devon-verdict');}catch(e){}}
         bridgeButtons();syncSurfaces();}).catch(function(){}).then(function(){devonReconcileBusy=false;}); }
     function devonGate() { var dv = null; try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
       if (dv && dv.manifestDigest === state.manifestDigest && dv.verdict === 'PASS' && dv.workspaceId === state.workspace) return null;
@@ -276,7 +276,7 @@
       var seal = host.querySelector('#ws-seal'), approve = host.querySelector('#ws-approve');
       var gate = bridgeGate('Seal');
       if (seal) { var __devonBlock = state.sealed || state.approved ? null : devonGate(); seal.disabled = !!gate || !!__devonBlock || state.sealed || state.approved || state.rejected; if(__devonBlock && !gate)gate=__devonBlock; seal.title = state.approved ? 'Already approved exact digest' : state.sealed ? 'Already sealed' : (gate || 'Seal the exact previewed release');
-        seal.textContent = state.approved ? '✓ Sealed + approved' : state.sealed ? '✓ Sealed' : gate ? 'Seal release (start preview first)' : 'Seal release'; if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';seal.style.background='#065f46';seal.style.color='#d1fae5';} }
+        seal.textContent = state.approved ? '✓ Sealed + approved' : state.sealed ? '✓ Sealed' : gate ? (typeof __devonBlock!=='undefined'&&__devonBlock&&!bridgeGate('Seal')?'Seal release (Devon PASS required)':'Seal release (start preview first)') : 'Seal release'; if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';seal.style.background='#065f46';seal.style.color='#d1fae5';} }
       if (approve) { var ag = bridgeGate('Approve') || (state.approved ? null : devonGate()); approve.disabled = !!ag || !state.sealed || state.approved || state.rejected; approve.title = state.approved ? 'Already approved exact digest' : (ag || 'Approve the exact sealed digest'); approve.textContent = state.approved ? '✓ Approved exact digest' : 'Approve exact digest'; if(state.approved){approve.style.opacity='1';approve.style.filter='none';} }
       paintBtn(seal); paintBtn(approve); if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';} if(state.approved){approve.style.opacity='1';approve.style.filter='none';}
       var gr=host.querySelector('#ws-gate-reason'); if(gr) gr.textContent=state.approved?'Sealed and approved — Download ZIP returns the exact approved bytes.':state.sealed?(ag||'Sealed — approve the exact digest to unlock Download ZIP.'):(gate||'Preview Saved — you can seal this exact release.');
@@ -285,9 +285,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); if (!bridge.autoRepairTried) { bridge.autoRepairTried = true; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-49.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-50.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-49.', true);
+      else status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-50.', true);
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -476,7 +476,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-49, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-50, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
