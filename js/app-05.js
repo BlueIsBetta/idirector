@@ -2824,11 +2824,25 @@
             var first = text.split('\n').filter(function (l) { return l.trim(); })[0] || '';
             var __v56=__devonVerdictOf(text); var vm=__v56?['VERDICT: '+__v56,__v56]:null;
             var verdict = (task.status !== 'done' || !vm) ? 'UNRUN' : vm[1]; /* live54 verdict wins shape noise rerun */
+            for (var __rtry = 0; verdict === 'UNRUN' && __rtry < 2; __rtry++) { /* live64: Ask Devon retry parity with landing chain */
+                var __rtask = window.iDirector.createDispatch('Devon QA verdict only: ' + String(title || 'app').slice(0, 45),
+                    __devonBrief(kind, title, manifestDigest, __facts, order || '(Director order not stored for this restored workspace — judge fields/files for internal consistency and buyer-clean only, and say order fidelity is UNRUN)', true),
+                    'Devon', 'QA verdict only');
+                __rtask.assignee = 'Devon'; __rtask.deliveryKind = 'report'; __rtask.requireBundle = false; __rtask.approvalChair = false; __rtask.planRole = 'landing-seat'; __rtask.landingChain = true; __rtask.functionalApp = true; __rtask.originalOrder = String(order || '');
+                var __rd = Date.now() + 600000;
+                while (Date.now() < __rd && (__rtask.status === 'queued' || __rtask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                task = __rtask; rev = (appState.reviews || []).find(function (r) { return r.taskId != null && r.taskId === task.id; });
+                text = String(rev ? rev.content || '' : '');
+                first = text.split('\n').filter(function (l) { return l.trim(); })[0] || '';
+                __v56=__devonVerdictOf(text); vm=__v56?['VERDICT: '+__v56,__v56]:null;
+                verdict = (task.status !== 'done' || !vm) ? 'UNRUN' : vm[1];
+            }
+            var __reasons = __devonReasons(text, verdict); /* live64: hash exactly the reasons sent, never the raw reply */
             var evidence = null;
-            try { var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text).slice(0,2000))); evidence = Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) {}
-            if ((verdict === 'PASS' || verdict === 'FAIL') && !evidence) verdict = 'UNRUN';
+            try { var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(__reasons)); evidence = Array.prototype.map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); } catch (e) {}
+            if ((verdict === 'PASS' || verdict === 'FAIL') && !evidence) { verdict = 'UNRUN'; __reasons = __devonReasons(text, verdict); evidence = null; }
             if (window.IDirectorWorkspace && window.IDirectorWorkspace.recordDevonVerdict)
-                await window.IDirectorWorkspace.recordDevonVerdict(workspaceId, manifestDigest, verdict, String(task.id), evidence, __devonReasons(text,verdict));
+                await window.IDirectorWorkspace.recordDevonVerdict(workspaceId, manifestDigest, verdict, String(task.id), evidence, __reasons);
             if (rev) { rev.feedback = 'VERDICT: ' + verdict + ' on manifest ' + manifestDigest + (text ? ' — ' + text.slice(0,600) : ''); rev.artifactManifest = manifestDigest; rev.status = verdict === 'FAIL' ? 'rejected' : 'pending'; rev.approvalChair = false; }
             try { if (window.saveAppState) saveAppState(); if (window.renderDecisions) renderDecisions(); } catch (e) {}
             return verdict;
@@ -2885,7 +2899,7 @@
                             var __v56=__devonVerdictOf(__sdText); var __sdVm=__v56?['VERDICT: '+__v56,__v56]:null;
                             __sdVerdict = (__sdTask.status !== 'done' || !__sdVm) ? 'UNRUN' : __sdVm[1]; /* live54 verdict wins shape noise structured */
                             opLog('Devon structured-spec verdict ' + __sdVerdict + ' status=' + __sdTask.status + ' firstLine=' + JSON.stringify(__sdFirst.slice(0,120)));
-                            if (window.IDirectorWorkspace.recordDevonVerdict) await window.IDirectorWorkspace.recordDevonVerdict(__directRes.workspaceId, __directRes.manifestDigest, __sdVerdict, String(__sdTask.id), await (async function(t){try{var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t)));return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');}catch(e){return window.sha256HexSync?sha256HexSync(String(t)):null;}})(String(__sdText).slice(0,2000)), String(__sdText).slice(0,2000));
+                            if (window.IDirectorWorkspace.recordDevonVerdict) { var __sdReasons = __devonReasons(__sdText, __sdVerdict); var __sdEvidence = await (async function(t){try{var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t)));return Array.prototype.map.call(new Uint8Array(b),function(x){return ('0'+x.toString(16)).slice(-2);}).join('');}catch(e){return window.sha256HexSync?sha256HexSync(String(t)):null;}})(__sdReasons); if ((__sdVerdict === 'PASS' || __sdVerdict === 'FAIL') && !__sdEvidence) { __sdVerdict = 'UNRUN'; __sdReasons = __devonReasons(__sdText, __sdVerdict); __sdEvidence = null; } await window.IDirectorWorkspace.recordDevonVerdict(__directRes.workspaceId, __directRes.manifestDigest, __sdVerdict, String(__sdTask.id), __sdEvidence, __sdReasons); }
                             try { localStorage.setItem('idirector-devon-verdict', JSON.stringify({ verdict: __sdVerdict, workspaceId: __directRes.workspaceId, manifestDigest: __directRes.manifestDigest, taskId: __sdTask.id, at: Date.now() })); window.dispatchEvent(new Event('idirector-devon-verdict')); } catch(e) {} }
                         } catch (e) { opLog('Devon structured-spec judge failed [' + ((e && e.status) || 0) + ' ' + ((e && e.code) || (e && e.message) || e) + '] — verdict UNRUN, seal blocked honestly.'); }
                         var __dMsg = 'Built ' + __directRes.title + ' from your structured spec in the Execution Workspace. Manifest SHA-256 ' + __directRes.manifestDigest + '. Devon verdict: ' + __sdVerdict + '.' + (__sdUnrunReason ? ' ' + __sdUnrunReason : '') + ' Test it in the Testing Room, seal and approve the exact digest, then Download ZIP unlocks.';
