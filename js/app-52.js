@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-63).
+/* Execution Workspace client (msg063 honest wiring, test-mode-64).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -152,6 +152,17 @@
       '. Duplicate field names: ' + dupLine +
       '. Bridge keys derived from stored bytes: ' + bridgeLine +
       '. Internal stamps in all files (by file): ' + stampLine + '.' + trading + chess +
+      (!isTrading && opts.kind !== 'chess-game' && !/-game$/.test(opts.kind || '') && opts.kind !== 'lantern-catch' ? ' Records evidence derived from stored bytes: ' + [
+        'record form ' + (namedControls.length ? 'present (' + namedControls.length + ' named controls)' : 'MISSING'),
+        'search control ' + (idx === null ? 'UNRUN' : (/id="q"|id=\"q\"|saved-q|type="search"/.test(idx) ? 'present' : 'MISSING')),
+        'rows/list ' + (idx === null ? 'UNRUN' : (/id="rows"|id=\"rows\"|id="list"|saved-list/.test(idx) ? 'present' : 'MISSING')),
+        'addRecord call ' + (appJs === null ? 'UNRUN' : (/addRecord\(/.test(appJs) ? 'present' : 'MISSING')),
+        'updateRecord call ' + (appJs === null ? 'UNRUN' : (/updateRecord\(/.test(appJs) ? 'present' : 'MISSING')),
+        'deleteRecord call ' + (appJs === null ? 'UNRUN' : (/deleteRecord\(/.test(appJs) ? 'present' : 'MISSING')),
+        'edit action ' + (appJs === null && idx === null ? 'UNRUN' : (/'edit'|"edit"|>Edit</.test((appJs || '') + (idx || '')) ? 'present' : 'MISSING')),
+        'delete action ' + (appJs === null && idx === null ? 'UNRUN' : (/'del'|"del"|>Delete</.test((appJs || '') + (idx || '')) ? 'present' : 'MISSING')),
+        'app-records writer ' + (appJs === null ? 'UNRUN' : (/setItem\(\s*['\"]app-records/.test(appJs) || (/LSKEY\s*=\s*['\"]app-records/.test(appJs) && /setItem\(\s*LSKEY\b/.test(appJs)) ? 'present' : 'MISSING'))
+      ].join('; ') + '.' : '') +
       ' Worker assertGeneratedFiles passed at generation and re-asserts at seal. Anything not listed above is UNRUN; Devon must not PASS on a MISSING or UNRUN ordered feature. Judge ordered features against these fields/files; do not claim no bundle was supplied — this packet is the bundle evidence.';
     return { facts: facts, fields: fields };
   }
@@ -241,7 +252,7 @@
     var __orderFocused = document.activeElement === __prevOrder; var __selS=__prevOrder?__prevOrder.selectionStart:null,__selE=__prevOrder?__prevOrder.selectionEnd:null; if(!__savedOrder){try{__savedOrder=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}}
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-63</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-64</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -400,9 +411,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); var rk=(state.workspace||'')+'|'+(state.manifestDigest||'')+'|'+bridge.error; if (!autoRepairKeys[rk]) { autoRepairKeys[rk]=1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } else status('Preview Error persists after one automatic restart: '+bridge.error+' — seal blocked; fix the cause or rebuild. No further auto-restarts for this error.',false); }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-63.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-64.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-63.', true); }
+      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-64.', true); }
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -592,7 +603,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-63, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-64, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
