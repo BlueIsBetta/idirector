@@ -429,7 +429,7 @@
                 var brain = resolveBrainFor(mate.name);
                 if (!brain.key && !hasAnyBrainKey()) throw new Error(mate.name + ' has no API key — neither their own key nor the shared key is saved. ' + ((getBrainConfig().provider || 'gemini') === 'metamuse' ? 'Paste the Meta Muse key in the Brain tab (dev.meta.ai → Model API → API keys) and run it again.' : ((getBrainConfig().provider || 'gemini') === 'nvidia' ? 'Paste the NVIDIA key in the Brain tab (build.nvidia.com → API keys) and run it again.' : 'Paste the free key for ' + mate.name + ' in the Brain tab (AI Studio → Create API key) and run it again.')));
                 try { if (window.AgentFS) { await AgentFS.ready; await AgentFS.ensureSeat(mate); } } catch (e) {}
-                var type = (task.requireBundle || __isChecklistOrder || __isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : dispatchTypeFor(task.title);
+                var type = (task.requireBundle || __isChecklistOrder || __isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSkeleton || isBuildLikeDelivery('', task)) ? 'build' : (task.deliveryKind === 'report' || task.assignee === 'Devon') ? 'general' : dispatchTypeFor(task.title); /* live65: title keywords (chess/game/app) must never hijack a QA report task into a bundle build */
                 var basePrompt = ((window.AgentFS && AgentFS.contextFor(mate, task)) || '') + '\nShared Memory & Directives:\n' + sharedMemoryText(task.title + '\n' + (task.brief || '') + '\n' + (task.skill || '')) + '\n\nAssignee: ' + mate.name + ' (' + (mate.role || '') + ', engine ' + ((typeof engineLabelFor === 'function') ? engineLabelFor(mate) : (mate.model || '')) + ')\nTask Title: ' + task.title + '\n';
                 if (task.originalOrder) basePrompt += "Director's order (verbatim): " + task.originalOrder + '\n';
                 if (task.brief) basePrompt += 'Detailed instructions / brief (verbatim): ' + task.brief + '\n';
@@ -476,10 +476,11 @@
                 var __exactPrompt = (!__isSkeleton && !__isChecklistOrder && window.__exactReplyPrompt)
                     ? __exactReplyPrompt(task, mate.name) : null;
                 if (__exactPrompt) { basePrompt = __exactPrompt; type = 'general'; }
+                if (task.assignee === 'Devon' && task.deliveryKind === 'report' && /VERDICT:/.test(task.brief || '')) { basePrompt = task.brief; type = 'general'; } /* live65 verdict-only minimal prompt */
                 var __routeOpts = function (kind) {
                     if (__isSkeleton) return __skeletonFix.routing()[kind] || {};
                     if (__landingBuild) return { timeoutMs: 90000, totalTimeoutMs: 240000, maxTokens: 2400, reasoningBudget: 256, maxProviders: 3 };
-                    if (task.landingChain) return { timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 448, reasoningBudget: 192, maxProviders: 3 };
+                    if (task.landingChain) return task.assignee === 'Devon' ? { timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 640, reasoningBudget: 128, maxProviders: 3 } : { timeoutMs: 45000, totalTimeoutMs: 75000, maxTokens: 448, reasoningBudget: 192, maxProviders: 3 };
                     /* Finn timeout root (run1 functional): non-chunk build
                        inherited seat-config Laguna primary, 240s leg cap,
                        unbounded tokens, whole bundle in one call -> two
