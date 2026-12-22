@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-60).
+/* iDIRECTOR account isolation (msg071, test-mode-63).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -483,7 +483,7 @@
       else if (!showClaim && resolved && resolved.state === 'declined')
         resolvedNote = '<span id="ida-claim-resolved" style="color:#94a3b8">Earlier workspace hidden for this account (Not mine).</span>';
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(displayName(s)) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-60 · your workspace only</span>' + resolvedNote +
+        '<span style="color:#94a3b8">test-mode-63 · your workspace only</span>' + resolvedNote +
         (showClaim ? '<button id="ida-claim" style="min-height:45px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:45px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px;display:none">Restore vaulted areas</button><button id="ida-vault-discard" style="min-height:36px;display:none">Discard vaulted</button>' +
         (quarantineKeys(s.sub).length ? '<button id="ida-quar-restore" style="min-height:36px">Restore quarantined (' + quarantineKeys(s.sub).length + ')</button><button id="ida-quar-discard" style="min-height:36px">Discard quarantined</button>' : '') +
@@ -498,7 +498,7 @@
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
         '<button id="ida-google" style="min-height:45px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span><span style="color:#94a3b8">By continuing you agree to <a href="/terms.html" style="color:#7dd3fc">Terms</a> and <a href="/privacy.html" style="color:#7dd3fc">Privacy</a>.</span>' +
-        '<span style="color:#94a3b8">test-mode-60 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-63 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +

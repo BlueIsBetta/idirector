@@ -532,6 +532,17 @@
         window.__projectNamedAssignee = sel ? sel.value : '';
         var input = document.getElementById('surface-director-input');
         if (input) input.value = text;
+        /* Order-replace transaction: a new Project order supersedes any
+           stale pending plan and the workspace build order/draft, so seats
+           and Devon judge this order, never the previous app. A bare
+           go-ahead still answers the pending plan. */
+        if (!/^\s*(yes|go ahead|proceed|approved|do it|build it)\b[.! ]*$/i.test(text)) {
+            try { if (window.appState) appState.pendingPlan = null; localStorage.removeItem('idirector-pending-plan-v1'); } catch (e) {}
+            try { if (window.IDirectorWorkspace && IDirectorWorkspace.replaceOrder) IDirectorWorkspace.replaceOrder(text);
+                  else { var sess = JSON.parse(localStorage.getItem('idirector-auth-session-v1') || 'null');
+                         localStorage.setItem('idirector-ws-order-draft:' + ((sess && sess.sub) || 'anon'), text);
+                         var wo = document.getElementById('ws-order'); if (wo) wo.value = text; } } catch (e) {}
+        }
         ta.value = '';
         var promise = null;
         if (typeof submitOperatorOrder === 'function') { promise = submitOperatorOrder('surface'); }

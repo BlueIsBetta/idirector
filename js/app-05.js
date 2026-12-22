@@ -2905,6 +2905,16 @@
                 return;
             }
             if (window.__loadPendingPlan) __loadPendingPlan();
+            /* New build order replaces stale pending plan + workspace order
+               (order-replace transaction); bare go-ahead answers the plan. */
+            if (appState.pendingPlan && appState.pendingPlan.plan && appState.pendingPlan.order !== order &&
+                !/^\s*(yes|go ahead|proceed|approved|do it|build it)\b[.! ]*$/i.test(order) &&
+                (opIsFunctionalAppOrder(order) || opIsBuildOrder(order))) {
+                appState.pendingPlan = null; if (window.__storePendingPlan) __storePendingPlan();
+            }
+            if ((opIsFunctionalAppOrder(order) || opIsBuildOrder(order)) && window.IDirectorWorkspace && IDirectorWorkspace.replaceOrder) {
+                try { IDirectorWorkspace.replaceOrder(order); } catch (e) {}
+            }
             /* Functional-app + landing orders route the five-seat chain
                (spec/unknowns -> architecture -> Maya/Aria/Leo -> Finn
                chunked -> Devon gate) BEFORE all-seat fan-out: naming

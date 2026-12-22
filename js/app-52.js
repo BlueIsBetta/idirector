@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-60).
+/* Execution Workspace client (msg063 honest wiring, test-mode-63).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -75,7 +75,7 @@
     else if (namedControls.length || fields) dupLine = 'no (derived from ' + [namedControls.length ? namedControls.length + ' form control names' : null, fields ? fields.length + ' FIELDS names' : null].filter(Boolean).join(' + ') + ')';
     else dupLine = 'UNRUN (no form controls or FIELDS structure in stored bytes)';
     // Bridge keys read from actual bytes: quoted key literals per file.
-    var expectedKeys = ['app-records', 'app-settings', 'paper-backtest', 'paper-signal'];
+    var expectedKeys = opts.kind === 'chess-game' ? ['app-records', 'chess-state'] : opts.kind === 'trading-paper' ? ['app-records', 'app-settings', 'paper-backtest', 'paper-signal'] : ['app-records'];
     var keyHits = {}; expectedKeys.forEach(function (k) { keyHits[k] = []; });
     var anyContent = false;
     files.forEach(function (f) { if (typeof f.content !== 'string') return; anyContent = true;
@@ -91,7 +91,7 @@
         return f.path + ':' + (hit.length ? hit.join(',') : 'none'); }).join('; ')
       : 'UNRUN (no files supplied)';
     var journalNames = ['date', 'symbol', 'side', 'quantity', 'entryPrice', 'exitPrice', 'fees', 'notes'];
-    var isTrading = opts.kind === 'trading-paper' || keyHits['paper-signal'].length > 0 || keyHits['paper-backtest'].length > 0 ||
+    var isTrading = opts.kind === 'trading-paper' || (keyHits['paper-signal'] && keyHits['paper-signal'].length > 0) || (keyHits['paper-backtest'] && keyHits['paper-backtest'].length > 0) ||
       (namedControls.some(function (c) { return c.name === 'symbol'; }) && namedControls.some(function (c) { return c.name === 'entryPrice'; }));
     var trading = '';
     if (isTrading) {
@@ -119,6 +119,27 @@
     var rulesLine = fields ? fields.map(function (f) { return f.name + (f.signed ? ' signed' : ' unsigned') + (f.min !== undefined ? ' min ' + f.min : '') + (f.integer ? ' whole' : '') + (f.optional ? ' optional' : ' required'); }).join(', ') + (Array.isArray(rules) ? '; RULES ' + JSON.stringify(rules) : '; RULES UNRUN')
       : Array.isArray(rules) ? 'RULES ' + JSON.stringify(rules) + ' (FIELDS missing; form-control field evidence above stands)'
       : 'UNRUN (no FIELDS/RULES structure in app.js; form-control field evidence above stands)';
+    var chess = '';
+    if (opts.kind === 'chess-game') {
+      function cstat(label, re) { var inIdx = idx !== null && re.test(idx), inApp = appJs !== null && re.test(appJs);
+        return label + ' ' + (inIdx || inApp ? 'present in ' + [inIdx ? 'index.html' : null, inApp ? 'app.js' : null].filter(Boolean).join('+') : (idx === null && appJs === null ? 'UNRUN' : 'MISSING')); }
+      chess = ' Chess evidence derived from stored bytes: ' + [
+        cstat('legal-move engine', /chLegal|legalFrom/), cstat('castling', /castle/i), cstat('en passant', /en passant|epSquare|\.ep\b/i),
+        cstat('promotion', /promo/i), cstat('checkmate/stalemate', /Checkmate[\s\S]{0,80}Stalemate|Stalemate[\s\S]{0,80}Checkmate/),
+        cstat('computer opponent', /chBest|Computer/), cstat('difficulty Easy/Medium/Hard', /Easy[\s\S]{0,120}Medium[\s\S]{0,120}Hard/),
+        cstat('captured pieces', /capwhite|capblack/), cstat('move history', /id="history"|id=\"history\"/),
+        cstat('undo', /id="undo"|id=\"undo\"/), cstat('redo', /id="redo"|id=\"redo\"/), cstat('flip board', /id="flip"|id=\"flip\"/),
+        cstat('resign', /Resign/), cstat('play as White/Black', /Play as/), cstat('clocks', /clockface|Clock/),
+        cstat('themes Walnut/Marble/Midnight Neon', /Walnut[\s\S]{0,160}Marble[\s\S]{0,160}Midnight Neon/),
+        cstat('camera tilt', /id="tilt"|id=\"tilt\"/), cstat('camera zoom', /id="zoom"|id=\"zoom\"/),
+        cstat('reset camera', /camreset|Reset camera/), cstat('2D/3D toggle', /viewtoggle|2D view/),
+        cstat('drag orbit', /pointermove/), cstat('chess-state writer', /setItem\(\s*['"]chess-state/),
+        cstat('Saved Games section', /Saved Games/), cstat('saved-games form', /saved-form/),
+        cstat('saved-games search', /saved-q/), cstat('saved-games list', /saved-list/),
+        cstat('saved-games load/edit/delete actions', /'load'[\s\S]{0,80}'edit'[\s\S]{0,80}'del'|"load"[\s\S]{0,80}"edit"/),
+        cstat('saved-games record call sites', /addRecord\([\s\S]{0,40}sgData|updateRecord\(savedEditing|deleteRecord\(r\._id/)
+      ].join('; ') + '.';
+    }
     var facts = 'Deterministic bundle facts from stored bytes (hash-verified against manifest ' + digest + '): files ' +
       (manifest.length ? manifest.map(function (e) { return e.path + ' ' + e.bytes + 'B sha256 ' + e.sha256; }).join('; ') : 'UNRUN (manifest not supplied)') +
       '. Kind: ' + (opts.kind || 'UNRUN (kind not recorded)') +
@@ -130,7 +151,7 @@
       '. Rules/signed: ' + rulesLine +
       '. Duplicate field names: ' + dupLine +
       '. Bridge keys derived from stored bytes: ' + bridgeLine +
-      '. Internal stamps in all files (by file): ' + stampLine + '.' + trading +
+      '. Internal stamps in all files (by file): ' + stampLine + '.' + trading + chess +
       ' Worker assertGeneratedFiles passed at generation and re-asserts at seal. Anything not listed above is UNRUN; Devon must not PASS on a MISSING or UNRUN ordered feature. Judge ordered features against these fields/files; do not claim no bundle was supplied — this packet is the bundle evidence.';
     return { facts: facts, fields: fields };
   }
@@ -220,7 +241,7 @@
     var __orderFocused = document.activeElement === __prevOrder; var __selS=__prevOrder?__prevOrder.selectionStart:null,__selE=__prevOrder?__prevOrder.selectionEnd:null; if(!__savedOrder){try{__savedOrder=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}}
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-60</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-63</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -301,6 +322,10 @@
       if (!identity()) { var sm='Sign in first — builds belong to your account only. Your order is preserved.'; status(sm,false); return Promise.resolve({ ok:false, error:sm }); }
       if (typeof order === 'string' && order.charAt(0) === '{') { try { order = JSON.parse(order); }
         catch (e) { return Promise.resolve(refuseBuild('Structured spec is not valid JSON: ' + e.message)); } }
+      state.order = typeof order === 'string' ? order : (order && order.orderText) || state.order || '';
+      state.pendingOrder = state.order;
+      try { localStorage.setItem('idirector-ws-order-draft:' + ((identity() && identity().sub) || 'anon'), state.order); var __wo2 = host.querySelector('#ws-order'); if (__wo2 && __wo2.value !== state.order) __wo2.value = state.order; } catch (e) {}
+      persist(); syncSurfaces();
       buildInFlight = true; var btn=host.querySelector('#ws-create'); if(btn) btn.disabled = true;
       status('Building in workspace…', true);
       var buildOwner = identity() && identity().sub;
@@ -320,9 +345,13 @@
         .then(function (r) { buildInFlight = false; var b2=host.querySelector('#ws-create'); if(b2) b2.disabled = false; return r; });
     }
     host.querySelector('#ws-create').onclick = function () { var o=host.querySelector('#ws-order').value; try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),o);}catch(e){} buildWorkspace(o); }; var __wo=host.querySelector('#ws-order'); if(__wo){ if(!__wo.value){try{__wo.value=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}} __wo.addEventListener('input',function(){try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),__wo.value);}catch(e){}}); }
-    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256, reasons) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256, reasons: reasons ? String(reasons).slice(0,2000) : undefined } }).then(function(r){try{if(r&&r.devonVerdict)localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,reasons:r.devonVerdict.reasons||null,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, devonFacts: function (wsId, digest) { return api('/api/workspaces/' + wsId + '/files').then(function (d) {
+    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces,
+      replaceOrder: function (orderText) { var o = String(orderText || ''); state.order = o; state.pendingOrder = o;
+        try { localStorage.setItem('idirector-ws-order-draft:' + ((identity() && identity().sub) || 'anon'), o);
+          var wo = host.querySelector('#ws-order'); if (wo) wo.value = o; } catch (e) {}
+        persist(); syncSurfaces(); return o; }, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256, reasons) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256, reasons: reasons ? String(reasons).slice(0,2000) : undefined } }).then(function(r){try{if(r&&r.devonVerdict)localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,reasons:r.devonVerdict.reasons||null,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, devonFacts: function (wsId, digest) { return api('/api/workspaces/' + wsId + '/files').then(function (d) {
       if (!d || d.manifestDigest !== digest) throw new Error('stored bytes digest differs from judged digest');
-      var packet = devonPacketFacts(d.files || [], d.manifest || [], digest, { kind: state.kind, order: state.order || '', previewSaved: !!(window.__wsBridge && window.__wsBridge.ready && !window.__wsBridge.dirty) });
+      var packet = devonPacketFacts(d.files || [], d.manifest || [], digest, { kind: (d.workspace && d.workspace.kind) || d.kind || state.kind, order: state.order || state.pendingOrder || '', previewSaved: !!(window.__wsBridge && window.__wsBridge.ready && !window.__wsBridge.dirty) });
       return { manifestDigest: d.manifestDigest, state: d.state, entries: d.manifest || [], fields: packet.fields, facts: packet.facts };
     }); },
     syncDevonGate: function(){bridgeButtons();syncSurfaces();reconcileDevon();} };
@@ -371,9 +400,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); var rk=(state.workspace||'')+'|'+(state.manifestDigest||'')+'|'+bridge.error; if (!autoRepairKeys[rk]) { autoRepairKeys[rk]=1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } else status('Preview Error persists after one automatic restart: '+bridge.error+' — seal blocked; fix the cause or rebuild. No further auto-restarts for this error.',false); }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-60.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-63.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-60.', true); }
+      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-63.', true); }
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -456,7 +485,7 @@
         var nonceBytes = new Uint8Array(16); crypto.getRandomValues(nonceBytes);
         var nonce = Array.prototype.map.call(nonceBytes, function (x) { return x.toString(16).padStart(2, '0'); }).join('');
         var expectedKey = 'app-records:' + (state.title || '');
-        var extraKeys = state.kind === 'trading-paper' ? ['app-settings:' + (state.title || ''), 'paper-backtest','paper-signal'] : [];
+        var extraKeys = state.kind === 'trading-paper' ? ['app-settings:' + (state.title || ''), 'paper-backtest','paper-signal'] : state.kind === 'chess-game' ? ['chess-state'] : [];
         var shim = bridgeShimSource(nonce, r.boot.kv || {}, expectedKey, extraKeys);
         // Shim FIRST script in the document; stored css/js verbatim after it.
         var csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'";
@@ -563,7 +592,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-60, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-63, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
