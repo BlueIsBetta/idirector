@@ -3588,6 +3588,8 @@
         // prose that misses it does not. No contract in the order
         // means the normal substance floor below still applies.
         function __exactReplyVerdict(task, content) {
+            /* live66: a Devon QA verdict brief mentions PASS in its reply format; it is never an exact-reply contract (PASS Devon hijack). */
+            if (task && task.assignee === 'Devon' && task.deliveryKind === 'report' && /VERDICT:/.test(task.brief || '')) return { contract: null, exact: false };
             var order = task ? [task.originalOrder || '', task.title || '', task.brief || ''].join('\n') : '';
             var seat = (task && task.assignee) ? String(task.assignee).trim() : '';
             var expected = null;

@@ -473,10 +473,11 @@
                         JSON.stringify(task.generatedAssets) +
                         '\nUse each asset at its exact path; the app inserts the verified bytes mechanically.';
                 }
-                var __exactPrompt = (!__isSkeleton && !__isChecklistOrder && window.__exactReplyPrompt)
-                    ? __exactReplyPrompt(task, mate.name) : null;
+                var __isDevonVerdict = (task.assignee === 'Devon' && task.deliveryKind === 'report' && /VERDICT:/.test(task.brief || ''));
+                var __exactPrompt = (!__isDevonVerdict && !__isSkeleton && !__isChecklistOrder && window.__exactReplyPrompt)
+                    ? __exactReplyPrompt(task, mate.name) : null; /* live66: exact-reply repair must never overwrite a Devon verdict (PASS Devon hijack) */
                 if (__exactPrompt) { basePrompt = __exactPrompt; type = 'general'; }
-                if (task.assignee === 'Devon' && task.deliveryKind === 'report' && /VERDICT:/.test(task.brief || '')) { basePrompt = task.brief; type = 'general'; } /* live65 verdict-only minimal prompt */
+                if (__isDevonVerdict) { basePrompt = task.brief; type = 'general'; } /* live65 verdict-only minimal prompt */
                 var __routeOpts = function (kind) {
                     if (__isSkeleton) return __skeletonFix.routing()[kind] || {};
                     if (__landingBuild) return { timeoutMs: 90000, totalTimeoutMs: 240000, maxTokens: 2400, reasoningBudget: 256, maxProviders: 3 };
