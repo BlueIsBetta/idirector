@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-67).
+/* Execution Workspace client (msg063 honest wiring, test-mode-68).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -140,6 +140,15 @@
         cstat('saved-games record call sites', /addRecord\([\s\S]{0,40}sgData|updateRecord\(savedEditing|deleteRecord\(r\._id/)
       ].join('; ') + '.';
     }
+    var orderedCaps = '';
+    if (opts.order) {
+      var ord = String(opts.order), allBytes = (idx || '') + (appJs || '');
+      var capLines = [];
+      if (/\b(cost|price)\b/i.test(ord)) { var _calcs=jsonAfter(appJs,'const CALCS='); var _fn=(fields||[]).map(function(f){return f.name;}); var _valid=Array.isArray(_calcs)&&_calcs.length&&_calcs.every(function(c){return _fn.includes(c.a)&&_fn.includes(c.b);})&&/calcVal/.test(appJs||''); capLines.push('ordered cost calculation ' + (_valid ? 'present CALCS '+JSON.stringify(_calcs) : 'MISSING')); }
+      if (/\b(warn|warning|alert|flag)\b/i.test(ord)) capLines.push('ordered warning rule ' + ((Array.isArray(rules) && rules.length) ? 'present RULES ' + JSON.stringify(rules) : 'MISSING (RULES empty)'));
+      if (/\bfilter\b/i.test(ord)) { var _fb=/filter by\s+([a-z][a-z ]{0,20})/i.exec(ord); var _ff=_fb?_fb[1].trim().split(/\s+/)[0].toLowerCase():null; var _ok=_ff?new RegExp('id="statusfilter"[^>]*data-field="'+_ff+'"').test(idx||''): /id="(warnfilter|statusfilter)"/.test(idx||''); capLines.push('ordered filter control'+(_ff?' for '+_ff:'')+' ' + (_ok ? 'present' : 'MISSING (search alone does not satisfy filter)')); }
+      if (capLines.length) orderedCaps = ' Ordered capabilities derived from order vs stored bytes: ' + capLines.join('; ') + '.';
+    }
     var facts = 'Deterministic bundle facts from stored bytes (hash-verified against manifest ' + digest + '): files ' +
       (manifest.length ? manifest.map(function (e) { return e.path + ' ' + e.bytes + 'B sha256 ' + e.sha256; }).join('; ') : 'UNRUN (manifest not supplied)') +
       '. Kind: ' + (opts.kind || 'UNRUN (kind not recorded)') +
@@ -148,7 +157,7 @@
       '. Form controls derived from index.html: ' + (idx === null ? 'UNRUN (index.html content not supplied)' : controls.length ? controls.map(function (c) { return (c.name || c.id || '(unnamed)') + ':' + c.tag + ':' + c.type; }).join(', ') : 'none found') +
       '. Buttons derived from index.html: ' + (idx === null ? 'UNRUN' : buttons.length ? buttons.map(function (b) { return (b.id || '(no id)') + ':"' + b.text + '"'; }).join(', ') : 'none found') +
       '. Preview: ' + (opts.previewSaved ? 'Saved (bridge acked) before Devon dispatch, digest ' + digest : 'NOT Saved — Devon must not PASS') +
-      '. Rules/signed: ' + rulesLine +
+      '. Rules/signed: ' + rulesLine + orderedCaps +
       '. Duplicate field names: ' + dupLine +
       '. Bridge keys derived from stored bytes: ' + bridgeLine +
       '. Internal stamps in all files (by file): ' + stampLine + '.' + trading + chess +
@@ -252,7 +261,7 @@
     var __orderFocused = document.activeElement === __prevOrder; var __selS=__prevOrder?__prevOrder.selectionStart:null,__selE=__prevOrder?__prevOrder.selectionEnd:null; if(!__savedOrder){try{__savedOrder=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}}
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-67</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-68</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -411,9 +420,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); var rk=(state.workspace||'')+'|'+(state.manifestDigest||'')+'|'+bridge.error; if (!autoRepairKeys[rk]) { autoRepairKeys[rk]=1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } else status('Preview Error persists after one automatic restart: '+bridge.error+' — seal blocked; fix the cause or rebuild. No further auto-restarts for this error.',false); }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-67.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-68.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-67.', true); }
+      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-68.', true); }
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -603,7 +612,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-67, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-68, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
