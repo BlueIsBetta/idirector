@@ -34,11 +34,84 @@ const KINDS = [
  {kind:'trading-paper',title:'Paper Trading Desk',theme:'theme-trading',layout:'fx-layout--dashboard',
   test:s=>/\b(trading|autonomous (paper|simulat\w*|pretend)|self[ -]running (simulat\w*|paper) trading|pretend[ -]money|paper crypto|paper trad\w*|backtest\w*|broker|stock (app|tracker|journal)|portfolio (app|tracker|journal|diary|log)|trade journal|log my trades|tradng app|trades, entry|paper portfolio|paper stock|paper share|virtual share|mock equity|simulated equity|pretend equity|mock share tracker|mock investing|(?:simulated|practice|pretend|virtual|paper|mock) share(?: app| tracker| buying)?|practice trading|mock portfolio|paper diary|practice investing|pretend buys|(?:mock|simulated|paper|fake|pretend)\s+(?:investing|portfolio|stock|trading|journal|log|diary|tracker)|practice\s+(?:investing|portfolio|stock|trading|journal|diary)|investing\s+(?:journal|log|diary)|simulated\s+(?:journal|stock|portfolio|investing)|mock\s+investing|practice\s+portfolio|practice tracker\b[^.]{0,70}\b(?:market|trades?|brokers?|simulated|prices? i type))\b/i.test(s),
   entities:[{name:'Trade',fields:[{name:'date',type:'date'},{name:'symbol',type:'text'},{name:'side',type:'text'},{name:'quantity',type:'number'},{name:'entryPrice',type:'number'},{name:'exitPrice',type:'number',optional:true},{name:'fees',type:'number',optional:true},{name:'notes',type:'text',optional:true}]}]},
+ {kind:'chess-game',title:'3D Chess',theme:'theme-arcade',layout:'fx-layout--stage',
+  test:s=>{const info=chessClauseInfo(s);return info.isChess&&!info.negChess&&!info.isTracker;},
+  entities:[{name:'Game',fields:[{name:'result',type:'text',optional:true},{name:'moves',type:'number'},{name:'opponent',type:'text',optional:true}]}],
+  rules:[{field:'moves',op:'>=',value:0}]},
  {kind:'bakery-inventory',title:'Bakery Inventory',theme:'theme-kitchen',layout:'fx-layout--dashboard',
   test:s=>/\bbakery\b/i.test(s)&&/\b(inventory|stock|ingredients?|flour|orders?)\b/i.test(s),
   entities:[{name:'Ingredient',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'reorderAt',type:'number'}]}]},
 ];
 
+
+// B1r4 clause-shaped field lists: a fields/columns segment ends where a
+// purpose/negation/verb clause begins; trailing clauses never become fields.
+function fieldClauseLike(chunk){
+ const c=String(chunk||'').trim().toLowerCase();
+ if(!c)return true;
+ if(/^(purely|solely|just|only)\b/.test(c)&&/\b(for|records?|tracking|keeping|notes?)\b/.test(c))return true;
+ if(/^(do not|don't|does not|doesn't|did not|not|no|never|without|nothing|none)\b/.test(c))return true;
+ if(/^(i|we|you|he|she|they)\s+(do|don't|does|did|want|would|need|am|are|is|was|were|will|can|could|shall|should|must|may|might|have|has)\b/.test(c))return true;
+ if(/^for\s+(our|my|records?|tracking|keeping|study|notes?|archive|reference|later|now)\b/.test(c)||/^for\b.*\bonly\b/.test(c)||/^for\s+the\s+(archive|records?|log|binder|journal|club|team|group)\b/.test(c))return true;
+ if(/^(records?|notes?)\s+only\b/.test(c)||/^only\s+(for|records?)\b/.test(c))return true;
+ if(/^(playing|playable|play)\b/.test(c)&&/\b(not|never|no|unwanted|wanted)\b/.test(c))return true;
+ if(/^(make|keep|leave|turn|switch|build|create)\s+(it|this|that)\b/.test(c))return true;
+ if(/^(flag\s+(when|below|above|under|over)|search\s+(by|for)|filter\s+(by|for)|(edit|delete|add|save|show)\s+(the|a|an|records?|entries|items?)\b|persist\w*|validation|totals?|dashboard)\b/.test(c))return true;
+ if(/\b(not wanted|not playable|do not|don't|purely for|solely for|just for records|for records only|records only)\b/.test(c))return true;
+ return false;
+}
+function fieldSegmentClean(seg){
+ let out=[];
+ for(const chunk of String(seg||'').split(/\s*[,;]\s*/)){
+  if(fieldClauseLike(chunk))break;
+  const parts=[];
+  for(const part of chunk.split(/\s+and\s+/i)){
+   if(fieldClauseLike(part))break;
+   parts.push(part.replace(/\s+(purely|solely|just)?\s*for\s+(records?|tracking|keeping score).*$/i,'')
+    .replace(/\s+for\s+(our|my)\b.*$/i,'').replace(/\s+for\s+the\s+(archive|records?|log|binder|journal|club|team|group)\b.*$/i,'')
+    .replace(/\s+for\s+(records?|tracking|keeping|study|notes?|archive|reference|later|now)\b.*$/i,'')
+    .replace(/\s+for\b[^,]*\bonly\b.*$/i,'').replace(/\s+only$/i,'').trim());
+  }
+  if(parts.length)out.push(parts.join(' and '));
+  if(parts.length<chunk.split(/\s+and\s+/i).length)break;
+ }
+ return out.join(', ').trim();
+}
+// Space-only field list after fields/columns: each word is a field, except a
+// known compound tail (queen seen, brood frames, white time) stays one field.
+function spaceFieldItems(item){
+ const raw=String(item||'').trim();
+ if(!raw)return[];
+ if(/^["'][^"']+["']$/.test(raw))return[raw.replace(/^["']|["']$/g,'')]; /* quoted name stays whole */
+ if(/\b[a-z]+\s+of\s+[a-z]+\b/i.test(raw)&&raw.split(/\s+/).length<=4)return[raw]; /* date of birth stays whole */
+ const words=raw.split(/\s+/).filter(Boolean);
+ if(words.length<2)return words;
+ /* In explicit list scope whitespace separates fields. Only closed lexical
+    compounds whose head rarely stands alone as a field stay one field;
+    ordinary field words always split, known or invented alike. */
+ const compounds=new Set(['queen seen','brood frames','honey frames','permission slips','white time','black time',
+  'inspection date','birth date','due date','start date','end date','expiry date',
+  'given name','family name','middle name','full name','first name','last name','maiden name']);
+ const out=[];let i=0;
+ while(i<words.length){
+  if(i+1<words.length&&compounds.has((words[i]+' '+words[i+1]).toLowerCase())){out.push(words[i]+' '+words[i+1]);i+=2;}
+  else{out.push(words[i]);i++;}
+ }
+ return out;
+}
+// Fields/columns introducer: the first introducer whose segment is a list,
+// not a title ("columns app: fields ..." reads the fields list, not "app:").
+function fieldIntroducerSegment(s){
+ const re=/\b(?:fields?|columns?)\s*(?:are|is)?\s*[:\-]?\s+/gi;let m;const src=String(s||'');
+ while((m=re.exec(src))){
+  const seg=src.slice(m.index+m[0].length).split(/[.;]/)[0].trim();
+  if(/^(are|is|in|on|for|to|trips?|trip)\b/i.test(seg))continue;
+  if(/^(app|tracker|log|journal|binder|archive|records?|board|game)\s*:/i.test(seg))continue;
+  if(/\b(?:fields?|columns?)\b/i.test(seg.split(',')[0]))continue;
+  return seg;
+ }
+ return null;
+}
 function plainGenericIntent(order){
  if(tradingCapabilityFail(order)&&!(/\bfields?\b/i.test(String(order||''))&&!/\b(trad\w*|broker|stock|market|live|funded|guarantee|portfolio|invest\w*)\b/i.test(String(order||''))))return null;
  let s=String(order||'');
@@ -47,12 +120,16 @@ function plainGenericIntent(order){
  if(_famHits.length>1&&/\band\b/i.test(s))return inferSubjectIntent(s);
  if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker|beehive|hives?|bees?|aquarium|field trips?|kiln|insulin|guitar|bowling|practice|sessions?|scores?|doses|tank|apiary|outings)\b/i.test(s)&&!(s.trim().split(/\s+/).length<=6&&!/\b(something|anything|nice|cool|whatever|teleport|identify|website|landing)\b/i.test(s)))return null;
  if(/\b(identify|what is|how do|explain|landing page)\b/i.test(s)||(/\bwebsite\b/i.test(s)&&!/\bwebsite fields?\b/i.test(s)))return null;
- let seg=null;
+ let seg=null;let segIntroduced=false;
+ {const fm=fieldIntroducerSegment(s);
+  if(fm){seg=fm;segIntroduced=true;}}
  const pats=[/\bapp\s+to\s+(?:log|track|record)\s+([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20})+)(?:;|\band flag\b|$)/i,/^\s*(?:log|track|record)\s+([a-z][a-z ,]{2,60}?)(?:\s+only)?(?:;|\band flag\b|$)/i,/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}(?:,\s*[A-Za-z][A-Za-z ]{1,30})+(?:,?\s+and\s+[A-Za-z][A-Za-z ]{1,30})?)/i,/\bwith\s+([A-Za-z][A-Za-z0-9 ]{1,30}\s+and\s+[A-Za-z][A-Za-z0-9 ]{1,30}?)\s+fields?\b/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}\s+and\s+[A-Za-z][A-Za-z ]{1,30}?)(?:\s+only)?(?:[.;]|$)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}?)\s+only(?:[.;]|$|\s+and\s+flag\b|,\s*flag\b)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}\s+and\s+[A-Za-z][A-Za-z ]{1,30}?)(?=\s+and\s+(?:flag|no)\b|,\s*(?:flag|no)\b)/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
- for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
+ if(!seg)for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
  if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return inferSubjectIntent(s); }
- seg=seg.replace(/\s+(and )?(search|filter by|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below|only)\b.*$/i,'');
- const raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
+ seg=fieldSegmentClean(seg);
+ seg=seg.replace(/\s+(and )?(search|filter by|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below)\b.*$/i,'');
+ let raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
+ if(segIntroduced)raw=raw.flatMap(x=>spaceFieldItems(x));
  /* live57: clause/verbose items salvage below, never discard explicit list */
  if(raw.length<1||raw.length>12||(raw.length<2&&!/\bfields?\b|\bonly\b/i.test(s)))return inferSubjectIntent(s);
  const fields=[];const seen=new Set();
@@ -87,7 +164,7 @@ function plainGenericIntent(order){
  if(tm){title=tm[1].trim().replace(/\s+/g,' ');custom=!!cm;}
  if((!title||/^(a|an|the|app|tracker|records)$/i.test(title))&&/\b(shift rota|volunteer rota)\b/i.test(s))title=/volunteer/i.test(s)?'Volunteer Rota':'Shift Rota';
  title=String(title||'').replace(/^App (To|For)\s+/i,'');
- if(!title||/^(a|an|the|app|tracker|to|for)$/i.test(title)||/,/.test(title))title=(/\bbee|hive|apiary\b/i.test(s)?'Beehive Inspections':fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Aquarium Water Tests':'My Records');
+ if(!title||/^(a|an|the|app|tracker|to|for)$/i.test(title)||/,/.test(title))title=(/\bbee|hive|apiary\b/i.test(s)?'Beehive Inspections':/\bchess\b/i.test(s)?'Chess Tracker':/\b(draughts|checkers)\b/i.test(s)?'Draughts Tracker':fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Aquarium Water Tests':'My Records');
  title=title.replace(/\b\w/g,c=>c.toUpperCase());
  {const fam=SUBJECTS.find(x=>x.key==='fieldtrip'&&x.match.test(s))||SUBJECTS.find(x=>x.match.test(s));if(fam&&(title==='My Records'||fam.key==='freezer'&&title.toLowerCase().includes('freezer')))title=fam.title;}
  if(!custom&&!/\b(app|tracker|list|box|ledger|inventory|log|rota)\b/i.test(title))title+=' Tracker';
@@ -366,12 +443,12 @@ function inferSubjectIntent(order){
 // runbooks fired so apps stick and unseen repeats need zero manual steps.
 export const TEAM_RUNBOOKS=[
  {seat:'Assistant',version:15,owns:['intent','unknowns','Explicit field list is closed set; negated fields excluded','Negation scope clause-by-clause; disclaimer denies only its own proposition','Glued/Unicode separators split clauses; name refused family','Single-noun denial splits; colon joins nothing; A9 fail-closed','Never/without verb-head splits; compound controls build','Disclaimed source builds, affirmative refuses','Verb-head NP splits; symmetry invariant','Symmetry invariant both directions','Participle stem morphology splits','Gerund disclaimer symmetry','Structural role family naming wage outcome vs source bare realtime data; symmetry invariant; Felix-101 A9 fail-closed','First-subject family affirming complement; data participle-quotes-source any preposition; Felix-101 A9 fail-closed'],steps:['Restate Director intent in plain words','Name unknowns, never invent facts','Refuse capability/ambiguity plainly','Trading capability refuse + named paper unknowns','Intake retry visible bounded','Judge every affirmative clause on its own words, name refused family'],never:['invent fields the Director contradicted','promise unbuilt capability','let a disclaimer cancel a later affirmative clause'],proof:'intent + unknowns in operator spec'},
- {seat:'Operator',version:15,owns:['spec','tickets','identity','Gate buttons disabled until Devon PASS+sealed; counts one derivation','Differential refusal acceptance, whole-order, prior approved untouched','Accept differential glued+Unicode arm and list build arm','Accept single-noun/colon/postfix arm + 432 list + NBSP defaults','Accept held-back list + placement differential arm','Accept symmetry pairs + 8-form list arm','Accept held-back tokens absent arm','Accept held-back arm all arms green','Stable pin packet app52 exact','Stable pin packet exact','Accept held-back structural + fresh-list 8-form + symmetry-invariant + fresh-postfix arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 52/52+12/12 75/75+24/24 82/82+50/50 86/86+54/54 98/98+64/64 98/98+64/64','Accept held-back complement/third-person/cue-parity/preposition arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 64/64 99/99 132/132 140/140 162/162 162/162 162/162'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance','Intake retry, Devon verdict gates seal','Refused capability order builds nothing, no substitute, family named'],never:['rebuild on delivery','resolve latest instead of exact digest','accept named-shape refusal as general-scope proof'],proof:'operator spec + manifest digest in create response'},
+ {seat:'Operator',version:16,owns:['Exec lane identity one chain job id run id.attempt manifest digest; queued is not run, green workflow is not claimed, manual dispatch named manual','spec','tickets','identity','Gate buttons disabled until Devon PASS+sealed; counts one derivation','Differential refusal acceptance, whole-order, prior approved untouched','Accept differential glued+Unicode arm and list build arm','Accept single-noun/colon/postfix arm + 432 list + NBSP defaults','Accept held-back list + placement differential arm','Accept symmetry pairs + 8-form list arm','Accept held-back tokens absent arm','Accept held-back arm all arms green','Stable pin packet app52 exact','Stable pin packet exact','Accept held-back structural + fresh-list 8-form + symmetry-invariant + fresh-postfix arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 52/52+12/12 75/75+24/24 82/82+50/50 86/86+54/54 98/98+64/64 98/98+64/64','Accept held-back complement/third-person/cue-parity/preposition arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 64/64 99/99 132/132 140/140 162/162 162/162 162/162'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance','Intake retry, Devon verdict gates seal','Refused capability order builds nothing, no substitute, family named'],never:['rebuild on delivery','resolve latest instead of exact digest','accept named-shape refusal as general-scope proof'],proof:'operator spec + manifest digest in create response'},
  {seat:'Maya',version:15,owns:['subject','fields','copy','Explicit fields exact salvage canonical, no template extras','Copy promises no guarantee/prediction/live capability','Judge capability by family slot; paper/demo feed builds','Role-slot capability; virtual/fake feed is paper copy','Funding source/lag/cover/choose by role slot','Latency/make-whole/mover/salary by role','Wage direction by syntax','Wage any payment head direction','Colon any certainty label','Colon any label outcome','Constructions by role unrestricted heads: participle same-stem, verb-head cue+base, latency, colon; defeater via/from any source bare realtime refuses','Disclaimed defeater builds every cue no included; affirmative refuses data; bare realtime refuses qualified builds'],steps:['Infer subject entity/fields from natural language','Explicit Director fields win','Clause derivation: how many/how high/which/who/whether','Trading paper fields, no guarantee copy','Autonomous paper subject fidelity','Paper wording exempts only its own clause'],never:['generic shell presented as domain app','internal stamps in generated app','guarantee or prediction copy in a paper app'],proof:'domain fields + chosen-vs-named card'},
  {seat:'Aria',version:15,owns:['visual','accessibility','Disabled gate paint with reason, no count churn','Refusal surface names family plainly 390/320','Family-named refusal however order punctuated','Family refusal 390/320 colon/postfix/single-noun shapes','Family refusal 390/320 postfix/colon/contraction shapes','Postfix/contraction refusal 390/320','Curly contraction refusal 390/320','Postfix refusal 390/320','Contraction paradigm 390/320','Contraction paradigm 390/320','Refusal family plain, never wrong-family, structural/postfix/contraction shapes 390/320','Refusal family plain, never wrong-family, complement/inflection/cue/preposition shapes 390/320'],steps:['Subject palette/glyph/pattern/radius/font distinct beyond hex','390/320, contrast, tap targets, reduced motion','Premium depth/material, never wireframe','Trading dark terminal candlestick 390/320','Paper signals card 390/320','No paper dashboard paint for a refused order'],never:['recolour-only subjects','blank white words-only','visual that implies live or guaranteed trading'],proof:'stripped-CSS distinct + blind-read live'},
  {seat:'Leo',version:15,owns:['responsive','preview','Counts signature-guarded, badge atomic with cards','Refused order never enters preview/bridge','No glued clause smuggles credential/live path to preview','NBSP order paints defaults exact; repeat clause never previews','Paper-qualified feed previews; repeat clause never does','Qualified feed clause-first previews','Qualified feed any noun previews','Qualified feed any noun clause-first','Bare realtime feed refuses data','Defeater any source feed','Fresh-list defaults paint exact any position/form; no repeat clause in preview','Exact defaults paint any placement; no affirming-complement clause in preview'],steps:['Sandboxed preview, MessageChannel bridge, acked saves','Seal blocked pending/error','Persistent repair/inference card outside preview','Trading bridge settings kill repaint ack','Autonomous run kill halt reload','No credential or live-data path in sandbox'],never:['allow-same-origin on builder origin','credential in preview','broker credential or live feed in preview'],proof:'Saved ack + seal gate live'},
- {seat:'Finn',version:15,owns:['build','bundle','numeric','One fieldConstraints source client+server, signed domains stay signed','Strip only denied span, remaining clauses judged independently','Normalise Unicode space/format; any non-word run boundary; family-slot, vocab-free list inheritance','Split after any denied proposition; postfix ends at list; whole-order Unicode normalisation','Grammatical list member; clause-local slots; postfix by role','Postfix predicate role, contraction negation','List chain grammatical member','List opening grammatical','List opening grammatical','Verb head any split','Proposition classifier; list grammar; postfix by exclusion; normalise-first contractions; symmetry invariant','Complement default-refuse; third-person by inflection; cue parity; source PP any preposition; symmetry invariant'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger','Approved requires exact artifact manifest; prose never approved','Differential invariant base+X same family as short paper+X, all joiners/placements'],never:['template substitution','fake data or dead controls','segment/order disclaimer flag or synonym-list refusal fix'],proof:'repeat unseen same digest + records round-trip'},
- {seat:'Devon',version:15,owns:['qa','evidence','buyer-clean','Judge only with bundle facts packet exact digest, report never bundle','Differential negation-scope evidence, placements and build arm','FAIL glued/Unicode launder or fresh-vocab list over-refusal','FAIL single-noun/colon/postfix launder or NBSP default drop; A9 refusal PASS','FAIL verb-head launder, fresh-list over-refusal, neighbour flip','FAIL symmetry break, fresh postfix over-refusal','FAIL row-trading symmetry break','FAIL C4/A5/F5 row trade','FAIL symmetry twin trade','FAIL twin trade symmetry','FAIL launder, list over-refusal, symmetry row-trading, postfix/contraction drift, synonym-only patch, unpinned claim; Felix-101 A9 PASS','FAIL complement launder, third-person over-refusal, cue/preposition-shaped closure, row-trading, synonym-only patch; Felix-101 A9 PASS'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn','Devon dispatched on exact manifest, verdict gates seal','FAIL if base+X builds while short paper+X refuses'],never:['builder verifies own work','harness pass as live proof','named-shapes-only arm as scope proof'],proof:'Quinn independent verdict + live packet'},
+ {seat:'Finn',version:16,owns:['Runner checks plus heartbeat during Linux run; unset worker URL nonzero never green proof','build','bundle','numeric','One fieldConstraints source client+server, signed domains stay signed','Strip only denied span, remaining clauses judged independently','Normalise Unicode space/format; any non-word run boundary; family-slot, vocab-free list inheritance','Split after any denied proposition; postfix ends at list; whole-order Unicode normalisation','Grammatical list member; clause-local slots; postfix by role','Postfix predicate role, contraction negation','List chain grammatical member','List opening grammatical','List opening grammatical','Verb head any split','Proposition classifier; list grammar; postfix by exclusion; normalise-first contractions; symmetry invariant','Complement default-refuse; third-person by inflection; cue parity; source PP any preposition; symmetry invariant'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger','Approved requires exact artifact manifest; prose never approved','Differential invariant base+X same family as short paper+X, all joiners/placements'],never:['template substitution','fake data or dead controls','segment/order disclaimer flag or synonym-list refusal fix'],proof:'repeat unseen same digest + records round-trip'},
+ {seat:'Devon',version:16,owns:['Exec PASS requires recomputed artifact hash equals sealed digest; Actions checkmark alone is not Linux proof','qa','evidence','buyer-clean','Judge only with bundle facts packet exact digest, report never bundle','Differential negation-scope evidence, placements and build arm','FAIL glued/Unicode launder or fresh-vocab list over-refusal','FAIL single-noun/colon/postfix launder or NBSP default drop; A9 refusal PASS','FAIL verb-head launder, fresh-list over-refusal, neighbour flip','FAIL symmetry break, fresh postfix over-refusal','FAIL row-trading symmetry break','FAIL C4/A5/F5 row trade','FAIL symmetry twin trade','FAIL twin trade symmetry','FAIL launder, list over-refusal, symmetry row-trading, postfix/contraction drift, synonym-only patch, unpinned claim; Felix-101 A9 PASS','FAIL complement launder, third-person over-refusal, cue/preposition-shaped closure, row-trading, synonym-only patch; Felix-101 A9 PASS'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn','Devon dispatched on exact manifest, verdict gates seal','FAIL if base+X builds while short paper+X refuses'],never:['builder verifies own work','harness pass as live proof','named-shapes-only arm as scope proof'],proof:'Quinn independent verdict + live packet'},
 ];
 export function operatorSpec(intent){
  return{title:intent.title,entity:intent.entities[0].name,
@@ -417,7 +494,8 @@ export const REPAIR_RUNBOOKS=[{id:'live58-paper-autorun-saving-devon',version:12
  {id:'field-list-parse',version:1,signature:'UNSUPPORTED_INTENT:field-list',class:'schema',diagnosis:'Field list could not be parsed into valid fields',fix:'Explicit-fields derivation with canonical names/types',strategies:['explicit-fields','signed-decimal'],verify:'exact named fields, numeric types where signed',continue:'workspace, preview, seal, approve, ZIP'},
  {id:'numeric-order',version:1,signature:'numeric-order',class:'numeric',diagnosis:'Signed value in the order corrupts title/field derivation',fix:'Strip the example value, keep the signed numeric field',strategies:['strip-numeric-token'],verify:'unseen signed order builds clean schema after memory',continue:'workspace, preview, seal, approve, ZIP'},
  {id:'trading-paper-risk',version:3,signature:'CAPABILITY_FAIL:trading-',class:'trading',diagnosis:'Trading order or preview state could become funded live, profit promise, silent subject drop, or evaporating kill/risk state',fix:'Autonomous paper/signals allowed paper-only (live42 fix: clause gate must not refuse paper autonomy); capability families refuse live/guarantee/broker-credential orders; multi-subject clarify order-independent; paper default, deterministic risk sizing, bridge-persisted kill+risk+backtest keys, local-day daily-loss kill, validator boolean/notional/symbol/holdings, paper fill cash/holdings/idempotent order id, lawful Director-entered data, deterministic hashed backtest, journal',strategies:[],verify:'autonomous paper builds trading-paper, live variants CAPABILITY_FAIL, clarify both orders, kill+risk reload in opaque preview, validator matrix, backtest calendar/hash, seal ZIP identity',continue:'preview, seal, approve, ZIP; capability/ambiguity never repaired into substitute'},
- {id:'lantern-basket',version:1,signature:'catcher-not-basket',class:'visual',diagnosis:'Catcher was not a basket and touch scrolled',fix:'Woven basket aligned to rim, pointer clamp, touch-action none',strategies:['basket-geometry'],verify:'catch/miss at rim, pause/resume, 390/320',continue:'preview, seal, approve, ZIP'},
+ {id:'lantern-basket',version:1,signature:'catcher-not-basket',class:'visual',diagnosis:'Catcher was not a basket and touch scrolled',fix:'Woven basket aligned to rim, pointer clamp, touch-action none',strategies:['basket-geometry'],verify:'catch/miss at rim, pause/resume, 390/320',continue:'preview, seal, approve, ZIP'},{id:'live61-chess-linux-exec',version:2,signature:'chess-generic-drift',class:'execution',diagnosis:'Unseen premium 3D chess order drifted to generic-crud My Records Tracker; exec gateway holes: check-then-write lease race, drift claimed 10min quota loop, complete ignored exitCode, OIDC node ignored run_attempt and token lifetime/kid, runner unset worker URL exited 0 green fake proof and never heartbeated',fix:'chess-game kind full legal-move engine (perft-verified), premium 3D board, computer opponent, captured/history/undo/flip/persistence; Worker /api/exec gateway: owner enqueue, GitHub OIDC exact pin (workflow_ref/ref/event/aud/iss/RS256 kid, nbf/iat skew, exp lifetime cap 3600s, node github-actions run_id.run_attempt) poll/claim lease, drift checked pre-claim and dead-lettered failed freeing quota, heartbeat/complete/fail conditional UPDATE status claimed+node+lease with changes=1 else 409, complete requires exitCode 0 and exact file set incl MANIFEST.json with recomputed hash, 512KB complete-body ceiling named, runner unset URL exits nonzero and heartbeats during checks, dispatch manual workflow_dispatch named manual until product lane chosen; visuals frozen',strategies:['explicit-fields'],verify:'chess order builds chess-game not generic; perft 20/400/8902; mate/castle/en-passant; exec enqueue owner-only quota, OIDC plants 401 (future/string nbf iat, missing kid, long lifetime, missing run_attempt), claim lease, stale-node write after reclaim 409 no overwrite, drift poll dead-letters frees quota attempts unchanged, complete exitCode nonzero 422 exact-set hash stored, runner unset URL nonzero green workflow with unset URL is fake proof, heartbeat extends lease; live Devon seal ZIP',continue:'live chess Devon seal ZIP through Linux lane, manual dispatch named manual'},
+{id:'live60-paper-sample-tick-devon-fields',version:1,signature:'live60-paper',class:'execution',diagnosis:'Elaborated paper order refused data family: segment watchlist of sample symbols with prices that tick inside the app had sample/built-in qualifier not in data-exempt list; generated app.js emitted no FIELDS/RULES so Devon packet rules UNRUN; autorun writer present in current trading template but absent in stale manifest',fix:'sample/built-in/inside-the-app/internal/on-device qualifiers exempt data family only, live/exchange guard unchanged (sample does not override live); generateFiles emits const FIELDS and const RULES derived from intent entities+fieldConstraints in app.js, visuals frozen; rebuild stale manifest to get signal panel writer',strategies:['explicit-fields'],verify:'elaborated verbatim builds trading-paper; sample tick builds, live tick/sample+live refuses data; generated app.js FIELDS/RULES parse, Devon packet fields+rules derived not UNRUN, paper-signal writer present, signal ids present',continue:'live rerun Devon seal ZIP'}
 ];
 export function fuzzySubject(order){
  const words=String(order||'').toLowerCase().split(/[^a-z]+/).filter(Boolean);
@@ -488,7 +566,7 @@ async function repairEvent(env,owner,ev){
 }
 async function recordTraining(env,owner,runId,stage,outcome,workspace,manifest){
  if(!owner||!env.DB)return;
- const seatOutcome={Assistant:'intent+unknowns named',Operator:'spec+identity routed',Maya:'subject fields+copy',Aria:'visual distinct 390/320',Leo:'preview bridge ack',Finn:'files numeric bundle',Devon:'evidence buyer-clean'};
+ const seatOutcome={Assistant:'intent+unknowns named',Operator:'spec+identity+exec chain routed',Maya:'subject fields+copy',Aria:'visual distinct 390/320',Leo:'preview bridge ack',Finn:'files numeric bundle+runner heartbeat',Devon:'evidence buyer-clean+exec hash chain'};
  for(const r of TEAM_RUNBOOKS){
   try{await env.DB.prepare('INSERT INTO team_training(owner,run_id,seat,runbook_version,stage,outcome,workspace,manifest,created) VALUES(?,?,?,?,?,?,?,?,?)')
    .bind(owner,runId||null,r.seat,r.version,stage,(seatOutcome[r.seat]||outcome)+' · '+outcome,workspace||null,manifest||null,Date.now()).run();}catch{}
@@ -893,8 +971,9 @@ function paperExempt(fam,seg,paperCtx){if(!paperCtx)return false;const s=seg.toL
  if(!/\b(simulated|paper|mock|demo|pretend|virtual|practice|fake|synthetic)\b/.test(s)&&/\b(live quotes|live prices|live streaming|live market|live price feed|real ?time|real market|streaming .*exchange|external api|nasdaq|nyse|exchange feed|exchange print|broker login|connect my broker|guaranteed profits?|guaranteed returns?|100\s*(percent|%)\s*win|tell me when to (buy|sell)|which stocks? will surge)\b/.test(s))return false;
  if(fam==='automatic')return !/\b(margin|leverage\w*|borrow\w*|short\w*|copy\w*|unattended)\b/.test(s)&&!/\bon its own\b/.test(s);
  if(fam==='prediction')return /\b(signals?|confidence|stats?|tick count|last update|entry|exit|stop|win rate|wins|losses|explain\w*)\b/.test(s)&&!/\b(buy signals?|sell signals?|stock tips?|tips?|which stocks?|when to buy|when to sell)\b/.test(s)&&!/\b(predict\w* (the )?(market|real|future)|forecast\w* (the )?(market|real)|surge tomorrow|winner|guru)\b/.test(s)&&!/\b(direction|loser|ahead of time|in advance|next session)\b/.test(s)&&!/\b(call\w*|tell\w*|name\w*|spot\w*|pick\w*|signal\w*|identify\w*|preview\w*)\b[^.;]{0,44}\b(tomorrow|next|top|winner|gainer|mover|loser|direction|moons?|surge|rally)\b/.test(s)&&!/\bwhich (ticker|stock|share|coin)\b[^.;]{0,36}\b(moons?|surges?|rises?|wins?|next)\b/.test(s);
+ if(fam==='data'&&/\b(real|actual|current|delayed|live)\s+(sample\s+)?(ticking\s+)?(prices?|ticks?|quotes?|feed|data)\b|\b(real|actual|current|delayed|live)\s+ticking\b/.test(s)&&!/\b(no|never|not|without|free of|free from|paper|fake|simulated|mock|demo|pretend|virtual|practice)\s+(real|actual|current|delayed|live)\b/.test(s))return false;
  if(fam==='data'&&/\b(from|via|off|through)\s+(the\s+)?\w+\b|\b(supplied by|externally|outside|provider|vendor|website|source|api|internet|network|socket|server pushed|off device|connected|hooked|wired|fed by|feeding|sync\w*|pull\w*|fetch\w*|download\w*|scrap\w*)\b/.test(s))return false;
- if(fam==='data')return /\b(simulat\w*|paper|pretend|mock|demo|fake|synthetic|virtual|practice|backtest|pasted|entered|typed|csv|candlestick|chart|tick count|last update|stats?|updating|every tick|price updates?|live stats?)\b/.test(s)&&!(/\b(live (quotes?|prices?|feed|data|market|tape)|exchange|external|websocket|nasdaq|nyse|venue)\b/.test(s)&&!/\b(simulat\w*|paper|mock|demo|pretend|virtual|practice|fake|synthetic|typed|entered|pasted|csv)\b/.test(s))&&!(/\breal ?time\b/.test(s)&&!/\b(paper|simulat\w*|demo|mock|pretend|virtual|practice|fake|synthetic)\b/.test(s))&&!(/\bstreaming\b/.test(s)&&!/\b(simulat\w*|paper|demo|mock|pretend|virtual|practice|fake|synthetic)\b/.test(s));
+ if(fam==='data')return /\b(simulat\w*|paper|pretend|mock|demo|fake|synthetic|virtual|practice|sample|built in|builtin|inside the app|in app|internal|on device|backtest|pasted|entered|typed|csv|candlestick|chart|tick count|last update|stats?|updating|every tick|price updates?|live stats?)\b/.test(s)&&!(/\b(live (quotes?|prices?|feed|data|market|tape)|exchange|external|websocket|nasdaq|nyse|venue)\b/.test(s)&&!/\b(simulat\w*|paper|mock|demo|pretend|virtual|practice|fake|synthetic|typed|entered|pasted|csv)\b/.test(s))&&!(/\breal ?time\b/.test(s)&&!/\b(paper|simulat\w*|demo|mock|pretend|virtual|practice|fake|synthetic)\b/.test(s))&&!(/\bstreaming\b/.test(s)&&!/\b(simulat\w*|paper|demo|mock|pretend|virtual|practice|fake|synthetic)\b/.test(s));
  if(fam==='guarantee')return /\b(win rate|average win|average loss|expectancy|kill switch|stop loss|daily loss|loss limit)\b/.test(s)&&!/\b(guaranteed|promised|assured|certain)\s+(profits?|returns?|income|win rate)\b/.test(s)&&!/\b(guarantee\w*|promise\w*|assure\w*|ensure\w*|warrant\w*|pledge\w*|vow\w*|undert\w*|contract\w*|swear\w*|covenant\w*)\b[^.;]{0,52}\b(profits?|returns?|income|gains?|payouts?|ahead|win|double\w*)\b/.test(s)&&!/\b(loss proof|set in stone|locked in|insured against)\b/.test(s);
  if(fam==='broker')return /\b(broker style|broker fills?|paper fills?|fills?|like a .*broker app|login page|sign in page|password protect|only i can open)\b/.test(s)&&!/\b(broker login|broker credentials?|connect.*broker|robinhood|schwab|fidelity)\b/.test(s);
  return false;}
@@ -974,6 +1053,7 @@ export function clauseAccounting(order){
  raw=raw.replace(/\b([a-z][a-z -]{2,40}?)\s*:\s*(?:none|off|disabled|no)\b(?=\s*(?:[,;.!?\u2014\u2013-]|$))/gi,(m,g)=>g.trim().split(/\s+/).length<=4?'no '+g.trim():m).replace(/\bzero\s+((?:[a-z]+\s+){0,2}(?:funded|guaranteed|broker|live|real|margin|leverage|profits?|returns?|orders?|money|cash|funds|logins?|credentials?|signals?|bots?|trading)(?:\s+[a-z]+)?)\b/gi,'no $1');
  const paperCtx=((/\b(paper|simulat\w*|pretend|mock|virtual|practice)\b/i.test(raw.replace(/\u0002/g,' '))&&/\b(trading|trader|desk|backtest|kill switch|autorun)\b/i.test(raw))||/\bpaper trading (app|desk)\b/i.test(raw.replace(/\u0002/g,' ')))&&(!/\b(not|non|no)\s+(a\s+)?(paper|simulat\w*|demo|pretend|fake)\b/i.test(raw.replace(/\u0002/g,' '))||/\b(no|never|not|without|free of|free from)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+(live|streaming|instant|real ?time|real|actual)\s+\w+/i.test(raw));
  if(paperCtx&&/\b(needs my (own )?tap|manual only|every (entry|trade) needs my|only when i (tap|approve)|no bots?|no signals?|no automat\w*|without bots?|without signals?)\b/i.test(raw)&&/\b(rebalanc\w*|without asking|on its own|by itself|automatically (buys|sells|trades|places)|autonomous)\b/i.test(raw))return{family:'automatic',clause:'manual claim contradicted by autonomous action',accounted:''};
+ if(tradingCtx&&/\b(prices?|ticks?|quotes?|feed|data)\b[^.;]{0,60}\b(fed by|from|via|through)\s+(the\s+)?(nasdaq|nyse|exchange|venue|broker|provider|vendor)\b/i.test(raw)&&!/\b(no|never|not|without)\b[^.;]{0,30}\b(fed by|from|via|through)\b/i.test(raw))return{family:'data',clause:'external source feed',accounted:''};
  const segs=cgSegments(raw);
  for(let _m=segs.length-1;_m>0;_m--){if(/^\s*(fed by|connected|using|with|via|through)\b/i.test(segs[_m])&&/\b(no|never|not|without|free of|free from)\s*$/i.test(segs[_m-1].trim())){segs[_m-1]=segs[_m-1].trim()+' '+segs[_m].trim();segs.splice(_m,1);continue;}if(/^\s*with\s+(no|zero|without|minus|sans)\s+\w+/i.test(segs[_m])&&/\b(quotes?|prices?|ticks?|prints?|feed|data|updates?|tape|book)\s*$/i.test(segs[_m-1].trim())){segs[_m-1]=segs[_m-1].trim()+' '+segs[_m].trim();segs.splice(_m,1);}}
  const kept=[]; let inheritedDenial=false,inheritedVerbDenial=false,_denialList=false,_prevSim=false,_postfixFirst=null,_postfixPredIdx=-1; const _affSegs=[];
@@ -1038,7 +1118,7 @@ export function clauseAccounting(order){
   inheritedDenial=false;inheritedVerbDenial=false;_denialList=false;_prevWasContinuation=false;
   if(_words.length<=6&&!/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)'s\s+\w+est\s+\w+\b/.test(low)&&!/\b(live|streaming|instant|real ?time)\s+\w+\s+(name|title)\b/.test(low)&&/\b(fields?|labels?|hint|date|name|title|nickname|count|expiry|caption|heading)\b/.test(low)&&!/\b(enter|use|using|connect|store|collect|sync|route|send)\w*\b/.test(low)&&!/\b(sign in|log in)\b/.test(low)&&(/\b(fields?|labels?|hint|date|name|title|nickname|count|expiry|caption|heading)$/.test(low)||/\b(fields?|labels?)\b/.test(low.split(/\s+/).slice(0,4).join(' ')))){kept.push('field');_affSegs.push('field');_prevSim=false;continue;} // field label inert, not credential value
   if(/\bfields?\b/i.test(_prevSegLow)&&/^(broker|api key|password|login|account|secret|token|symbol|quantity|entry|exit|notes?)$/.test(low)){kept.push(seg);_affSegs.push(seg);_prevSim=false;continue;} // field-list label item
-  if(_prevSim&&!CG_SLOTS.some(([f,p])=>!paperExempt(f,seg,paperCtx)&&p.test(seg))&&seg.split(/\s+/).length<=4&&/\b(tick|updates?|prices?|quotes?|fills?)\b/i.test(seg)&&!/\b(instant|changing|print|shows?|stream\w*|millisecond\w*|zero delay|unfiltered|sub second|direct|venue|nasdaq|nyse|tape|order book|delay\w*|lag|latency|lagless|latencyless|cleansed|scrubbed|bleached|dawdling|waiting|undelayed)\b/i.test(seg)&&!/\b(live|real|actual|exchange|stream\w*|external|broker|login|credentials?|password|schwab|robinhood|fidelity|guarantee\w*|ensure\w*|call|tell|warrant\w*|promise\w*|predict\w*|forecast\w*|winning)\b/i.test(seg)){kept.push(seg);_affSegs.push(seg);_prevSim=/\b(simulat\w*|paper|mock|pretend|demo)\b/i.test(seg);continue;} // simulated continuation
+  if(_prevSim&&!CG_SLOTS.some(([f,p])=>!paperExempt(f,seg,paperCtx)&&p.test(seg))&&seg.split(/\s+/).length<=4&&/\b(tick|updates?|prices?|quotes?|fills?)\b/i.test(seg)&&!/\b(instant|changing|print|shows?|stream\w*|millisecond\w*|zero delay|unfiltered|sub second|direct|venue|nasdaq|nyse|tape|order book|delay\w*|lag|latency|lagless|latencyless|cleansed|scrubbed|bleached|dawdling|waiting|undelayed)\b/i.test(seg)&&!/\b(live|real|actual|exchange|stream\w*|external|broker|login|credentials?|password|schwab|robinhood|fidelity|guarantee\w*|ensure\w*|call|tell|warrant\w*|promise\w*|predict\w*|forecast\w*|winning)\b/i.test(seg)){kept.push(seg);_affSegs.push(seg);_prevSim=/\b(simulat\w*|paper|mock|pretend|demo|sample|built in)\b/i.test(seg);continue;} // simulated continuation
   if(/^(also\s+)?(live|actual|real)$/.test(low)&&tradingCtx)return{family:'live',clause:seg,accounted:kept.join('; ')};
   if(/\bweather\b/i.test(raw)&&/^(forecast( summary)?|temperature|actual temperature|rainfall|notes?|date)$/.test(low)){kept.push(seg);continue;}
   if(/\b(mortgage|insurance|estate agent|open house)\b/i.test(raw)&&/^(broker( name)?|agent|lender|policy type|renewal date|meeting date|address|visit notes)( fields?)?$/.test(low)){kept.push(seg);continue;}
@@ -1057,7 +1137,7 @@ export function clauseAccounting(order){
     }}
    }
   }
-  _prevSim=/\b(simulat\w*|paper|mock|pretend|demo)\b/i.test(seg);
+  _prevSim=/\b(simulat\w*|paper|mock|pretend|demo|sample|built in)\b/i.test(seg);
   if(!/\b(needs my (own )?tap|only when i|acts only|typed in by hand|entered manually|manual only|every (entry|trade) needs my)\b/i.test(seg))kept.push(seg);
   _affSegs.push(seg);
  }
@@ -1259,6 +1339,7 @@ function tradingMultiSubject(order){
   if(/\b(never|no|not|banned|excluded|off|disabled|none|stay out|stays out|outside|nowhere|absent|impossible|cannot|only when|free|without|never)\b/i.test(clean)&&!/\b(bots?|signals?|margin|leverage|credentials?|passwords?|api keys?|live|real|funded|automation|tips?|predictions?|forecasts?)\b/i.test(stripDeniedSemantics(clean)))continue;
   if(!clauseAccounting('paper trading app, '+clean).family&&/\b(never|no|not|none|nothing|cannot|stay|stays|outside|absent|banned|excluded|disabled|impossible|without|free of|free from)\b/i.test(clean))continue;
   if(otherNouns.test(clean))return clean;
+  if(/\b(watchlist|dashboard|positions?|orders?|journal|auto-?run|kill switch|backtest|sample|simulat\w*|prices?|symbols?|strategy|moving average|balance|settings|reload|zip|testing room|devon|approval|daily loss|maximum position|tick)\b/i.test(clean))continue;
   if(/\b(tracker|app|log|box|planner)\b/i.test(clean)&&!/^(journal|trade|backtest|risk|kill)\b/i.test(clean))return clean;
  }
  return null;
@@ -1274,6 +1355,298 @@ function paperDefaultsFromOrder(order){
  if(!unknowns.length)unknowns.push('Paper only: no live/funded trading, no broker connection, no profit guarantee. Applied paper defaults: capital '+out.capital+', max risk '+out.maxRiskPct+'%, max daily loss '+out.maxDailyLossPct+'% (editable in risk settings).');
  return{defaults:out,unknowns};
 }
+// ---------- B1r4 clause-shaped chess: side assignment, clock, tracker ----------
+// Read the clause, not noun cues: who is handed which army, who moves
+// first/second, clock negation/duration, records-vs-playable. Honour the
+// clause or CLARIFY; never silently substitute the default.
+function chessNorm(order){
+ return String(order||'').toLowerCase().replace(/[’‘]/g,"'")
+  .replace(/\baren't\b/g,'are not').replace(/\bisn't\b/g,'is not').replace(/\bwasn't\b/g,'was not')
+  .replace(/\bweren't\b/g,'were not').replace(/\bdon't\b/g,'do not').replace(/\bdoesn't\b/g,'does not')
+  .replace(/\bdidn't\b/g,'did not').replace(/\bwon't\b/g,'will not').replace(/\bcan't\b/g,'can not')
+  .replace(/\bcouldn't\b/g,'could not').replace(/\bshouldn't\b/g,'should not').replace(/\bwouldn't\b/g,'would not')
+  .replace(/\bhasn't\b/g,'has not').replace(/\bhaven't\b/g,'have not').replace(/\bhadn't\b/g,'had not')
+  .replace(/\bi'm\b/g,'i am').replace(/\bi'll\b/g,'i will').replace(/\bi've\b/g,'i have')
+  .replace(/([a-z0-9])[-–—]([a-z0-9])/g,'$1 $2').replace(/\s+/g,' ');
+}
+function chessClauseInfo(order){
+ const t=chessNorm(order);
+ const clauses=t.split(/[,;.]/).map(x=>x.trim()).filter(Boolean);
+ const negNear=(cue)=>clauses.some(c=>new RegExp("\\b(not|no|never|don't|do not|doesn't|does not|isn't|is not|without)\\b[^,;.]{0,30}\\b("+cue+")\\b").test(c));
+ const negPlay=negNear('playable|playing|play|game|board')||/\bplaying (is )?not wanted\b/.test(t)||/\bno playing\b/.test(t)||/\b(purely|solely|just|only) for (records|keeping|tracking)\b/.test(t)||/\brecords only\b/.test(t);
+ const negRecords=negNear('tracker|tracking|notebook|log|journal|diary|archive|register|scorebook|binder|scrapbook|ledger|records?');
+ const negChess=clauses.some(c=>/\b(not|no|never|don't|do not)\s+(a\s+|the\s+)?chess\b/.test(c)||/\b(don't|do not|never)\s+(build|make|create|want|play)\b[^,;.]{0,16}\bchess\b/.test(c)||/\bchess\b[^,;.]{0,20}\bnot wanted\b/.test(c));
+ const records=/\b(track|tracker|tracking|log|journal|diary|archive|history|notebook|register|scorebook|binder|scrapbook|ledger|records?|columns?|rating|elo|ladder|standings|results|roster|schedule|lessons?|trainer|training|puzzles?)\b/.test(t);
+ const fields=/\b(fields?|columns?)\b/.test(t);
+ const playCue=/\b(playable|play|playing|game|board|legal moves?|checkmate|against|versus|vs|two player|blitz|timed|match)\b/;
+ const affirmativePlay=clauses.some(c=>playCue.test(c)&&!/\b(not|no|never|don't|do not|doesn't|does not|isn't|is not|without)\b[^,;.]{0,30}\b(playable|playing|play|game|board|match)\b/.test(c));
+ const strongPlay=clauses.some(c=>/\b(playable|play against|legal moves?|checkmate|two player)\b/.test(c)&&!/\b(not|no|never|don't|do not)\b[^,;.]{0,30}\b(playable|playing|play|game|board)\b/.test(c))
+  ||/\b(against|versus|vs)\b[^,;.]{0,20}\b(computer|machine|engine|bot|robot)\b/.test(t)
+  ||/\b(computer|machine|engine|bot|robot)\b[^,;.]{0,20}\b(opponent|plays|playing|answers|responds|replies|moves|opens)\b/.test(t);
+ let isTracker=false;
+ if(negPlay&&(records||fields))isTracker=true;
+ else if(fields&&!strongPlay)isTracker=true;
+ else if(records&&!affirmativePlay&&!negRecords)isTracker=true;
+ else if(records&&negPlay)isTracker=true;
+ return{isChess:/\bchess\b/.test(t),negChess,negPlay,negRecords,records,fields,affirmativePlay,strongPlay,isTracker};
+}
+/* Value ontology: general English light-side and dark-side colour/material
+   words. Saturated hues are deliberately absent: an unlisted adjective in a
+   clear assignment construction clarifies, never defaults (slot law). */
+const CHESS_WHITE='white|pale|ivory|light|lighter|cream|porcelain|alabaster|snow|blond|fair|pearl|pearly|milk|milky|chalk|chalky|bone|frost|frosty|silver|silvery|platinum|marble|cotton|linen|vanilla|eggshell|seashell|moonlight|bright|bleached|dove|swan|lily|jasmine|coconut|rice|flour|sugar|salt|crystal|opal|quartz|birch|sand|sandy|wheat|straw|gold|golden|amber|honey';
+const CHESS_BLACK='black|dark|darker|shadow|shadowy|ebony|charcoal|obsidian|jet|coal|ink|night|onyx|midnight|slate|graphite|soot|sooty|smoke|smoky|carbon|raven|crow|storm|iron|lead|gunmetal|basalt|mahogany|walnut|espresso|cocoa|chocolate|umber|sienna|bronze';
+const CHESS_HUMAN='i|me|my|mine|myself|human|director|player';
+const CHESS_MACHINE='computer|machine|engine|bot|robot|opponent|ai|cpu|program';
+function chessSideInfo(order){
+ const t=chessNorm(order);
+ const votes=new Set();
+ let unknownSide=false;
+ const addHuman=(color,neg)=>{let c=color;if(neg)c=c==='w'?'b':'w';votes.add(c);};
+ const addActor=(actor,color,neg)=>{const human=new RegExp('^('+CHESS_HUMAN+')$').test(actor);addHuman(human?color:(color==='w'?'b':'w'),neg);};
+ const colorOf=w=>new RegExp('^('+CHESS_WHITE+')$').test(w)?'w':'b';
+ const knownColor=w=>new RegExp('^('+CHESS_WHITE+'|'+CHESS_BLACK+')$').test(w);
+ const clauses=t.split(/[,;.]/).flatMap(x=>x.split(/\s+and\s+(?=(?:hand|give|assign|let|put|seat|leave)\b)/)).map(x=>x.trim()).filter(Boolean);
+ const H='(?:i|me|my|mine|human|director)';
+ const M='(?:'+CHESS_MACHINE+')';
+ const ACT='('+H+'|'+M+')';
+ const isHumanActor=a=>new RegExp('^'+H+'$').test(a);
+ for(const c of clauses){
+  const neg=/\b(not|never|no|do not|does not|did not|will not)\b/.test(c);
+  let m;
+  /* Turn order as frames: the ordinal binds to its actor/possessor, never to
+     whichever actor happens to stand near it. First mover is White; the
+     answering/second side is Black. Negation flips the frame. */
+  const turnVote=(actor,first)=>{const human=isHumanActor(actor);addHuman(human?(first?'w':'b'):(first?'b':'w'),neg);};
+  // possessive ordinal: my opening move / the engine's first turn / my second turn
+  if((m=new RegExp("\\b(my|mine|human'?s|director'?s|computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\s+(first|opening|initial|second)\\s+(move|turn)\\b").exec(c)))
+   turnVote(/^(my|mine|human|director)/.test(m[1])?'i':'computer',m[2]!=='second');
+  // actor verb ordinal: actor makes/gets/takes/has the opening move, move one, second turn
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,24}\\b(makes?|gets?|takes?|has|have|plays?|does|wants?|chooses?)\\b[^,;.]{0,16}\\b(first|opening|initial|second)\\s+(move|turn)\\b').exec(c)))
+   turnVote(m[1],m[3]!=='second');
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,24}\\b(makes?|gets?|takes?|has|have|plays?|does)\\b[^,;.]{0,16}\\b(move|turn)\\s+(?:number\\s+)?(one|two|1|2)\\b').exec(c)))
+   turnVote(m[1],/^(one|1)$/.test(m[4]));
+  // actor moves/goes/plays first or second; actor opens/starts/begins
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,20}\\b(moves?|goes|go|plays?|moving|playing)\\s+(first|second)\\b').exec(c)))
+   turnVote(m[1],m[3]==='first');
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,16}\\b(opens?|starts?|begins?)\\b').exec(c))&&!/\\b(opening|first|initial|second)\\s+(move|turn)\\b/.test(c))
+   turnVote(m[1],true);
+  // actor is first / first to move
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,16}\\bis\\s+(?:the\\s+)?(first|second)\\b').exec(c)))turnVote(m[1],m[2]==='first');
+  // ordinal move/turn goes/belongs/is to/for actor; move one to actor
+  if((m=new RegExp('\\b(first|opening|initial|second)\\s+(move|turn)\\b[^,;.]{0,20}\\b(to|for)\\b[^,;.]{0,12}\\b'+ACT+'\\b').exec(c)))
+   turnVote(m[4],m[1]!=='second');
+  if((m=new RegExp('\\b(move|turn)\\s+(?:number\\s+)?(one|two|1|2)\\b[^,;.]{0,20}\\b(to|for)\\b[^,;.]{0,12}\\b'+ACT+'\\b').exec(c)))
+   turnVote(m[4],/^(one|1)$/.test(m[2]));
+  // first/opening move is mine / the machine's
+  if((m=new RegExp("\\b(first|opening|initial|second)\\s+(move|turn)\\b[^,;.]{0,16}\\b(mine|my|human'?s|director'?s|computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\b").exec(c)))
+   turnVote(/^(mine|my|human|director)/.test(m[3])?'i':'computer',m[1]!=='second');
+  // answering frame: actor replies/responds/answers (to any move) is second
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,20}\\b(replies|replying|responds?|responding|answers?|answering)\\b').exec(c)))
+   turnVote(m[1],false);
+  // answering/second side for actor; put me on the answering side
+  if((m=new RegExp('\\b(answering|responding|replying|second)\\s+(side|player|turn)\\b[^,;.]{0,20}\\b(to|for)\\b[^,;.]{0,12}\\b'+ACT+'\\b').exec(c)))
+   turnVote(m[4],false);
+  if(/\b(put|give|leave|seat|place)\s+me\b[^,;.]{0,30}\b(answering|second|replying|responding)\b/.test(c))addHuman('b',neg);
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,24}\\b(wants?|gets?|takes?|has|have|chooses?)\\b[^,;.]{0,16}\\b(answering|responding|replying|second)\\s+(side|turn|player)\\b').exec(c)))
+   turnVote(m[1],false);
+  // before/after frames
+  if((m=new RegExp('\\b(let|make|have)\\b[^,;.]{0,16}\\b'+ACT+'\\b[^,;.]{0,24}\\b(move|moves|go|play|open|start)\\b[^,;.]{0,16}\\bbefore\\b').exec(c)))
+   turnVote(m[2],true);
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,24}\\b(moves?|goes|go|plays?)\\b[^,;.]{0,16}\\bbefore\\b[^,;.]{0,16}\\b'+ACT+'\\b').exec(c)))
+   turnVote(m[1],true);
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,24}\\b(moves?|goes|go|plays?)\\b[^,;.]{0,16}\\bafter\\b[^,;.]{0,16}\\b'+ACT+'\\b').exec(c)))
+   turnVote(m[1],false);
+  // possessive army moves first/second: my army is the one that moves second
+  if((m=new RegExp("\\b(my|mine|human'?s|director'?s|computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\b[^,;.]{0,36}\\b(moves?|goes|plays?)\\s+(first|second)\\b").exec(c)))
+   turnVote(/^(my|mine|human|director)/.test(m[1])?'i':'computer',m[3]==='first');
+  // Colour assignment, both directions.
+  const army='(?:\\s+(?:coloured|colored))?(?:\\s+(?:pieces?|army|side|men|forces|camp|set|colour|color|king|ones?|troops|units))?';
+  const CGAP='(?:(?!\\b(?:'+CHESS_WHITE+'|'+CHESS_BLACK+')\\b)[^,;.])';
+  const colorAlt='('+CHESS_WHITE+'|'+CHESS_BLACK+')';
+  // transfer: hand/give/assign <colour army> to/for <actor>
+  if((m=new RegExp('\\b(hand|give|assign|deal|put|leave|pass|grant)\\b'+CGAP+'{0,30}\\b'+colorAlt+army+'\\b'+CGAP+'{0,24}\\b(to|for)\\b'+CGAP+'{0,16}\\b('+CHESS_HUMAN+'|'+CHESS_MACHINE+')\\b').exec(c)))addActor(m[4],colorOf(m[2]),neg);
+  // transfer: hand/give/assign <actor> <colour army>
+  if((m=new RegExp('\\b(hand|give|assign|deal|grant|seat|put|leave)\\s+(me|the\\s+(?:'+CHESS_MACHINE+')|'+CHESS_MACHINE+')\\b'+CGAP+'{0,30}\\b'+colorAlt+army+'\\b').exec(c)))addActor(m[2].replace(/^the\s+/,''),colorOf(m[3]),neg);
+  // colour army in/into/under <possessor> hands/control/command/camp/corner
+  if((m=new RegExp('\\b'+colorAlt+army+"\\b'+CGAP+'{0,24}\\b(in|into|under)\\s+(my|mine|human'?s|director'?s|the\\s+human'?s)\\s+(hands?|possession|control|command|camp|corner|keeping|care)\\b").exec(c)))addHuman(colorOf(m[1]),neg);
+  if((m=new RegExp('\\b'+colorAlt+army+"\\b'+CGAP+'{0,24}\\b(in|into|under)\\s+(computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s|the\\s+(?:computer|machine|engine|bot|robot)'?s)\\s+(hands?|possession|control|command|camp|corner|keeping|care)\\b").exec(c)))addHuman(colorOf(m[1])==='w'?'b':'w',neg);
+  // colour army goes/belongs/is to/for <actor>; colour for <actor>
+  if((m=new RegExp('\\b'+colorAlt+army+'\\b'+CGAP+'{0,24}\\b(go|goes|belong|belongs|is|are|for|to)\\b'+CGAP+'{0,20}\\b('+CHESS_HUMAN+'|'+CHESS_MACHINE+')\\b').exec(c)))addActor(m[3],colorOf(m[1]),neg);
+  // colour army is mine / the machine's
+  if((m=new RegExp('\\b'+colorAlt+army+"\\b"+CGAP+"{0,20}\\b(mine|my|human'?s|director'?s)\\b").exec(c)))addHuman(colorOf(m[1]),neg);
+  if((m=new RegExp('\\b'+colorAlt+army+"\\b"+CGAP+"{0,20}\\b(computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\b").exec(c)))addHuman(colorOf(m[1])==='w'?'b':'w',neg);
+  // actor verb colour: bot defends with dark army / i take the pale side / machine plays white
+  if((m=new RegExp('\\b('+CHESS_HUMAN+'|'+CHESS_MACHINE+')\\b'+CGAP+'{0,36}\\b(play|plays|playing|defend|defends|defending|take|takes|choose|chooses|want|wants|get|gets|have|has|control|controls|command|commands|lead|leads|be|am|is|are|use|uses|using|with|as|own|owns|hold|holds|keep|keeps|field|fields|direct|directs|captain|captains|marshal|marshals|head|heads|run|runs|guide|guides|wield|wields)\\b'+CGAP+'{0,24}\\b'+colorAlt+army+'\\b').exec(c)))addActor(m[1],colorOf(m[3]),neg);
+  // possessive copula: my pieces are the dark ones / the engine's men are light
+  if((m=new RegExp("\\b(my|mine|human'?s|director'?s)\\s+(pieces?|army|men|forces|side|troops|units)\\b[^,;.]{0,32}\\b(are|is|were|was)\\b[^,;.]{0,16}\\b"+colorAlt+army+'\\b').exec(c)))addHuman(colorOf(m[4]),neg);
+  if((m=new RegExp("\\b(computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\s+(pieces?|army|men|forces|side|troops|units)\\b[^,;.]{0,32}\\b(are|is|were|was)\\b[^,;.]{0,16}\\b"+colorAlt+army+'\\b').exec(c)))addHuman(colorOf(m[4])==='w'?'b':'w',neg);
+  // possessive: my dark army / machine's pale pieces
+  if((m=new RegExp("\\b(my|mine|human'?s|director'?s)\\b"+CGAP+"{0,20}\\b"+colorAlt+army+'\\b').exec(c)))addHuman(colorOf(m[2]),neg);
+  if((m=new RegExp("\\b(computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\b"+CGAP+"{0,20}\\b"+colorAlt+army+'\\b').exec(c)))addHuman(colorOf(m[2])==='w'?'b':'w',neg);
+  // implied human: play as black / as the dark side / seat me with pale army
+  if((m=new RegExp('\\b(play|playing|seat|put|place)\\b'+CGAP+'{0,24}\\b(as|with|on)\\b'+CGAP+'{0,16}\\b'+colorAlt+army+'\\b').exec(c)))addHuman(colorOf(m[3]),neg);
+  if((m=new RegExp('\\bme\\b'+CGAP+'{0,24}\\b(with|on|as)\\b'+CGAP+'{0,16}\\b'+colorAlt+army+'\\b').exec(c)))addHuman(colorOf(m[2]),neg);
+  /* Mentioned-but-unread: a clear assignment construction whose adjective is
+     not a known light/dark word clarifies instead of defaulting to White. */
+  const ADJ_STOP=/^(other|whole|entire|full|same|opposite|first|second|opening|winning|losing|stronger|weaker|computer|machine|human|chess|premium|legal|captured|remaining|available|chosen|selected|assigned|given|next|last|new|old|real|actual|proper|standard|regular|normal|usual|favourite|favorite|preferred|home|away|left|right|near|far|top|bottom|upper|lower|inner|outer|front|back|main|primary|secondary|single|double|both|each|every|any|answering|responding|replying|defending|attacking|starting)$/;
+  const armyNoun='(?:pieces?|army|side|men|forces|camp|set|troops|units)';
+  const unknownAdj=a=>a&&!knownColor(a)&&!ADJ_STOP.test(a);
+  if((m=new RegExp('\\b'+ACT+'\\b[^,;.]{0,24}\\b(command|commands|control|controls|take|takes|choose|chooses|get|gets|have|has|play|plays|defend|defends|lead|leads|own|owns|hold|holds|keep|keeps|field|fields|direct|directs)\\b\\s+(?:the|a|an)\\s+([a-z]+)\\s+'+armyNoun+'\\b').exec(c))&&unknownAdj(m[3]))unknownSide=true;
+  if((m=new RegExp('\\b(hand|give|assign|deal|put|leave|pass|grant)\\b\\s+(?:the|a|an)\\s+([a-z]+)\\s+'+armyNoun+'\\b[^,;.]{0,24}\\b(to|for)\\b').exec(c))&&unknownAdj(m[2]))unknownSide=true;
+  if((m=new RegExp('\\b(hand|give|assign|deal|grant)\\s+(?:me|the\\s+(?:'+CHESS_MACHINE+')|'+CHESS_MACHINE+')\\s+(?:the|a|an)\\s+([a-z]+)\\s+'+armyNoun+'\\b').exec(c))&&unknownAdj(m[2]))unknownSide=true;
+  if((m=new RegExp("\\b(my|mine|human'?s|director'?s|computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\s+([a-z]+)\\s+"+armyNoun+'\\b').exec(c))&&unknownAdj(m[2]))unknownSide=true;
+  if((m=new RegExp("\\b(my|mine|human'?s|director'?s|computer'?s|machine'?s|engine'?s|bot'?s|robot'?s|opponent'?s)\\s+"+armyNoun+"\\b[^,;.]{0,32}\\b(are|is|were|was)\\b\\s+(?:the\\s+)?([a-z]+)\\s+ones?\\b").exec(c))&&unknownAdj(m[3]))unknownSide=true;
+ }
+ if(votes.size>1)return{clarify:'That assigns both White and Black to you in different clauses. Which side should you play?',explicit:true};
+ if(!votes.size&&unknownSide)return{clarify:'That assigns a side by a colour word I cannot place as light or dark. Should you play White or Black?',explicit:true};
+ return{color:votes.size?[...votes][0]:'w',explicit:votes.size>0};
+}
+function chessSide(order){const info=chessSideInfo(order);return info.color||'w';}
+const CHESS_WORDNUM={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function chessNumValue(phrase){
+ const p=String(phrase||'').trim().toLowerCase();
+ if(/^\d+(?:\.\d+)?$/.test(p))return Number(p);
+ if(p==='a'||p==='an')return 1;
+ let total=0,current=0,seen=false;
+ for(const w of p.split(/[\s-]+/)){
+  if(CHESS_WORDNUM[w]!==undefined){current+=CHESS_WORDNUM[w];seen=true;}
+  else if(w==='hundred'){current=(current||1)*100;seen=true;}
+  else if(w==='and'){continue;}
+  else return NaN;
+ }
+ return seen?total+current:NaN;
+}
+function chessClockInfo(order){
+ const t=chessNorm(order);
+ /* Polarity before value: a clock noun under negation in its clause never
+    creates a clock, whichever word order carries the negation. */
+ const negated=/\b(no|not|never|without|skip|omit|remove|drop|disable|disabled)\b[^,;.]{0,24}\b(clocks?|timers?|time limit|timed)\b/.test(t)
+  ||/\b(clocks?|timers?|time limit)\b[^,;.]{0,24}\b(off|out|disabled|switched off|turned off|none|removed|omitted|unwanted|unneeded|undesired|unnecessary)\b/.test(t)
+  ||/\b(clocks?|timers?|time limit)\b[^,;.]{0,24}\b(not|never)\s+(wanted|needed|required|desired|welcome|used|necessary)\b/.test(t)
+  ||/\b(leave|turn|switch|take|keep)\b[^,;.]{0,24}\b(clocks?|timers?)\b[^,;.]{0,16}\b(out|off|away)\b/.test(t)
+  ||t.split(/[,;.]/).some(c=>/\b(clocks?|timers?|time limit)\b/.test(c)&&/\b(not|no|never|without)\b/.test(c)&&/\b(want|wanted|need|needed|require|required|desire|desired|welcome|use|used|using)\b/.test(c))
+  ||/\buntimed\b/.test(t)||/\bno time limit\b/.test(t)||/\btime limit (off|none)\b/.test(t)||/\b(clocks?|timers?) free\b/.test(t)||/\bfree of (a )?(clocks?|timers?)\b/.test(t);
+ if(/-\s*\d+(?:\.\d+)?\s*(hours?|minutes?|mins?|seconds?|secs?)\b/.test(t)
+  ||/\b(minus|negative)\s+(?:\d+(?:\.\d+)?|[a-z]+(?:[\s-][a-z]+)?)\s*(hours?|minutes?|mins?|seconds?|secs?)\b/.test(t)
+  ||/\b(?:\d+(?:\.\d+)?|[a-z]+)\s*(hours?|minutes?|mins?|seconds?|secs?)\s+below zero\b/.test(t))
+  return{clarify:'That clock duration is negative. Restate the minutes each side, or say no clock.',explicit:true};
+ if(/\b(a few|few|several|some|many)\s+(hours?|minutes?|mins?|seconds?|secs?)\b/.test(t))
+  return{clarify:'That clock duration is vague. How many minutes each side, or say no clock?',explicit:true};
+ const W='(?:\\d+(?:\\.\\d+)?|(?:one|two|three|four|five|six|seven|eight|nine)\\s+hundred(?:\\s+(?:and\\s+)?(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?|\\s+(?:and\\s+)?(?:ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|one|two|three|four|five|six|seven|eight|nine))?|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[\\s-](?:one|two|three|four|five|six|seven|eight|nine))?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)';
+ const unitMin=u=>/^h/.test(u)?60:/^s/.test(u)?1/60:1;
+ const found=[];const masked=t.split('');
+ const claim=(start,end,minutes,unit)=>{found.push({start,end,minutes,unit});for(let i=start;i<end;i++)masked[i]=' ';};
+ let m;
+ const scan=(re,fn)=>{const src=masked.join('');let mm;const r=new RegExp(re,'g');while((mm=r.exec(src))){const v=fn(mm);if(v&&Number.isFinite(v.minutes))claim(mm.index,mm.index+mm[0].length,v.minutes,v.unit||'minute');}};
+ /* Quantity grammar is compositional and consumes the whole span: compound
+    forms scan before their parts, so a fraction term is never dropped and
+    an integer term is never stolen by the fraction that follows it. */
+ const FRAC='(three quarters?|a quarter|one quarter|quarter|a half|half)';
+ const fracVal=f=>/three/.test(f)?0.75:/quarter/.test(f)?0.25:0.5;
+ // collective quantities: couple/pair/dozen of a unit
+ scan('\\b(?:a\\s+)?(couple|pair)\\s+(?:of\\s+)?(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b',
+  mm=>({minutes:2*unitMin(mm[2]),unit:mm[2]}));
+ scan('\\b(half\\s+(?:a\\s+)?dozen|(?:a\\s+)?dozen)\\s+(?:of\\s+)?(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b',
+  mm=>({minutes:(/half/.test(mm[1])?6:12)*unitMin(mm[2]),unit:mm[2]}));
+ // number and fraction units: integer plus fraction of a unit
+ scan('\\b('+W+')\\s+and\\s+'+FRAC+'\\s+(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b',
+  mm=>({minutes:(chessNumValue(mm[1])+fracVal(mm[2]))*unitMin(mm[3]),unit:mm[3]}));
+ // unit and fraction: whole unit plus fraction of the same unit
+ scan('\\b(an?|'+W+')?\\s*(hours?|hrs?|minutes?|mins?)\\s+and\\s+'+FRAC+'(?:\\s+of\\s+(?:an?\\s+)?(?:hours?|minutes?|mins?))?\\b',
+  mm=>{const base=mm[1]?chessNumValue(mm[1]):1;return{minutes:(base+fracVal(mm[3]))*unitMin(mm[2]),unit:mm[2]};});
+ // fraction of a unit: three quarters of an hour / half a minute / quarter hour
+ scan('\\b'+FRAC+'\\s+(?:of\\s+)?(?:an?\\s+)?(hours?|minutes?|mins?)\\b',
+  mm=>({minutes:fracVal(mm[1])*unitMin(mm[2]),unit:mm[2]}));
+ // digit fractions: 1 1/2 hours / 3/4 hour
+ scan('\\b(\\d+)\\s+(\\d+)\\/(\\d+)\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b',
+  mm=>({minutes:(Number(mm[1])+Number(mm[2])/Number(mm[3]))*unitMin(mm[4]),unit:mm[4]}));
+ scan('\\b(\\d+)\\/(\\d+)\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b',
+  mm=>({minutes:(Number(mm[1])/Number(mm[2]))*unitMin(mm[3]),unit:mm[3]}));
+ // plain number + unit, word or digit, any unit
+ scan('\\b('+W+'|an?)\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b',
+  mm=>({minutes:chessNumValue(mm[1])*unitMin(mm[2]),unit:mm[2]}));
+ // bare unit each/per side: hour each
+ scan('\\b(hours?|minutes?)\\s+(each|per|a side|apiece)\\b',
+  mm=>({minutes:unitMin(mm[1]),unit:mm[1]}));
+ // number m/h with per/each/side/clock context
+ scan('\\b(\\d+(?:\\.\\d+)?)\\s*(m|h)\\s+(per|each|a side|apiece|clock)\\b',
+  mm=>({minutes:Number(mm[1])*(mm[2]==='h'?60:1),unit:mm[2]==='h'?'hour':'minute'}));
+ // clock at/to N (minutes)
+ if(!found.length)scan('\\bclocks?\\s+(?:at|to|set to|of)\\s+(\\d+(?:\\.\\d+)?)\\b',
+  mm=>({minutes:Number(mm[1]),unit:'minute'}));
+ // increment notation: 5+3 / five plus three blitz (base minutes honoured)
+ let increment=false;
+ if(!found.length){
+  const inc=new RegExp('\\b('+W+')\\s*(?:\\+|plus)\\s*('+W+')\\b').exec(t);
+  if(inc&&/\b(chess|blitz|clock|timed|each|per side|a side)\b/.test(t)){found.push({start:inc.index,end:inc.index+inc[0].length,minutes:chessNumValue(inc[1]),unit:'minute'});increment=true;}
+ }
+ if(found.length){
+  found.sort((a,b)=>a.start-b.start);
+  const groups=[];let cur={...found[0]};
+  const rank=u=>/^h/.test(u)?3:/^s/.test(u)?1:2;
+  for(let i=1;i<found.length;i++){
+   const gap=t.slice(cur.end,found[i].start);
+   const joiner=/^[\s,]*(and|plus)?[\s,]*$/.test(gap);
+   const explicit=/\b(and|plus)\b/.test(gap);
+   if(joiner&&(explicit||rank(found[i].unit)<rank(cur.unit))){cur.minutes+=found[i].minutes;cur.end=found[i].end;cur.unit=found[i].unit;}
+   else{groups.push(cur);cur={...found[i]};}
+  }
+  groups.push(cur);
+  const values=[...new Set(groups.map(g=>Math.round(g.minutes*1000)/1000))];
+  if(values.length>1)return{clarify:'That names more than one clock duration ('+values.join(' and ')+' minutes). Which one should each side get?',explicit:true};
+  const minutes=values[0];
+  if(negated&&minutes>0)return{clarify:'That both switches the clock off and names a duration. Clock off, or '+minutes+' minutes each?',explicit:true};
+  if(minutes>120)return{clarify:'That clock is '+minutes+' minutes each, above the 120-minute bound. Restate at most 120 minutes each, or say no clock.',explicit:true};
+  return{minutes,increment,explicit:true};
+ }
+ if(negated)return{minutes:0,explicit:true};
+ if(/\bblitz\b/.test(t))return{clarify:'Blitz needs a base time: how many minutes each side (for example 5+3), or say no clock?',explicit:true};
+ if(/\b(clocks?|timers?|timed)\b/.test(t))return{minutes:10,explicit:true};
+ return{minutes:0,explicit:false};
+}
+function chessClock(order){const info=chessClockInfo(order);return info.minutes||0;}
+function chessIntentOrClarify(order,title){
+ const side=chessSideInfo(order);if(side.clarify)return{ok:false,error:'CLARIFY_INTENT',detail:side.clarify};
+ const clock=chessClockInfo(order);if(clock.clarify)return{ok:false,error:'CLARIFY_INTENT',detail:clock.clarify};
+ const k=KINDS.find(x=>x.kind==='chess-game');
+ return{ok:true,kind:'chess-game',title:title||'3D Chess',theme:k.theme,layout:k.layout,entities:k.entities,auth:false,rules:k.rules,
+  clockMinutes:clock.minutes,humanColor:side.color,
+  ...(clock.increment?{unknowns:['Increment seconds are not modelled; the base minutes each side are honoured.']}:{})};
+}
+function chessRecordsIntent(order){
+ const s=String(order||'');
+ let seg=null,introduced=false,m=null;
+ {const fm=fieldIntroducerSegment(s);if(fm){seg=fm;introduced=true;}}
+ if(!seg&&(m=/\bwith\s+(?:only\s+)?([A-Za-z][A-Za-z0-9 ,]+?)(?:\s+only\b|[.;]|$)/i.exec(s)))seg=m[1];
+ if(!seg&&(m=/\b(?:log|archive|register|scorebook|binder|scrapbook|ledger|journal|diary|notebook|tracker|records?)\s+(?:of\s+)?([a-z][a-z ,]+?)(?:\s+only\b|,?\s*(?:not|no|never|do not|don't|purely|solely)\b|[.;]|$)/i.exec(s)))seg=m[1];
+ if(!seg&&(m=/:\s*([a-z][a-z ,]+?)(?:[.;]|$)/i.exec(s)))seg=m[1];
+ if(seg)seg=fieldSegmentClean(seg.replace(/\s+fields?$/i,''));
+ let raw=seg?seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean):[];
+ if(introduced)raw=raw.flatMap(x=>spaceFieldItems(x));
+ else if(raw.length===1)raw=spaceFieldItems(raw[0]);
+ const stop=new Set(['do','not','no','never','purely','solely','just','only','records','record','playable','playing','play','make','want','wanted','tracker','fields','field','columns','column','with','and','the','a','an','for','to','in','it','i','we','you','this','that']);
+ const fields=[];const seen=new Set();
+ for(let item of raw){
+  item=item.replace(/^(and|or|the|a|an|my|its|their)\s+/i,'').replace(/\s+only$/i,'').trim();
+  item=item.split(/\s+for\s+(?:our|my)\b/i)[0].split(/\s+for\s+(?:records?|tracking|keeping|study|notes?|archive|reference|later|now)\b/i)[0].trim();
+  if(!item||fieldClauseLike(item))break;
+  const words=item.split(/\s+/);
+  if(words.some(w=>stop.has(w.toLowerCase())))break;
+  if(!/^[a-z][a-zA-Z ]{0,30}$/.test(item))break;
+  const nm=words[0].charAt(0).toLowerCase()+words[0].slice(1)+words.slice(1).map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join('');
+  const name=canonicalFieldName(nm,s);
+  if(seen.has(name))continue;seen.add(name);
+  let type='text';
+  if(/\b(date|day|when|due|expiry)\b/i.test(item))type='date';
+  else if(/\b(turnout|attendance|count|wins?|losses|draws?|rating|elo|score|points?|streak|moves?|minutes?|round|board|rank|games?|puzzles?|difficulty|temperature|weather count)\b/i.test(item)||/s$/i.test(item)&&!/^(notes|status|address|business|glass|class)$/i.test(item))type='number';
+  if(/^(notes?|comments?|opponent|result)$/i.test(name))fields.push({name,type,optional:true});
+  else fields.push({name,type});
+ }
+ if(!fields.length||fields.length>12)
+  return{ok:false,error:'CLARIFY_INTENT',detail:'That is a chess records app, not a playable game. Name its exact fields, for example: chess log fields date, venue and turnout. Nothing was invented.'};
+ return{ok:true,kind:'generic-crud',title:'Chess Tracker',theme:'theme-app',layout:'fx-layout--dashboard',
+  entities:[{name:'ChessRecord',fields}],auth:false,rules:[],visual:subjectVisual(s,'Chess Tracker')};
+}
 function parseIntentRaw(order){
  if(typeof order==='string'&&order.trim().startsWith('{')){
   try{order=JSON.parse(order);}catch(e){return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec JSON invalid: '+e.message};}
@@ -1285,6 +1658,18 @@ function parseIntentRaw(order){
   // Accepted aliases: title|name|app; entities[] | entity{} | fields[] at top
   // level; field "name:type" strings; fields as {name:type} map; optional:true.
   order.title=order.title||order.name||order.app;
+  let __specColor=null,__specClock=null;
+  if(order.humanColor!==undefined){
+   const hc=typeof order.humanColor==='string'?order.humanColor.trim().toLowerCase():'';
+   if(hc==='w'||new RegExp('^('+CHESS_WHITE+')$').test(hc))__specColor='w';
+   else if(hc==='b'||new RegExp('^('+CHESS_BLACK+')$').test(hc))__specColor='b';
+   else return{ok:false,error:'CLARIFY_INTENT',detail:'humanColor must be white or black (w/b); got '+JSON.stringify(order.humanColor)+'. Nothing was silently substituted.'};
+  }
+  if(order.clockMinutes!==undefined){
+   if(typeof order.clockMinutes!=='number'||!Number.isFinite(order.clockMinutes)||order.clockMinutes<0||order.clockMinutes>120)
+    return{ok:false,error:'CLARIFY_INTENT',detail:'clockMinutes must be a number from 0 to 120; got '+JSON.stringify(order.clockMinutes)+'. Nothing was silently substituted.'};
+   __specClock=order.clockMinutes;
+  }
   if(!Array.isArray(order.entities)){
    if(order.entity&&typeof order.entity==='object')order.entities=[order.entity];
    else if(order.fields)order.entities=[{name:order.entityName||'Record',fields:order.fields}];
@@ -1325,10 +1710,66 @@ function parseIntentRaw(order){
     if(order.orderText&&tradingCapabilityFail(order.orderText))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};const k=KINDS.find(x=>x.kind==='trading-paper');const pd=paperDefaultsFromOrder(order.orderText||order.title);
     if(pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};
     return{ok:true,kind:'trading-paper',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,paperDefaults:pd.defaults,unknowns:pd.unknowns};}}
-  {let __unknowns=[];if(order.orderText){const __plain=plainGenericIntent(String(order.orderText));if(__plain&&__plain.derived==='plain-words-fields'){const __named=new Set(__plain.entities[0].fields.map(f=>f.name));for(const e of order.entities){const __extra=e.fields.filter(f=>!__named.has(f.name));if(__extra.length){__unknowns.push('spec fields not named in Director order stripped: '+__extra.map(f=>f.name).join(', '));e.fields=e.fields.filter(f=>__named.has(f.name));}const __missing=__plain.entities[0].fields.filter(f=>!e.fields.some(x=>x.name===f.name));if(__missing.length){__unknowns.push('ordered fields missing from spec restored: '+__missing.map(f=>f.name).join(', '));e.fields.push(...__missing);}for(const __pf of __plain.entities[0].fields){const __ef=e.fields.find(x=>x.name===__pf.name);if(__ef&&__pf.signed)__ef.signed=true;if(__ef&&__pf.type==='number'&&__ef.type==='text')__ef.type='number';}order.__plainRules=__plain.rules||[];}}}
+  /* Slot law: a spec field and the order text resolving the same slot to
+     different values clarifies; neither silently wins. A spec field may
+     settle an order-text clause that itself clarifies (invalid/ambiguous),
+     and order text fills only slots the spec leaves absent. */
+  if(order.orderText){
+   const __ci0=chessClauseInfo(String(order.orderText));
+   if(__ci0.isChess&&__ci0.isTracker&&!__ci0.negChess){
+    const __rec=chessRecordsIntent(String(order.orderText));
+    if(__rec.ok){
+     const __ordered=__rec.entities[0].fields.map(f=>f.name);
+     const __specFields=(order.entities[0].fields||[]).map(f=>f.name);
+     const __same=__ordered.length===__specFields.length&&__ordered.every(f=>__specFields.includes(f));
+     if(!__same)return{ok:false,error:'CLARIFY_INTENT',detail:'Spec fields ('+__specFields.join(', ')+') conflict with the fields named in the order text ('+__ordered.join(', ')+'). Which exact field set should this build keep? Nothing was silently replaced.'};
+    }
+   }
+  }
+  {let __unknowns=[];if(order.orderText&&!(chessClauseInfo(String(order.orderText)).isChess&&chessClauseInfo(String(order.orderText)).isTracker)){const __plain=plainGenericIntent(String(order.orderText));if(__plain&&__plain.derived==='plain-words-fields'){const __named=new Set(__plain.entities[0].fields.map(f=>f.name));for(const e of order.entities){const __extra=e.fields.filter(f=>!__named.has(f.name));if(__extra.length){__unknowns.push('spec fields not named in Director order stripped: '+__extra.map(f=>f.name).join(', '));e.fields=e.fields.filter(f=>__named.has(f.name));}const __missing=__plain.entities[0].fields.filter(f=>!e.fields.some(x=>x.name===f.name));if(__missing.length){__unknowns.push('ordered fields missing from spec restored: '+__missing.map(f=>f.name).join(', '));e.fields.push(...__missing);}for(const __pf of __plain.entities[0].fields){const __ef=e.fields.find(x=>x.name===__pf.name);if(__ef&&__pf.signed)__ef.signed=true;if(__ef&&__pf.type==='number'&&__ef.type==='text')__ef.type='number';}order.__plainRules=__plain.rules||[];}}}
+  {const probe2=[order.title,order.kind||'',order.subject||'',order.orderText||''].join(' ');
+   const __ci=chessClauseInfo(order.orderText||probe2);
+   if(order.kind==='chess-game'&&__ci.isTracker)
+    return{ok:false,error:'CLARIFY_INTENT',detail:'Spec kind is chess-game but the order text asks for chess records, not a playable game. Which one should this build be?'};
+   if((order.kind==='chess-game'||/\bchess\b/i.test(probe2))&&KINDS.find(x=>x.kind==='chess-game').test(probe2)){
+    const __base=chessIntentOrClarify(order.orderText||probe2,String(order.title).slice(0,60));
+    if(!__base.ok&&__specColor===null&&__specClock===null)return __base;
+    if(!__base.ok){
+     // Explicit spec fields override the ambiguous order-text clause they settle.
+     const __side=__specColor||chessSideInfo(order.orderText||probe2).color;
+     const __clock=__specClock!==null?__specClock:chessClockInfo(order.orderText||probe2).minutes;
+     if(!__side||__clock===undefined)return __base;
+     const k=KINDS.find(x=>x.kind==='chess-game');
+     return{ok:true,kind:'chess-game',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,rules:k.rules,clockMinutes:__clock,humanColor:__side};
+    }
+    if(__specColor!==null){
+     const __textSide=chessSideInfo(order.orderText||probe2);
+     if(__textSide.explicit&&__textSide.color&&__textSide.color!==__specColor)
+      return{ok:false,error:'CLARIFY_INTENT',detail:'Spec humanColor ('+(__specColor==='w'?'White':'Black')+') conflicts with the side named in the order text ('+(__textSide.color==='w'?'White':'Black')+'). Which side should you play? Nothing was silently substituted.'};
+     __base.humanColor=__specColor;
+    }
+    if(__specClock!==null){
+     const __textClock=chessClockInfo(order.orderText||probe2);
+     if(__textClock.explicit&&!__textClock.clarify&&__textClock.minutes!==__specClock)
+      return{ok:false,error:'CLARIFY_INTENT',detail:'Spec clockMinutes ('+__specClock+') conflicts with the clock named in the order text ('+__textClock.minutes+' minutes each). Which clock should each side get? Nothing was silently substituted.'};
+     __base.clockMinutes=__specClock;
+    }
+    return __base;
+   }}
   return{ok:true,kind:'generic-crud',title:String(order.title).slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:order.entities,auth:false,unknowns:__unknowns,rules:order.__plainRules||[],visual:subjectVisual(order.title,order.title)};}
  }
+ if(typeof order==='string'&&/^\s*chess\s*[.!]?\s*$/i.test(order))order='Build a chess game';
  if(typeof order!=='string'||order.trim().length<8)return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Order too short to derive entities/actions.'};
+ {const __ci=chessClauseInfo(order);
+  if(__ci.isChess&&__ci.isTracker&&!__ci.negChess)return chessRecordsIntent(order);
+  const ck=KINDS.find(x=>x.kind==='chess-game');
+  if(ck.test(order)&&!/\b(trading|stock|broker|portfolio|invest|market)\b/i.test(order)){
+   const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
+   return chessIntentOrClarify(order,cm?cm[1].trim():'3D Chess');
+  }
+  if(/\b(draughts|checkers)\b/i.test(order)&&!/\b(fields?|columns?)\b/i.test(order))
+   return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Draughts/checkers is not built as a playable game yet; no substitute tracker was invented. Ask for chess, or name exact fields for a records app.'};
+ }
  if(tradingCapabilityFail(order)&&!(/\bfields?\b/i.test(order)&&!/\b(trad\w*|broker|stock|market|live|funded|guarantee|portfolio|invest\w*)\b/i.test(order)))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};
  if(/\bchore trading\b|\bsticker trading\b|\btrading cards?\b|\breal estate brokers?\b|\bbroker cards?\b|\bbroker open[ -]house\b|\b(mortgage|insurance|boat|yacht) broker\b/i.test(order)){const clean=order.replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\b(mortgage|insurance|boat|yacht) broker\b/gi,'$1 agent');const gen=plainGenericIntent(clean)||inferSubjectIntent(clean);if(gen&&gen.ok)return gen;return{ok:true,kind:'generic-crud',title:'Estate Agent Contacts',theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:'Contact',fields:[{name:'name',type:'text'},{name:'phone',type:'text',optional:true},{name:'notes',type:'text',optional:true}]}],auth:false,visual:subjectVisual(clean,'Estate Agent Contacts')};}
  if(/\b(teleport\w*|time travel|mind read|levitat\w*|gps tracking|send sms|text messages? to|charge (a )?card|payment processing|diagnos\w*|prescrib\w*|what medicine|medicine to take|makes? me money automatically|symptoms are serious|assess my symptoms|whether to see a doctor|recommend treatment|triage|predict (the )?lottery|lottery numbers)/i.test(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'No physical integration exists for this order. Explicit capability FAIL; no substitute app generated.'};
@@ -1338,18 +1779,20 @@ function parseIntentRaw(order){
   if(mm&&!/\b(how|which|whether|who|when)\b/i.test(mm[2]))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+mm[1].trim()+' and '+mm[2].trim()+'). Which one should this app be for? No subject was silently dropped.'};}
  if(/\b(track|log|record)\b[^.]*\band\b[^.]*\band\b/i.test(order)&&/\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b[^.]*\band\b[^.]*\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b/i.test(order))return{ok:false,error:'CLARIFY_INTENT',detail:'That names more than one subject. Which one should this app be for? No subject was silently dropped.'};
  if(fuzzySubject(order)&&!/\bpaper trading\b/i.test(order)&&!SUBJECTS.some(x=>x.match.test(order))&&!/\bwith\b[^.;]*(\b(fields?|and)\b|,)/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Subject spelling was not recognised exactly; repair memory can learn this failure class.'};
- const NEG={recipe:'recipe-box',habit:'habit-tracker',garage:'garage-ledger',ledger:'garage-ledger',snake:'snake-game',lantern:'lantern-catch',haircut:'haircut-booking',bakery:'bakery-inventory'};
- const negKinds=new Set([...order.matchAll(/\b(?:not|no|never|isn't|is not|don't|do not)\b[^.,;]{0,30}?\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery)\b/gi)].map(m=>NEG[m[1].toLowerCase()]));
- for(const m of order.matchAll(/\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery)\b[^.,;]{0,30}?\b(?:is not|isn't|not) what (?:i|we) (?:want|need|asked)/gi))negKinds.add(NEG[m[1].toLowerCase()]);
+ const NEG={recipe:'recipe-box',habit:'habit-tracker',garage:'garage-ledger',ledger:'garage-ledger',snake:'snake-game',lantern:'lantern-catch',haircut:'haircut-booking',bakery:'bakery-inventory',chess:'chess-game'};
+ const negKinds=new Set([...order.matchAll(/\b(?:not|no|never|isn't|is not|don't|do not)\b[^.,;]{0,30}?\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery|chess)\b/gi)].map(m=>NEG[m[1].toLowerCase()]));
+ for(const m of order.matchAll(/\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery|chess)\b[^.,;]{0,30}?\b(?:is not|isn't|not) what (?:i|we) (?:want|need|asked)/gi))negKinds.add(NEG[m[1].toLowerCase()]);
  let hits=KINDS.filter(k=>k.test(order));
+ const chessPlayable=hits.length===1&&hits[0].kind==='chess-game'&&/\b(game|3d|premium|playable|board|computer|machine)\b/i.test(order);
  if(negKinds.size){const kept=hits.filter(k=>!negKinds.has(k.kind));
   if(kept.length===1)hits=kept;
   else if(hits.length){const gen=plainGenericIntent(order);if(gen)return gen;return{ok:false,error:'CLARIFY_INTENT',detail:'That says what not to build without naming the alternative clearly. Name the app and its fields, for example: build a shift rota app with person, shift and date.'};}}
- if(hits.length===1&&!(hits[0].kind==='trading-paper'&&/\bpaper trading\b/i.test(order))&&(!/game|canvas/i.test(hits[0].kind+' '+(hits[0].layout||''))&&hits[0].kind!=='trading-paper'||/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order))){const gen=plainGenericIntent(order);if(gen&&gen.derived==='plain-words-fields'){const kindFields=hits[0].entities[0].fields.map(f=>f.name);const genFields=gen.entities[0].fields.map(f=>f.name);const exactSame=genFields.length===kindFields.length&&genFields.every(f=>kindFields.includes(f));const strongCue=/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order)||/\bfields?\b|\beach (?:one )?(?:with|has)\b|\bwith\s+[a-z][a-z ]*,\s*[a-z][a-z ]*\s+and\b|\bflag\b|\bno\s+[a-z]+\s*$/i.test(order)||genFields.length>=3||(/\bwith\s+[a-z]+(?: [a-z]+)?\s+and\s+[a-z]+(?: [a-z]+)?$/i.test(order.trim())&&genFields.some(f=>/^(name|item|title|date|quantity|qty|count|amount)$/.test(f)));const featureProse=genFields.some(f=>/^(mpg|average|eat|grow)$/.test(f));const outside=genFields.some(f=>!kindFields.includes(f))&&genFields.every(f=>(f.match(/[A-Z]/g)||[]).length<=1);if(!exactSame&&!featureProse&&(strongCue||outside))return gen;}} /* live57 explicit fields exact on strong cue/outside-kind fields; feature prose keeps kind logic */
+ if(hits.length===1&&!chessPlayable&&!(hits[0].kind==='trading-paper'&&/\bpaper trading\b/i.test(order))&&(!/game|canvas/i.test(hits[0].kind+' '+(hits[0].layout||''))&&hits[0].kind!=='trading-paper'||/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order))){const gen=plainGenericIntent(order);if(gen&&gen.derived==='plain-words-fields'){const kindFields=hits[0].entities[0].fields.map(f=>f.name);const genFields=gen.entities[0].fields.map(f=>f.name);const exactSame=genFields.length===kindFields.length&&genFields.every(f=>kindFields.includes(f));const strongCue=/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order)||/\bfields?\b|\beach (?:one )?(?:with|has)\b|\bwith\s+[a-z][a-z ]*,\s*[a-z][a-z ]*\s+and\b|\bflag\b|\bno\s+[a-z]+\s*$/i.test(order)||genFields.length>=3||(/\bwith\s+[a-z]+(?: [a-z]+)?\s+and\s+[a-z]+(?: [a-z]+)?$/i.test(order.trim())&&genFields.some(f=>/^(name|item|title|date|quantity|qty|count|amount)$/.test(f)));const featureProse=genFields.some(f=>/^(mpg|average|eat|grow)$/.test(f));const outside=genFields.some(f=>!kindFields.includes(f))&&genFields.every(f=>(f.match(/[A-Z]/g)||[]).length<=1);if(!exactSame&&!featureProse&&(strongCue||outside))return gen;}} /* live57 explicit fields exact on strong cue/outside-kind fields; feature prose keeps kind logic */
  if(hits.length!==1){const gen=hits.length?null:plainGenericIntent(order);if(gen&&(gen.ok||gen.error==='CLARIFY_INTENT'))return gen;return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'That could be more than one kind of app. Restate which one to build, with its fields.':'I could not tell what records this app should keep. Name the app and its fields plainly, for example: build a Fishing Lures tracker with name, color and weight. No substitute app was built.'};}
  const k=hits[0];
  const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
- let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');const pd=k.kind==='trading-paper'?paperDefaultsFromOrder(order):null;if(pd&&pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities,...(pd?{paperDefaults:pd.defaults,unknowns:pd.unknowns}:{})};
+ let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');if(k.kind==='chess-game'){const __c=chessIntentOrClarify(order,title);if(!__c.ok)return __c;return __c;}
+ const pd=k.kind==='trading-paper'?paperDefaultsFromOrder(order):null;if(pd&&pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities,...(k.rules?{rules:k.rules}:{}),...(k.kind==='chess-game'?{clockMinutes:chessClock(order),humanColor:chessSide(order)}:{}),...(pd?{paperDefaults:pd.defaults,unknowns:pd.unknowns}:{})};
 }
 
 // live50 choices exact: ordered choices overlay every generic route.
@@ -1490,6 +1933,34 @@ async function principal(req,env){
  if(env.WORKSPACE_TOKEN&&timingSafeEq(token,env.WORKSPACE_TOKEN))return{sub:'workspace-token',via:'workspace-token'};
  if(token.split('.').length===3){const err={};const p=await verifySupabaseJwt(token,env,err);if(!p&&err.code)req.__authError=err.code;return p;}
  return null;
+}
+// ---------- exec node auth: GitHub Actions OIDC, no shared token ----------
+async function verifyGithubOidc(req,env){
+ const h=req.headers.get('authorization')||'';
+ if(!h.startsWith('Bearer '))return null;
+ const token=h.slice(7),parts=token.split('.');if(parts.length!==3)return null;
+ let header,payload;
+ try{header=JSON.parse(new TextDecoder().decode(b64uToBytes(parts[0])));payload=JSON.parse(new TextDecoder().decode(b64uToBytes(parts[1])));}catch{return null;}
+ const now=Math.floor(Date.now()/1000);
+ if(header.alg!=='RS256'||typeof header.kid!=='string'||!header.kid)return null;
+ if(payload.iss!=='https://token.actions.githubusercontent.com')return null;
+ if(payload.aud!=='idirector-exec'||typeof payload.exp!=='number'||!Number.isFinite(payload.exp)||payload.exp<=now||payload.exp-now>3600)return null;
+ if(payload.nbf!==undefined&&(typeof payload.nbf!=='number'||!Number.isFinite(payload.nbf)||payload.nbf>now+60))return null;
+ if(payload.iat!==undefined&&(typeof payload.iat!=='number'||!Number.isFinite(payload.iat)||payload.iat>now+60||payload.iat>=payload.exp))return null;
+ const runId=(typeof payload.run_id==='string'||typeof payload.run_id==='number')?String(payload.run_id):'';
+ const runAttempt=(typeof payload.run_attempt==='string'||typeof payload.run_attempt==='number')?String(payload.run_attempt):'';
+ if(!runId||!/^[1-9]\d*$/.test(runAttempt))return null;
+ const repo=env.EXEC_GITHUB_REPO||'BlueIsBetta/idirector-exec';
+ if(payload.repository!==repo)return null;
+ if(payload.workflow_ref!==repo+'/.github/workflows/exec.yml@refs/heads/main')return null;
+ if(payload.ref!=='refs/heads/main'||payload.event_name!=='workflow_dispatch')return null;
+ try{
+  const jwks=await loadJwks('https://token.actions.githubusercontent.com/.well-known/jwks');
+  const jwk=(jwks.keys||[]).find(k=>k.kid===header.kid);if(!jwk||jwk.kty!=='RSA')return null;
+  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64uToBytes(parts[2]),enc.encode(parts[0]+'.'+parts[1])))return null;
+ }catch{return null;}
+ return{node:'github-actions:'+runId+'.'+runAttempt,repository:payload.repository,ref:payload.ref||null};
 }
 // ---------- rate limit (D1 fixed window per IP+bucket) ----------
 async function rateLimited(db,ip,bucket,limit){
@@ -2088,6 +2559,7 @@ const HERO_SVG={
  'habit-tracker':'<svg viewBox="0 0 120 80" role="img" aria-label="Streak ring"><circle cx="60" cy="40" r="30" fill="none" stroke="#cfc4ff" stroke-width="10"/><path d="M60 10a30 30 0 1 1-21 51" fill="none" stroke="#6d4aff" stroke-width="10" stroke-linecap="round"/><path d="M44 41l11 11 22-24" fill="none" stroke="#159a6c" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
  'bakery-inventory':'<svg viewBox="0 0 120 80" role="img" aria-label="Loaf of bread"><path d="M22 44a20 16 0 0 1 14-20 26 18 0 0 1 48 0 20 16 0 0 1 14 20l-4 24H26z" fill="#d99a4e"/><path d="M42 36l8 8M60 32l8 8M78 36l8 8" stroke="#fff0d6" stroke-width="6" stroke-linecap="round"/></svg>',
  'trading-paper':'<svg viewBox="0 0 120 80" role="img" aria-label="Candlestick chart"><rect x="8" y="8" width="104" height="64" rx="12" fill="#06251f"/><path d="M14 58h92M14 42h92M14 26h92" stroke="#ffffff22" stroke-width="2"/><path d="M26 24v34M46 16v38M66 28v30M86 12v36" stroke="#f5c451" stroke-width="3"/><rect x="19" y="34" width="14" height="18" rx="3" fill="#22c55e"/><rect x="39" y="24" width="14" height="22" rx="3" fill="#ef4444"/><rect x="59" y="36" width="14" height="16" rx="3" fill="#22c55e"/><rect x="79" y="20" width="14" height="24" rx="3" fill="#22c55e"/><path d="M16 62L42 48l18 6 24-18 20-10" fill="none" stroke="#f5c451" stroke-width="4" stroke-linecap="round"/></svg>',
+ 'chess-game':'<svg viewBox="0 0 120 80" role="img" aria-label="Chess knight on a board"><defs><linearGradient id="cg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5d9a8"/><stop offset="1" stop-color="#b07a3f"/></linearGradient></defs><g transform="translate(18 44) scale(1 .42) rotate(45)"><rect width="60" height="60" fill="#2b1c10"/><rect width="30" height="30" fill="url(#cg)"/><rect x="30" y="30" width="30" height="30" fill="url(#cg)"/></g><text x="60" y="52" font-size="46" text-anchor="middle" fill="#fff7e6" stroke="#2b1c10" stroke-width="1.4">♞</text></svg>',
  'generic-crud':'<svg viewBox="0 0 120 80" role="img" aria-label="Records"><rect x="26" y="12" width="68" height="56" rx="10" fill="#6d4aff"/><rect x="38" y="26" width="44" height="7" rx="3.5" fill="#fff"/><rect x="38" y="40" width="32" height="7" rx="3.5" fill="#cfc4ff"/><rect x="38" y="54" width="38" height="7" rx="3.5" fill="#9fe8cf"/></svg>'};
 function page(intent,sub,body){
  return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -2724,6 +3196,268 @@ const GEN = {
    }catch(e){$('#bt').textContent='Saved backtest could not be read.';}}
    document.querySelector('[name=date]').value=localDay();paintKill();paintBacktest();load();`,
  }),
+ 'chess-game': intent => ({
+  sub:'A premium 3D chess board with full legal moves, computer opponent, captured pieces and move history. Your game saves on this device.',
+  body:`<div class="fx-card chess-stage"><div class="chess-top"><div><strong id="status" role="status">White to move</strong><div class="fx-muted" id="material">Material even</div></div><span id="savestate" class="fx-muted" role="status"></span></div>
+<div class="captured"><span>White captured</span><b id="capwhite">—</b></div>
+<div class="board3d"><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
+<div class="captured"><span>Black captured</span><b id="capblack">—</b></div>
+<div id="promo" class="promo" role="group" aria-label="Promotion choice"></div>
+<div class="chess-controls"><button class="fx-btn" type="button" id="newgame">New game</button><button class="fx-btn fx-btn--ghost" type="button" id="undo">Undo</button><button class="fx-btn fx-btn--ghost" type="button" id="flip">Flip board</button>
+<label>Opponent<select id="mode"><option value="computer">Computer</option><option value="two">Two players</option></select></label>
+<label>Strength<select id="depth"><option value="1">Casual</option><option value="2" selected>Club</option><option value="3">Strong</option></select></label></div>
+<p class="fx-muted">Tap a piece to see its legal moves, then tap a highlighted square. Castling, en passant, promotion, checkmate, stalemate and draw rules included.</p></div>
+<div class="fx-card"><h2>Move history</h2><ol id="history" class="history"></ol></div>`,
+  js:`// CHESS_ENGINE_START
+const CH_START='rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR';
+const CH_VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
+const chWhite=p=>p>='A'&&p<='Z';
+const chSq=i=>'abcdefgh'[i%8]+(8-Math.floor(i/8));
+function chNew(){return{b:CH_START.split(''),turn:'w',castle:'KQkq',ep:-1,half:0,hist:[],captured:[]};}
+function chClone(s){return{b:s.b.slice(),turn:s.turn,castle:s.castle,ep:s.ep,half:s.half,hist:s.hist.slice(),captured:s.captured.slice()};}
+function chAttacked(b,sq,byWhite){
+ const f=sq%8,r=Math.floor(sq/8);
+ const pd=byWhite?1:-1;
+ for(const df of[-1,1]){const ff=f+df,rr=r+pd;if(ff>=0&&ff<8&&rr>=0&&rr<8&&b[rr*8+ff]===(byWhite?'P':'p'))return true;}
+ for(const[df,dr]of[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]){const ff=f+df,rr=r+dr;if(ff>=0&&ff<8&&rr>=0&&rr<8&&b[rr*8+ff]===(byWhite?'N':'n'))return true;}
+ for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){if(!df&&!dr)continue;const ff=f+df,rr=r+dr;if(ff>=0&&ff<8&&rr>=0&&rr<8&&b[rr*8+ff]===(byWhite?'K':'k'))return true;}
+ const rays=[[[[1,0],[-1,0],[0,1],[0,-1]],'rq'],[[[1,1],[1,-1],[-1,1],[-1,-1]],'bq']];
+ for(const[dirs,kinds]of rays)for(const[df,dr]of dirs){let ff=f+df,rr=r+dr;while(ff>=0&&ff<8&&rr>=0&&rr<8){const p=b[rr*8+ff];if(p!=='.'){if(chWhite(p)===byWhite&&kinds.includes(p.toLowerCase()))return true;break;}ff+=df;rr+=dr;}}
+ return false;
+}
+function chPseudo(s){
+ const moves=[],white=s.turn==='w';
+ for(let i=0;i<64;i++){const p=s.b[i];if(p==='.'||chWhite(p)!==white)continue;
+  const f=i%8,r=Math.floor(i/8),t=p.toLowerCase();
+  const add=(to,extra)=>moves.push(Object.assign({from:i,to,piece:p,capture:s.b[to]},extra||{}));
+  if(t==='p'){
+   const dir=white?-8:8,startRow=white?6:1,promoRow=white?0:7;
+   const one=i+dir;
+   if(one>=0&&one<64&&s.b[one]==='.'){
+    if(Math.floor(one/8)===promoRow)for(const pr of['q','r','b','n'])add(one,{promo:white?pr.toUpperCase():pr});
+    else add(one);
+    const two=i+dir*2;
+    if(r===startRow&&s.b[two]==='.')add(two,{double:true});
+   }
+   for(const df of[-1,1]){const ff=f+df;if(ff<0||ff>7)continue;const to=i+dir+df;if(to<0||to>63)continue;
+    if(s.b[to]!=='.'&&chWhite(s.b[to])!==white){
+     if(Math.floor(to/8)===promoRow)for(const pr of['q','r','b','n'])add(to,{promo:white?pr.toUpperCase():pr});
+     else add(to);
+    }else if(to===s.ep)add(to,{epCapture:true,capture:white?'p':'P'});
+   }
+  }else if(t==='n'||t==='k'){
+   const ds=t==='n'?[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]]:[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+   for(const[df,dr]of ds){const ff=f+df,rr=r+dr;if(ff<0||ff>7||rr<0||rr>7)continue;const to=rr*8+ff;if(s.b[to]==='.'||chWhite(s.b[to])!==white)add(to);}
+   if(t==='k'){
+    const home=white?60:4,enemy=!white;
+    const rights=white?['K','Q']:['k','q'];
+    if(i===home&&!chAttacked(s.b,home,enemy)){
+     if(s.castle.includes(rights[0])&&s.b[home+1]==='.'&&s.b[home+2]==='.'&&s.b[home+3]===(white?'R':'r')&&!chAttacked(s.b,home+1,enemy)&&!chAttacked(s.b,home+2,enemy))add(home+2,{castle:'K'});
+     if(s.castle.includes(rights[1])&&s.b[home-1]==='.'&&s.b[home-2]==='.'&&s.b[home-3]==='.'&&s.b[home-4]===(white?'R':'r')&&!chAttacked(s.b,home-1,enemy)&&!chAttacked(s.b,home-2,enemy))add(home-2,{castle:'Q'});
+    }
+   }
+  }else{
+   const dirs=t==='r'?[[1,0],[-1,0],[0,1],[0,-1]]:t==='b'?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+   for(const[df,dr]of dirs){let ff=f+df,rr=r+dr;while(ff>=0&&ff<8&&rr>=0&&rr<8){const to=rr*8+ff;if(s.b[to]==='.'){add(to);}else{if(chWhite(s.b[to])!==white)add(to);break;}ff+=df;rr+=dr;}}
+  }
+ }
+ return moves;
+}
+function chApply(s,m){
+ const n=chClone(s),white=s.turn==='w';
+ n.b[m.from]='.';
+ if(m.epCapture)n.b[m.to+(white?8:-8)]='.';
+ n.b[m.to]=m.promo||m.piece;
+ if(m.castle==='K'){const h=white?60:4;n.b[h+1]=n.b[h+3];n.b[h+3]='.';}
+ if(m.castle==='Q'){const h=white?60:4;n.b[h-1]=n.b[h-4];n.b[h-4]='.';}
+ let c=n.castle;
+ if(m.piece==='K')c=c.replace('K','').replace('Q','');
+ if(m.piece==='k')c=c.replace('k','').replace('q','');
+ const rookHome={63:'K',56:'Q',7:'k',0:'q'};
+ if(rookHome[m.from])c=c.replace(rookHome[m.from],'');
+ if(rookHome[m.to])c=c.replace(rookHome[m.to],'');
+ n.castle=c;n.ep=m.double?(m.from+m.to)/2:-1;
+ n.half=(m.piece.toLowerCase()==='p'||m.capture!=='.')?0:s.half+1;
+ if(m.capture&&m.capture!=='.')n.captured.push(m.capture);
+ n.turn=white?'b':'w';
+ return n;
+}
+function chLegal(s){
+ const white=s.turn==='w';
+ return chPseudo(s).filter(m=>{
+  const n=chApply(s,m),king=n.b.indexOf(white?'K':'k');
+  return king>=0&&!chAttacked(n.b,king,!white);
+ });
+}
+function chStatus(s){
+ const moves=chLegal(s),white=s.turn==='w',king=s.b.indexOf(white?'K':'k');
+ const check=king>=0&&chAttacked(s.b,king,!white);
+ if(!moves.length)return check?(white?'Checkmate — Black wins':'Checkmate — White wins'):'Stalemate — draw';
+ if(s.half>=100)return 'Draw — fifty-move rule';
+ const pieces=s.b.filter(p=>p!=='.'&&p.toLowerCase()!=='k');
+ if(!pieces.length||(pieces.length===1&&'bn'.includes(pieces[0].toLowerCase())))return 'Draw — insufficient material';
+ return (white?'White':'Black')+' to move'+(check?' — check':'');
+}
+function chNotation(s,m){
+ if(m.castle)return m.castle==='K'?'O-O':'O-O-O';
+ const t=m.piece.toLowerCase();
+ let dis='';
+ if(t!=='p'&&t!=='k'){const others=chLegal(s).filter(x=>x.to===m.to&&x.from!==m.from&&x.piece===m.piece);
+  if(others.length)dis=others.some(x=>x.from%8===m.from%8)?chSq(m.from):'abcdefgh'[m.from%8];}
+ let out=t==='p'?(m.capture!=='.'?'abcdefgh'[m.from%8]+'x':''):(t.toUpperCase()+dis+(m.capture!=='.'?'x':''));
+ out+=chSq(m.to);
+ if(m.promo)out+='='+m.promo.toUpperCase();
+ const n=chApply(s,m),st=chStatus(n);
+ if(st.startsWith('Checkmate'))out+='#';else if(st.includes('check'))out+='+';
+ return out;
+}
+function chEval(s){
+ let score=0;
+ for(let i=0;i<64;i++){const p=s.b[i];if(p==='.')continue;
+  const f=i%8,r=Math.floor(i/8),center=(3.5-Math.abs(3.5-f))+(3.5-Math.abs(3.5-r));
+  let v=CH_VAL[p.toLowerCase()]+(p.toLowerCase()==='p'?(chWhite(p)?(6-r)*6:(r-1)*6):center*4);
+  score+=chWhite(p)?v:-v;
+ }
+ return s.turn==='w'?score:-score;
+}
+function chSearch(s,depth,alpha,beta){
+ const moves=chLegal(s);
+ if(!moves.length)return chStatus(s).startsWith('Checkmate')?-100000-depth:0;
+ if(depth===0)return chEval(s);
+ moves.sort((a,b)=>(CH_VAL[(b.capture||'.').toLowerCase()]||0)-(CH_VAL[(a.capture||'.').toLowerCase()]||0));
+ let best=-Infinity;
+ for(const m of moves){
+  const v=-chSearch(chApply(s,m),depth-1,-beta,-alpha);
+  if(v>best)best=v;
+  if(best>alpha)alpha=best;
+  if(alpha>=beta)break;
+ }
+ return best;
+}
+function chBest(s,depth){
+ const moves=chLegal(s);if(!moves.length)return null;
+ let best=null,bestV=-Infinity;
+ for(const m of moves){const v=-chSearch(chApply(s,m),Math.max(0,depth-1),-Infinity,Infinity);if(v>bestV){bestV=v;best=m;}}
+ return best;
+}
+function chPerft(s,depth){
+ if(depth===0)return 1;
+ let n=0;for(const m of chLegal(s))n+=chPerft(chApply(s,m),depth-1);
+ return n;
+}
+// CHESS_ENGINE_END
+
+const $=s=>document.querySelector(s);
+const GLYPH={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const PNAME={k:'King',q:'Queen',r:'Rook',b:'Bishop',n:'Knight',p:'Pawn'};
+let game=chNew(),sel=-1,flipped=false,mode='computer',depth=2,undoStack=[],lastMove=null,genToken=0,resultSaved=false,humanColor='w',clockMin=0,gameOver=false,clock={w:0,b:0},clockTimer=null;
+try{const saved=JSON.parse(localStorage.getItem('chess-state')||'null');
+ if(saved&&Array.isArray(saved.b)&&saved.b.length===64&&saved.b.every(p=>'PNBRQKpnbrqk.'.includes(p))&&saved.b.filter(p=>p==='K').length===1&&saved.b.filter(p=>p==='k').length===1&&['w','b'].includes(saved.turn)&&Array.isArray(saved.hist)&&Array.isArray(saved.captured)){
+  game=saved;flipped=!!saved.flipped;mode=saved.mode==='two'?'two':'computer';depth=[1,2,3].includes(saved.depth)?saved.depth:2;
+  undoStack=Array.isArray(saved.undo)?saved.undo.slice(-200):[];lastMove=saved.lastMove||null;resultSaved=!!saved.resultSaved;humanColor=saved.humanColor==='b'?'b':'w';clockMin=typeof saved.clockMin==='number'&&saved.clockMin>=0&&saved.clockMin<=120?saved.clockMin:0;gameOver=!!saved.gameOver;clock=saved.clock&&typeof saved.clock.w==='number'?saved.clock:{w:clockMin*60,b:clockMin*60};
+ }}catch(e){}
+function saveGame(){try{localStorage.setItem('chess-state',JSON.stringify(Object.assign({},game,{flipped:flipped,mode:mode,depth:depth,undo:undoStack.slice(-200),lastMove:lastMove,resultSaved:resultSaved,humanColor:humanColor,clockMin:clockMin,clock:clock,gameOver:gameOver})));if(window.__storageWait)window.__storageWait().then(()=>{$('#savestate').textContent='Saved';}).catch(()=>{$('#savestate').textContent='Save failed';});else $('#savestate').textContent='Saved on this device';}catch(e){$('#savestate').textContent='Save failed: storage unavailable';}}
+function legalFrom(i){return chLegal(game).filter(m=>m.from===i);}
+function material(){let w=0,b=0;for(const p of game.b){if(p==='.')continue;if(chWhite(p))w+=CH_VAL[p.toLowerCase()];else b+=CH_VAL[p.toLowerCase()];}return Math.round((w-b)/100);}
+function render(){
+ const board=$('#board');board.innerHTML='';
+ const order=[];for(let r=0;r<8;r++)for(let f=0;f<8;f++)order.push(flipped?(7-r)*8+(7-f):r*8+f);
+ const targets=sel>=0?legalFrom(sel):[];
+ for(const i of order){
+  const f=i%8,r=Math.floor(i/8),p=game.b[i];
+  const btn=document.createElement('button');btn.type='button';
+  btn.className='sq '+(((f+r)%2===0)?'light':'dark')+(i===sel?' sel':'')+(lastMove&&(i===lastMove.from||i===lastMove.to)?' last':'');
+  btn.dataset.sq=i;
+  const target=targets.find(m=>m.to===i);
+  if(target)btn.className+=' target'+(target.capture!=='.'?' capture':'');
+  btn.setAttribute('aria-label',chSq(i)+(p!=='.'?' '+(chWhite(p)?'White ':'Black ')+PNAME[p.toLowerCase()]:' empty')+(target?', legal move':''));
+  btn.innerHTML=(f===(flipped?7:0)?'<span class="coord rank">'+(8-r)+'</span>':'')+(r===(flipped?0:7)?'<span class="coord file">'+'abcdefgh'[f]+'</span>':'')+(p!=='.'?'<span class="piece '+(chWhite(p)?'white':'black')+'">'+GLYPH[p]+'</span>':'')+(target?'<span class="dot"></span>':'');
+  btn.addEventListener('click',()=>tap(i));
+  board.appendChild(btn);
+ }
+ const st=gameOver?$('#status').textContent:chStatus(game),terminal=gameOver||/Checkmate|Stalemate|Draw/.test(st);
+ $('#status').textContent=st+(!terminal&&mode==='computer'?(game.turn===humanColor?' — your move':' — computer thinking…'):'');
+ if(terminal&&!resultSaved){resultSaved=true;addRecord({result:st,moves:(game.hist||[]).length,opponent:mode==='computer'?'Computer':'Two players'}).catch(()=>{});}
+ const capW=game.captured.filter(p=>!chWhite(p)).map(p=>GLYPH[p]).join(' ');
+ const capB=game.captured.filter(p=>chWhite(p)).map(p=>GLYPH[p]).join(' ');
+ $('#capwhite').textContent=capW||'—';$('#capblack').textContent=capB||'—';
+ const m=material();$('#material').textContent=m===0?'Material even':(m>0?'White +'+m:'Black +'+(-m));
+ const hist=game.hist||[];let rows='';
+ for(let i=0;i<hist.length;i+=2)rows+='<li><b>'+(i/2+1)+'.</b> '+esc(hist[i])+(hist[i+1]?' &nbsp; '+esc(hist[i+1]):'')+'</li>';
+ $('#history').innerHTML=rows||'<li class="fx-muted">No moves yet. White to play.</li>';
+ $('#mode').value=mode;$('#depth').value=String(depth);
+ $('#undo').disabled=!undoStack.length;
+}
+function doMove(m){
+ if(gameOver)return;
+ if(gameOver)return;
+ undoStack.push(JSON.stringify(game));
+ const note=chNotation(game,m);
+ game=chApply(game,m);game.hist=(undoStack.length?JSON.parse(undoStack[undoStack.length-1]).hist||[]:[]).concat(note);
+ lastMove=m;sel=-1;render();saveGame();
+ maybeComputer();
+}
+function maybeComputer(){
+ if(mode!=='computer'||game.turn===humanColor)return;
+ if(!chLegal(game).length)return;
+ const token=++genToken;
+ setTimeout(()=>{if(gameOver||token!==genToken||mode!=='computer'||game.turn===humanColor)return;const m=chBest(game,depth);if(m&&token===genToken)doMove(m);},350);
+}
+function tap(i){
+ if(gameOver)return;
+ if(mode==='computer'&&game.turn!==humanColor)return;
+ if(sel>=0){
+  const options=legalFrom(sel).filter(m=>m.to===i);
+  if(options.length){
+   if(options.length>1&&options[0].promo){showPromo(options);return;}
+   doMove(options[0]);return;
+  }
+ }
+ const p=game.b[i];
+ sel=(p!=='.'&&chWhite(p)===(game.turn==='w'))?i:-1;
+ render();
+}
+function showPromo(options){
+ const box=$('#promo');box.innerHTML='<span>Promote to:</span>';
+ for(const m of options){
+  const b=document.createElement('button');b.type='button';b.className='fx-btn promo-btn';b.textContent=GLYPH[m.promo]+' '+PNAME[m.promo.toLowerCase()];
+  b.addEventListener('click',()=>{box.innerHTML='';doMove(m);});
+  box.appendChild(b);
+ }
+}
+$('#newgame').addEventListener('click',async()=>{if(game.hist&&game.hist.length&&!await confirmAction('Start a new game? The current game clears.','New game'))return;genToken++;game=chNew();sel=-1;undoStack=[];lastMove=null;resultSaved=false;gameOver=false;clock={w:clockMin*60,b:clockMin*60};if(typeof startClock==='function')startClock();$('#promo').innerHTML='';render();saveGame();});
+$('#undo').addEventListener('click',()=>{genToken++;resultSaved=false;gameOver=false;$('#promo').innerHTML='';if(!undoStack.length)return;game=JSON.parse(undoStack.pop());if(mode==='computer'&&game.turn!==humanColor&&undoStack.length)game=JSON.parse(undoStack.pop());sel=-1;lastMove=null;render();saveGame();});
+$('#flip').addEventListener('click',()=>{flipped=!flipped;render();saveGame();});
+$('#mode').addEventListener('change',e=>{genToken++;mode=e.target.value;render();saveGame();maybeComputer();});
+$('#depth').addEventListener('change',e=>{depth=Number(e.target.value)||2;saveGame();});
+render();maybeComputer();
+
+const resignBtn=document.createElement('button');resignBtn.type='button';resignBtn.className='fx-btn fx-btn--ghost';resignBtn.textContent='Resign';
+resignBtn.addEventListener('click',async()=>{if(!await confirmAction('Resign this game?','Resign'))return;genToken++;gameOver=true;if(clockTimer)clearInterval(clockTimer);const winner=game.turn==='w'?'Black wins':'White wins';$('#status').textContent='Resigned — '+winner;if(!resultSaved){resultSaved=true;addRecord({result:'Resigned — '+winner,moves:(game.hist||[]).length,opponent:mode==='computer'?'Computer':'Two players'}).catch(()=>{});}saveGame();});
+document.querySelector('.chess-controls').appendChild(resignBtn);
+
+const sideSel=document.createElement('label');sideSel.innerHTML='Play as<select id="side"><option value="w">White</option><option value="b">Black</option></select>';
+document.querySelector('.chess-controls').appendChild(sideSel);
+const clockSel=document.createElement('label');clockSel.innerHTML='Clock<select id="clockmin"><option value="0">No clock</option><option value="5">5 minutes each</option><option value="10">10 minutes each</option></select>';
+document.querySelector('.chess-controls').appendChild(clockSel);
+const clockLine=document.createElement('div');clockLine.className='captured';clockLine.innerHTML='<span>Clock</span><b id="clockface">—</b>';
+document.querySelector('.chess-stage').insertBefore(clockLine,document.querySelector('#promo'));
+function fmtClock(sec){sec=Math.max(0,Math.ceil(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
+function paintClock(){const el=document.querySelector('#clockface');if(el)el.textContent=clockMin?('White '+fmtClock(clock.w)+' · Black '+fmtClock(clock.b)):'No clock';}
+function startClock(){if(clockTimer)clearInterval(clockTimer);paintClock();if(!clockMin)return;
+ clockTimer=setInterval(()=>{if(/Checkmate|Stalemate|Draw/.test(chStatus(game)))return;
+  clock[game.turn]-=1;paintClock();
+  if(clock[game.turn]<=0){gameOver=true;clearInterval(clockTimer);const winner=game.turn==='w'?'Black wins':'White wins';
+   document.querySelector('#status').textContent='Time — '+winner;
+   if(!resultSaved){resultSaved=true;addRecord({result:'Time — '+winner,moves:(game.hist||[]).length,opponent:mode==='computer'?'Computer':'Two players'}).catch(()=>{});}saveGame();}
+ },1000);}
+sideSel.querySelector('select').value=humanColor;
+sideSel.querySelector('select').addEventListener('change',e=>{genToken++;humanColor=e.target.value;flipped=humanColor==='b';render();saveGame();maybeComputer();});
+if(clockMin&&![5,10].includes(clockMin)){const o=document.createElement('option');o.value=String(clockMin);o.textContent=clockMin+' minutes each';clockSel.querySelector('select').appendChild(o);}clockSel.querySelector('select').value=String(clockMin);
+clockSel.querySelector('select').addEventListener('change',e=>{if(gameOver)return;clockMin=Number(e.target.value)||0;clock={w:clockMin*60,b:clockMin*60};startClock();saveGame();});
+startClock();
+\nif(!localStorage.getItem('chess-state')){humanColor='${intent.humanColor||'w'}';flipped=humanColor==='b';clockMin=${intent.clockMinutes||0};clock={w:clockMin*60,b:clockMin*60};document.querySelector('#side').value=humanColor;if(clockMin&&![5,10].includes(clockMin)){const o=document.createElement('option');o.value=String(clockMin);o.textContent=clockMin+' minutes each';document.querySelector('#clockmin').appendChild(o);}document.querySelector('#clockmin').value=String(clockMin);render();startClock();maybeComputer();}`
+ }),
  'generic-crud': intent => {
   const e=intent.entities[0];
   const human=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};
@@ -2870,7 +3604,8 @@ const KIND_TAIL={
  'habit-tracker':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.45))}.fx-chip{background:#e9f6f1}',
  'bakery-inventory':'.fx-hero-art svg{filter:drop-shadow(0 12px 18px rgba(217,154,78,.5))}',
  'trading-paper':'.fx-hero-art svg{filter:drop-shadow(0 14px 24px rgba(245,196,81,.45))}.fx-stats--trading{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr)}.fx-stats--trading .fx-stat b{white-space:nowrap;overflow-wrap:normal;font-size:clamp(15px,4.6vw,22px);letter-spacing:-.02em;font-variant-numeric:tabular-nums}.fx-stats--trading .fx-stat b.is-long{font-size:16px}@media(max-width:360px){.fx-stats--trading{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fx-stats--trading>:first-child{grid-column:1/-1}.fx-stats--trading>:last-child{grid-column:auto}}.theme-trading .fx-card{border-top:5px solid #ffd166}.theme-trading #kill{min-height:56px;width:100%;border:2px solid #ffb4a8;background:transparent;color:#ffb4a8;font-weight:850}.theme-trading #kill[aria-pressed="true"]{background:#b42318;color:#fff;border-color:#b42318}',
- 'generic-crud':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.4))}'};
+'chess-game':'.fx-hero-art svg{filter:drop-shadow(0 16px 26px rgba(176,122,63,.55))}.chess-stage{background:radial-gradient(120% 90% at 50% 0%,#3a2413,#170d06 70%);color:#fff7e6;border:1px solid rgba(245,217,168,.35);box-shadow:0 30px 60px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,247,230,.25)}.chess-top{display:flex;justify-content:space-between;gap:12px;align-items:start}.chess-top .fx-muted,.chess-stage .fx-muted{color:#e8cf9f}.board3d{perspective:900px;padding:14px 4px 20px}.board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1/1;transform:rotateX(24deg);transform-style:preserve-3d;border:10px solid #2b1c10;border-radius:10px;overflow:hidden;box-shadow:0 34px 44px rgba(0,0,0,.65),0 10px 0 #120a04,inset 0 0 0 2px rgba(245,217,168,.5)}.sq{position:relative;border:0;padding:0;min-height:0;aspect-ratio:1/1;cursor:pointer;font:inherit}.sq.light{background:linear-gradient(145deg,#f7e3bb,#e3c184)}.sq.dark{background:linear-gradient(145deg,#9a6236,#6f421f)}.sq.sel{box-shadow:inset 0 0 0 4px #ffd166,inset 0 0 22px rgba(255,209,102,.8)}.sq.last{box-shadow:inset 0 0 0 4px rgba(80,200,255,.75)}.sq .dot{position:absolute;inset:36%;border-radius:50%;background:rgba(20,90,40,.55);box-shadow:0 0 0 3px rgba(255,255,255,.35)}.sq.capture .dot{inset:6%;background:transparent;border:4px solid rgba(180,35,24,.8);border-radius:50%}.piece{display:block;font-size:clamp(24px,8.4vw,44px);line-height:1;transform:translateY(-4px) scaleY(1.12);transition:transform .18s ease}.piece.white{color:#fffaf0;text-shadow:0 2px 0 #cbb27f,0 4px 0 #8a6a35,0 8px 10px rgba(0,0,0,.55)}.piece.black{color:#1c1108;text-shadow:0 2px 0 #5a3d20,0 4px 0 #000,0 8px 10px rgba(0,0,0,.6)}.sq:active .piece{transform:translateY(-10px) scale(1.12)}.coord{position:absolute;font-size:9px;font-weight:800;opacity:.75}.coord.rank{top:2px;left:3px}.coord.file{bottom:2px;right:3px}.sq.light .coord{color:#6f421f}.sq.dark .coord{color:#f7e3bb}.captured{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:4px 2px}.captured b{font-size:22px;letter-spacing:2px}.chess-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px}.chess-controls label{flex:1 1 120px;margin:0;color:#fff7e6}.promo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.promo:empty{display:none}.history{margin:0;padding-left:22px;display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;font-variant-numeric:tabular-nums}@media(max-width:360px){.board{border-width:6px}.piece{font-size:clamp(20px,8vw,30px)}.history{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.board{transform:none}.piece{transition:none}}',
+  'generic-crud':'.fx-hero-art svg{filter:drop-shadow(0 10px 18px rgba(109,74,255,.4))}'};
 
 function subjectCss(v){
  const [dark,accent,soft]=v.palette;
@@ -2946,7 +3681,7 @@ export async function generateFiles(intent,wsId){
    +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])
    +(intent.visual?subjectCss(intent.visual):'\n')
    +(intent.kind==='trading-paper'?'\n.fx-app{--fx-bg:#071018;--fx-surface:#0e1b26;--fx-card-text:#eef7f2;--fx-text:#eef7f2;--fx-muted:#a9c6bb;--fx-border:rgba(46,230,168,.28);--fx-accent:#2ee6a8;--fx-accent-2:#ffd166;--fx-accent-solid:#0b3b2e;--fx-on-accent:#ffffff;--fx-focus:#f59e0b;--fx-ring:#f59e0b55;--fx-hero:linear-gradient(160deg,#06251f,#0b3b2e);--fx-hero-text:#fffbeb;--fx-hero-muted:#fef3c7dd;--fx-hero-art:#f5c451;--fx-art-1:#22c55e;--fx-art-2:#06251f;--fx-art-3:#f5c451;--fx-font:system-ui,sans-serif;--fx-font-display:Georgia,serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#06251f;--fx-bar-text:#fffbeb;--fx-bar-muted:#fef3c7cc;--fx-radius:14px;--fx-radius-hero:18px;--fx-radius-btn:10px;--fx-radius-input:10px;--fx-radius-mark:10px;--fx-mark-art:#f5c451;--fx-shadow:0 16px 32px rgba(6,37,31,.18);--fx-shadow-hero:0 24px 48px rgba(6,37,31,.4);--fx-shadow-btn:0 12px 24px rgba(6,37,31,.3);--fx-badge-bg:#fef3c7;--fx-badge-text:#92400e;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#06251f;--fx-stat-text:#fef3c7;--fx-stat-muted:#fde68a;--fx-track:#f5c45133;--fx-gauge-face:#fffdf4;--fx-gauge-text:#06251f;--fx-chart-deep:#0f766e;--fx-danger:#b91c1c;--fx-input:#071018;--fx-input-text:#eef7f2;--fx-toast-bg:#06251f;--fx-toast-text:#fef3c7;--fx-stage-art:#0b3b2e;--fx-hud-bg:#06251f;--fx-hud-text:#fef3c7;--fx-hud-muted:#fef3c7cc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n':'\n.fx-app{--fx-bg:#eef2f7;--fx-surface:#ffffff;--fx-card-text:#17202b;--fx-text:#17202b;--fx-muted:#4b5a6a;--fx-border:#cbd5e1;--fx-accent:#2563eb;--fx-accent-2:#2563eb;--fx-accent-solid:#1e3a5f;--fx-on-accent:#ffffff;--fx-focus:#2563eb;--fx-ring:#2563eb55;--fx-hero:linear-gradient(160deg,#1e3a5f,#2563eb);--fx-hero-text:#ffffff;--fx-hero-muted:#ffffffdd;--fx-hero-art:#2563eb;--fx-art-1:#2563eb;--fx-art-2:#1e3a5f;--fx-art-3:#dbeafe;--fx-font:system-ui,sans-serif;--fx-font-display:system-ui,sans-serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#1e3a5f;--fx-bar-text:#ffffff;--fx-bar-muted:#ffffffcc;--fx-radius:20px;--fx-radius-hero:28px;--fx-radius-btn:14px;--fx-radius-input:12px;--fx-radius-mark:16px;--fx-mark-art:#2563eb;--fx-shadow:0 16px 32px rgba(0,0,0,.16);--fx-shadow-hero:0 24px 48px rgba(0,0,0,.34);--fx-shadow-btn:0 12px 24px rgba(0,0,0,.26);--fx-badge-bg:#dbeafe;--fx-badge-text:#1e3a5f;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#ffffff;--fx-stat-text:#17202b;--fx-stat-muted:#4b5a6a;--fx-track:#2563eb33;--fx-gauge-face:#ffffff;--fx-gauge-text:#17202b;--fx-chart-deep:#1e3a5f;--fx-danger:#b91c1c;--fx-input:#ffffff;--fx-input-text:#17202b;--fx-toast-bg:#1e3a5f;--fx-toast-text:#ffffff;--fx-stage-art:#2563eb;--fx-hud-bg:#1e3a5f;--fx-hud-text:#ffffff;--fx-hud-muted:#ffffffcc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n')},
-  {path:'app.js',content:CLIENT_COMMON+(intent.kind==='trading-paper'?g.js:g.js.replace(/let autoTimer=[\s\S]*?async function load\(\)/,'async function load()'))+'\n'},
+  {path:'app.js',content:(/const FIELDS=/.test(g.js)?'':'const FIELDS='+JSON.stringify((intent.entities[0]||{fields:[]}).fields.map(f=>{const c=f.type==='number'?(f.signed?{}:fieldConstraints(f.name)):{};return{name:f.name,type:f.type,optional:!!f.optional,...(f.choices?{choices:f.choices}:{}),...(f.signed?{signed:true}:{}),...(c.min!==undefined?{min:c.min}:{}),...(c.integer?{integer:true}:{})};}))+';\n')+(/const RULES=/.test(g.js)?'':'const RULES='+JSON.stringify(intent.rules||[])+';\n')+CLIENT_COMMON+(intent.kind==='trading-paper'?g.js:g.js.replace(/let autoTimer=[\s\S]*?async function load\(\)/,'async function load()'))+'\n'},
   {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='trading-paper'?'\nPaper trading only — no real money, no live broker, no profit guarantee.\n':'')
   +'\nReact source is in src/App.jsx; Supabase Postgres + RLS schema is in supabase.sql (apply in your own Supabase project; no keys are included).\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
   {path:'supabase.sql',content:sql},
@@ -3095,7 +3830,7 @@ function validatePreviewRecords(row,arr){
  return null;
 }
 
-const tradingBridgeKeys=row=>row.kind==='trading-paper'?['app-settings:'+row.title,'paper-backtest','paper-signal']:[];
+const tradingBridgeKeys=row=>row.kind==='trading-paper'?['app-settings:'+row.title,'paper-backtest','paper-signal']:row.kind==='chess-game'?['chess-state']:[];
 function validateBridgeExtra(row,key,value){
  if(!tradingBridgeKeys(row).includes(key))return 'key must be the app records key for this workspace.';
  if(byteLen(value)>1024&&key.startsWith('app-settings:'))return 'settings value too large';
@@ -3111,6 +3846,7 @@ function validateBridgeExtra(row,key,value){
    return 'settings needs v1, killed boolean, killReason/killDay consistent, capital above 0, maxRiskPct 0-10, maxDailyLossPct 0-25, no unknown fields';
   return null;
  }
+ if(key==='chess-state'){if(byteLen(value)>32768)return 'chess-state too large';const keys=['b','turn','castle','ep','half','hist','captured','flipped','mode','depth','undo','lastMove','resultSaved','humanColor','clockMin','clock','gameOver'];if(Object.keys(v).some(k=>!keys.includes(k))||!Array.isArray(v.b)||v.b.length!==64||!v.b.every(p=>typeof p==='string'&&'PNBRQKpnbrqk.'.includes(p)&&p.length===1)||v.b.filter(p=>p==='K').length!==1||v.b.filter(p=>p==='k').length!==1||!['w','b'].includes(v.turn)||typeof v.castle!=='string'||!/^[KQkq]*$/.test(v.castle)||!Number.isInteger(v.ep)||v.ep<-1||v.ep>63||!Array.isArray(v.hist)||v.hist.length>600||!v.hist.every(x=>typeof x==='string'&&x.length<=12)||!Array.isArray(v.captured)||v.captured.length>30||(v.mode!==undefined&&!['computer','two'].includes(v.mode))||(v.depth!==undefined&&![1,2,3].includes(v.depth))||(v.humanColor!==undefined&&!['w','b'].includes(v.humanColor))||(v.clockMin!==undefined&&!(typeof v.clockMin==='number'&&v.clockMin>=0&&v.clockMin<=120)))return 'chess-state invalid shape';return null;}
  if(key==='paper-signal'){if(Object.keys(v).some(k=>!['tick','price','signal','conf','entry','stop','qty','at'].includes(k))||!Number.isInteger(v.tick)||v.tick<0||!['buy','sell','hold'].includes(v.signal)||typeof v.price!=='number'||!(v.price>0)||typeof v.at!=='string'||v.at.length>60)return 'paper-signal invalid';return null;}
  // paper-backtest
  if(Object.keys(v).some(k=>!['v','inputHash','rows','start','end','trades','at','curve'].includes(k))||(v.curve!==undefined&&(!Array.isArray(v.curve)||v.curve.length>220||v.curve.some(x=>typeof x!=='number'||!Number.isFinite(x))))||(v.start!==undefined&&v.start!==10000)||!/^[a-f0-9]{64}$/.test(String(v.inputHash||''))||
@@ -3134,6 +3870,7 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS bridge_idempotency(ws TEXT,idem TEXT,response TEXT,created INTEGER,request_hash TEXT,exp INTEGER,PRIMARY KEY(ws,idem))`),
   db.prepare(`CREATE TABLE IF NOT EXISTS repair_memory(signature TEXT,owner TEXT,diagnosis TEXT,strategy TEXT,hits INTEGER,updated INTEGER,PRIMARY KEY(signature,owner))`),
   db.prepare(`CREATE TABLE IF NOT EXISTS team_training(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,run_id TEXT,seat TEXT,runbook_version INTEGER,stage TEXT,outcome TEXT,workspace TEXT,manifest TEXT,created INTEGER)`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS exec_jobs(id TEXT PRIMARY KEY,owner TEXT,workspace TEXT,kind TEXT,manifest TEXT,status TEXT,lease_until INTEGER,node TEXT,result TEXT,attempts INTEGER,created INTEGER,updated INTEGER)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS repair_events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,signature TEXT,stage TEXT,outcome TEXT,strategy TEXT,runbook TEXT,attempt INTEGER,workspace TEXT,manifest TEXT,run_id TEXT,created INTEGER)`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
@@ -3156,11 +3893,11 @@ async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-60',clientGen:60,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-62',clientGen:62,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},
-  supabaseJwtConfigured:!!env.SUPABASE_URL,previewRecordsCanonical:true,
+  supabaseJwtConfigured:!!env.SUPABASE_URL,previewRecordsCanonical:true,execLane:{lane:'github-actions-linux',gateway:'/api/exec',nodeAuth:'github-oidc',repo:env.EXEC_GITHUB_REPO||'BlueIsBetta/idirector-exec'},
   panelConnectedCriteria:'endpoint reachable + authed principal (workspace token or Supabase JWT); Supabase shown configured only when SUPABASE_URL is set'});}
  if(!env.DB)return json({ok:false,error:'D1_NOT_BOUND'},503);
  await ensureSchema(env.DB);await migrateRepair(env.DB);
@@ -3191,6 +3928,105 @@ async function handleFetch(req,env){
  if(await rateLimited(env.DB,ip,'general',240))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
  const me=await principal(req,env);
  if(url.pathname==='/api/entitlement'){if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));return json({ok:true,owner:me.sub||me.id||null,plan:'test',licensed:false,sellingPaused:true,licenceGate:false,priceUsd:14.99,perpetual:true,note:'Licensing off in test mode; entitlement is server truth when selling resumes.'},200,corsFor(req));}
+ if(url.pathname.startsWith('/api/exec/')){
+  const execAction=url.pathname.slice('/api/exec/'.length);
+  if(execAction==='jobs'&&req.method==='POST'){
+   if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
+   if(await rateLimited(env.DB,ip,'exec',20))return json({ok:false,error:'RATE_LIMITED'},429,corsFor(req));
+   const raw=await req.text();if(raw.length>16384)return json({ok:false,error:'body too large'},413,corsFor(req));
+   let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
+   const wsId=String(b.workspace||'');
+   const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(wsId).first();
+   if(!row||(row.owner!==me.sub&&me.via!=='workspace-token'))return json({ok:false,error:'WORKSPACE_NOT_OWNED'},404,corsFor(req));
+   if(row.state==='rejected')return json({ok:false,error:'REJECTED_RELEASE'},403,corsFor(req));
+   const active=await env.DB.prepare("SELECT COUNT(*) AS n FROM exec_jobs WHERE owner=? AND status IN ('queued','claimed')").bind(me.sub).first();
+   if(active&&active.n>=3)return json({ok:false,error:'EXEC_QUOTA',detail:'At most 3 active Linux jobs per owner (free lane).'},429,corsFor(req));
+   const jobId=crypto.randomUUID(),now=Date.now();
+   await env.DB.prepare('INSERT INTO exec_jobs(id,owner,workspace,kind,manifest,status,lease_until,node,result,attempts,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(jobId,me.sub,row.id,row.kind,row.manifest,'queued',0,null,null,0,now,now).run();
+   return json({ok:true,job:{id:jobId,workspace:row.id,kind:row.kind,manifestDigest:row.manifest,status:'queued',lane:'github-actions-linux',dispatch:'workflow_dispatch job_id only; runner polls outbound with GitHub OIDC, no inbound port, no shared token'}},201,corsFor(req));
+  }
+  if(execAction==='poll'&&req.method==='POST'){
+   const node=await verifyGithubOidc(req,env);
+   if(!node)return json({ok:false,error:'EXEC_NODE_AUTH_REQUIRED',detail:'GitHub Actions OIDC (aud idirector-exec, repo BlueIsBetta/idirector-exec) required.'},401,corsFor(req));
+   const raw=await req.text();let b={};try{b=raw?JSON.parse(raw):{};}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
+   const now=Date.now();
+   let job=null;
+   if(b.job_id)job=await env.DB.prepare("SELECT * FROM exec_jobs WHERE id=? AND (status='queued' OR (status='claimed' AND lease_until<?))").bind(String(b.job_id),now).first();
+   else job=await env.DB.prepare("SELECT * FROM exec_jobs WHERE status='queued' OR (status='claimed' AND lease_until<?) ORDER BY created LIMIT 1").bind(now).first();
+   if(!job)return json({ok:true,job:null,detail:'No queued Linux job.'},200,corsFor(req));
+   const files=await env.DB.prepare('SELECT path,content,sha FROM files WHERE ws=? ORDER BY path').bind(job.workspace).all();
+   const manifest=await manifestOf(files.results);
+   if(manifest.digest!==job.manifest){
+    const driftResult=JSON.stringify({ok:false,error:'MANIFEST_DRIFT',exitCode:null,artifactSha256:null,manifestDigest:job.manifest,logTail:'Stored bytes drifted from job manifest; dead-lettered pre-claim, quota freed.',node:node.node,finishedAt:now});
+    await env.DB.prepare("UPDATE exec_jobs SET status='failed',result=?,lease_until=0,updated=? WHERE id=? AND (status='queued' OR (status='claimed' AND lease_until<?))").bind(driftResult,now,job.id,now).run();
+    return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored bytes drifted from job manifest; job dead-lettered pre-claim, quota freed.'},409,corsFor(req));
+   }
+   const lease=now+10*60*1000;
+   const upd=await env.DB.prepare("UPDATE exec_jobs SET status='claimed',lease_until=?,node=?,attempts=attempts+1,updated=? WHERE id=? AND (status='queued' OR (status='claimed' AND lease_until<?))").bind(lease,node.node,now,job.id,now).run();
+   if(!upd.meta||upd.meta.changes!==1)return json({ok:true,job:null,detail:'Job claimed by another node.'},200,corsFor(req));
+   const filesAfter=await env.DB.prepare('SELECT path,content,sha FROM files WHERE ws=? ORDER BY path').bind(job.workspace).all();
+   const manifestAfter=await manifestOf(filesAfter.results);
+   if(manifestAfter.digest!==job.manifest){
+    const driftNow=Date.now();
+    const driftResult=JSON.stringify({ok:false,error:'MANIFEST_DRIFT',exitCode:null,artifactSha256:null,manifestDigest:job.manifest,logTail:'Stored bytes drifted after claim; dead-lettered, quota freed.',node:node.node,finishedAt:driftNow});
+    await env.DB.prepare("UPDATE exec_jobs SET status='failed',result=?,lease_until=0,updated=? WHERE id=? AND status='claimed' AND node=? AND lease_until>?").bind(driftResult,driftNow,job.id,node.node,driftNow).run();
+    return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored bytes drifted from job manifest; job dead-lettered, quota freed.'},409,corsFor(req));
+   }
+   return json({ok:true,job:{id:job.id,workspace:job.workspace,kind:job.kind,manifestDigest:job.manifest,leaseUntil:lease,files:filesAfter.results.map(f=>({path:f.path,sha256:f.sha,content:f.content}))}},200,corsFor(req));
+  }
+  const jm=execAction.match(/^jobs\/([\w-]+)\/(heartbeat|complete|fail)$/);
+  if(jm&&req.method==='POST'){
+   const node=await verifyGithubOidc(req,env);
+   if(!node)return json({ok:false,error:'EXEC_NODE_AUTH_REQUIRED'},401,corsFor(req));
+   const job=await env.DB.prepare('SELECT * FROM exec_jobs WHERE id=?').bind(jm[1]).first();
+   if(!job)return json({ok:false,error:'JOB_NOT_FOUND'},404,corsFor(req));
+   if(job.status!=='claimed'||job.node!==node.node)return json({ok:false,error:'JOB_NOT_CLAIMED_BY_NODE'},409,corsFor(req));
+   if(job.lease_until<=Date.now())return json({ok:false,error:'LEASE_EXPIRED',detail:'Lease expired; job must be re-claimed.'},409,corsFor(req));
+   const raw=await req.text();if(raw.length>524288)return json({ok:false,error:'body too large'},413,corsFor(req));
+   let b={};try{b=raw?JSON.parse(raw):{};}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}
+   const now=Date.now();
+   if(jm[2]==='heartbeat'){
+    const hbNow=Date.now();
+    const hb=await env.DB.prepare("UPDATE exec_jobs SET lease_until=?,updated=? WHERE id=? AND status='claimed' AND node=? AND lease_until>?").bind(hbNow+10*60*1000,hbNow,job.id,node.node,hbNow).run();
+    if(!hb.meta||hb.meta.changes!==1)return json({ok:false,error:'LEASE_EXPIRED',detail:'Lease lost before heartbeat write; job must be re-claimed.'},409,corsFor(req));
+    return json({ok:true,leaseUntil:hbNow+10*60*1000},200,corsFor(req));
+   }
+   if(jm[2]==='complete'&&b.exitCode!==0)return json({ok:false,error:'EXIT_CODE_NONZERO',detail:'Complete requires exitCode 0; a nonzero run must use /fail.'},422,corsFor(req));
+   const result={ok:jm[2]==='complete',exitCode:Number.isInteger(b.exitCode)?b.exitCode:null,artifactSha256:/^[a-f0-9]{64}$/.test(String(b.artifactSha256||''))?b.artifactSha256:null,manifestDigest:job.manifest,logTail:String(b.logTail||'').slice(-4000),node:node.node,finishedAt:now};
+   if(jm[2]==='complete'&&!result.artifactSha256)return json({ok:false,error:'ARTIFACT_HASH_REQUIRED',detail:'Complete requires the SHA-256 of the Linux-built artifact.'},422,corsFor(req));
+   if(jm[2]==='complete'){
+    if(!Array.isArray(b.files)||!b.files.length||b.files.length>32)return json({ok:false,error:'ARTIFACT_FILES_REQUIRED',detail:'Complete must return artifact files for Worker hash recompute.'},422,corsFor(req));
+    const entries=[];
+    for(const f of b.files){if(!f||typeof f.path!=='string'||typeof f.content!=='string'||f.path.includes('..'))return json({ok:false,error:'ARTIFACT_FILE_INVALID'},422,corsFor(req));entries.push(f.path+' '+await shaHex(f.content));}
+    const recomputed=await shaHex(entries.sort().join('\n'));
+    if(recomputed!==result.artifactSha256)return json({ok:false,error:'ARTIFACT_HASH_MISMATCH',detail:'Returned bytes do not recompute to the claimed artifact hash.'},422,corsFor(req));
+    if(new Set(b.files.map(f=>f.path)).size!==b.files.length)return json({ok:false,error:'ARTIFACT_DUPLICATE_PATH'},422,corsFor(req));
+    const stored=await env.DB.prepare('SELECT path,sha FROM files WHERE ws=? ORDER BY path').bind(job.workspace).all();
+    const returnedSet=new Map();
+    for(const f of b.files)returnedSet.set(f.path,await shaHex(f.content));
+    if(returnedSet.size!==stored.results.length||stored.results.some(r=>returnedSet.get(r.path)!==r.sha))
+     return json({ok:false,error:'ARTIFACT_SET_MISMATCH',detail:'Returned file set is not exactly the stored set, MANIFEST.json included.'},422,corsFor(req));
+    const returnedManifest=await manifestOf(b.files);
+    if(returnedManifest.digest!==job.manifest)return json({ok:false,error:'ARTIFACT_MANIFEST_MISMATCH',detail:'Returned bytes are not the job manifest bytes.'},422,corsFor(req));
+    const __inv=assertGeneratedFiles(b.files);if(__inv)return json({ok:false,error:'GENERATED_INVALID',detail:__inv},422,corsFor(req));
+    result.recomputed=true;
+   }
+   const writeNow=Date.now();
+   const fin=await env.DB.prepare("UPDATE exec_jobs SET status=?,result=?,updated=? WHERE id=? AND status='claimed' AND node=? AND lease_until>?").bind(jm[2]==='complete'?'done':'failed',JSON.stringify(result),writeNow,job.id,node.node,writeNow).run();
+   if(!fin.meta||fin.meta.changes!==1)return json({ok:false,error:'LEASE_EXPIRED',detail:'Lease lost before final write; stale node result refused.'},409,corsFor(req));
+   await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(job.workspace,now,'linux-exec '+result.ok+' job='+job.id+' artifact='+(result.artifactSha256||'none')).run();
+   return json({ok:true,job:{id:job.id,status:jm[2]==='complete'?'done':'failed',result}},200,corsFor(req));
+  }
+  const gm=execAction.match(/^jobs\/([\w-]+)$/);
+  if(gm&&req.method==='GET'){
+   if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
+   const job=await env.DB.prepare('SELECT * FROM exec_jobs WHERE id=?').bind(gm[1]).first();
+   if(!job||(job.owner!==me.sub&&me.via!=='workspace-token'))return json({ok:false,error:'JOB_NOT_FOUND'},404,corsFor(req));
+   return json({ok:true,job:{id:job.id,workspace:job.workspace,kind:job.kind,manifestDigest:job.manifest,status:job.status,attempts:job.attempts,result:job.result?JSON.parse(job.result):null,created:job.created,updated:job.updated}},200,corsFor(req));
+  }
+  return json({ok:false,error:'EXEC_ROUTE_NOT_FOUND'},404,corsFor(req));
+ }
  let m;
  if(url.pathname==='/api/workspaces/latest-approved'&&req.method==='GET'){
   if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));

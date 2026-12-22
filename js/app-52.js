@@ -115,7 +115,9 @@
       : namedControls.length ? 'derived from generated form controls in index.html, in order: ' + namedControls.map(function (c) { return c.name + ':' + c.type; }).join(', ')
       : entityFields.length ? 'derived from ENTITIES in app.js: ' + entityFields.map(function (f) { return f.name + ':' + (f.type || 'UNRUN-type'); }).join(', ')
       : 'UNRUN (no FIELDS, ENTITIES, or named form controls in stored bytes)';
-    var rulesLine = fields ? fields.map(function (f) { return f.name + (f.signed ? ' signed' : ' unsigned'); }).join(', ')
+    var rules = jsonAfter(appJs, 'const RULES=');
+    var rulesLine = fields ? fields.map(function (f) { return f.name + (f.signed ? ' signed' : ' unsigned') + (f.min !== undefined ? ' min ' + f.min : '') + (f.integer ? ' whole' : '') + (f.optional ? ' optional' : ' required'); }).join(', ') + (Array.isArray(rules) ? '; RULES ' + JSON.stringify(rules) : '; RULES UNRUN')
+      : Array.isArray(rules) ? 'RULES ' + JSON.stringify(rules) + ' (FIELDS missing; form-control field evidence above stands)'
       : 'UNRUN (no FIELDS/RULES structure in app.js; form-control field evidence above stands)';
     var facts = 'Deterministic bundle facts from stored bytes (hash-verified against manifest ' + digest + '): files ' +
       (manifest.length ? manifest.map(function (e) { return e.path + ' ' + e.bytes + 'B sha256 ' + e.sha256; }).join('; ') : 'UNRUN (manifest not supplied)') +
