@@ -193,7 +193,7 @@
                     if (badgeT) { badgeT.classList.add('hidden'); badgeT.textContent = ''; }
                     document.querySelectorAll('span').forEach(function(el){
                         if (el.children.length === 0 && /Licensed export is a real/.test(el.textContent || ''))
-                            el.textContent = 'Testing mode export is a real .zip with work and deliveries. No secret values.';
+                            el.textContent = 'Export is a real .zip with work and deliveries. No secret values.';
                     });
                     return;
                 }
