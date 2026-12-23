@@ -1132,7 +1132,7 @@
                 + ['fit','390','320'].map(function (w) { return '<button type="button" aria-pressed="' + (__trState.width === w) + '" onclick="__trWidth(\'' + w + '\')" class="tr-action ' + (__trState.width === w ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-200') + ' px-4 py-2 rounded-lg text-xs font-semibold">' + (w === 'fit' ? 'Fit' : w + 'px') + '</button>'; }).join('')
                 + '</div><p id="tr-preview-status" aria-live="polite" class="text-[11px] text-slate-400 mb-2">'
                 + __esc237(denied || 'Checking exact-build identity before preview…') + '</p>'
-                + '<div class="tr-frame-wrap" data-width="' + __trState.width + '"><iframe id="tr-frame" class="tr-frame" sandbox="allow-scripts allow-forms" title="Testing Room preview"></iframe></div>'
+                + '<div class="tr-frame-wrap" data-width="' + __trState.width + '"><iframe id="tr-frame" class="tr-frame" sandbox="allow-scripts allow-forms" style="pointer-events:auto;position:relative;z-index:1" title="Testing Room preview"></iframe></div>'
                 + __trVisualPanel(rev, denied) + '</div>';
         } else if (__trState.panel === 'checks') {
             var rows = [];
