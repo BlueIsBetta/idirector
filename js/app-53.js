@@ -114,10 +114,24 @@
   }
   function __codeVerifyRequest(email, code) {
     var e = String(email || '').trim();
-    var c = String(code || '').replace(/\s+/g, '');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || !/^\d{6,10}$/.test(c)) return null;
-    return { method: 'POST', path: '/auth/v1/verify',
-      body: { type: 'email', email: e, token: c } };
+    var rawCode = String(code || '').trim();
+    var c = rawCode.replace(/\s+/g, '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
+    if (/^\d{6,10}$/.test(c))
+      return { method: 'POST', path: '/auth/v1/verify',
+        body: { type: 'email', email: e, token: c } };
+    /* Email may contain a link instead of a digit code: accept the
+       pasted link (or its token_hash) and verify server-side, so
+       nobody has to open the link in a browser. */
+    var m = rawCode.match(/token_hash=([A-Za-z0-9._~%+-]+)/) || rawCode.match(/[?&]token=([A-Za-z0-9._~%+-]+)/);
+    var th = null;
+    try { th = m ? decodeURIComponent(m[1]) : (/^[A-Fa-f0-9]{32,}$/.test(c) ? c : null); } catch (e) { th = null; }
+    if (th) {
+      var t = rawCode.match(/[?&]type=([a-z]+)/);
+      var types = t ? [t[1]] : ['email', 'magiclink', 'recovery'];
+      return { method: 'POST', path: '/auth/v1/verify', tokenHash: th, types: types };
+    }
+    return null;
   }
   function requestEmailCode(email, msg) {
     var req = __codeEmailRequest(email);
@@ -139,13 +153,24 @@
   }
   function verifyEmailCode(email, code, msg) {
     var req = __codeVerifyRequest(email, code);
-    if (!req) return msg('Enter your email and the numeric code from the email.');
+    if (!req) return msg('Enter your email and the code from the email, or paste the whole sign-in link from the email.');
     msg('Checking code…');
-    fetch(SUPABASE_URL + req.path, {
-      method: req.method,
-      headers: { 'content-type': 'application/json', apikey: PUBLISHABLE },
-      body: JSON.stringify(req.body)
-    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+    var bodies = req.tokenHash
+      ? req.types.map(function (t) { return { type: t, token_hash: req.tokenHash }; })
+      : [req.body];
+    var attempt = function (i) {
+      return fetch(SUPABASE_URL + req.path, {
+        method: req.method,
+        headers: { 'content-type': 'application/json', apikey: PUBLISHABLE },
+        body: JSON.stringify(bodies[i])
+      }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+        .then(function (r) {
+          if ((!r.ok || !r.d || !r.d.access_token) && r.status !== 429 && i + 1 < bodies.length)
+            return attempt(i + 1);
+          return r;
+        });
+    };
+    attempt(0)
       .then(function (r) {
         if (!r.ok || !r.d || !r.d.access_token) {
           if (r.status === 429) return msg('Too many code tries just now. Wait a few minutes, then request a fresh code.');
@@ -647,7 +672,7 @@
         '<button id="ida-forgot" style="min-height:45px">Forgot password</button>' +
         '<button id="ida-email-code" style="min-height:45px">Email me a sign-in code</button>' +
         '<span id="ida-code-slot" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
-        '<input id="ida-code-in" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Sign-in code" aria-label="Sign-in code" style="min-height:45px">' +
+        '<input id="ida-code-in" type="text" autocomplete="one-time-code" placeholder="Code or paste email link" aria-label="Sign-in code" style="min-height:45px">' +
         '<button id="ida-code-verify" style="min-height:45px;font-weight:700">Sign in with code</button></span>' +
         '<span id="ida-recovery" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
         '<input id="ida-new-pass-in" type="password" placeholder="New password" aria-label="New password" autocomplete="new-password" style="min-height:45px">' +
