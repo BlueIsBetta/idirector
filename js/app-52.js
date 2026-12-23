@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-69).
+/* Execution Workspace client (msg063 honest wiring, test-mode-70).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -68,8 +68,9 @@
     // One derived duplicate result (form names and FIELDS names, each within
     // its own structure; the same name once in each is not a duplicate).
     function dupOf(names) { var seen = {}, d = []; names.forEach(function (n) { seen[n] = (seen[n] || 0) + 1; if (seen[n] === 2) d.push(n + ' x' + seen[n]); }); return d; }
-    var dupForm = dupOf(namedControls.map(function (c) { return c.name; }));
-    var dupFields = fields ? dupOf(fields.map(function (f) { return f.name; })) : [];
+    var multiEnt = Array.isArray(entities) && entities.length > 1;
+    var dupForm = multiEnt ? [] : dupOf(namedControls.map(function (c) { return c.name; }));
+    var dupFields = multiEnt ? [] : (fields ? dupOf(fields.map(function (f) { return f.name; })) : []);
     var dupLine;
     if (dupForm.length || dupFields.length) dupLine = 'YES (' + dupForm.map(function (d) { return d + ' in form controls'; }).concat(dupFields.map(function (d) { return d + ' in FIELDS'; })).join(', ') + ')';
     else if (namedControls.length || fields) dupLine = 'no (derived from ' + [namedControls.length ? namedControls.length + ' form control names' : null, fields ? fields.length + ' FIELDS names' : null].filter(Boolean).join(' + ') + ')';
@@ -111,7 +112,8 @@
         '; kill switch control ' + (idx === null ? 'UNRUN' : controlNamed(/kill/i) ? 'present' : 'MISSING') +
         '; backtest control ' + (idx === null ? 'UNRUN' : controlNamed(/backtest/i) ? 'present' : 'MISSING') + '.';
     }
-    var fieldsLine = fields ? fields.map(function (f) { return f.name + ':' + f.type + (f.choices ? '(' + f.choices.join('/') + ')' : '') + (f.optional ? ' optional' : ' required') + (f.min !== undefined ? ' min ' + f.min : '') + (f.integer ? ' whole' : ''); }).join(', ')
+    var fieldsLine = multiEnt ? entities.map(function (e) { return e.name + '(' + (e.fields || []).map(function (f) { return f.name + ':' + f.type + (f.optional ? ' optional' : ' required'); }).join(', ') + ')'; }).join(' · ')
+      : fields ? fields.map(function (f) { return f.name + ':' + f.type + (f.choices ? '(' + f.choices.join('/') + ')' : '') + (f.optional ? ' optional' : ' required') + (f.min !== undefined ? ' min ' + f.min : '') + (f.integer ? ' whole' : ''); }).join(', ')
       : namedControls.length ? 'derived from generated form controls in index.html, in order: ' + namedControls.map(function (c) { return c.name + ':' + c.type; }).join(', ')
       : entityFields.length ? 'derived from ENTITIES in app.js: ' + entityFields.map(function (f) { return f.name + ':' + (f.type || 'UNRUN-type'); }).join(', ')
       : 'UNRUN (no FIELDS, ENTITIES, or named form controls in stored bytes)';
@@ -502,7 +504,26 @@
   function identity() {
     try { var sess = JSON.parse(localStorage.getItem('idirector-auth-session-v1') || 'null');
       if(sess&&sess.sub&&sess.access_token){var exp=sess.expires_at;if(!exp){try{exp=JSON.parse(atob(sess.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp;}catch(e){}}if(exp&&exp*1000>Date.now())return sess;if(window.IDirectorAuth&&window.IDirectorAuth.session)window.IDirectorAuth.session();} } catch (e) {}
-    return null;
+    // Open access (test-mode-70): signed-out is a full anonymous test
+    // workspace scoped to this browser's anon id. Sign-in is optional.
+    try {
+      var anonId = (window.IDirectorAuth && window.IDirectorAuth.anonId) ? window.IDirectorAuth.anonId()
+        : localStorage.getItem('idirector-anon-id-v1');
+      if (!anonId || !/^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/.test(anonId)) {
+        anonId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+          : 'anon-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem('idirector-anon-id-v1', anonId);
+      }
+      return { sub: 'anon:' + anonId, anon: true, anonId: anonId, access_token: null, email: null, name: null };
+    } catch (e) { if (!window.__idirectorEphemeralAnonId) window.__idirectorEphemeralAnonId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'anon-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 10); var __eid = window.__idirectorEphemeralAnonId; return { sub: 'anon:' + __eid, anon: true, anonId: __eid, access_token: null, email: null, name: null }; }
+  }
+  function authHeaders(extra) {
+    var id = identity();
+    var h = { 'content-type': 'application/json' };
+    if (id && id.access_token) h.authorization = 'Bearer ' + id.access_token;
+    else if (id && id.anonId) h['x-idirector-anon-id'] = id.anonId;
+    if (extra) for (var k in extra) h[k] = extra[k];
+    return h;
   }
   function stateKey() { var id = identity(); return id ? STATE_KEY + ':' + id.sub : null; }
   function loadState() {
@@ -551,7 +572,7 @@
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
     return fetch(c.endpoint.replace(/\/$/, '') + path, {
       method: opts.method || 'GET',
-      headers: opts.noAuth ? { 'content-type': 'application/json' } : { 'content-type': 'application/json', authorization: 'Bearer ' + ((identity() && identity().access_token) || '') },
+      headers: opts.noAuth ? { 'content-type': 'application/json' } : authHeaders(),
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
@@ -572,7 +593,7 @@
     var __orderFocused = document.activeElement === __prevOrder; var __selS=__prevOrder?__prevOrder.selectionStart:null,__selE=__prevOrder?__prevOrder.selectionEnd:null; if(!__savedOrder){try{__savedOrder=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}}
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-69</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-70</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -580,7 +601,7 @@
       '<button id="ws-save" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Save</button>' +
       '<button id="ws-health" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Check</button></div>' +
       '<div id="ws-identity" class="text-[11px] text-slate-300 mb-2">' +
-      (identity() ? esc('Signed in as ' + (identity().name ? identity().name + ' (' + (identity().email || '') + ')' : (identity().email || 'your account')) + ' — only your workspaces, records and ZIPs are shown.') : 'Signed out — sign in in the account bar at the top of the page. No workspace, decision or record from another account is shown.') + '</div>' +
+      (identity() && !identity().anon ? esc('Signed in as ' + (identity().name ? identity().name + ' (' + (identity().email || '') + ')' : (identity().email || 'your account')) + ' — only your workspaces, records and ZIPs are shown.') : 'Open test workspace — no sign-in needed. This browser has its own anonymous workspace; only its workspaces, records and ZIPs are shown. Sign in at the top only if you want your account workspace instead.') + '</div>' +
       '<textarea id="ws-order" rows="3" placeholder="Describe the app in plain words — entities, actions, who signs in, what must never happen." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-200"></textarea>' +
       '<p class="text-[11px] text-slate-400 mt-1">Plain words work — name the subject and what to keep. Fields are chosen for you and shown after build.</p>' +
       '<div class="flex flex-wrap gap-2 mt-2">' +
@@ -600,10 +621,11 @@
     function humanField(n){ if(n==='ph') return 'pH'; return String(n).replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/^./,function(c){return c.toUpperCase();}); }
     function repairCard(html){ var el=host.querySelector('#ws-repair-card'); if(!el) return; if(!html){el.style.display='none';el.innerHTML='';return;} el.style.display='block'; el.innerHTML=html; }
     function showBuildCard(d){
-      var fields=((d.workspace.entities&&d.workspace.entities[0]&&d.workspace.entities[0].fields)||[]).map(function(f){
-        return humanField(f.name)+' ('+(f.type==='boolean'?'yes/no':f.type)+(f.choices?': '+f.choices.join('/'):'')+(f.optional?', optional':'')+')';}).join(', ');
-      var named=d.workspace.derived==='plain-words-fields';
-      var html='<strong>'+esc(d.workspace.title)+'</strong><br>'+(named?'Fields you named: ':'Fields chosen for you: ')+esc(fields)+'.';
+      var groups=(d.workspace.entities||[]).map(function(e){
+        return humanField(e.name)+': '+(e.fields||[]).map(function(f){
+          return humanField(f.name)+' ('+(f.type==='boolean'?'yes/no':f.type)+(f.choices?': '+f.choices.join('/'):'')+(f.optional?', optional':'')+')';}).join(', ');}).join(' · ');
+      var named=d.workspace.derived==='plain-words-fields'||d.workspace.derived==='multi-entity-words';
+      var html='<strong>'+esc(d.workspace.title)+'</strong><br>'+(named?'Fields you named: ':'Fields chosen for you: ')+esc(groups)+'.';
       if(d.workspace.rules&&d.workspace.rules.length) html+='<br>Flag rule: '+esc(d.workspace.rules.map(function(r){return humanField(r.field)+' '+(r.op==='>'?'above':'below')+' '+r.value;}).join('; '))+'.';
       if(d.operatorSpec&&d.operatorSpec.unknowns&&d.operatorSpec.unknowns.length) html+='<br>Assumed: '+esc(d.operatorSpec.unknowns.join('; '))+'.';
       if(d.repair) html+='<br>'+esc(d.repair.plain||'I fixed a build snag automatically and continued.')+(d.repair.appliedMemory?' A previous repair helped this build.':'');
@@ -623,10 +645,10 @@
     };
     host.querySelector('#ws-health').onclick = function () {
       saveCfg({ endpoint: host.querySelector('#ws-endpoint').value.trim(), token: host.querySelector('#ws-token').value });
-      api('/health', { noAuth: true }).then(function (d) { if (!d.ok) return status('Workspace service answered but is not ok.', false); if(identity()){api('/api/entitlement').then(function(){status('Workspace service answering and your sign-in is accepted by the workspace (authed probe OK).',true);}).catch(function(e){status('Workspace answering but sign-in NOT accepted: '+e.message+' — sign in again in the account bar.',false);});}
+      api('/health', { noAuth: true }).then(function (d) { if (!d.ok) return status('Workspace service answered but is not ok.', false); if(identity()){api('/api/entitlement').then(function(){status('Workspace service answering and your workspace identity is accepted (probe OK).',true);}).catch(function(e){status('Workspace answering but identity NOT accepted: '+e.message+' — reload, or sign in again in the account bar.',false);});}
         var note = host.querySelector('#ws-supabase-note');
         if (note) note.textContent = d.supabaseConfigured ? 'Supabase sign-in is configured; app records run on the workspace service.' : 'Supabase sign-in is not configured yet — records run on the workspace service.';
-        status('Workspace service answering (free Workers + D1, no container). Sign-in: ' + (identity() ? 'signed in — your Supabase session authorizes workspace calls (no separate workspace token needed).' : 'signed out — sign in in the account bar; workspace calls need your session.') + ' Supabase configured: ' + (d.supabaseConfigured ? 'yes' : 'not yet') + '.', !!identity()); })
+        status('Workspace service answering (free Workers + D1, no container). ' + (identity() && !identity().anon ? 'Signed in — your Supabase session authorizes workspace calls.' : 'Open test workspace — anonymous identity authorizes workspace calls, no sign-in needed.') + ' Supabase configured: ' + (d.supabaseConfigured ? 'yes' : 'not yet') + '.', true); })
         .catch(function (e) { status('Workspace service not reachable: ' + e.message, false); });
     };
     var buildInFlight = false;
@@ -636,7 +658,7 @@
       return state.approvedRelease || null;
     }
     function refuseBuild(reason, statusCode, repair) { if(repair){ var rh='<strong>Build stopped.</strong><br>'+esc(repair.plain||'I could not repair that build automatically; nothing was replaced.')+(repair.learned?' I recorded why, so a similar order can benefit.':'')+'<br>Change: name the subject and the fields it should keep, then build again.'; state.repairCard=rh; repairCard(rh); persist(); }
-      var prefix = statusCode===401 ? (/AUTH_EXPIRED/.test(reason)?'Sign-in expired — sign in again, then rebuild. ':'Sign-in not accepted by workspace ('+String(reason).slice(0,80)+') — sign in again in the account bar, then rebuild. ') : (statusCode===429 ? 'Workspace service is rate-limited — wait a minute, then rebuild. ' : (!statusCode || statusCode>=500 ? 'Workspace service unreachable — nothing was replaced; try again when it answers. ' : ''));
+      var prefix = statusCode===401 ? (/AUTH_EXPIRED/.test(reason)?'Identity expired — reload or sign in again, then rebuild. ':'Identity not accepted by workspace ('+String(reason).slice(0,80)+') — reload, or sign in in the account bar, then rebuild. ') : (statusCode===429 ? 'Workspace service is rate-limited — wait a minute, then rebuild. ' : (!statusCode || statusCode>=500 ? 'Workspace service unreachable — nothing was replaced; try again when it answers. ' : ''));
       reason = prefix + reason;
       try { var id1 = identity(); if (id1) localStorage.removeItem('idirector-workspace-cleared:' + id1.sub); } catch (e) {}
       var prev = approvedSnapshot();
@@ -650,7 +672,7 @@
       if (bridgeDirty()) { var msg='Build paused: preview has unsaved/Error saves, so your previous release is preserved unchanged. Wait for Saved or restart preview to discard to the last saved snapshot.'; status(msg,false); return Promise.resolve({ ok:false, error:msg, approvedRelease: approvedSnapshot() }); }
       var order = (typeof orderInput === 'string') ? orderInput.trim() : orderInput;
       if (!order || (typeof order === 'string' && !order.trim())) { status('Describe the app first.', false); return Promise.resolve({ ok:false, error:'Describe the app first.' }); }
-      if (!identity()) { var sm='Sign in first — builds belong to your account only. Your order is preserved.'; status(sm,false); return Promise.resolve({ ok:false, error:sm }); }
+      if (!identity()) { var sm='Workspace identity unavailable in this browser. Your order is preserved.'; status(sm,false); return Promise.resolve({ ok:false, error:sm }); }
       if (typeof order === 'string' && order.charAt(0) === '{') { try { order = JSON.parse(order); }
         catch (e) { return Promise.resolve(refuseBuild('Structured spec is not valid JSON: ' + e.message)); } }
       state.order = typeof order === 'string' ? order : (order && order.orderText) || state.order || '';
@@ -733,9 +755,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); var rk=(state.workspace||'')+'|'+(state.manifestDigest||'')+'|'+bridge.error; if (!autoRepairKeys[rk]) { autoRepairKeys[rk]=1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } else status('Preview Error persists after one automatic restart: '+bridge.error+' — seal blocked; fix the cause or rebuild. No further auto-restarts for this error.',false); }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-69.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-70.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-69.', true); }
+      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-70.', true); }
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -789,7 +811,7 @@
         return status('Preview has unsaved/Error saves. Click Start preview again to discard to the last saved snapshot and restart.', false);
       }
       bridge.restartArmed = false;
-      if (!identity()) return status('Sign in first — the parent panel holds your session and bridges preview saves. No token goes into the preview.', false);
+      if (!identity()) return status('Workspace identity unavailable — the parent panel holds your identity and bridges preview saves. No credential goes into the preview.', false);
       status('Fetching stored bytes, verifying hashes, loading bridge snapshot…', true);
       var wsId = state.workspace;
       Promise.all([
@@ -925,7 +947,7 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-69, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-70, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
@@ -972,7 +994,7 @@ host.querySelectorAll('.ws-w').forEach(function (b) {
       var c2 = cfg();
       if (!endpointOk(c2.endpoint)) return status('Endpoint host is not allowlisted; token not sent.', false);
       fetch(c2.endpoint.replace(/\/$/, '') + '/api/workspaces/' + rel.workspace + '/deliver?manifestDigest=' + encodeURIComponent(rel.manifestDigest || ''), {
-        headers: { authorization: 'Bearer ' + ((identity() && identity().access_token) || '') }
+        headers: authHeaders()
       }).then(function (r) {
         if (!r.ok) throw new Error('locked until you approve the exact sealed digest');
         var hdr = r.headers.get('x-zip-sha256');

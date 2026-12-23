@@ -607,7 +607,7 @@
             try { if (window.appState) appState.pendingPlan = null; localStorage.removeItem('idirector-pending-plan-v1'); } catch (e) {}
             try { if (window.IDirectorWorkspace && IDirectorWorkspace.replaceOrder) IDirectorWorkspace.replaceOrder(text);
                   else { var sess = JSON.parse(localStorage.getItem('idirector-auth-session-v1') || 'null');
-                         localStorage.setItem('idirector-ws-order-draft:' + ((sess && sess.sub) || 'anon'), text);
+                         localStorage.setItem('idirector-ws-order-draft:' + ((sess && sess.sub) || (window.IDirectorAuth && IDirectorAuth.principalSub ? IDirectorAuth.principalSub() : 'anon')), text);
                          var wo = document.getElementById('ws-order'); if (wo) wo.value = text; } } catch (e) {}
         }
         ta.value = '';

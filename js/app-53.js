@@ -1,19 +1,49 @@
-/* iDIRECTOR account isolation (msg071, test-mode-69).
-   One Supabase session owns this browser's workspace. Account-owned
-   localStorage keys are scoped by auth sub; signed-out reads/writes of
-   account data are dropped (empty shell, nothing leaked). Legacy unscoped
-   state is quarantined: invisible until its owner explicitly claims it. */
+/* iDIRECTOR account isolation + open access (msg071, test-mode-70).
+   Sign-in is suspended as a requirement (Billy direct): a signed-out
+   visitor gets the full working workspace under a per-browser
+   anonymous test identity (localStorage anon id, no secret). Account-
+   owned localStorage keys are scoped by auth sub when signed in, else
+   by 'anon:<id>'; neither scope can read the other, so no account or
+   other visitor data is shown. Optional sign-in stays available and
+   switches scope on reload. Legacy unscoped state is quarantined:
+   invisible until its signed-in owner explicitly claims it. */
 (function () {
   'use strict';
   var SUPABASE_URL = 'https://qwcaedittggnpkdoqzhk.supabase.co';
   var PUBLISHABLE = 'sb_publishable_15eorZK4HYm-MhkJ08pMjA_P4GLCtnJ';
   var SESSION_KEY = 'idirector-auth-session-v1';
   var CLAIM_KEY = 'idirector-legacy-claim-v1';
+  var ANON_KEY = 'idirector-anon-id-v1';
   var raw = {
-    get: localStorage.getItem.bind(localStorage),
-    set: localStorage.setItem.bind(localStorage),
-    remove: localStorage.removeItem.bind(localStorage)
+    get: function (k) { return localStorage.getItem(k); },
+    set: function (k, v) { localStorage.setItem(k, v); },
+    remove: function (k) { localStorage.removeItem(k); }
   };
+  var ephemeralAnonId = null;
+  function newAnonId() {
+    return (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+      : 'anon-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 10);
+  }
+  function anonId() {
+    try {
+      var id = raw.get(ANON_KEY);
+      if (!id || !/^[A-Za-z0-9][A-Za-z0-9-]{15,63}$/.test(id)) {
+        id = newAnonId();
+        raw.set(ANON_KEY, id);
+      }
+      return id;
+    } catch (e) {
+      /* Storage blocked: a per-page-load random id, never a shared
+         constant -- a constant would merge every storage-blocked
+         browser into one anonymous workspace. */
+      if (!ephemeralAnonId) ephemeralAnonId = newAnonId();
+      return ephemeralAnonId;
+    }
+  }
+  function principalSub() {
+    var s = session();
+    return s && s.sub ? s.sub : 'anon:' + anonId();
+  }
   function session() {
     try { var s = JSON.parse(raw.get(SESSION_KEY) || 'null');
       if (!s || !s.sub) return null;
@@ -262,8 +292,7 @@
     return SCOPED.some(function (b) { return key === b || key.indexOf(b + '-') === 0; });
   }
   function scopedKey(key) {
-    var s = session();
-    return s && s.sub ? key + ':' + s.sub : null;
+    return key + ':' + principalSub();
   }
   localStorage.getItem = function (key) {
     if (isScoped(key)) { var k = scopedKey(key); return k ? raw.get(k) : null; }
@@ -279,12 +308,11 @@
   };
   function rawKeyList() { var out=[]; for (var k in localStorage) { if (Object.prototype.hasOwnProperty.call(localStorage,k) && typeof localStorage[k] === 'string') out.push(k); } return out; }
   function visibleKeys() {
-    var s = session();
+    var sub = principalSub();
     return rawKeyList().filter(function (k) {
       var base = k.split(':')[0];
       if (!isScoped(base)) return true;
-      if (!s || !s.sub) return false;
-      return k === base + ':' + s.sub;
+      return k === base + ':' + sub;
     });
   }
   try {
@@ -571,50 +599,14 @@
       };
     } catch (e) { cb([]); }
   }
-  // Signed-out shell: the whole app behind the account bar is inert.
-  // Disable every control outside the bar (order box, New Task, nav
-  // actions, settings, workspace panel) and keep disabling controls
-  // the app renders later, until sign-in reloads with a session.
-  function disableSignedOutShell() {
-    if (session()) return;
-    var apply = function () {
-      if (session()) return;
-      document.querySelectorAll('button,input,textarea,select,a[href],[contenteditable]').forEach(function (el) {
-        if (el.closest && el.closest('#idirector-account-bar')) return;
-        if (el.tagName === 'A') {
-          if (/\/(terms|privacy)\.html$/.test(el.getAttribute('href') || '')) return;
-          el.setAttribute('aria-disabled', 'true'); el.setAttribute('tabindex', '-1');
-          el.style.pointerEvents = 'none'; el.style.opacity = '0.45';
-          return;
-        }
-        if (!el.disabled) { el.disabled = true; el.setAttribute('data-ida-signedout-disabled', '1'); }
-        el.setAttribute('aria-disabled', 'true');
-        if (el.placeholder && /order|build|plain/i.test(el.placeholder))
-          el.placeholder = 'Sign in above to direct the team';
-      });
-      if (document.body) document.body.setAttribute('data-ida-signed-out', '1');
-    };
-    apply();
-    try {
-      var mo = new MutationObserver(function () { apply(); });
-      mo.observe(document.documentElement, { childList: true, subtree: true });
-      setTimeout(function () { mo.disconnect(); }, 120000);
-    } catch (e) {}
-    document.addEventListener('click', function (e) {
-      if (session()) return;
-      if (e.target.closest && e.target.closest('#idirector-account-bar')) return;
-      var a = e.target.closest && e.target.closest('a[href]');
-      if (a && /\/(terms|privacy)\.html$/.test(a.getAttribute('href') || '')) return;
-      e.preventDefault(); e.stopPropagation();
-      var m = document.getElementById('ida-msg');
-      if (m) m.textContent = 'Sign in first — the workspace is disabled while signed out.';
-      var g = document.getElementById('ida-google'); if (g) g.focus();
-    }, true);
-    document.addEventListener('submit', function (e) {
-      if (!session() && !(e.target.closest && e.target.closest('#idirector-account-bar'))) {
-        e.preventDefault(); e.stopPropagation();
-      }
-    }, true);
+  // Open access: signed-out is a full anonymous test workspace, never
+  // a disabled shell. The order box, team dispatch and Testing Room
+  // stay enabled; scope isolation above is what protects other data.
+  function markOpenAccess() {
+    if (document.body) {
+      document.body.setAttribute('data-ida-open-access', session() ? 'signed-in' : 'anonymous');
+      document.body.removeAttribute('data-ida-signed-out');
+    }
   }
   function quarantineKeys(sub) {
     return rawKeyList().filter(function (k) { return k.indexOf(':legacy-quarantine:' + sub + ':') !== -1; });
@@ -649,7 +641,7 @@
       else if (!showClaim && resolved && resolved.state === 'declined')
         resolvedNote = '<span id="ida-claim-resolved" style="color:#94a3b8">Earlier workspace hidden for this account (Not mine).</span>';
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(displayName(s)) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-69 · your workspace only</span>' + resolvedNote +
+        '<span style="color:#94a3b8">test-mode-70 · your workspace only</span>' + resolvedNote +
         (showClaim ? '<button id="ida-claim" style="min-height:45px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:45px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px;display:none">Restore vaulted areas</button><button id="ida-vault-discard" style="min-height:36px;display:none">Discard vaulted</button>' +
         (quarantineKeys(s.sub).length ? '<button id="ida-quar-restore" style="min-height:36px">Restore quarantined (' + quarantineKeys(s.sub).length + ')</button><button id="ida-quar-discard" style="min-height:36px">Discard quarantined</button>' : '') +
@@ -661,10 +653,11 @@
         else { vb0.remove(); var vd=document.getElementById('ida-vault-discard'); if(vd) vd.remove(); }
       });
     } else {
-      bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
+      bar.innerHTML = '<strong>Open test workspace — no sign-in needed</strong>' +
+        '<span style="color:#94a3b8">Direct the team and test live right away. This browser has its own anonymous workspace; nobody else\'s work is shown. Sign in only if you want your account workspace instead:</span>' +
         '<button id="ida-google" style="min-height:45px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span><span style="color:#94a3b8">By continuing you agree to <a href="/terms.html" style="color:#7dd3fc">Terms</a> and <a href="/privacy.html" style="color:#7dd3fc">Privacy</a>.</span>' +
-        '<span style="color:#94a3b8">test-mode-69 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-70 · anonymous test workspace · licensing off</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
@@ -680,7 +673,7 @@
         '<span id="ida-msg" role="status"></span>';
     }
     document.body.insertBefore(bar, document.body.firstChild);
-    if (!s || !s.sub) disableSignedOutShell();
+    markOpenAccess();
     var msg = function (t) { var el = document.getElementById('ida-msg'); if (el) el.textContent = t; };
     var creds = function () {
       return { email: document.getElementById('ida-email-in').value.trim(), password: document.getElementById('ida-pass-in').value };
@@ -800,5 +793,5 @@
     if (hadSession && !now) location.reload();
     hadSession = now;
   }, 30000);
-  window.IDirectorAuth = { session: session, scopedKey: scopedKey, displayName: displayName };
+  window.IDirectorAuth = { session: session, scopedKey: scopedKey, displayName: displayName, anonId: anonId, principalSub: principalSub, openAccess: true };
 })();
