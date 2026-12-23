@@ -102,6 +102,71 @@
       msg('Password reset email could not be sent — connection problem. Check your connection and choose Forgot password again.');
     });
   }
+  /* Email one-time-code sign-in: for existing accounts whose password
+     is lost and whose reset link cannot be opened. Generic sent reply
+     (no enumeration), create_user:false so no new account is made. */
+  var __genericCodeSentMessage = 'If an account exists for that email, a sign-in code is on its way. Enter the code from the email below.';
+  function __codeEmailRequest(email) {
+    var e = String(email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
+    return { method: 'POST', path: '/auth/v1/otp',
+      body: { email: e, create_user: false } };
+  }
+  function __codeVerifyRequest(email, code) {
+    var e = String(email || '').trim();
+    var c = String(code || '').replace(/\s+/g, '');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || !/^\d{6,10}$/.test(c)) return null;
+    return { method: 'POST', path: '/auth/v1/verify',
+      body: { type: 'email', email: e, token: c } };
+  }
+  function requestEmailCode(email, msg) {
+    var req = __codeEmailRequest(email);
+    if (!req) return msg('Enter your account email first, then choose Email me a sign-in code.');
+    msg('Sending sign-in code…');
+    fetch(SUPABASE_URL + req.path, {
+      method: req.method,
+      headers: { 'content-type': 'application/json', apikey: PUBLISHABLE },
+      body: JSON.stringify(req.body)
+    }).then(function (r) {
+      if (r.status === 429) return msg('Too many code emails just now. Wait a few minutes, then try again.');
+      msg(__genericCodeSentMessage);
+      var slot = document.getElementById('ida-code-slot');
+      if (slot) slot.style.display = 'inline-flex';
+      var inp = document.getElementById('ida-code-in'); if (inp) inp.focus();
+    }).catch(function () {
+      msg('Sign-in code could not be sent — connection problem. Check your connection and try again.');
+    });
+  }
+  function verifyEmailCode(email, code, msg) {
+    var req = __codeVerifyRequest(email, code);
+    if (!req) return msg('Enter your email and the numeric code from the email.');
+    msg('Checking code…');
+    fetch(SUPABASE_URL + req.path, {
+      method: req.method,
+      headers: { 'content-type': 'application/json', apikey: PUBLISHABLE },
+      body: JSON.stringify(req.body)
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+      .then(function (r) {
+        if (!r.ok || !r.d || !r.d.access_token) {
+          if (r.status === 429) return msg('Too many code tries just now. Wait a few minutes, then request a fresh code.');
+          return msg('That code did not work. Check it and try again, or request a fresh code.');
+        }
+        var dec = decodeSub(r.d.access_token) || {};
+        if (!dec.sub || (r.d.user && r.d.user.id && r.d.user.id !== dec.sub)) return msg('Code stopped: invalid session. Request a fresh code.');
+        try { sessionStorage.removeItem('idirector-recovery-token'); sessionStorage.removeItem('idirector-recovery-error'); } catch (e) {}
+        raw.set(SESSION_KEY, JSON.stringify({
+          access_token: r.d.access_token, refresh_token: r.d.refresh_token || null,
+          sub: (r.d.user && r.d.user.id) || dec.sub,
+          email: (r.d.user && r.d.user.email) || dec.email,
+          name: dec.name || null, provider: 'email-code',
+          expires_at: r.d.expires_at || dec.exp }));
+        try { sessionStorage.setItem('idirector-workspace-endpoint-token', r.d.access_token); } catch (e) {}
+        msg('Signed in. Loading your workspace…');
+        setTimeout(function () { location.reload(); }, 400);
+      }).catch(function () {
+        msg('Code check could not reach the server. Check your connection and try again.');
+      });
+  }
   function updateRecoveredPassword(token, password, msg) {
     if (!password) return msg('Enter a new password first.');
     msg('Updating password…');
@@ -131,7 +196,7 @@
       var __rec=__recoveryState(location.hash,location.search);
       if(__rec&&__rec.type==='recovery'){try{sessionStorage.setItem('idirector-recovery-token',__rec.token);}catch(e){} history.replaceState(null,'',location.pathname);return;}
       if(__rec&&(__rec.type==='expired'||__rec.type==='error')){try{sessionStorage.setItem('idirector-recovery-error',__rec.message);}catch(e){} history.replaceState(null,'',location.pathname);return;}
-      if(location.hash&&location.hash.indexOf('access_token')!==-1){history.replaceState(null,'',location.pathname+location.search);} var q=new URLSearchParams(location.search||'');
+      if(location.hash&&location.hash.indexOf('access_token')!==-1){var __h=new URLSearchParams(location.hash.replace(/^#/,'')),__at=__h.get('access_token'),__dec=__at&&decodeSub(__at);if(__dec&&__dec.sub&&__dec.exp*1000>Date.now()){raw.set(SESSION_KEY,JSON.stringify({access_token:__at,refresh_token:__h.get('refresh_token')||null,sub:__dec.sub,email:__dec.email,name:__dec.name||null,provider:'email-link',expires_at:__dec.exp}));try{sessionStorage.setItem('idirector-workspace-endpoint-token',__at);}catch(e){}}history.replaceState(null,'',location.pathname+location.search);} var q=new URLSearchParams(location.search||'');
       var err=q.get('error_description')||q.get('error');
       if(err){sessionStorage.setItem('idirector-oauth-error',err);history.replaceState(null,'',location.pathname);return;}
       var code=q.get('code'); if(!code) return;
@@ -580,6 +645,10 @@
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
         '<button id="ida-signup" style="min-height:36px">Create account</button>' +
         '<button id="ida-forgot" style="min-height:45px">Forgot password</button>' +
+        '<button id="ida-email-code" style="min-height:45px">Email me a sign-in code</button>' +
+        '<span id="ida-code-slot" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
+        '<input id="ida-code-in" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Sign-in code" aria-label="Sign-in code" style="min-height:45px">' +
+        '<button id="ida-code-verify" style="min-height:45px;font-weight:700">Sign in with code</button></span>' +
         '<span id="ida-recovery" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
         '<input id="ida-new-pass-in" type="password" placeholder="New password" aria-label="New password" autocomplete="new-password" style="min-height:45px">' +
         '<button id="ida-set-pass" style="min-height:45px;font-weight:700">Set new password</button></span>' +
@@ -599,6 +668,10 @@
     if (su) su.onclick = function () { var c = creds(); if (!c.email || !c.password) return msg('Enter email and password first.'); auth('signup', c.email, c.password, msg); };
     var fg = document.getElementById('ida-forgot');
     if (fg) fg.onclick = function () { requestPasswordReset(document.getElementById('ida-email-in').value, msg); };
+    var ec = document.getElementById('ida-email-code');
+    if (ec) ec.onclick = function () { requestEmailCode(document.getElementById('ida-email-in').value, msg); };
+    var cv = document.getElementById('ida-code-verify');
+    if (cv) cv.onclick = function () { verifyEmailCode(document.getElementById('ida-email-in').value, document.getElementById('ida-code-in').value, msg); };
     try {
       var __recTok = sessionStorage.getItem('idirector-recovery-token');
       var __recErr = sessionStorage.getItem('idirector-recovery-error');
