@@ -115,15 +115,15 @@
     var st = liveStatus();
     var brainLive = st.brain === 'active' || st.brain === 'fallback';
     var set = function (id, text) { var el = document.getElementById(id); if (el) el.textContent = text; };
-    set('sx-mode-pill', window.__IDIRECTOR_TEST_MODE__ ? 'Testing mode \u00b7 Studio unlocked' : (st.licensed ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo'));
+    set('sx-mode-pill', window.__IDIRECTOR_TEST_MODE__ ? 'Studio & Command' : (st.licensed ? 'Licensed \u00b7 Studio & Command' : 'Studio & Command'));
     set('sx-tab-state', tabStateText());
     if (st.keyPresent) { var nk = document.getElementById('surface-nokey'); if (nk) nk.remove(); }
     var operator, voice, cue;
     if (st.working.length) { operator = 'Operator \u00b7 Working'; voice = 'WORKING'; cue = 'WORKING'; }
     else if (brainLive) { operator = 'Operator \u00b7 Active'; voice = 'READY'; cue = 'READY'; }
-    else if (st.brain === 'checking') { operator = st.serverOnly ? 'Operator \u00b7 Server brain checking\u2026' : 'Operator \u00b7 Checking\u2026'; voice = 'CHECKING'; cue = 'CHECKING'; }
+    else if (st.brain === 'checking') { operator = st.serverOnly ? 'Operator \u00b7 Checking\u2026' : 'Operator \u00b7 Checking\u2026'; voice = 'CHECKING'; cue = 'CHECKING'; }
     else if (st.brain === 'unverified') { operator = 'Operator \u00b7 Key saved \u2014 not verified'; voice = 'NOT VERIFIED'; cue = 'NOT VERIFIED'; }
-    else if (st.serverOnly) { operator = 'Operator \u00b7 Server brain offline \u2014 test mode'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
+    else if (st.serverOnly) { operator = 'Operator \u00b7 Offline'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
     else { operator = 'Operator \u00b7 Offline \u2014 add a brain key'; voice = 'OFFLINE'; cue = 'OFFLINE'; }
     var opPill = document.getElementById('sx-operator-pill');
     if (opPill) opPill.innerHTML = '<span class="sx-dot ' + (st.working.length || brainLive ? 'is-active' : st.brain === 'fallback' ? 'is-fallback' : st.brain === 'unverified' ? 'is-unverified' : st.brain === 'checking' ? 'is-checking' : 'is-offline') + '"></span>' + operator;
@@ -149,7 +149,7 @@
       else if (brainLive) label = 'Ready';
       else if (st.brain === 'checking') label = 'Checking\u2026';
       else if (st.brain === 'unverified') label = 'Key saved \u2014 not verified';
-      else if (st.serverOnly) label = 'Server brain offline';
+      else if (st.serverOnly) label = 'Offline';
       else label = 'Offline \u2014 add a brain key';
       if (isWorking || brainLive) online++;
       set('sx-crew-state-' + name.toLowerCase(), label);

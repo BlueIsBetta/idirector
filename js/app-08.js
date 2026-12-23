@@ -13,7 +13,7 @@
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
         var TEST_MODE_UNLOCKED = !LICENSE_GATE_ENABLED;
-        var BUILD_FINGERPRINT = '2026-12-23-test-mode-70';
+        var BUILD_FINGERPRINT = '2026-12-23';
         window.__IDIRECTOR_TEST_MODE__ = TEST_MODE_UNLOCKED;
         // Server test brain (Billy Dec 19): relay holds the house key;
         // no browser key needed in test mode. Shared server brain wins in test mode (Dec 19).
@@ -161,7 +161,7 @@
                 testMode: TEST_MODE_UNLOCKED,
                 gateEnabled: LICENSE_GATE_ENABLED,
                 build: BUILD_FINGERPRINT,
-                edition: TEST_MODE_UNLOCKED ? 'test-mode-unlocked' : (active ? 'studio-command' : null),
+                edition: TEST_MODE_UNLOCKED ? 'studio-command' : (active ? 'studio-command' : null),
                 demoLimits: {
                     dispatchesPerDay: TEST_MODE_UNLOCKED ? null : LICENSE_DEMO_PER_DAY,
                     usedToday: u.count,
@@ -190,12 +190,12 @@
                     });
                     document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.add('hidden'); });
                     var pillT = document.getElementById('sx-mode-pill');
-                    if (pillT) pillT.textContent = 'Testing mode \u00b7 Studio unlocked';
+                    if (pillT) pillT.textContent = 'Studio & Command';
                     var badgeT = document.getElementById('license-badge');
-                    if (badgeT) { badgeT.classList.remove('hidden'); badgeT.textContent = 'Testing mode'; }
+                    if (badgeT) { badgeT.classList.add('hidden'); badgeT.textContent = ''; }
                     document.querySelectorAll('span').forEach(function(el){
                         if (el.children.length === 0 && /Licensed export is a real/.test(el.textContent || ''))
-                            el.textContent = 'Testing mode export is a real .zip with work and deliveries. No secret values.';
+                            el.textContent = 'Export is a real .zip with work and deliveries. No secret values.';
                     });
                     return;
                 }
@@ -205,7 +205,7 @@
                 if (upBtn) upBtn.classList.toggle('hidden', active);
                 if (badge) badge.classList.toggle('hidden', !active);
                 var pill = document.getElementById('sx-mode-pill');
-                if (pill) pill.textContent = active ? 'Licensed \u00b7 Studio & Command' : 'Visitor Demo';
+                if (pill) pill.textContent = active ? 'Licensed \u00b7 Studio & Command' : 'Studio & Command';
                 document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.toggle('hidden', active); });
                 var coLink = document.getElementById('license-checkout-link');
                 if (coLink) coLink.classList.toggle('hidden', active);

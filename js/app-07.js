@@ -1371,10 +1371,10 @@
         if (!name) name = s.engine || '';
         var dot, cls, label;
         var when = s.at ? ' · ' + (s.state === 'offline' ? 'last failed ' : s.engine === 'server-brain' ? 'checked ' : 'last answered ') + new Date(s.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-        if (s.state === 'active' && s.engine === 'server-brain') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Server Brain On — Ready (test mode)' + when; }
+        if (s.state === 'active' && s.engine === 'server-brain') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Brain On — Ready' + when; }
         else if (s.state === 'active') { dot = 'bg-emerald-500'; cls = 'text-emerald-300'; label = 'Brain Active' + (name ? ' · ' + name : '') + when; }
-        else if (s.state === 'offline' && s.engine === 'server-brain') { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Server Brain Offline — test mode' + when; }
-        else if (s.state === 'checking' && s.engine === 'server-brain') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Server Brain — Checking…'; }
+        else if (s.state === 'offline' && s.engine === 'server-brain') { dot = 'bg-red-500'; cls = 'text-red-300'; label = 'Brain Offline' + when; }
+        else if (s.state === 'checking' && s.engine === 'server-brain') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain — Checking…'; }
         else if (s.state === 'fallback') { dot = 'bg-amber-500'; cls = 'text-amber-300'; label = 'Brain on Fallback' + (name ? ' · ' + name : '') + when; }
         else if (s.state === 'unverified') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain Key Saved — Not Verified Yet'; }
         else if (s.state === 'checking') { dot = 'bg-slate-400'; cls = 'text-slate-300'; label = 'Brain — Checking…'; }

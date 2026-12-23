@@ -5236,7 +5236,7 @@
             var g = getBrainConfig();
             var mm = getMetaMuseConfig();
             var nv = getNvidiaConfig();
-            var line = window.__IDIRECTOR_SERVER_BRAIN__ ? 'Active brain: shared server NVIDIA (test mode), Gemini server fallback — saved own keys do not override in test mode.' : ('NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved'));
+            var line = window.__IDIRECTOR_SERVER_BRAIN__ ? 'Active brain: NVIDIA, with Gemini backup.' : ('NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved'));
             if (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) line += ' · Last brain that answered: ' + brainDisplayName(lastWorkingBrain);
             el.innerText = line;
             try { if (window.__updateBrainBadge) __updateBrainBadge(); } catch (e) {}
@@ -5367,13 +5367,13 @@
                 return { kind: 'relay-unreachable-or-origin', keyChecked: false, message: 'Could not reach the iDIRECTOR relay from this app address — either you are offline, or the relay is blocking this address (origin). Your key was not checked and was not rejected. Check your connection, or open iDIRECTOR at getidirector.com.' };
             }
             if (lower.indexOf('server_brain_not_configured') !== -1 || lower.indexOf('server brain key is not set') !== -1) {
-                return { kind: 'server-brain-not-configured', keyChecked: false, message: 'The test-mode server brain is not set up on the relay yet, so no key was checked. Add your own free NVIDIA key, or try again later.' };
+                return { kind: 'server-brain-not-configured', keyChecked: false, message: 'The brain is not set up yet, so no key was checked. Add your own free NVIDIA key, or try again later.' };
             }
             if (lower.indexOf('server_brain_disabled') !== -1 || lower.indexOf('server brain is off') !== -1) {
-                return { kind: 'server-brain-off', keyChecked: false, message: 'The test-mode server brain is switched off on the relay, so no key was checked. Add your own free NVIDIA key to keep working.' };
+                return { kind: 'server-brain-off', keyChecked: false, message: 'The brain is switched off, so no key was checked. Add your own free NVIDIA key to keep working.' };
             }
             if (provider === 'nvidia' && status === 400 && lower.indexOf('model not allowed') !== -1) {
-                return { kind: 'relay-model', keyChecked: false, message: 'The iDIRECTOR relay does not allow that model in test mode, so your key was not checked. Pick the recommended NVIDIA brain and Test again.' };
+                return { kind: 'relay-model', keyChecked: false, message: 'That model is not allowed, so your key was not checked. Pick the recommended NVIDIA brain and Test again.' };
             }
             // Provider auth: the provider itself refused the key. This is the
             // ONLY branch that may say "check the key".
@@ -5790,7 +5790,7 @@
             try {
                 await nvidiaGenerate('Reply with the single word ok.');
                 if (window.__recordBrainStatus) __recordBrainStatus('active', 'nvidia');
-                if (statusEl) statusEl.innerText = getNvidiaConfig().serverBrain ? 'Works — server brain answering (test mode, no key needed).' : 'Works — NVIDIA key accepted.';
+                if (statusEl) statusEl.innerText = getNvidiaConfig().serverBrain ? 'Works — brain answering.' : 'Works — NVIDIA key accepted.';
                 logActivity('NVIDIA key test: works.', 'success');
             } catch (e) {
                 var __cls = classifyBrainError('metamuse', e); if (statusEl) statusEl.innerText = __cls.message;
