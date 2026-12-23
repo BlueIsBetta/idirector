@@ -63,7 +63,15 @@
 #tab-surface .sx-crew-grid{display:grid!important;grid-template-columns:repeat(5,1fr)!important;gap:10px!important}
 @media(max-width:640px){#tab-surface .sx-orb{width:84px!important;height:84px!important}#tab-surface .sx-orb-center{width:96px!important;height:96px!important}#tab-surface .sx-crew-grid{grid-template-columns:repeat(5,1fr)!important;gap:6px!important}}
 </style>
-</head>
+<style id="idirector-126-avatars-all">
+.id126-team-strip{display:flex!important;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 12px;background:#16316F;border-radius:16px}
+.id126-person{display:flex!important;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:11px;font-weight:700}
+.id126-person img{width:52px!important;height:52px!important;border-radius:9999px!important;object-fit:cover!important;display:block!important;visibility:visible!important;opacity:1!important;transform:none!important;animation:none!important}
+img[src*="avatar-"]{visibility:visible!important;opacity:1!important;transform:none!important}
+.pixar-3d,#living-avatar-canvas,#living-operator-avatar{display:none!important}
+#sx-mode-pill,#sx-tab-state{display:none!important}
+@media(max-width:640px){.id126-person img{width:40px!important;height:40px!important}.id126-team-strip{gap:6px}}
+</style></head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
 
     <!-- Top Navigation Header — Stitch Command Stage -->
@@ -97,7 +105,7 @@
     <main class="flex-1 overflow-hidden relative bg-slate-950">
 
         <!-- TAB 1: COMMAND CENTER OFFICE MAP -->
-        <section id="tab-office" class="tab-content h-full w-full p-6 hidden overflow-auto flex flex-col items-center justify-center">
+        <section id="tab-office" class="tab-content h-full w-full p-6 hidden overflow-auto flex flex-col items-center justify-center"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-6xl w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-2xl relative overflow-hidden backdrop-blur-sm">
                 <!-- Room Header -->
                 <div class="office-head flex items-center justify-between mb-6 pb-4 border-b border-slate-800">
@@ -248,7 +256,7 @@
         </section>
 
         <!-- TAB 2: DISPATCH BOARD -->
-        <section id="tab-dispatch" class="tab-content h-full w-full p-6 hidden flex flex-col">
+        <section id="tab-dispatch" class="tab-content h-full w-full p-6 hidden flex flex-col"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="flex items-center justify-between mb-4">
                 <div>
                     <h2 class="text-lg font-bold text-white flex items-center space-x-2">
@@ -319,7 +327,7 @@
         </section>
 
         <!-- TAB: TEAMMATE CHAT -->
-        <section id="tab-chat" class="tab-content h-full w-full hidden flex overflow-hidden">
+        <section id="tab-chat" class="tab-content h-full w-full hidden flex overflow-hidden"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <!-- Chat Sidebar -->
             <div class="w-64 bg-slate-900/80 border-r border-slate-800 flex flex-col">
                 <div class="p-4 border-b border-slate-800">
@@ -348,7 +356,7 @@
         </section>
 
         <!-- TAB 3: TEAM BUILDER -->
-        <section id="tab-team" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-team" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-5xl mx-auto">
                 <div class="flex items-center justify-between mb-6">
                     <div>
@@ -370,7 +378,7 @@
         </section>
 
         <!-- TAB 4: REVIEWS -->
-        <section id="tab-reviews" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-reviews" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-4xl mx-auto">
                 <div class="mb-6">
                     <h2 class="text-lg font-bold text-white flex items-center space-x-2">
@@ -570,7 +578,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         </section>
 
         <!-- TAB 8: CHANNELS -->
-        <section id="tab-channels" class="tab-content h-full w-full hidden flex overflow-hidden">
+        <section id="tab-channels" class="tab-content h-full w-full hidden flex overflow-hidden"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <!-- Channel Sidebar -->
             <div class="w-64 bg-slate-900/80 border-r border-slate-800 flex flex-col">
                 <div class="p-4 border-b border-slate-800">
@@ -599,7 +607,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         </section>
 
         <!-- TAB 9: ACTIVITY LOG -->
-        <section id="tab-activity" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-activity" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-4xl mx-auto">
                 <div class="mb-6">
                     <h2 class="text-lg font-bold text-white flex items-center space-x-2">
@@ -630,7 +638,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
             </div>
         </section>
         <!-- TAB 10: OPERATOR -->
-        <section id="tab-operator" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-operator" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-4xl mx-auto">
                 <div class="mb-6">
                     <h2 class="text-lg font-bold text-white flex items-center space-x-2">
@@ -681,7 +689,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
              Chat left (40%), live app right (60%) with the real Team /
              Dispatches / Reviews views, rendered by the app's own functions. -->
         <!-- TAB: PROJECT (unified workspace — one live project conversation) -->
-        <section id="tab-project" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-project" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-[860px] mx-auto flex flex-col min-h-full">
                 <h2 class="text-lg font-bold text-white mb-1">Project</h2>
                 <p id="project-liveness" class="text-[11px] text-slate-400 mb-4">Live — this view refreshes as work happens.</p>
@@ -702,7 +710,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         </section>
 
         <!-- TAB: DECISIONS (everything waiting on the Director) -->
-        <section id="tab-decisions" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-decisions" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-[860px] mx-auto">
                 <h2 class="text-lg font-bold text-white mb-1">Decisions</h2>
                 <p class="text-xs text-slate-400 mb-4">Everything waiting on your ruling lives here until you answer it. Approving marks a delivery accepted and records your feedback — it does not deploy or send anything.</p>
@@ -711,7 +719,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         </section>
 
         <!-- TAB: TESTING ROOM (exact-build preview before Director approval) -->
-        <section id="tab-testing-room" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-testing-room" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-[860px] mx-auto">
                 <div class="flex flex-wrap items-center gap-2 mb-1">
                     <h2 id="tr-heading" tabindex="-1" class="text-lg font-bold text-white">Testing Room</h2>
@@ -723,7 +731,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         </section>
 
         <!-- TAB: SETTINGS (team, models, keys, diagnostics, advanced) -->
-        <section id="tab-settings" class="tab-content h-full w-full p-6 hidden overflow-auto">
+        <section id="tab-settings" class="tab-content h-full w-full p-6 hidden overflow-auto"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
             <div class="max-w-[860px] mx-auto">
                 <h2 class="text-lg font-bold text-white mb-1">Settings</h2>
                 <p class="text-xs text-slate-400 mb-4">Account, team, models, and keys.</p>
