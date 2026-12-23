@@ -49,6 +49,7 @@
       #sx-header nav button span{white-space:nowrap!important}
       #decisions-badge{flex:none!important;white-space:nowrap!important}
     }
+    #tab-surface .sx-trio img,#tab-surface .sx-crew img{display:block!important;visibility:visible!important;opacity:1!important}
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
@@ -824,7 +825,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                 <!-- Living Crew on Set -->
                 <div class="sx-card sx-crew-card">
                     <div class="sx-card-head">
-                        <h2 class="sx-card-title">Living Crew on Set — hero crew, 3 of 5 builders</h2>
+                        <h2 class="sx-card-title">Living Crew on Set — all 5 builders</h2>
                         <span class="sx-online" id="sx-crew-online">CHECKING…</span>
                     </div>
                     <div class="sx-crew-grid">
@@ -845,6 +846,18 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                             <div class="sx-crew-name">Devon</div>
                             <div class="sx-crew-job sx-gold">QA</div>
                             <div class="sx-crew-state" id="sx-crew-state-devon">Checking…</div>
+                        </div>
+                        <div class="sx-crew" onclick="openDevice('Aria')" title="Open Aria's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#34D399,#38BDF8)"><div class="sx-orb-in"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
+                            <div class="sx-crew-name">Aria</div>
+                            <div class="sx-crew-job" style="color:#6EE7B7">Visuals</div>
+                            <div class="sx-crew-state" id="sx-crew-state-aria">Checking…</div>
+                        </div>
+                        <div class="sx-crew" onclick="openDevice('Leo')" title="Open Leo's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#5B4CE0)"><div class="sx-orb-in"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
+                            <div class="sx-crew-name">Leo</div>
+                            <div class="sx-crew-job sx-gold">Frontend</div>
+                            <div class="sx-crew-state" id="sx-crew-state-leo">Checking…</div>
                         </div>
                     </div>
                 </div>
@@ -1135,7 +1148,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-53.js?v=20261223c"></script>
+<script src="js/app-53.js?v=20261223d"></script>
 <script src="js/app-03.js?v=20261223c" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261223c&quot;><\/scr'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).

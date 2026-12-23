@@ -653,8 +653,9 @@
         else { vb0.remove(); var vd=document.getElementById('ida-vault-discard'); if(vd) vd.remove(); }
       });
     } else {
-      bar.innerHTML = '<strong>Welcome — no sign-in needed</strong>' +
-        '<span style="color:#94a3b8">Direct the team right away. This browser has its own workspace; nobody else\'s work is shown. Sign in only if you want your account workspace instead:</span>' +
+      bar.innerHTML = '<strong>Welcome</strong>' +
+        '<button id="ida-signin-toggle" aria-expanded="false" style="min-height:36px;font-weight:700">Sign in</button>' +
+        '<span id="ida-signin-panel" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
         '<button id="ida-google" style="min-height:45px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span><span style="color:#94a3b8">By continuing you agree to <a href="/terms.html" style="color:#7dd3fc">Terms</a> and <a href="/privacy.html" style="color:#7dd3fc">Privacy</a>.</span>' +
         
@@ -669,7 +670,7 @@
         '<button id="ida-code-verify" style="min-height:45px;font-weight:700">Sign in with code</button></span>' +
         '<span id="ida-recovery" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
         '<input id="ida-new-pass-in" type="password" placeholder="New password" aria-label="New password" autocomplete="new-password" style="min-height:45px">' +
-        '<button id="ida-set-pass" style="min-height:45px;font-weight:700">Set new password</button></span>' +
+        '<button id="ida-set-pass" style="min-height:45px;font-weight:700">Set new password</button></span></span>' +
         '<span id="ida-msg" role="status"></span>';
     }
     document.body.insertBefore(bar, document.body.firstChild);
@@ -678,6 +679,8 @@
     var creds = function () {
       return { email: document.getElementById('ida-email-in').value.trim(), password: document.getElementById('ida-pass-in').value };
     };
+    var tg = document.getElementById('ida-signin-toggle');
+    if (tg) tg.onclick = function () { var pn = document.getElementById('ida-signin-panel'); var open = pn && pn.style.display !== 'none'; if (pn) pn.style.display = open ? 'none' : 'inline-flex'; tg.setAttribute('aria-expanded', open ? 'false' : 'true'); };
     var go = document.getElementById('ida-google'); if (go) go.onclick = googleOAuth;
     try { var oe = sessionStorage.getItem('idirector-oauth-error'); if (oe) { sessionStorage.removeItem('idirector-oauth-error'); msg('Google sign-in stopped: ' + oe + ' Email sign-in still works below.'); } } catch (e) {}
     var si = document.getElementById('ida-signin');
@@ -696,7 +699,7 @@
       if (__recErr) { sessionStorage.removeItem('idirector-recovery-error'); msg(__recErr); }
       if (__recTok) {
         var __recSlot = document.getElementById('ida-recovery');
-        if (__recSlot) __recSlot.style.display = 'inline-flex';
+        var __pn=document.getElementById('ida-signin-panel'); if(__pn) __pn.style.display='inline-flex'; if (__recSlot) __recSlot.style.display = 'inline-flex';
         msg('Reset link accepted. Enter a new password, then choose Set new password.');
         var __sp = document.getElementById('ida-set-pass');
         if (__sp) __sp.onclick = function () {
