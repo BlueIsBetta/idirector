@@ -8,7 +8,7 @@
         // behind this one flag while the product is proven live.
         // LICENSE_GATE_ENABLED=false unlocks the full Studio for every
         // visitor (brain key still required), makes no license-server
-        // calls, hides Activate/checkout, and shows no banner stamp (Billy Dec 23 2026: yellow stamp removed).
+        // calls, hides Activate/checkout, and shows the testing banner.
         // Flip this one flag back to true to restore licensing exactly
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
@@ -180,20 +180,22 @@
         function licenseWatermarkHtml(content) {
             return '<!-- ' + LICENSE_WATERMARK + ' -->\n' + String(content || '');
         }
+        function ensureTestModeBanner() { var b=document.getElementById('test-mode-banner'); if(b)b.remove(); }
         function refreshLicenseUI() {
             try {
                 if (TEST_MODE_UNLOCKED) {
+                    ensureTestModeBanner();
                     ['license-upgrade-btn','license-modal','license-section','license-checkout-link','license-checkout-note'].forEach(function(id){
                         var el = document.getElementById(id); if (el) el.classList.add('hidden');
                     });
                     document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.add('hidden'); });
                     var pillT = document.getElementById('sx-mode-pill');
-                    if (pillT) pillT.classList.add('hidden');
+                    if (pillT) pillT.textContent = 'Testing mode \u00b7 Studio unlocked';
                     var badgeT = document.getElementById('license-badge');
-                    if (badgeT) { badgeT.classList.add('hidden'); badgeT.textContent = ''; }
+                    if (badgeT) { badgeT.classList.remove('hidden'); badgeT.textContent = 'Testing mode'; }
                     document.querySelectorAll('span').forEach(function(el){
                         if (el.children.length === 0 && /Licensed export is a real/.test(el.textContent || ''))
-                            el.textContent = 'Export is a real .zip with work and deliveries. No secret values.';
+                            el.textContent = 'Testing mode export is a real .zip with work and deliveries. No secret values.';
                     });
                     return;
                 }
@@ -347,7 +349,7 @@
                 : 'Deactivated in this browser. The vault copy could not be cleared just now, but it will not reactivate this browser; your key stays in your license email.';
         }
         function openLicenseModal() {
-            if (TEST_MODE_UNLOCKED) { return; }
+            if (TEST_MODE_UNLOCKED) { ensureTestModeBanner(); return; }
             if (licenseIsActive()) { goToLicenseEntry(); return; }
             var m = document.getElementById('license-modal');
             if (m) m.classList.remove('hidden');

@@ -411,6 +411,10 @@
           _titleVerdict = (!_fieldWord && _tw.length && _tw.every(function (w) { return _scaffold[w] || _generic[w] || _capStem[_stem(w)]; })) ? 'GENERIC' : 'MISMATCH';
         } }
       capLines.push('generated title ' + (_gt ? '"' + _gt + '" ' + _titleVerdict : 'MISSING'));
+      /* 122 quince scope gate: order naming 2+ record groups requires
+         2+ entities in bundle; bot-only/single substitute = MISSING. */
+      {var _groups=(ord.match(/\b[a-z]+(?: [a-z]+){0,2} with\s+[a-z]/gi)||[]).length;
+       if(_groups>=2)capLines.push('ordered record groups '+_groups+' entities '+(Array.isArray(entities)&&entities.length>=2?'present '+entities.map(function(e){return e.name;}).join('+'):'MISSING (bundle has '+(Array.isArray(entities)?entities.length:0)+' entities; scope collapse, FAIL)')); }
       if (/\b(cost|price)\b/i.test(ord)) { var _calcs=jsonAfter(appJs,'const CALCS='); var _fn=(fields||[]).map(function(f){return f.name;}); var _valid=Array.isArray(_calcs)&&_calcs.length&&_calcs.every(function(c){return _fn.includes(c.a)&&_fn.includes(c.b);})&&/calcVal/.test(appJs||''); capLines.push('ordered cost calculation ' + (_valid ? 'present CALCS '+JSON.stringify(_calcs) : 'MISSING')); }
       if (/\b(warn|warning|alert|flag)\b/i.test(ord)) capLines.push('ordered warning rule ' + ((Array.isArray(rules) && rules.length) ? 'present RULES ' + JSON.stringify(rules) : 'MISSING (RULES empty)'));
       if (/\bfilter\b/i.test(ord)) { var _fb=/filter by\s+([a-z][a-z ]{0,20})/i.exec(ord); var _ff=_fb?_fb[1].trim().split(/\s+/)[0].toLowerCase():null; var _ok=_ff?new RegExp('id="statusfilter"[^>]*data-field="'+_ff+'"').test(idx||''): /id="(warnfilter|statusfilter)"/.test(idx||''); capLines.push('ordered filter control'+(_ff?' for '+_ff:'')+' ' + (_ok ? 'present' : 'MISSING (search alone does not satisfy filter)')); }
