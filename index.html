@@ -51,6 +51,18 @@
     }
     #tab-surface .sx-trio img,#tab-surface .sx-crew img{display:block!important;visibility:visible!important;opacity:1!important}
     </style>
+<style id="idirector-125-firstscreen">
+#sx-mode-pill,#sx-tab-state{display:none!important}
+#tab-surface .sx-trio{display:grid!important;grid-template-columns:1fr 1fr 1fr!important;gap:12px!important}
+#tab-surface .sx-person{display:flex!important;flex-direction:column!important;align-items:center!important;text-align:center!important}
+#tab-surface .sx-orb{width:112px!important;height:112px!important;overflow:hidden!important}
+#tab-surface .sx-orb-center{width:128px!important;height:128px!important}
+#tab-surface .sx-orb-in{width:100%!important;height:100%!important;overflow:hidden!important;border-radius:9999px!important;background:#16316F!important}
+#tab-surface .sx-trio img,#tab-surface .sx-crew img{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:cover!important;transform:none!important;animation:none!important}
+#tab-surface .pixar-3d,#living-avatar-canvas{display:none!important}
+#tab-surface .sx-crew-grid{display:grid!important;grid-template-columns:repeat(5,1fr)!important;gap:10px!important}
+@media(max-width:640px){#tab-surface .sx-orb{width:84px!important;height:84px!important}#tab-surface .sx-orb-center{width:96px!important;height:96px!important}#tab-surface .sx-crew-grid{grid-template-columns:repeat(5,1fr)!important;gap:6px!important}}
+</style>
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
 
@@ -786,7 +798,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                                 <div class="sx-ring" style="border:1px solid rgba(52,211,153,.55)"></div>
                                 <div class="sx-ring2" style="border:1px solid rgba(204,190,255,.28)"></div>
                                 <div class="sx-orb sx-orb-center sx-orb-operator"><div class="sx-orb-in">
-                                    <div id="living-operator-avatar" data-state="standby" title="Living Operator — checking" aria-label="Living Operator avatar"><canvas id="living-avatar-canvas" width="72" height="72"></canvas></div>
+                                    <img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" />
                                 </div></div>
                             </div>
                             <div>
@@ -1148,7 +1160,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-53.js?v=20261223d"></script>
+<script src="js/app-53.js?v=20261223e"></script>
 <script src="js/app-03.js?v=20261223c" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261223c&quot;><\/scr'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
