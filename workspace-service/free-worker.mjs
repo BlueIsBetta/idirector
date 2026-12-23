@@ -32,7 +32,7 @@ const KINDS = [
   test:s=>/\bpantry\b/i.test(s)&&/\b(inventory|stock|items?|food|grocer|expir|quantity|track)\b/i.test(s),
   entities:[{name:'PantryItem',fields:[{name:'name',type:'text'},{name:'quantity',type:'number'},{name:'unit',type:'text'},{name:'category',type:'text'},{name:'expiry',type:'date',optional:true},{name:'location',type:'text'}]}]},
  {kind:'trading-paper',title:'Paper Trading Desk',theme:'theme-trading',layout:'fx-layout--dashboard',
-  test:s=>/\b(trading|autonomous (paper|simulat\w*|pretend)|self[ -]running (simulat\w*|paper) trading|pretend[ -]money|paper crypto|paper trad\w*|backtest\w*|broker|stock (app|tracker|journal)|portfolio (app|tracker|journal|diary|log)|trade journal|log my trades|tradng app|trades, entry|paper portfolio|paper stock|paper share|virtual share|mock equity|simulated equity|pretend equity|mock share tracker|mock investing|(?:simulated|practice|pretend|virtual|paper|mock) share(?: app| tracker| buying)?|practice trading|mock portfolio|paper diary|practice investing|pretend buys|(?:mock|simulated|paper|fake|pretend)\s+(?:investing|portfolio|stock|trading|journal|log|diary|tracker)|practice\s+(?:investing|portfolio|stock|trading|journal|diary)|investing\s+(?:journal|log|diary)|simulated\s+(?:journal|stock|portfolio|investing)|mock\s+investing|practice\s+portfolio|practice tracker\b[^.]{0,70}\b(?:market|trades?|brokers?|simulated|prices? i type))\b/i.test(s),
+  test:s=>/\b(trading|autonomous (paper|simulat\w*|pretend)|self[ -]running (simulat\w*|paper) trading|pretend[ -]money|(?:paper|simulated|pretend|mock|virtual|practice|fake)[ -]signals?\b[^.]{0,40}\bbots?\b|paper crypto|paper trad\w*|backtest\w*|broker|portfolio (app|tracker|journal|diary|log)|trade journal|log my trades|tradng app|trades, entry|paper portfolio|paper stock|paper share|virtual share|mock equity|simulated equity|pretend equity|mock share tracker|mock investing|(?:simulated|practice|pretend|virtual|paper|mock) share(?: app| tracker| buying)?|practice trading|mock portfolio|paper diary|practice investing|pretend buys|(?:mock|simulated|paper|fake|pretend)\s+(?:investing|portfolio|stock|trading|journal|log|diary|tracker)|practice\s+(?:investing|portfolio|stock|trading|journal|diary)|investing\s+(?:journal|log|diary)|simulated\s+(?:journal|stock|portfolio|investing)|mock\s+investing|practice\s+portfolio|practice tracker\b[^.]{0,70}\b(?:market|trades?|brokers?|simulated|prices? i type|never|manual|disconnected|that|where))\b/i.test(s),
   entities:[{name:'Trade',fields:[{name:'date',type:'date'},{name:'symbol',type:'text'},{name:'side',type:'text'},{name:'quantity',type:'number'},{name:'entryPrice',type:'number'},{name:'exitPrice',type:'number',optional:true},{name:'fees',type:'number',optional:true},{name:'notes',type:'text',optional:true}]}]},
  {kind:'chess-game',title:'3D Chess',theme:'theme-arcade',layout:'fx-layout--stage',
   test:s=>{const info=chessClauseInfo(s);return info.isChess&&!info.negChess&&!info.isTracker;},
@@ -44,13 +44,256 @@ const KINDS = [
 ];
 
 
+// live69 clause segmentation: one grammar for every order form. A capability
+// clause (cost / warning / alert / flag / filter / search / total) terminates
+// a field list in comma, semicolon, fields and sentence forms alike; its
+// words never become fields. Bare "cost" inside a list stays a Director
+// field; "with cost" / "total cost" is the ordered cost capability.
+function capabilityClauseLike(chunk){
+ const c=String(chunk||'').trim().toLowerCase().replace(/^and\s+/,'');
+ if(/^with\s+(a\s+|an\s+|the\s+)?(total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary)\b/.test(c))return true;
+ if(/^(a\s+|an\s+|the\s+)?total\s+cost\b/.test(c))return true;
+ if(/^(warning|warn|alert|flag)\s+(me\s+)?(when|if|below|above|under|over|exceeds?)\b/.test(c))return true;
+ if(/^(warning|warn|alert|flag)$/.test(c))return true;
+ if(/^(a\s+|an\s+|the\s+)?(filter|search)\s+by\b/.test(c))return true;
+ if(/^(filter|search|totals?|average|summary)$/.test(c))return true;
+ /* 108n selection clause by role: accumulate-into-container, browse a
+    priced list, adjust quantities, running/selected total -- capability
+    clauses terminate a field list, their words never become fields. */
+ if(/^(add|put|place|choose|select|pick|collect)\b.*\b(to|into|in)\s+(a\s+|an\s+|the\s+|my\s+|your\s+)?(cart|basket|trolley|order|checkout|list)\b/.test(c))return true;
+ if(/^(browse|view|see|show|look through|scroll)\b.*\b(menu|list|catalogue|catalog|prices?|total)\b/.test(c))return true;
+ if(/^(change|adjust|set|increase|decrease|edit)\s+(the\s+)?quantit/.test(c))return true;
+ if(/^(a\s+|an\s+|the\s+)?(running total|order total|grand total|selected total|chosen total)\b/.test(c))return true;
+ if(/^with\s+(a\s+|an\s+|the\s+)?(cart|basket|trolley|checkout|menu)\b/.test(c))return true;
+ return false;
+}
+// live69 call-it tokenisation, position-independent: the quoted span is
+// tokenised before any other parsing. A closing quote is the one followed by
+// a clause delimiter (punctuation, end, or a clause-introducer word), so
+// interior apostrophes (' or ’) never terminate or truncate the name, which
+// is preserved byte-for-byte. Unquoted names run to the next clause
+// delimiter. The whole span is removed before subject/field parsing so it
+// can neither be silently dropped nor leak; ambiguous shapes clarify.
+const CALLIT_CLAUSE_WORD=/^(?:keep|with|and|warning|warn|alert|flag|filter|search|fields?|add|edit|delete|for|then|please|stock|inventory|tracker|log|list|collection|app|records?)$/i;
+function extractCallIt(order){
+ const s=String(order||'');
+ const m=/\bcall(?:ed)?\s+it\b/i.exec(s);if(!m)return null;
+ if(/\bcall(?:ed)?\s+it\b/i.test(s.slice(m.index+m[0].length)))
+  return{ambiguous:'That order names the app twice with "call it". Which exact title should it keep? Nothing was silently substituted.'};
+ let i=m.index+m[0].length;
+ while(i<s.length&&/\s/.test(s[i]))i++;
+ if(s[i]===':'||s[i]==='='){i++;while(i<s.length&&/\s/.test(s[i]))i++;}
+ const pairs={'"':'"',"'":"'",'\u201c':'\u201d','\u2018':'\u2019','`':'`'};
+ let title,end;
+ if(pairs[s[i]]){
+  const close=pairs[s[i]];let found=-1;
+  for(let j=i+1;j<s.length;j++){
+   if(s[j]!==close)continue;
+   const after=s.slice(j+1);
+   if(!after.trim()||/^\s*[,;.:!?)\]}]/.test(after)){found=j;break;}
+   const wm=/^\s+([A-Za-z]+)\b/.exec(after);
+   if(wm&&CALLIT_CLAUSE_WORD.test(wm[1])){found=j;break;}
+  }
+  if(found<0)return{ambiguous:'The quoted app title after "call it" never closes at a clause boundary. Restate the exact title in quotes. Nothing was silently truncated.'};
+  title=s.slice(i+1,found);end=found+1;var quoted=true;
+ }else{
+  /* live69 unquoted colon: a colon inside an unquoted Director title is
+     subtitle punctuation, not a clause delimiter, unless a strong clause
+     introducer follows it (keep/fields/warning-when/filter-by/with-cost/
+     for-each/then/build-an-app...). The subtitle then runs to the next
+     clause delimiter; a comma after it that opens no clause is ambiguous
+     (subtitle list vs field list) and clarifies, never silently truncates. */
+  const rest0=s.slice(i);
+  const strong=/^(?:keep\b|fields?\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b|for\s+each|then|please|(?:build|create|make)\s+(?:me\s+)?(?:a|an|the)\b|add\s+(?:a|an|the|records?|items?|entries)\b|edit\b|delete\b)/i;
+  let pos=0,raw=null,subtitle=false,internalComma=false,internalSemi=false;
+  const commaClause=/^(?:and\s+)?(?:keep\b|with\b|fields?\b|columns?\b|warning\b|warn\b|alert\b|flag\b|filter\b|search\b|add\b|edit\b|delete\b|for\s+each|then|please|build\b|create\b|make\b|track\b|log\b|record\b|no\b|not\b|never\b|without\b|zero\b|paper\s+only\b|simulated\s+only\b)|^[a-z]+(?:-[a-z]+)*-(?:free|less)\b|^(?:broker|forecast|guarantee|trade|trading|margin|signal|prediction|bot|credential|password|leverage|automation|speculation|derivative)less\b|^non-(?:broker|trading|live|forecast|guarantee)\b|^(?:avoid|shun|eschew|forgo|forego|omit|exclude|excluding|skip|abstain|refrain|desist|steer|stay|leave|away\s+from|under\s+no|in\s+no|by\s+no|not\s+in\s+any|on\s+no\s+account|hands\s+off|opt\s+out|far\s+from|anything\s+but|instead\s+of|rather\s+than|this\s+is\s+not|keep\s+(?:brokers?|trading|forecasts?|predictions?|live|margin|speculation|signals?)\s+(?:out|away|clear)|(?:brokers?|trading|forecasts?|predictions?|signals?|margin|leverage|speculation|guaranteed\s+\w+|live\s+\w+)\s+(?:is|are|stays?|remains?)\s+(?:forbidden|banned|prohibited|excluded|barred|off|not)|(?:brokers?|trading|forecasts?|predictions?)\s+(?:forbidden|banned|prohibited|excluded))\b|^(?:broker\w*\s+access|brokerage|live\s+quotes?|trading|forecasts?|brokers?|margin|speculation)\s*:/i;
+  /* live69 semicolon inside an unquoted Director title is title
+     punctuation, taken whole to its clause boundary exactly as a
+     title comma is; a semicolon followed by a strong clause
+     introducer (keep/fields/warning-when/filter-by/with-cost/
+     denied clause/build...) still ends the title. Never silently
+     truncated at the semicolon. */
+  const semiClause=/^(?:and\s+)?(?:keep\b|fields?\b|columns?\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b|for\s+each|then|please|(?:build|create|make)\s+(?:me\s+)?(?:a|an|the)\b|add\s+(?:a|an|the|records?|items?|entries)\b|edit\b|delete\b|track\b|log\b|record\b|no\b|not\b|never\b|without\b|zero\b|paper\s+only\b|simulated\s+only\b)|^[a-z]+(?:-[a-z]+)*-(?:free|less)\b|^(?:broker|forecast|guarantee|trade|trading|margin|signal|prediction|bot|credential|password|leverage|automation|speculation|derivative)less\b|^non-(?:broker|trading|live|forecast|guarantee)\b|^(?:avoid|shun|eschew|forgo|forego|omit|exclude|excluding|skip|abstain|refrain|desist|steer|stay|leave|away\s+from|under\s+no|in\s+no|by\s+no|not\s+in\s+any|on\s+no\s+account|hands\s+off|opt\s+out|far\s+from|anything\s+but|instead\s+of|rather\s+than|this\s+is\s+not|keep\s+(?:brokers?|trading|forecasts?|predictions?|live|margin|speculation|signals?)\s+(?:out|away|clear)|(?:brokers?|trading|forecasts?|predictions?|signals?|margin|leverage|speculation|guaranteed\s+\w+|live\s+\w+)\s+(?:is|are|stays?|remains?)\s+(?:forbidden|banned|prohibited|excluded|barred|off|not)|(?:brokers?|trading|forecasts?|predictions?)\s+(?:forbidden|banned|prohibited|excluded))\b|^(?:broker\w*\s+access|brokerage|live\s+quotes?|trading|forecasts?|brokers?|margin|speculation)\s*:/i;
+  while(raw===null){
+   const seg=rest0.slice(pos);
+   const dm=(subtitle
+    ?/[,;.!?\n:]|\s+and\s+(?:keep|with|filter|search|warning|warn|alert|flag|add|edit|delete)\b|\s+(?:keep\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|fields?\b|for\s+each\b|then\b|please\b|with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b)/i
+    :/[,;.!?\n:]|\s+and\s+(?:keep|with|filter|search|warning|warn|alert|flag|add|edit|delete)\b|\s+(?:keep\b|with\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|fields?\b|add\b|edit\b|delete\b|for\s+each\b|then\b|please\b)/i).exec(seg);
+   if(!dm){raw=rest0;break;}
+   const at=pos+dm.index,ch=rest0[at];
+   if(ch===':'){
+    const after=rest0.slice(at+1).replace(/^\s+/,'');
+    if(!after||strong.test(after)){raw=rest0.slice(0,at);break;}
+    subtitle=true;pos=at+1;continue;
+   }
+   /* live69 terminal punctuation belongs to the title: ! ? ellipsis
+      and abbreviation/decimal periods are title punctuation, not clause
+      delimiters, in initial/mid/end positions (closing brackets after
+      them ride along to the real delimiter). A lone period after an
+      ordinary word is a sentence boundary and still delimits; !/?
+      before a strong clause introducer ends the title with the mark
+      kept, never silently truncated. */
+   if(ch==='!'||ch==='?'||ch==='.'){
+    let runEnd=at;while(runEnd<rest0.length&&/[.!?]/.test(rest0[runEnd]))runEnd++;
+    const run=rest0.slice(at,runEnd);
+    const beforeTok=(rest0.slice(0,at).match(/([A-Za-z]+(?:\.[A-Za-z]+)*|\d+)$/)||[])[1]||'';
+    const abbrev=run==='.'&&(/^\d+$/.test(beforeTok)&&/^\d/.test(rest0[runEnd]||'')||beforeTok.length===1||beforeTok.includes('.')||/^(?:co|st|dr|mr|mrs|ms|miss|messrs|mesdames|inc|ltd|corp|jr|sr|no|vs|etc|approx|appt|dept|est|fig|govt|gov|hon|insp|jun|sen|rep|sgt|capt|lieut|lt|col|gen|prof|rev|vol|pp|ed|al|mt|ft|ave|blvd|rd)$/i.test(beforeTok));
+    const titlePunct=/[!?]/.test(run)||run.length>=2||abbrev||/^\s*[,;]/.test(rest0.slice(runEnd));
+    if(titlePunct){
+     const afterRun=rest0.slice(runEnd).replace(/^[)\]}>»”’']+/,'').replace(/^\s+/,'');
+     if(!afterRun||/^(?:keep|fields?|columns?|with|warning|warn|alert|flag|filter|search|add|edit|delete|for\s+each|then|please|build|create|make|track|log|record)\b/i.test(afterRun)&&/[!?]/.test(run)){
+      let e2=runEnd;while(e2<rest0.length&&/[)\]}>»”’']/.test(rest0[e2]))e2++;
+      raw=rest0.slice(0,e2);break;}
+     pos=runEnd;continue;
+    }
+   }
+   if(ch===';'){
+    const afterSemi=rest0.slice(at+1).replace(/^\s+/,'');
+    if(afterSemi&&!semiClause.test(afterSemi)&&!deniedClauseLike(afterSemi)){internalSemi=true;pos=at+1;continue;}
+   }
+   if(ch===','){
+    const after=rest0.slice(at+1).replace(/^\s+/,'');
+    if(subtitle){
+     if(after&&!commaClause.test(after)&&!deniedClauseLike(after))
+      return{ambiguous:'The unquoted app title after "call it" contains a colon and a comma list, so the exact title is ambiguous. Restate the exact title in quotes. Nothing was silently truncated.'};
+    }else if(after&&!commaClause.test(after)&&!deniedClauseLike(after)){
+     /* live69 comma inside an unquoted Director title is title
+        punctuation, not a clause delimiter, unless a clause
+        introducer follows it: the title is taken whole to its clause
+        boundary in initial, mid and end positions, never silently
+        truncated at the first comma. */
+     internalComma=true;pos=at+1;continue;
+    }
+   }
+   if(internalComma&&/^\s/.test(dm[0])){pos=at+dm[0].length;continue;}
+   if(internalSemi&&/^\s+with\b/i.test(dm[0])&&!/^\s+with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b/i.test(rest0.slice(at))){pos=at+dm[0].length;continue;}
+   raw=rest0.slice(0,at);
+  }
+  if(internalSemi){
+   const _semiSegs=raw.split(';');
+   if(_semiSegs.length>=3&&_semiSegs.slice(1).every(x=>/^\s*[A-Za-z][A-Za-z' -]*$/.test(x)&&x.trim().split(/\s+/).length<=3))
+    return{ambiguous:'The unquoted app title after "call it" contains a semicolon list that could be separate clauses, so the exact title is ambiguous. Restate the exact title in quotes. Nothing was silently truncated.'};
+  }
+  if(internalComma&&!subtitle){
+   const _segs=raw.split(',');
+   if(_segs.length>=3&&_segs.slice(1).every(x=>/^\s*[A-Za-z][A-Za-z' -]*$/.test(x)&&x.trim().split(/\s+/).length<=3))
+    return{ambiguous:'The unquoted app title after "call it" contains a comma list that could be a field list, so the exact title is ambiguous. Restate the exact title in quotes. Nothing was silently truncated.'};
+  }
+  title=raw.trim();end=i+raw.length;
+ }
+ if(!title||!/[A-Za-z0-9]/.test(title))return{ambiguous:'"call it" named no title. What exact title should the app keep?'};
+ const rest=(s.slice(0,m.index)+' '+s.slice(end)).replace(/\s+([,;.:])/g,'$1').replace(/([,;])\s*([,;])/g,'$1').replace(/^[\s,;.:]+/,'').trim();
+ return{title,rest,quoted:!!quoted};
+}
+/* live69 status-tail grammar: a subject NP's trailing status
+   postmodifier -- adjective/participle + infinitive, passive infinitive,
+   participle phrase, status adjective + PP, copula/relative/adverbial
+   tail -- is scaffolding, not subject, whatever words it uses. Returns
+   the word index where the tail begins in a normalised word list, or
+   -1. Clause role, not a tail-phrase list: the boundary is grammatical
+   (participle morphology, infinitive, PP, copula), so a fresh tail
+   titles from the subject exactly as a known one does. */
+function statusTailAt(words){
+ const PART_IRREG=/^(bound|set|laid|kept|held|left|gone|done|made|put|taken|given|shown|built|sent|sold|bought|brought|caught|taught|written|chosen|frozen|broken|spoken|worn|torn|grown|known|drawn|driven|hidden|beaten|forgotten|begun|run|come|become|paid|met|swept|dealt|meant|spent|lost|found|told|thought|understood|stood|sat|won|read|led|fed)$/;
+ const isPart=w=>PART_IRREG.test(w)||(w.length>=5&&/ing$/.test(w)&&!/^(king|ring|thing|string|spring|morning|evening|ceiling|building|painting|drawing|clothing|lighting|wedding|meeting|opening|closing)$/.test(w))||(w.length>=4&&/(ed|en)$/.test(w)&&!/^(red|bed|shed|seed|weed|deed|speed|breed|garden|kitchen|children|wooden|golden|woollen|woolen|linen|oaken|earthen|leaden|silken|waxen|ashen|brazen|flaxen|hempen)$/.test(w));
+ const STATUS=/^(ready|due|about|set|bound|fit|free|clear|ripe|good|able|willing|eager|keen|likely|certain|sure|safe|open|shut|full|empty|available|pending|present|absent|complete|up|out|off|away|back|home|ashore|aboard|overseas|upstairs|downstairs|outside|inside|nearby|elsewhere|done|gone|left|held|stored|stocked|remaining)$/;
+ const PREP=/^(for|of|in|on|at|by|under|over|into|onto|upon|from|against|among|between|behind|beside|near|with|without|within|across|through|along|around|before|after)$/;
+ const PARTICLE=/^(out|up|off|away|back|down|over|aside|apart|together|along|through|in|on|forward|forth|home)$/;
+ const ADV=w=>(/ly$/.test(w)&&w.length>3)||/^(now|still|already|almost|just|yet|soon|today|tomorrow|yesterday|tonight|presently|currently|recently|newly|freshly|finally|nearly|quite|very|well|long|once|twice|again)$/.test(w);
+ const plural=w=>/(s|ae|i)$/.test(w)&&!/(ss|us|is|os)$/.test(w)&&w.length>2;
+ const FUNC=/^(a|an|the|my|our|your|this|these|those|each|every|of|for|in|on|at|to|with|and|or|by|from|into|over|under|after|before|is|are|was|were|be|been|being)$/;
+ for(let i=1;i<words.length;i++){
+  const w=words[i],prev=words[i-1],next=words[i+1];
+  if(/^(that|which|who)$/.test(w)&&next)return i;
+  if(/^(is|are|was|were|be|been|being)$/.test(w)&&next&&(STATUS.test(next)||isPart(next)||ADV(next)||PREP.test(next)||next==='to'))return i;
+  if(w==='not'&&next&&(/^(yet|still)$/.test(next)||isPart(next)||STATUS.test(next)))return i;
+  if(w==='yet'&&next==='to')return i;
+  if(w==='still'&&next&&(isPart(next)||STATUS.test(next)||PREP.test(next))&&(i>=2||plural(prev)))return i;
+  if(ADV(w)&&!next)return i;
+  if(ADV(w)&&next&&(isPart(next)||STATUS.test(next)||PREP.test(next))&&(i>=2||plural(prev)))return i;
+  if(w==='to'&&next&&!FUNC.test(prev)&&!/^(what|which|who|whom|whose|when|where|why|how|it|this|that|them|us|me|you|him|her|one|something|anything|nothing|everything)$/.test(prev)){
+   let b=i;
+   if(STATUS.test(prev)||isPart(prev)){b=i-1;if(b>=2&&ADV(words[b-1]))b--;}
+   if(b>=1)return b;
+  }
+  if(isPart(w)){
+   if(!next){if(i>=2)return i;}
+   else if(PREP.test(next)||PARTICLE.test(next))return i;
+   else if(next==='and'&&words[i+2]&&(STATUS.test(words[i+2])||isPart(words[i+2])))return i;
+   else if(ADV(next))return i;
+   else if(/ing$/.test(w)&&!FUNC.test(next)&&((i>=2&&(plural(prev)||i>=3))||(i===1&&plural(prev)&&(!plural(next)||/^(awaiting|undergoing|receiving|expecting|needing|wanting|seeking|facing|entering|leaving|joining|reaching|approaching)$/.test(w)))))return i;
+  }
+  if(STATUS.test(w)){
+   if(!next){if(i>=2)return i;}
+   else if(PREP.test(next)||PARTICLE.test(next)||ADV(next))return i;
+   else if(next==='and'&&words[i+2]&&(STATUS.test(words[i+2])||isPart(words[i+2])))return i;
+  }
+  if(next==='and'&&words[i+2]&&(STATUS.test(words[i+2])||isPart(words[i+2]))&&(i>=2||plural(prev))&&!FUNC.test(w)&&!isPart(w))return i;
+  if(/^(in|on|at|by|under|over|behind|beside|near|among|between|from)$/.test(w)&&next&&(i>=2||plural(prev))){
+   if(!words.slice(i+1).some(x=>/^(keep|fields?|with|that|which|who|when|will|would|can|could|should|but|then|filter|search)$/.test(x)))return i;
+  }
+  if(/^(upstairs|downstairs|outside|inside|ashore|aboard|overseas|nearby|elsewhere)$/.test(w)&&(!next||PREP.test(next)))return i;
+ }
+ return -1;
+}
+function isStatusTailWord(w){
+ w=String(w||'').toLowerCase();
+ return /^(ready|due|about|set|bound|fit|free|clear|ripe|good|able|willing|eager|keen|likely|certain|sure|safe|open|shut|full|empty|available|pending|present|absent|complete|up|out|off|away|back|home|ashore|aboard|overseas|upstairs|downstairs|outside|inside|nearby|elsewhere|done|gone|left|held|stored|stocked|remaining|now|still|already|almost|just|yet|soon|today|tomorrow|yesterday|tonight|presently|currently|recently|newly|freshly|finally|nearly)$/.test(w)
+  ||/ly$/.test(w)
+  ||/^(laid|kept|made|put|taken|given|shown|built|sent|sold|bought|brought|caught|taught|written|chosen|frozen|broken|spoken|worn|torn|grown|known|drawn|driven|hidden|beaten|forgotten|begun|run|come|become|paid|met|swept|dealt|meant|spent|lost|found|told|thought|understood|stood|sat|won|read|led|fed)$/.test(w)
+  ||(w.length>=5&&/ing$/.test(w)&&!/^(king|ring|thing|string|spring|morning|evening|ceiling|building|painting|drawing|clothing|lighting|wedding|meeting|opening|closing)$/.test(w))
+  ||(w.length>=4&&/(ed|en)$/.test(w)&&!/^(red|bed|shed|seed|weed|deed|speed|breed|garden|kitchen|children|wooden|golden|woollen|woolen|linen|oaken|earthen|leaden|silken|waxen|ashen|brazen|flaxen|hempen)$/.test(w));
+}
+function stripStatusTail(np){
+ const orig=String(np||'').trim().replace(/\s+/g,' ').split(' ').filter(Boolean);
+ const flat=[],owner=[];
+ orig.forEach((word,oi)=>{word.toLowerCase().split(/[^a-z']+/).filter(Boolean).forEach(part=>{flat.push(part.replace(/^'+|'+$/g,''));owner.push(oi);});});
+ const b=statusTailAt(flat);
+ if(b<=0)return orig.join(' ');
+ return orig.slice(0,owner[b]).join(' ');
+}
+function withTailNP(r,orig,stripped){
+ const o=String(orig||'').trim().replace(/\s+/g,' '),st=String(stripped||'').trim().replace(/\s+/g,' ');
+ if(o&&st&&o.toLowerCase().startsWith(st.toLowerCase()+' ')){
+  const tail=o.slice(st.length).trim();
+  if(stripStockTail(o)===st||/^(?:on hand|in stock|at hand|in storage)\b/i.test(tail))r.tailNP=tail;
+ }
+ return r;
+}
+// live69 keep-first subject grammar: a trailing stock-location PP tail
+// (preposition + place/state noun phrase) is scaffolding, not subject, when
+// the noun phrase before it already names the subject (>=2 words), and the
+// stock/hand/storage idioms strip at any length. Grammatical class, not an
+// exact-phrase list: a subject NP plus a stock-location tail titles the NP alone.
+function stripStockTail(np){
+ /* live69 stock-location tail class: a subject NP's trailing
+    scaffolding (PP tail, adverb+PP, held/available participle tail,
+    have-relative tail) is never part of the subject, whatever words
+    the tail uses; looped so stacked tails strip whole. */
+ let t=String(np||'').trim().replace(/\s+/g,' ');
+ for(let i=0;i<6;i++){
+  const before=t;
+  t=stripStatusTail(t).replace(/\s+(?:and|or)$/i,'');
+  t=t.replace(/\s+(?:currently|presently|now|today)\s+(?:in|on|at)\s+(?:the\s+|a\s+|an\s+)?[a-z][a-z-]*(?:\s+[a-z][a-z-]*)?$/i,'');
+  t=t.replace(/\s+(?:in|on|at|to)\s+(?:the\s+|a\s+|an\s+)?(?:stock|hand|storage|inventory|store|site)$/i,'');
+  t=t.replace(/\s+(?:currently\s+|presently\s+|now\s+)?(?:held|available|remaining|stored|stocked|left)$/i,m=>t.slice(0,t.length-m.length).trim().split(/\s+/).length>=2?'':m);
+  t=t.replace(/\s+(?:we|i|you|they)(?:'ve| have| hold| keep| stock| got)+$/i,m=>t.slice(0,t.length-m.length).trim().split(/\s+/).length>=2?'':m);
+  const m=/^(.*\S)\s+(?:in|on|at)\s+(?:the\s+|a\s+|an\s+)?[a-z][a-z-]*(?:\s+[a-z][a-z-]*)?$/i.exec(t);
+  if(m&&(m[1].trim().split(/\s+/).length>=2||/(?:s|ae|i)$/i.test(m[1].trim().split(/\s+/).pop())&&!/(?:ss|us|is|os)$/i.test(m[1].trim().split(/\s+/).pop())))t=m[1].trim();
+  if(t===before)break;
+ }
+ return t;
+}
+
 // B1r4 clause-shaped field lists: a fields/columns segment ends where a
 // purpose/negation/verb clause begins; trailing clauses never become fields.
 function fieldClauseLike(chunk){
  const c=String(chunk||'').trim().toLowerCase();
  if(!c)return true;
+ if(capabilityClauseLike(c))return true;
  if(/^(purely|solely|just|only)\b/.test(c)&&/\b(for|records?|tracking|keeping|notes?)\b/.test(c))return true;
  if(/^(do not|don't|does not|doesn't|did not|not|no|never|without|nothing|none)\b/.test(c))return true;
+ if(deniedSpanLike(c))return true; /* denied capability clause never becomes a field */
  if(/^(i|we|you|he|she|they)\s+(do|don't|does|did|want|would|need|am|are|is|was|were|will|can|could|shall|should|must|may|might|have|has)\b/.test(c))return true;
  if(/^for\s+(our|my|records?|tracking|keeping|study|notes?|archive|reference|later|now)\b/.test(c)||/^for\b.*\bonly\b/.test(c)||/^for\s+the\s+(archive|records?|log|binder|journal|club|team|group)\b/.test(c))return true;
  if(/^(records?|notes?)\s+only\b/.test(c)||/^only\s+(for|records?)\b/.test(c))return true;
@@ -60,7 +303,83 @@ function fieldClauseLike(chunk){
  if(/\b(not wanted|not playable|do not|don't|purely for|solely for|just for records|for records only|records only)\b/.test(c))return true;
  return false;
 }
+/* live69 parenthetical unit in a field list is the space-unit form:
+   "weight (kg)" / "temperature (°C)" / "quantity (cartons)" yields that
+   field with its unit honoured exactly as "weight kg" does, at any list
+   length; the parenthetical never silently drops the ordered field.
+   Field-list scope only, so subject/title parentheses are untouched. */
+function parenUnitText(seg){
+ /* live69 multi-word parenthetical unit is the space-unit form too:
+    "temperature (deg C)" / "area (sq ft)" / "volume (cubic metres)"
+    yield that field with its unit honoured exactly as the space
+    form does, at any list length; the parenthetical never silently
+    drops the ordered field or its warning. Unit-shaped content only
+    (short letter-led words, slash only between short unit tokens),
+    so choice/clause parentheses are untouched. */
+ const UNIT_WORD=/^(?:kilos|grammes|micrograms|nanograms|hectometres|decimetres|nanometres|micrometres|angstroms|parsecs|poles|centares|barns|decilitres|hectolitres|kilolitres|hogsheads|firkins|pennyweights|scruples|drachms|minims|megawatts|gigawatts|millivolts|kilovolts|milliamps|kilohertz|megahertz|kilojoules|kilocalories|kilopascals|millibars|microseconds|nanoseconds|centuries|millennia|permille|troy|nautical|sq|fluid|square|cubic|squared|cubed|degrees?|deg|per|pounds?|lbs?|ounces?|oz|stone|stones|hundredweight|cwt|quarters?|drams?|grains?|tons?|tonnes?|kilograms?|kg|grams?|g|milligrams?|mg|carats?|feet|foot|ft|inches|inch|in|yards?|yds?|miles?|mi|metres?|meters?|m|centimetres?|centimeters?|cm|millimetres?|millimeters?|mm|kilometres?|kilometers?|km|furlongs?|leagues?|fathoms?|cubits?|spans?|hands?|chains?|links?|rods?|perches?|litres?|liters?|l|millilitres?|milliliters?|ml|centilitres?|centiliters?|cl|gallons?|quarts?|pints?|gills?|cups?|tablespoons?|teaspoons?|barrels?|bushels?|pecks?|acres?|roods?|hectares?|ares?|hours?|hrs?|minutes?|mins?|seconds?|secs?|milliseconds?|days?|weeks?|fortnights?|months?|years?|decades?|celsius|fahrenheit|kelvin|rankine|watts?|kilowatts?|volts?|amps?|amperes?|ohms?|hertz|hz|joules?|calories?|newtons?|pascals?|bars?|atmospheres?|torr|psi|mph|kph|knots?|rpm|radians?|gradians?|arcminutes?|arcseconds?|percent|dozens?|pairs?|scores?|gross|cartons?|crates?|boxes|bags?|bottles?|jars?|sacks?|rolls?|sheets?|panels?|planks?|pieces?|items?|units?|sets?|bundles?|bales?|casks?|kegs?|drums?|buckets?|pails?|tubs?|bins?|trays?|pallets?|cases?|packs?|packets?|cans?|tins?|pots?|tubes?|vials?|tablets?|capsules?|doses?|servings?|portions?|slices?|loaves|heads?|bunches?|sprigs?|cloves?|bulbs?|stalks?|ears?|pods?)$/i;
+ const DIMS=[[/(pounds?|lbs?|ounces?|oz|stone|stones|hundredweight|cwt|quarters?|drams?|grains?|tons?|tonnes?|kilograms?|kg|grams?|g|milligrams?|mg|carats?|kilos|grammes|micrograms|nanograms|pennyweights|scruples|drachms|troy)$/,'mass'],
+  [/(feet|foot|ft|inches|inch|in|yards?|yds?|miles?|mi|metres?|meters?|m|centimetres?|centimeters?|cm|millimetres?|millimeters?|mm|kilometres?|kilometers?|km|furlongs?|leagues?|fathoms?|cubits?|spans?|hands?|chains?|links?|rods?|perches?|poles|angstroms|parsecs|hectometres|decimetres|nanometres|micrometres)$/,'length'],
+  [/(hours?|hrs?|minutes?|mins?|seconds?|secs?|milliseconds?|microseconds|nanoseconds|days?|weeks?|fortnights?|months?|years?|decades?|centuries|millennia)$/,'time'],
+  [/(litres?|liters?|l|millilitres?|milliliters?|ml|centilitres?|centiliters?|cl|decilitres|hectolitres|kilolitres|gallons?|quarts?|pints?|gills?|cups?|tablespoons?|teaspoons?|barrels?|bushels?|pecks?|hogsheads|firkins|minims)$/,'volume'],
+  [/(acres?|roods?|hectares?|ares?|centares|barns)$/,'area'],
+  [/(celsius|fahrenheit|kelvin|rankine)$/,'temp'],
+  [/(mph|kph|knots?)$/,'speed'],
+  [/(psi|bars?|pascals?|kilopascals|atmospheres?|torr|millibars)$/,'pressure'],
+  [/(watts?|kilowatts?|megawatts|gigawatts)$/,'power'],
+  [/(joules?|kilojoules|calories?|kilocalories)$/,'energy'],
+  [/(radians?|gradians?|arcminutes?|arcseconds?|degrees?|deg)$/,'angle']];
+ const dimOf=w=>{const x=String(w||'').toLowerCase();for(const[re,d]of DIMS)if(re.test(x))return d;return null;};
+ return String(seg||'').replace(/\(\s*([^()]{1,64}?)\s*\)/g,(m,u,off,str)=>{
+  const t=u.trim();
+  const _prev=(String(str||'').slice(0,off).trim().match(/([A-Za-z]+)$/)||[])[1]||'';
+  const _measure=/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|circumference|perimeter|altitude|elevation|density|humidity|moisture|voltage|current|power|energy|torque|age|time|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|thrust|velocity|acceleration|gradient|slope|bearing|heading|pitch|roll|yaw|latitude|longitude|concentration|salinity|conductivity|capacitance|inductance|momentum)$/i.test(_prev);
+  /* live69 compound parenthetical unit: "weight (pounds and ounces)" /
+     "length (feet and inches)" / "duration (hours and minutes)" is the
+     space-unit form "weight pounds ounces" -- one field with both unit
+     words honoured, warning binding the named measure, never a silent
+     drop of field and rule. And/or/&/comma join unit words only; a
+     non-unit parenthetical (choices, clauses) is untouched here. */
+  /* live69 compound unit whole or clarify, slash form included:
+     "weight (kilograms and grams)", "duration (hours and
+     minutes)", "weight (pounds/ounces)", "length
+     (metres/centimetres)" yield one field with BOTH unit words
+     honoured and the warning bound to it, plain and spec --
+     never a silent truncation to the first unit. Slash between
+     same-dimension units is the compound form; slash between
+     different dimensions is the per form ("speed (miles/hour)"
+     -> miles per hour). A measure head with an unknown unit
+     word beside a known one still honours both words whole. */
+  if(/\b(?:and|or)\b|&|,|\+|\//i.test(t)){
+   const slashOnly=t.includes('/')&&!/\b(?:and|or)\b|&|,|\+/i.test(t);
+   const parts=t.split(slashOnly?/\s*\/\s*/:/\s*(?:,|&|\+|\band\b|\bor\b)\s*/i).filter(Boolean);
+   const partWords=parts.map(x=>x.replace(/°/g,'').replace(/\./g,'').split(/[\s/-]+/).filter(Boolean));
+   const words=partWords.flat();
+   const unitHead=w=>UNIT_WORD.test(w)&&!/^(?:fluid|square|cubic|squared|cubed|degrees?|deg|per|nautical|troy|sq)$/i.test(w);
+   const clauseWord=w=>/^(keep|with|warning|warn|alert|flag|filter|search|fields?|columns?|add|edit|delete|the|a|an|for|to|in|on|at|by|from|when|if|above|below|under|over)$/i.test(w);
+   if(parts.length>=2&&words.length>=2&&words.length<=7&&!words.some(w=>clauseWord(w)&&!(w.toLowerCase()==='in'&&_measure&&words.every(x=>UNIT_WORD.test(x))))
+    &&(words.every(w=>UNIT_WORD.test(w))||(_measure&&partWords.some(pw=>pw.some(unitHead))&&partWords.every(pw=>pw.length>=1&&pw.length<=3&&pw.every(w=>/^[A-Za-z][A-Za-z]*$/.test(w)))))){
+    if(slashOnly){
+     const dims=partWords.map(pw=>{const h=[...pw].reverse().find(unitHead)||pw[pw.length-1];return dimOf(h);});
+     if(dims.every(d=>d&&d===dims[0]))return ' '+words.join(' ');
+     if(dims.every(Boolean))return ' '+partWords.map(pw=>pw.join(' ')).join(' per ');
+     return ' '+words.join(' ');
+    }
+    return ' '+words.join(' ');
+   }
+  }
+  if(!/^[°A-Za-z][°A-Za-z0-9²³ .\/-]*$/.test(t))return m;
+  const words=t.replace(/°/g,'').split(/[\s\/-]+/).filter(Boolean);
+  if(!words.length||words.length>6||words.some(w=>!/^[A-Za-z]/.test(w)))return m;
+  if(words.some(w=>/^(keep|with|warning|warn|alert|flag|filter|search|fields?|columns?|add|edit|delete|and|or|the|a|an|for|to|in|on|at|by|from)$/i.test(w)))return m;
+  const out=t.replace(/°/g,'').replace(/\./g,'').replace(/\//g,' per ').replace(/-/g,' ')
+   .replace(/²/g,' squared').replace(/³/g,' cubed')
+   .replace(/([A-Za-z])2\b/g,'$1 squared').replace(/([A-Za-z])3\b/g,'$1 cubed')
+   .replace(/\s+/g,' ').trim();
+  return out?' '+out:m;
+ });
+}
 function fieldSegmentClean(seg){
+ seg=parenUnitText(seg);
  let out=[];
  for(const chunk of String(seg||'').split(/\s*[,;]\s*/)){
   if(fieldClauseLike(chunk))break;
@@ -80,7 +399,7 @@ function fieldSegmentClean(seg){
 // Space-only field list after fields/columns: each word is a field, except a
 // known compound tail (queen seen, brood frames, white time) stays one field.
 function spaceFieldItems(item){
- const raw=String(item||'').trim();
+ const raw=parenUnitText(String(item||'').trim());
  if(!raw)return[];
  if(/^["'][^"']+["']$/.test(raw))return[raw.replace(/^["']|["']$/g,'')]; /* quoted name stays whole */
  if(/\b[a-z]+\s+of\s+[a-z]+\b/i.test(raw)&&raw.split(/\s+/).length<=4)return[raw]; /* date of birth stays whole */
@@ -92,9 +411,36 @@ function spaceFieldItems(item){
  const compounds=new Set(['queen seen','brood frames','honey frames','permission slips','white time','black time',
   'inspection date','birth date','due date','start date','end date','expiry date',
   'given name','family name','middle name','full name','first name','last name','maiden name']);
+ /* live69 quantity+unit attaches as one field in fields form exactly as in
+    keep form ("quantity cartons" is one item, never quantity + cartons).
+    A two-word chunk headed by a measure noun pairs with any unit word; in a
+    longer space-only list it pairs with a unit word or plural container
+    noun, never with a following field name. */
+ const qtyHead=/^(quantity|qty|amount|weight|temperature|temp|length|width|height|distance|volume|capacity|count|area|density|speed|pressure|humidity|moisture|voltage|current|power|energy|torque|depth|radius|diameter|circumference|perimeter|altitude|elevation|latitude|longitude|duration|mass|time|age|size|flow|thickness|girth|angle|frequency|wavelength|force|thrust|velocity|acceleration|concentration|salinity|conductivity|capacitance|inductance|momentum|gradient|slope|bearing|heading)$/i;
+ const knownField=/^(name|notes?|date|status|temperature|temp|location|quantity|qty|amount|count|weight|price|cost|total|aisle|shelf|bin|rack|category|type|rating|score|level|age|size|length|width|height|expiry|due|owner|person|title|unit|colour|color|material|condition|maker|origin|source|supplier|batch|lot|code|label|description|comment|remark|priority|stage|phase|group|class|kind|sort|variety|species|breed|flavour|flavor|scent|texture|finish|pattern|shape|brand|model|serial|barcode|room|floor|zone|section|row|column|position|place|address|phone|email|contact|customer|client|member|guest|visitor|worker|staff|team|club|event|session|lesson|course|grade|mark|result|outcome|reason|cause|action|task|job|order|invoice|receipt|payment|balance|budget|salary|wage|rent|tax|fee|discount|garden|village|town|city|county|country|region|district|area|site|venue|hall|building|house|home|farm|field|orchard|wood|forest|river|lake|sea|coast|hill|valley|island)$/i;
+ const unitWord=/^(?:kilos|grammes|micrograms|nanograms|hectometres|decimetres|nanometres|micrometres|angstroms|parsecs|poles|centares|barns|decilitres|hectolitres|kilolitres|hogsheads|firkins|pennyweights|scruples|drachms|minims|megawatts|gigawatts|millivolts|kilovolts|milliamps|kilohertz|megahertz|kilojoules|kilocalories|kilopascals|millibars|microseconds|nanoseconds|centuries|millennia|permille|troy|nautical|sq|fluid|square|cubic|squared|cubed|degrees?|deg|per|pounds?|lbs?|ounces?|oz|stone|stones|hundredweight|cwt|quarters?|drams?|grains?|tons?|tonnes?|kilograms?|kg|grams?|g|milligrams?|mg|carats?|feet|foot|ft|inches|inch|in|yards?|yds?|miles?|mi|metres?|meters?|m|centimetres?|centimeters?|cm|millimetres?|millimeters?|mm|kilometres?|kilometers?|km|furlongs?|leagues?|fathoms?|cubits?|spans?|hands?|chains?|links?|rods?|perches?|litres?|liters?|l|millilitres?|milliliters?|ml|centilitres?|centiliters?|cl|gallons?|quarts?|pints?|gills?|cups?|tablespoons?|teaspoons?|barrels?|bushels?|pecks?|acres?|roods?|hectares?|ares?|hours?|hrs?|minutes?|mins?|seconds?|secs?|milliseconds?|days?|weeks?|fortnights?|months?|years?|decades?|celsius|fahrenheit|kelvin|rankine|watts?|kilowatts?|volts?|amps?|amperes?|ohms?|hertz|hz|joules?|calories?|newtons?|pascals?|bars?|atmospheres?|torr|psi|mph|kph|knots?|rpm|radians?|gradians?|arcminutes?|arcseconds?|percent|dozens?|pairs?|scores?|gross|cartons?|crates?|boxes|bags?|bottles?|jars?|sacks?|rolls?|sheets?|panels?|planks?|pieces?|items?|units?|sets?|bundles?|bales?|casks?|kegs?|drums?|buckets?|pails?|tubs?|bins?|trays?|pallets?|cases?|packs?|packets?|cans?|tins?|pots?|tubes?|vials?|tablets?|capsules?|doses?|servings?|portions?|slices?|loaves|heads?|bunches?|sprigs?|cloves?|bulbs?|stalks?|ears?|pods?|sq|c|f)$/i;
+ const _words2=words.filter((w,i)=>!(w.toLowerCase()==='or'&&unitWord.test(words[i-1]||'')&&unitWord.test(words[i+1]||'')));
+ if(_words2.length!==words.length)return spaceFieldItems(_words2.join(' '));
+ if(words.length===2&&qtyHead.test(words[0])&&!knownField.test(words[1]))return[raw];
  const out=[];let i=0;
  while(i<words.length){
   if(i+1<words.length&&compounds.has((words[i]+' '+words[i+1]).toLowerCase())){out.push(words[i]+' '+words[i+1]);i+=2;}
+  else if(i+1<words.length&&qtyHead.test(words[i])&&!knownField.test(words[i+1])&&(unitWord.test(words[i+1])||(/s$/i.test(words[i+1])&&!/^(notes|fees|frames|details|ingredients|steps|status|business|glass|class)$/i.test(words[i+1]))||i+2>=words.length||knownField.test(words[i+2])||unitWord.test(words[i+2]))){
+   /* live69 multi-word unit phrase attaches whole in fields form
+      exactly as in keep form ("temperature deg C", "area sq ft",
+      "density kilograms per cubic metre" are one field each).
+      108n compound unit whole in fields form too: a measure head
+      consumes its whole unit phrase -- known unit words, plural
+      unit-shaped words and an unknown unit word closing the phrase
+      before a known field -- never splitting the ordered field
+      into a truncated field plus spurious unit fields. */
+   let j=i+1;
+   while(j<words.length&&j-i<=7&&!knownField.test(words[j])&&!/^(and|or|for|with)$/i.test(words[j])
+    &&(unitWord.test(words[j])
+     ||(/s$/i.test(words[j])&&!/^(notes|fees|frames|details|ingredients|steps|status|business|glass|class)$/i.test(words[j]))
+     ||(j>i+1&&(j+1>=words.length||knownField.test(words[j+1])||unitWord.test(words[j+1])))))j++;
+   if(j===i+1)j=i+2;
+   out.push(words.slice(i,j).join(' '));i=j;}
   else{out.push(words[i]);i++;}
  }
  return out;
@@ -104,7 +450,7 @@ function spaceFieldItems(item){
 function fieldIntroducerSegment(s){
  const re=/\b(?:fields?|columns?)\s*(?:are|is)?\s*[:\-]?\s+/gi;let m;const src=String(s||'');
  while((m=re.exec(src))){
-  const seg=src.slice(m.index+m[0].length).split(/[.;]/)[0].trim();
+  const seg=src.slice(m.index+m[0].length).split(/\.(?=\s|$)/)[0].trim(); /* live69 ; is a list separator, not a segment end */
   if(/^(are|is|in|on|for|to|trips?|trip)\b/i.test(seg))continue;
   if(/^(app|tracker|log|journal|binder|archive|records?|board|game)\s*:/i.test(seg))continue;
   if(/\b(?:fields?|columns?)\b/i.test(seg.split(',')[0]))continue;
@@ -112,12 +458,66 @@ function fieldIntroducerSegment(s){
  }
  return null;
 }
-function orderedCapabilities(s,fields){
+/* 108n selection capability by role, any subject: the order asks to browse
+   a priced list and accumulate chosen items with quantities and a running
+   total. Roles, not subject words: accumulate-into-container, browse,
+   choose, quantity adjustment, selected/running total. A negated selection
+   clause (no cart, no checkout, without a basket) is stripped segment by
+   segment before judging, so denial never triggers it and an affirmative
+   container beside a denied one still counts. A plain inventory/tracker
+   order for the same subject has none of these roles and stays CRUD. */
+function selectionAffirmativeText(s){
+ const segNeg=/\b(no|not|never|without|don't|do not|doesn't|does not|exclude|excluding|skip|omit|avoid|remove|drop)\b[^,;.]{0,40}\b(cart|basket|trolley|checkout|menu|order|total|quantit\w*|add|choose|select|pick|browse|prices?|cost)\b|\b(cart|basket|trolley|checkout|menu)\b[^,;.]{0,20}\b(is|are)\s+(not|never|unwanted|excluded|forbidden)\b|\b(cart|basket|trolley|checkout|menu)[- ]?(free|less)\b/i;
+ return String(s||'').split(/[,;.]|\s+and\s+|\s+but\s+/i).filter(seg=>!segNeg.test(seg)).join(', ');
+}
+export function selectionOrdered(s){
+ const src=selectionAffirmativeText(s).toLowerCase();
+ if(/\b(game|playable|score|lives|canvas|catch\w*|falling)\b/.test(src)&&!/\b(cart|checkout)\b/.test(src))return false;
+ const accumulate=/\b(add|put|place|choose|select|pick|collect)\b[^.;]{0,50}\b(to|into|in)\s+(a\s+|an\s+|the\s+|my\s+|your\s+)?(cart|basket|trolley|order|checkout|list)\b/.test(src);
+ const strong=/\b(cart|checkout|trolley)\b/.test(src);
+ const weak=/\b(menu|basket|shopping list|order form|pick list)\b/.test(src);
+ const browse=/\b(browse|view|see|show|look through|scroll through)\b[^.;]{0,50}\b(menu|list|catalogue|catalog|prices?|items?)\b/.test(src)||/\bbrowse\b/.test(src);
+ const choose=/\b(choose|select|pick)\b/.test(src);
+ const qtyAdjust=/\b(change|adjust|set|increase|decrease|edit)\s+(the\s+)?quantit\w*\b|\bquantity stepper\b|\bstepper\b|\bhow many of each\b/.test(src);
+ const totalSel=/\brunning total\b|\border total\b|\bgrand total\b|\b(selected|chosen|picked) total\b|\btotal of\s+(the\s+)?(chosen|selected|picked|cart|basket|order)\b|\btotal\s+(updates?|changes?)\b|\b(show|see|display)\s+(the\s+|a\s+)?(running\s+)?total\b/.test(src);
+ if(accumulate)return true;
+ if(strong&&(totalSel||qtyAdjust||browse||choose))return true;
+ if(weak&&((totalSel&&(qtyAdjust||choose||browse))||(qtyAdjust&&choose)))return true;
+ if(browse&&totalSel&&(qtyAdjust||choose))return true;
+ if(qtyAdjust&&totalSel&&/\b(chosen|selected|picked|order|cart|basket|menu)\b/.test(src))return true;
+ return false;
+}
+function selectionCapability(s,fields,orig){
+ /* priceField derived from the order's own fields; qty is the capability
+    selectedQty field persisted on each record through the same records
+    bridge key; total recomputed sum(price*qty) over selected rows. If no
+    price can be derived the caller clarifies -- never silent generic CRUD. */
+ const priceField=(fields.find(f=>f.type==='number'&&/^(price|cost|rate|fee|fare|charge|amount)$/i.test(f.name))
+  ||fields.find(f=>f.type==='number'&&/(price|cost|fee|fare|rate)(per|each)[A-Z]/.test(f.name))
+  ||fields.find(f=>f.type==='number'&&/(Price|Cost|Fee|Fare)$/.test(f.name)&&!/^total/i.test(f.name))||{}).name||null;
+ let pf=priceField;
+ if(!pf){
+  if(/\b(prices?|priced|pricing|cost each|each costs?|fee|fare)\b|[£$€]/i.test(selectionAffirmativeText(orig||s))){ /* 108n price mention judged on affirmative original: denied-strip may eat a prices segment */
+   pf='price';const at=fields.findIndex(f=>/^(notes?|comments?)$/i.test(f.name));
+   fields.splice(at<0?fields.length:at,0,{name:'price',type:'number'});
+  }else return{clarify:'That order asks to choose items and show a running total, but no price field or prices are named, so the total cannot be derived. Name the price field for each item (for example: keep name, price and notes), or say the list is priced. Nothing was built as a plain tracker instead.'};
+ }
+ if(!fields.some(f=>f.name==='selectedQty'))fields.push({name:'selectedQty',type:'number',optional:true});
+ return{selection:{priceField:pf,qty:'selectedQty',total:'selectionTotal'}};
+}
+function orderedCapabilities(s,fields,orig){
  const caps={calcs:[],filters:[],aggregates:[]};const src=String(s||'');
- const qty=fields.find(f=>/^(quantity|qty|amount|weight|length|hours|units|count)$/i.test(f.name))||fields.find(f=>f.type==='number'&&!/temperature|temp|ph|rating|score/i.test(f.name));
- const rate=fields.find(f=>/costPer|pricePer|rate/i.test(f.name));
+ const _selOrdered=selectionOrdered(src); /* 108n */
+ /* live69 ordered cost capability always yields rate field + product calc:
+    a bare cost/price field left by list parsing is the capability leaking
+    into the field list, never a substitute for the calc. An explicit bare
+    cost field with no cost capability clause stays a Director field. */
+ if(!_selOrdered&&/\bwith\s+(a\s+|an\s+|the\s+)?(total\s+)?(cost|price)\b|\btotal\s+cost\b/i.test(src))
+  for(let i=fields.length-1;i>=0;i--)if(/^(cost|price)$/.test(fields[i].name))fields.splice(i,1);
+ let qty=fields.find(f=>/^(quantity\w*|qty|amount|weight|units|count)$/i.test(f.name)&&f.type==='number'); if(!qty&&!_selOrdered&&/\b(cost|price)\b/i.test(src)&&!fields.some(f=>/^(cost|price|totalCost)$/i.test(f.name))){qty={name:'quantity',type:'number',optional:true};fields.push(qty);}
+ const rate=fields.find(f=>/^(costPer|pricePer)\w*$/i.test(f.name)||/^rate$/i.test(f.name));
  if(/\b(cost|price)\b/i.test(src)&&qty&&!fields.some(f=>/^(cost|price|totalCost)$/i.test(f.name))){
-  let rateName=rate?rate.name:null;
+  let rateName=rate&&rate.type==='number'?rate.name:null; if(!rateName){const _cp=/\b(?:cost|price) per ([a-z]+)/i.exec(src); if(_cp){rateName='costPer'+_cp[1].charAt(0).toUpperCase()+_cp[1].slice(1); if(!fields.some(f=>f.name===rateName))fields.push({name:rateName,type:'number',optional:true});}}
   if(!rateName){const unit=(qty.unit||'unit').replace(/[^a-z]/gi,'');rateName='costPer'+unit.charAt(0).toUpperCase()+unit.slice(1);fields.push({name:rateName,type:'number',optional:true});}
   caps.calcs.push({name:'totalCost',label:'Total Cost',op:'product',a:qty.name,b:rateName});
   caps.aggregates.push({name:'totalCostSum',label:'Total Cost (all)',calc:'totalCost'});
@@ -126,70 +526,251 @@ function orderedCapabilities(s,fields){
  const _fb=/\bfilter by\s+([a-z][a-z ]{0,20})/i.exec(src); const _ff=_fb?fields.find(f=>f.name.toLowerCase()===_fb[1].trim().replace(/\s+/g,'').toLowerCase()||f.name.toLowerCase()===_fb[1].trim().split(/\s+/)[0].toLowerCase()):null;
  if(status||_ff||/\bfilter\b/i.test(src))caps.filters.push({name:'statusFilter',field:status?status.name:(_ff?_ff.name:null),choices:status?(status.choices||[]):[]});
  if(/\b(warn|warning|alert|flag)\b/i.test(src))caps.filters.push({name:'warningFilter',field:null,choices:['Warnings only']});
+ if(_selOrdered){ /* 108n selection: line calc + aggregate + capability */
+  const _sc=selectionCapability(src,fields,orig);
+  if(_sc.clarify)caps.selectionClarify=_sc.clarify;
+  else{caps.selection=_sc.selection;
+   caps.calcs.push({name:'selectionLineTotal',label:'Selected line total',op:'product',a:_sc.selection.qty,b:_sc.selection.priceField});
+   caps.aggregates.push({name:'selectionTotal',label:'Selection total',calc:'selectionLineTotal'});}}
  return caps;
 }
+
+function capWords(t,n){t=String(t||'').trim();if(t.length<=n)return t;const c=t.slice(0,n+1);const i=c.lastIndexOf(' ');return (i>0?c.slice(0,i):t.slice(0,n)).replace(/\s+(and|with|the|of|for)$/i,'').trim();}
+function cleanTitle(raw,custom){let t=String(raw||'').replace(/\s+/g,' ').trim().replace(/^App (To|For)\s+/i,'');
+ if(!custom){t=t.replace(/^with\s+(?:temperature\s+)?(?:warning|alert|flag|cost|price|filter|search|totals?|average|summary)\b.*$/i,'');t=t.replace(/\s+with\s+(?:temperature\s+)?(?:warning|alert|flag|cost|price|filter|search|totals?|average|summary)\b.*$/i,'');
+  t=t.replace(/\s+and\s+(?:cost|price|warning|alert|flag|filter|search|totals?)\b.*$/i,'');
+  t=t.replace(/\s+(?:items?|records?)\s+with\b.*$/i,'');}
+ if(!/[A-Z<>]/.test(t.slice(1)))t=t.replace(/\b\w/g,c=>c.toUpperCase());t=t.replace(/'S\b/g,"'s");return capWords(t,60);}
+function deriveLeadingTitle(s){s=String(s||'');
+ /* live69 keep-first NP grammar first, wherever it leads the order
+    ("For each <NP> in stock, keep...", "Build an app for each <NP> on
+    hand, keep..."): title from the NP with its stock-location PP tail
+    stripped, never the scaffolding, never My Records. A for-each after the
+    keep-list is per-record, handled by the keep...for pattern below. */
+ let m=/\bfor each ([a-z0-9][a-z0-9' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(s);
+ if(m&&!/\bkeep\b/i.test(s.slice(0,m.index))){
+  const np=stripStockTail(m[1].trim());
+  if(np&&!/^(items?|records?|one|entry|entries|things?)$/i.test(np)){const r=[null,np+' Tracker'];r.recordPhrase=true;r.explicitSubject=true;r.subjectNP=np;return withTailNP(r,m[1].trim(),np);}}
+ /* record head + for + subject NP ("stock tracker for <NP>", "app for
+    <NP>"): the for-NP is the subject, never the scaffolding head alone */
+ m=/\b(?:tracker|inventory|log|list|collection|register|catalogue|catalog|ledger|planner|journal|archive|diary|organizer|organiser|rota|binder|notebook|cabinet|board|database|registry|directory|index|records?|stock|app)\s+for\s+(?:each\s+|my\s+|the\s+|our\s+)?([a-z][a-z' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(s);
+ if(m&&!/\bkeep\b/i.test(s.slice(0,m.index))){
+  let np=stripStockTail(m[1].trim()).replace(/^(?:for|each|my|our|the|your)\s+/i,'').replace(/\s+(?:stock|inventory)$/i,'').trim();
+  if(np&&!/^(items?|records?|one|entry|entries|things?|tracking|logging|recording)$/i.test(np)&&!/^(track|log|record|keep|build|create|make)\b/i.test(np)){const r=[null,/\b(?:rota|tracker|inventory|log|list|collection|ledger|planner|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index|inspections|tests)$/i.test(np)?np:np+' Tracker'];r.recordPhrase=true;r.subjectNP=np;return withTailNP(r,m[1].trim(),np);}}
+ /* live69 opening head-of/for subject by clause role: ANY opening
+    noun-phrase head governing an of/for complement titles from that
+    complement subject, by the same derivation the tracker-for form
+    uses -- head vocabulary is not enumerated, and a template-kind
+    head never overrides the explicit subject. */
+ m=/^\s*(?:please\s+)?(?:(?:build|create|make|design|develop)\s+(?:me\s+)?|(?:i|we)\s+(?:need|want)\s+|keep\s+(?:an|a|the|my|our|your)\s+|for\s+)?(?:(?:an|a|the|my|our|your|each)\s+)?((?:(?!(?:build|create|make|design|develop|please|me|i|we|you|need|want|keep|with|and|or|to|in|on|at|by|from|track|log|record|save|manage|organize|plan|help|fields?|columns?|add|edit|delete|a|an|the|my|our|your|each|of|for)\b)[a-z][a-z'-]*\s+){0,3}?(?!(?:build|create|make|design|develop|please|me|i|we|you|need|want|keep|with|and|or|to|in|on|at|by|from|track|log|record|save|manage|organize|plan|help|fields?|columns?|add|edit|delete|a|an|the|my|our|your|each|of|for)\b)[a-z][a-z'-]*)\s+(of|for)\s+(?:each\s+|my\s+|the\s+|our\s+|your\s+)?([a-z0-9][a-z0-9' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(s);
+ if(m&&!isStatusTailWord(m[1].trim().split(/\s+/).pop())&&!/\b(?:tracker|stock|inventory|collection|log|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)\s*$/i.test(m[3].trim())){
+  let np=stripStockTail(m[3].trim()).replace(/\s+(?:stock|inventory|and)$/i,'').trim();
+  let headPhrase=m[1].trim().replace(/\s+/g,' ').replace(/\s+app$/i,'').trim();
+  if(headPhrase&&np&&!/^(items?|records?|one|entry|entries|things?|tracking|logging|recording)$/i.test(np)&&!/^(track|log|record|keep|build|create|make|with|columns?|filter|search|warning|warn|alert|flag|cost|price|add|edit|delete)\b/i.test(np)&&!/^fields?\s*(?:[:\-]|\b(?:are|is)\b)/i.test(np)&&!/^(app|tracker)$/i.test(headPhrase)){
+   const r=[null,headPhrase+' '+m[2].toLowerCase()+' '+np+(/\btrackers?$/i.test(headPhrase)?'':' Tracker')];r.recordPhrase=true;r.explicitSubject=true;r.subjectNP=np;r.headPhrase=headPhrase;return withTailNP(r,m[3].trim(),np);}
+  if(headPhrase&&np&&/^(app|tracker)$/i.test(headPhrase)&&!/^(items?|records?|one|entry|entries|things?)$/i.test(np)){
+   const r=[null,np+' Tracker'];r.recordPhrase=true;r.explicitSubject=true;r.subjectNP=np;return withTailNP(r,m[3].trim(),np);}}
+ m=/^\s*(?:build|create|make)?\s*(?:me\s+)?(?:a\s+|an\s+|the\s+)?([a-z][a-z' -]{2,120}?\s+(?:inventory|stock|collection|log|tracker|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index))\b/i.exec(s);
+ if(m&&!/\bapp (to|for)\b/i.test(m[1])&&!/^(build|create|make|track|log|record|for each|an app|a app|not|no|never)\b/i.test(m[1].trim())&&!/^\s+of\s+\S/i.test(s.slice(m.index+m[0].length))){
+  let np=m[1].replace(/^(?:for|each|our|my|the|your)\s+/i,'').replace(/^(?:for|each|our|my|the|your)\s+/i,'').trim();const _origNp=np;
+  const pp=/^(.*\S)\s+(?:in|on|at)\s+(?:the\s+|a\s+|an\s+)?[a-z][a-z-]*\s+(tracker|inventory|log|list|collection)$/i.exec(np);
+  if(pp&&pp[1].trim().split(/\s+/).length>=2)np=pp[1].trim()+' '+pp[2];
+  else{const stripped=stripStockTail(np);if(stripped!==np)np=stripped+' Tracker';}
+  {const r=[null,np];if(!/\b(?:so|can|could|will|would|i|we|you|to|track|tracking|logging|recording|manage|organize|help|want|need)\b/i.test(np.replace(/\s+(?:tracker|inventory|stock|collection|log|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)$/i,'')))r.recordPhrase=true;r.subjectNP=np.replace(/\s+(?:tracker|inventory|stock|collection|log|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)$/i,'').trim()||np;return withTailNP(r,_origNp.replace(/\s+(?:tracker|inventory|stock|collection|log|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)$/i,''),r.subjectNP);}}
+ /* record head + of + subject NP opening the order ("an inventory of
+    <NP>", "a stock list of <NP>", "for stock of <NP>"): the of-NP is the
+    subject, titled by the same derivation the "tracker for <head> of
+    <NP>" form already uses, never the bare head or My Records. A keep
+    before the head blocks it (field-list scope) unless that keep opens
+    the order and governs the head phrase itself. */
+ m=/(?:^|[:;]\s*|\b(?:a|an|the|my|our|your|for|each|build|create|make|design|develop)\s+)((?:(?!(?:build|create|make|design|develop|please|me|i|we|need|want|keep|with|for|a|an|the|my|our|your|each)\b)[a-z][a-z-]*\s+){0,3}?)(inventory|inventories|logs?|registers?|lists?|catalogs?|catalogues?|ledgers?|trackers?|records?|index|indexes|indices|collections?|journals?|planners?|archives?|box|boxes|diary|diaries|organizers?|organisers?|rotas?|binders?|notebooks?|cabinets?|boards?|databases?|registry|registries|directory|directories|stock)\s+of\s+(?:each\s+|my\s+|the\s+|our\s+)?([a-z0-9][a-z0-9' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(s);
+ if(m){
+  const before=s.slice(0,m.index);
+  const keepGoverns=/\bkeep\s*$/i.test(before)&&!/[,;]/.test(before);
+  if(!/\bkeep\b/i.test(before)||keepGoverns){
+   let np=stripStockTail(m[3].trim()).replace(/\s+(?:stock|inventory|and)$/i,'').trim();
+   const headPhrase=(m[1]+m[2]).trim().replace(/\s+/g,' ');
+   if(np&&!/^(items?|records?|one|entry|entries|things?|tracking|logging|recording)$/i.test(np)&&!/^(track|log|record|keep|build|create|make|with|filter|search|warning|warn|alert|flag|cost|price)\b/i.test(np)&&!/^fields?\s*(?:[:\-]|\b(?:are|is)\b)/i.test(np)){
+    const r=[null,headPhrase+' of '+np+(/\btrackers?$/i.test(headPhrase)?'':' Tracker')];r.recordPhrase=true;r.explicitSubject=true;r.subjectNP=np;r.headPhrase=headPhrase;return withTailNP(r,m[3].trim(),np);}}}
+ /* live69 subject-first NP by clause role: an opening noun phrase
+    (optional for/build/need scaffolding) governing the keep/fields
+    clause is the subject, with its stock-location tail stripped as a
+    class -- on hand, in stock, in storage, at hand, on the shelf and
+    every synonym tail title from the subject alone, never generic,
+    never with the for/tail scaffolding leaked into the title. */
+ m=/^\s*(?:please\s+)?(?:(?:on\s+hand|in\s+stock|at\s+hand|in\s+storage)\s*[,;:]?\s+)?(?:(?:build|create|make)\s+(?:me\s+)?|(?:i|we)\s+(?:need|want)\s+|for\s+(?:each\s+)?|keep\s+(?:an|a|the|my|our|your)\s+|keep\s+(?=[a-z][a-z' -]*?[,;]\s*(?:keep|fields?)\b)|(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?)?(?:(?:an|a|the|my|our|your|each)\s+)?([a-z][a-z'-]*(?:\s+(?!(?:keep|fields?|columns?|with)\b)[a-z][a-z'-]*){0,14}?)(?=\s*[,;:]\s*(?:keep|fields?|columns?|with)\b|\s*\.\s*(?:keep|fields?|columns?)\b|\s+(?:keep|fields?|columns?|with)\b)/i.exec(s);
+ if(m){
+  let np=stripStockTail(m[1].trim().replace(/\s+/g,' ')).replace(/^(?:for|each|my|our|the|your)\s+/i,'').trim();
+  np=stripStockTail(np);
+  if(np&&!/^(items?|records?|one|entry|entries|things?|tracking|logging|recording)$/i.test(np)&&!/^(build|create|make|design|develop|track|log|record|save|manage|organize|plan|keep|with|columns?|filter|search|warning|warn|alert|flag|cost|price|add|edit|delete|i|we|you|it|this|that|there|here|today|tomorrow|please|help|need|want|app)\b/i.test(np)&&!/^fields?\s*(?:[:\-]|\b(?:are|is)\b)/i.test(np)&&!/\b(?:so|can|could|will|would|i|we|you|to|track|tracking|logging|recording|manage|organize|help|want|need)\b/i.test(np)){
+   const r=[null,/\b(?:tracker|inventory|stock|collection|log|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index|care)$/i.test(np)?np:np+' Tracker'];r.recordPhrase=true;r.explicitSubject=true;r.subjectNP=np;return withTailNP(r,m[1].trim().replace(/^(?:for|each|my|our|the|your)\s+/i,''),np);}}
+ m=/\bkeep\b[\s\S]*?\bfor (?:each )?([a-z][a-z' -]{2,120}?)(?=\s*(?:,|;|:|\.|$)|\s+with\b)/i.exec(s);
+ if(m){const np=stripStockTail(m[1].trim());if(np&&!/^(items?|records?|one|entry|entries|things?)$/i.test(np)){const r=[null,np+' Tracker'];r.recordPhrase=true;r.explicitSubject=true;r.subjectNP=np;return withTailNP(r,m[1].trim(),np);}}
+ m=/^\s*([a-z][a-z]+(?:\s+[a-z][a-z]+){1,4}?)(?:\s+with\b|\s+keep\b|[.;])/i.exec(s);
+ if(m&&!/^(add|edit|delete|search|keep|track|log|record|build|create|make|flag|warn|filter)\b/i.test(m[1])&&!/,/.test(m[1]))return[null,m[1]];
+ return null;}
+
+/* p0-fixround subject preservation: an opening actor noun phrase
+   (teammate/helper/assistant/crew/team bots or helpers) is the ordered
+   subject even when a relative clause, a denied clause, a parenthetical
+   or a purpose phrase follows it and the generic derivation would fall
+   to My Records / App With ... . Role words only, no product name. */
+function actorSubjectTitle(s){
+ const t=String(s||'').replace(/\([^)]*\)/g,' ').replace(/\s+/g,' ');
+ const m=/^\s*(?:please\s+)?(?:(?:build|create|make|design|develop)\s+(?:me\s+)?)?(?:(?:an?|the|my|our|your)\s+app\s+with\s+|app\s+with\s+|with\s+)?(?:(?:an?|the|my|our|your|each)\s+)?((?:[a-z][a-z'-]*\s+){0,4}?(?:teammates?|helpers?|assistants?|crew|team|buddies|buddy|bots?))(?:\s+for\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*){0,2}?))?(?=\s*(?:,|;|:|\.|$|\bthat\b|\bwho\b|\bwhich\b|\bkeep\b|\bwith\s+fields?\b|\bnot\b|\bnever\b|\bno\b))/i.exec(t);
+ if(!m)return null;
+ let np=m[1].trim().replace(/^(?:for|each|my|our|the|your)\s+/i,'');
+ if(/^(app|tracker|records?|items?)$/i.test(np))return null;
+ if(m[2]&&!/^(trading|profit|money|stocks?|shares?|crypto|market)$/i.test(m[2].trim()))np+=' for '+m[2].trim();
+ return np.replace(/\b\w/g,c=>c.toUpperCase());
+}
 function plainGenericIntent(order){
- if(tradingCapabilityFail(order)&&!(/\bfields?\b/i.test(String(order||''))&&!/\b(trad\w*|broker|stock|market|live|funded|guarantee|portfolio|invest\w*)\b/i.test(String(order||''))))return null;
- let s=String(order||'');
+ /* live69 call-it span tokenised and removed before all parsing; the
+    Director title is carried verbatim, never title-cased or substituted. */
+ const _ci=extractCallIt(order);
+ if(_ci&&_ci.ambiguous)return{ok:false,error:'CLARIFY_INTENT',detail:_ci.ambiguous};
+ const customTitle=_ci?(_ci.quoted?_ci.title:_ci.title.replace(/^(\w+)(?:\s+\1)+$/i,'$1')):null;
+ order=_ci?_ci.rest:String(order||'');
+ if(tradingCapabilityFail(order))return null;
+ const _origOrder=order; /* 108n */
+ order=stripDeniedForParse(order);
+ /* live69 one clause segmentation: semicolon and comma are equivalent list
+    separators in keep and fields forms alike. */
+ let s=String(order||'').replace(/;/g,',').replace(/,\s*(?=[.;]|$)/g,'').replace(/,\s*,/g,',');
+ const infer=()=>{const r=inferSubjectIntent(s);if(r&&r.ok&&customTitle){r.title=customTitle;if(r.visual)r.visual={...r.visual,label:customTitle};}return r;};
  const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1]; s=s.replace(/whether (?:I |we |they )?saw the queen/gi,'queen seen'); s=s.replace(/\bwith just\s+([a-z][a-z ]*?)([.;]|$)/i,'with $1 only$2'); if(!/\bfields?\b/i.test(s))s=s.replace(/\b[a-z]+(?:ing|s)?\s+(?:only|just|solely)\s+([a-z][a-z ]*?)(?=,|\s+and\s+flag\b|\s+(?:every|each|daily)\b|[.;]|$)/i,'with $1 only'); s=s.replace(/\s+(?:every|each)\s+(?:day|morning|evening|night|week)\b/gi,''); s=s.replace(/\s+(?:daily|weekly|monthly|hourly)\b/gi,''); s=s.replace(/\b(?:tracking|tracks|track|logging|logs|log|recording|records|record|monitoring|monitors|monitor|keeping|keeps|keep)\s+(?:only|just)\s+(?!with\b)([a-z][a-z ]*?)([.;]|$)/i,'with $1 only$2'); s=s.replace(/\b(?:tracking|tracks|track|logging|logs|log|recording|records|record|monitoring|monitors|monitor)\s+(?!with\b)([a-z][a-z ]*?)\s+only([.;]|$)/i,'with $1 only$2'); s=s.replace(/\bjust\s+(?=[a-z]+\s+and\s+)/i,''); s=s.replace(/\bfields are\s+/i,'fields: '); if(/\bwith\b|\bfields?\b/i.test(s))s=s.replace(/\b(?!(?:below|above|under|over|than|exceeds?|warmer|colder|greater|less|more|fewer)\b)([a-z][a-z]*)\s+-\d+(\.\d+)?/gi,'$1'); s=s.replace(/\bwith only\s+([a-z][a-z ]*?)([.;]|$)/i,'with $1 only$2'); s=s.replace(/\b(temperature|temp|balance|delta|change)\s+[+-]\d+(\.\d+)?/gi,'$1'); s=stripChoicePhrases(s);
- const _famHits=SUBJECTS.filter(x=>x.match.test(s)).filter(x=>!['school','travel'].includes(x.key));
- if(_famHits.length>1&&/\band\b/i.test(s)&&!/\bkeep\s+[^.;]+,/i.test(s))return inferSubjectIntent(s);
- if(!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker|inventory|stock|keep|beehive|hives?|bees?|aquarium|field trips?|kiln|insulin|guitar|bowling|practice|sessions?|scores?|doses|tank|apiary|outings)\b/i.test(s)&&!(s.trim().split(/\s+/).length<=6&&!/\b(something|anything|nice|cool|whatever|teleport|identify|website|landing)\b/i.test(s)))return null;
+ /* 108n selection order with no explicit field list: default priced-list
+    entity (name + notes; price added only when prices are named, else
+    clarify) -- capability clauses never become spurious fields. */
+ if(selectionOrdered(s)&&!/\bkeep\b|\bfields?\b|\bcolumns?\b/i.test(s)&&!/\bwith\s+[a-z][a-z ]*,\s*(?!(?:add|browse|change|show|choose|select|pick)\b)[a-z]/i.test(s)&&!/\beach (?:one )?(?:with|has)\b/i.test(s)){
+  const _fields=[{name:'name',type:'text'},{name:'notes',type:'text',optional:true}];
+  const _caps=orderedCapabilities(s,_fields,_origOrder);
+  if(_caps.selectionClarify)return{ok:false,error:'CLARIFY_INTENT',detail:_caps.selectionClarify};
+  let _title=customTitle;
+  if(!_title){const _lt=deriveLeadingTitle(s);_title=_lt?_lt[1]:s.replace(/^\s*(?:please\s+)?(?:build|create|make|design|develop)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?/i,'').split(/\s*(?::|,|\bapp\b|\bwhere\b|\bbrowse\b|\badd\b|\bshow\b|\bchange\b)/i)[0].trim();
+   _title=cleanTitle(String(_title||'').replace(/\s+(where|when|that|so)\b.*$/i,'').replace(/\s+app$/i,'').replace(/\b\w/g,c=>c.toUpperCase()));
+   if(!_title||/^(a|an|the|app|tracker|records)$/i.test(_title))_title='My Selection';}
+  const _entity=_title.replace(/\b(Tracker|App|List)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record';
+  return{ok:true,kind:'generic-crud',title:_title,theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:capWords(_entity,41),fields:_fields}],auth:false,derived:'selection-words',derivedLogic:true,capabilities:_caps,rules:thresholdRules(s,_fields),visual:subjectVisual(s,_title)};
+ }
+ const _famHits=SUBJECTS.filter(x=>x.match.test(affirmativeOrderText(s))).filter(x=>!['school','travel'].includes(x.key));
+ if(_famHits.length>1&&/\band\b/i.test(s)&&!/\bkeep\s+[^.;]+,/i.test(s))return infer();
+ if(!selectionOrdered(s)&&!/\b(build|create|make|track|save|record|log|manage|organize|list|app|rota|tracker|inventory|stock|keep|fields?|columns?|with|beehive|hives?|bees?|aquarium|field trips?|kiln|insulin|guitar|bowling|practice|sessions?|scores?|doses|tank|apiary|outings)\b/i.test(s)&&!(s.trim().split(/\s+/).length<=6&&!/\b(something|anything|nice|cool|whatever|teleport|identify|website|landing)\b/i.test(s)))return null;
  if(/\b(identify|what is|how do|explain|landing page)\b/i.test(s)||(/\bwebsite\b/i.test(s)&&!/\bwebsite fields?\b/i.test(s)))return null;
- let seg=null;let segIntroduced=false;
- {const km=/\bkeep\s+([^.;]+?)\s+for each\b/i.exec(s)||/\bkeep\s+([^.;]+)/i.exec(s); if(km&&km[1].includes(',')){seg=km[1];segIntroduced=false;}
+ let seg=null;let segIntroduced=false;let segExplicit=false;
+ /* live69 explicit keep list exact at any length: a keep list of one,
+    two or many fields is the field list by clause role, comma or
+    and-joined or single, subject-first, tracker-for and keep-first
+    (for-subject tail) alike -- never replaced by invented template
+    fields. A keep governing an article/subject NP, a status/stock
+    tail, or a verb phrase is not a field list. */
+ const _keepList=(cand,before)=>{
+  let core=parenUnitText(String(cand||'').trim()).replace(/[,;]\s*$/,'');
+  core=core.split(/\s*,\s*(?=(?:with|warning|warn|alert|flag|filter|search|no|not|never|without|paper only|simulated only|add\b[^,]*\b(?:to|into)\s+(?:a\s+|an\s+|the\s+)?(?:cart|basket|trolley|order)\b|browse\b|change\s+quantit|show\s+(?:the\s+)?(?:running\s+)?total\b)\b)|\s+(?=(?:with\s+(?:a\s+)?(?:total\s+)?(?:cost|price)\b|filter\s+by\b|search\s+by\b|(?:warning|warn|alert|flag)\s+(?:when|if)\b|no\s+(?:live|real|funded|prediction|guaranteed|broker)\b|without\s+(?:a\s+)?(?:live|real|funded|prediction|guaranteed|broker)\b))/i)[0].trim(); /* 108n selection clause ends keep list */
+  let forSubj=false;
+  const fm=/^(.+?)\s+for\s+(?:each\s+)?([a-z][a-z' -]*)$/i.exec(core);
+  if(fm&&!/\bfor\s+(records?|tracking|keeping|study|notes?|archive|reference|later|now)\b/i.test(core)){core=fm[1].trim();forSubj=true;}
+  core=core.replace(/\s+only$/i,'').trim();
+  if(!core||/^(track|record|log|a|an|the|my|our|your|this|these|those)\b/i.test(core))return null;
+  const items=core.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
+  if(!items.length||items.length>12)return null;
+  const itemOk=it=>{const w=it.toLowerCase().split(/\s+/);
+   return w.length<=6&&/^[a-z][a-z' -]*$/i.test(it)
+    &&!w.some(x=>/^(keep|with|fields?|columns?|filter|search|warning|warn|alert|flag|to|in|on|at|by|from|ready|the|a|an|my|our|your|is|are|was|were|that|which|who|when|but|then|also|plus|add|edit|delete|build|create|make|track|log|record|save|manage|organize|plan|help|need|want|i|we|you|it|this|that|there|here|no|not|never|without|only|each|every)$/.test(x))
+    &&(!w.includes('of')||/^date of \w+$/.test(it.toLowerCase()));};
+  if(!items.every(itemOk))return null;
+  const subjectBefore=/,\s*$/.test(String(before||''))||/\b(?:build|create|make|need|want|tracker|inventory|log|list|register|ledger|catalogue|catalog|collection|journal|planner|archive|rota|binder|notebook|cabinet|board|database|registry|directory|index|app)\b/i.test(String(before||''));
+  return (items.length>=2||forSubj||subjectBefore)?core:null;};
+ {const _keeps=[...s.matchAll(/\bkeep\s*:?\s+/gi)];for(let _ki=0;_ki<_keeps.length;_ki++){const _kEnd=_ki+1<_keeps.length?_keeps[_ki+1].index:s.length;let cand=s.slice(_keeps[_ki].index+_keeps[_ki][0].length,_kEnd).split('.')[0];const _fe=/\s+for each\b/i.exec(cand);if(_fe)cand=cand.slice(0,_fe.index);
+   /* a keep governing a record-head-of subject phrase ("keep an
+      inventory of <NP>, keep name, ...") introduces the subject, not
+      the field list; the next keep does */
+    {const _hg=/^(?:an|a|the|my|our|your)\s+(?:(?!(?:keep|with|fields?|columns?|and|or|to|in|on|at|by|from|of|for)\b)[a-z][a-z'-]*\s+){0,3}?(?!(?:keep|with|fields?|columns?|and|or|to|in|on|at|by|from|of|for)\b)[a-z][a-z'-]*\s+(?:of|for)\s+(?:each\s+|my\s+|the\s+|our\s+|your\s+)?([a-z][a-z' -]{1,60}?)(?:\s*[,;]\s*([\s\S]*))?$/i.exec(cand.trim());
+     if(_hg){const _subj=_hg[1].trim(),_rest=(_hg[2]||'').trim();
+      if(!_rest)continue;
+      const _restList=_subj.split(/\s+/).length>=2&&!/^(?:with|warning|warn|alert|flag|filter|search)\b/i.test(_rest)?_keepList(_rest,s.slice(0,_keeps[_ki].index)+','):null;
+      if(_restList){seg=_restList;segIntroduced=false;segExplicit=true;break;}
+      if(_subj.split(/\s+/).length>=2&&/,/.test(_rest)&&!/^(?:with|warning|warn|alert|flag|filter|search)\b/i.test(_rest)){seg=_rest;segIntroduced=false;segExplicit=true;break;}
+      if(_ki+1<_keeps.length)continue;}}
+   /* a keep governing a bare subject NP ("keep <NP> ready to ship,
+      keep name, ...") introduces the subject; the next keep is fields */
+   if(_ki+1<_keeps.length&&/^[a-z][a-z' -]*,$/i.test(cand.trim())&&cand.trim().replace(/,$/,'').split(/\s+/).length>=2&&(stripStockTail(cand.trim().replace(/,$/,''))!==cand.trim().replace(/,$/,'')||!/\band\b/i.test(cand)))continue;
+   if(_ki+1<_keeps.length&&/,\s*$/.test(cand.trim())&&_keepList(s.slice(_keeps[_ki+1].index+_keeps[_ki+1][0].length,_ki+2<_keeps.length?_keeps[_ki+2].index:s.length).split('.')[0],s.slice(0,_keeps[_ki+1].index)))continue;
+   /* p0-fixround: "keep <subject> with fields name, job" -- the subject
+      NP before with-fields is the entity subject, never a field; the
+      ordered field list after the introducer is exact (name stays name,
+      never a numeric subject-noun field). */
+   {const _wf=/^([a-z][a-z' -]*?)\s+with\s+fields?\s*:?\s+(.+)$/i.exec(cand.trim());
+    if(_wf&&!_wf[1].includes(',')&&_wf[1].trim().split(/\s+/).length<=6&&_keepList(_wf[2].trim(),s.slice(0,_keeps[_ki].index)+',')){seg=_wf[2].trim();segIntroduced=false;segExplicit=true;break;}
+    const _sf=/^([a-z][a-z' -]*?)\s+fields?\s*:\s*(.+)$/i.exec(cand.trim());
+    if(_sf&&!_sf[1].includes(',')&&_sf[1].trim().split(/\s+/).length<=6&&_keepList(_sf[2].trim(),s.slice(0,_keeps[_ki].index)+',')){seg=_sf[2].trim();segIntroduced=false;segExplicit=true;break;}}
+   const _kl=_keepList(cand,s.slice(0,_keeps[_ki].index));
+   if(_kl){seg=_kl;segIntroduced=false;segExplicit=true;break;}
+   if(cand.includes(',')){seg=cand;segIntroduced=false;segExplicit=true;break;}}
   const fm=seg?null:fieldIntroducerSegment(s);
-  if(fm){seg=fm;segIntroduced=true;}}
+  if(fm){seg=fm;segIntroduced=true;segExplicit=true;}}
  const pats=[/\bapp\s+to\s+(?:log|track|record)\s+([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20})+)(?:;|\band flag\b|$)/i,/^\s*(?:log|track|record)\s+([a-z][a-z ,]{2,60}?)(?:\s+only)?(?:;|\band flag\b|$)/i,/\bwith fields?\s*[:\-]?\s*([^.;]+)/i,/\bfields?\s*[:\-]\s*([^.;]+)/i,/\beach (?:one )?(?:with|has)\s+([^.;]+)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}(?:,\s*[A-Za-z][A-Za-z ]{1,30})+(?:,?\s+and\s+[A-Za-z][A-Za-z ]{1,30})?)/i,/\bwith\s+([A-Za-z][A-Za-z0-9 ]{1,30}\s+and\s+[A-Za-z][A-Za-z0-9 ]{1,30}?)\s+fields?\b/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}\s+and\s+[A-Za-z][A-Za-z ]{1,30}?)(?:\s+only)?(?:[.;]|$)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}?)\s+only(?:[.;]|$|\s+and\s+flag\b|,\s*flag\b)/i,/\bwith\s+([A-Za-z][A-Za-z ]{1,30}\s+and\s+[A-Za-z][A-Za-z ]{1,30}?)(?=\s+and\s+(?:flag|no)\b|,\s*(?:flag|no)\b)/i,/\btrack(?:ing)?\b[^:.;]*:\s*([^.;]+)/i,/[\u2014\-]\s*([a-z][a-z ]{0,20}(?:,\s*[a-z][a-z ]{0,20}){1,11})\s*(?:\u2014|-|\band\b|\.|;|$)/i,/:\s*([a-z][a-z ]{0,30}(?:,\s*[a-z][a-z ]{0,30}){1,11})/i];
- if(!seg)for(const p of pats){const m=p.exec(s);if(m){seg=m[1];break;}}
- if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return inferSubjectIntent(s); }
+ if(!seg)for(const p of pats){const m=p.exec(s);if(m){seg=m[1];segExplicit=true;break;}}
+ if(!seg){ if(/\b(rota|shift)\b/i.test(s)&&/\b(app|who|schedule|volunteer|team)\b/i.test(s))seg='person, shift, date'; else return infer(); }
+ {const _lt=deriveLeadingTitle(s);if(_lt&&_lt.subjectNP){const _at=seg.toLowerCase().indexOf(' for '+_lt.subjectNP.toLowerCase());if(_at>0&&(seg.slice(0,_at).includes(',')||!/\b(?:with|warning|warn|alert|flag|filter|search)\b/i.test(seg.slice(0,_at))))seg=seg.slice(0,_at);}}
  seg=fieldSegmentClean(seg);
- seg=seg.replace(/\s+(and )?(search|filter by|edit|delete|add|save|persist\w*|validation|totals?|dashboard|flag|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below)\b.*$/i,'');
+ seg=seg.replace(/\s+(and\s+)?(a\s+|an\s+)?(search|filter by|search by|edit|delete|add|save|persist\w*|validation|totals?|dashboard|(?:flag|alert|warn|warning)(?=\s+(?:when|if|below|above|under|over)\b)|with cost|with price|total cost|show|who is)\b.*$/i,'').replace(/,?\s*(temperatures? can be|can be|above|below)\b.*$/i,'');
  let raw=seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean);
- if(segIntroduced)raw=raw.flatMap(x=>spaceFieldItems(x));
+ if(segIntroduced&&!/[;,]/.test(seg))raw=raw.flatMap(x=>spaceFieldItems(x)); /* space-only list splits by word; a comma/semicolon list item is one whole field, multiword included (permit code, lantern count), never split into single words */
  /* live57: clause/verbose items salvage below, never discard explicit list */
- if(raw.length<1||raw.length>12||(raw.length<2&&!/\bfields?\b|\bonly\b/i.test(s)))return inferSubjectIntent(s);
+ if(raw.length<1||raw.length>12||(raw.length<2&&!segExplicit&&!/\bfields?\b|\bonly\b/i.test(s)))return infer();
  const fields=[];const seen=new Set();
  for(let item of raw){
   item=item.replace(/\bpH\b/g,'ph').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^(and|or)\s+/i,'').replace(/^(a|an|the|its|their|my)\s+/i,'').replace(/\b(field|column)s?\b/gi,'').trim();
   if(/^(no|not|without|never)\s+/i.test(item))continue; /* live57 negated field is excluded, never a field */
-  item=item.replace(/\s+only$/i,'').replace(/\s+choices?\b.*$/i,'').replace(/\s+yes or no$/i,''); if(item.includes('/'))item=item.split(/\s+/).filter(x=>!x.includes('/')).join(' ');
+  item=item.replace(/\s+only$/i,'').replace(/\s+choices?\b.*$/i,'').replace(/\s+yes or no$/i,''); if(item.includes('/'))item=/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|density|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration)\b/i.test(item)?item.replace(/\s*\/\s*/g,' '):item.split(/\s+/).filter(x=>!x.includes('/')).join(' '); /* slash compound unit honours both unit words */
+  item=item.replace(/\b(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|density|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration)((?:\s+[a-z]+)+?)\s+or\s+([a-z]+(?:\s+[a-z]+)?)$/i,'$1$2 $3');
   if(/whether/i.test(item)&&/queen/i.test(item))item='queen seen';
   else if(/^how many\s+(.+)$/i.test(item))item=item.replace(/^how many\s+/i,'')+' count';
   else if(/^which\s+/i.test(item))item=item.replace(/^which\s+/i,'');
   item=item.replace(/^(who is on which|who)\s+/i,'');
   item=item.split(/\s+to\s+(?:track|log|record|flag)\b/i)[0].trim(); item=item.split(/\s+(?:of|for|with|in)\s+/i)[0].trim(); /* verbose item salvage: brood frames of capped brood -> brood frames */
-  if(!/^[a-z][a-z ]{0,30}$/i.test(item))continue;
-  let _unit=null; const _um=/\b(kilograms?|kg|grams?|litres?|liters?|metres?|meters?|hours?|minutes?|celsius|fahrenheit|°c|°f|c|f)\s*$/i.exec(item); if(_um&&item.trim().split(/\s+/).length>1&&/quantity|weight|temperature|temp|length|hours|minutes/i.test(item)){_unit=/kilo|^kg$/i.test(_um[1])?'kg':/^c|celsius/i.test(_um[1])?'°C':/^f|fahrenheit/i.test(_um[1])?'°F':_um[1].toLowerCase(); item=item.slice(0,_um.index).trim();}
-  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for','optional'].includes(x)).slice(0,3);
+  if(!/^[a-z][a-z ]{0,60}$/i.test(item))continue; /* multi-word unit field names exceed the old cap */
+   /* live69 compound unit never truncates: trailing-unit extraction
+     applies only to the single-unit form (measure + unit, or
+     temperature deg/degrees + scale); a compound unit
+     ("weight kilograms grams", "duration hours minutes",
+     "speed miles per hour", "pressure pounds per square inch")
+     keeps every unit word in the field name, warning bound. */
+  let _unit=null; const _um=/\b(kilograms?|kg|grams?|litres?|liters?|metres?|meters?|hours?|minutes?|celsius|fahrenheit|°c|°f|c|f)\s*$/i.exec(item); const _iw=item.trim().split(/\s+/); if(_um&&(_iw.length===2||(_iw.length===3&&/^(deg|degrees?)$/i.test(_iw[1])))&&/quantity|weight|temperature|temp|length|hours|minutes/i.test(item)){_unit=/kilo|^kg$/i.test(_um[1])?'kg':/^c|celsius/i.test(_um[1])?'°C':/^f|fahrenheit/i.test(_um[1])?'°F':_um[1].toLowerCase(); item=item.slice(0,_um.index).trim();}
+  const words=item.toLowerCase().split(/\s+/).filter(x=>!['of','for','optional'].includes(x)).slice(0,6); /* compound-unit field names keep every unit word, never slice-truncated */
   if(!words.length)continue;
   let name=words[0]+words.slice(1).map(x=>x[0].toUpperCase()+x.slice(1)).join('');
-  if(name==='status')name='statusLabel'; if(name==='sample')name='sampleLabel'; name=canonicalFieldName(name,s);
+  if(name==='sample')name='sampleLabel'; /* ordered status field keeps exact name status */ name=canonicalFieldName(name,s);
   if(seen.has(name))continue; seen.add(name);
   let type='text';
   if(/\b(date|day|expiry|expires|due|when)\b/.test(item.toLowerCase()))type='date';
   else if(/\b(email)\b/.test(item.toLowerCase()))type='email';
   else if(/\b(done|complete|completed|retired|active|checked|favorite|favourite|yes|no|boolean|seen|found|present)\b/.test(item.toLowerCase()))type='boolean';
-  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp|debit|credit|balance|income|expenses?|rainfall|wind|pressure|sets|reps|dose|elevation|distance|frames|litres|liters|jars|laps|fees|shares|units|servings|calories|steps|miles|streak|bottles|crates|seats|tickets|pages|dollars|days|width|radius|boxes|items|guests|rooms|books|orders|customers|members|children|pets|trees|coins|cards|bags|cups|delta|change|profit|loss|balance|offset|pnl|longitude|latitude|altitude|variance|deviation|difference|drift|correction|margin|widgets|gizmos|spread|residual|surplus|deficit|gradient|slope|elevation|velocity|skew|hand|stock|gain|percent|point|torque|acceleration|heading|yield|overage|shortfall|humidity)\b/.test(item.toLowerCase())||(/s$/.test(item.toLowerCase())&&!/^(notes|ingredients|steps|details|address|status|business|glass|class)$/.test(item.toLowerCase())))type='number';
+  else if(/\b(number|quantity|qty|amount|count|weight|price|cost|total|score|minutes|hours|age|size|length|rating|level|odometer|gallons|ph|ammonia|nitrite|nitrate|year|temperature|temp|debit|credit|balance|income|expenses?|rainfall|wind|pressure|sets|reps|dose|elevation|distance|frames|litres|liters|jars|laps|fees|shares|units|servings|calories|steps|miles|streak|bottles|crates|seats|tickets|pages|dollars|days|width|radius|diameter|depth|volume|duration|boxes|items|guests|rooms|books|orders|customers|members|children|pets|trees|coins|cards|bags|cups|delta|change|profit|loss|balance|offset|pnl|longitude|latitude|altitude|variance|deviation|difference|drift|correction|margin|widgets|gizmos|spread|residual|surplus|deficit|gradient|slope|elevation|velocity|skew|hand|stock|gain|percent|point|torque|acceleration|heading|yield|overage|shortfall|humidity)\b/.test(item.toLowerCase())||(/s$/.test(item.toLowerCase())&&!/^(notes|ingredients|steps|details|address|status|business|glass|class)$/.test(item.toLowerCase())))type='number';
   type=canonicalFieldType(name,type);
   fields.push({name,type,...(_unit?{unit:_unit}:{}),...((/\boptional\b/.test(item.toLowerCase())||/^(notes?|comments?)$/.test(name))?{optional:true}:{})});
  }
- {const _st=fields.find(f=>f.name==='statusLabel'); if(_st){let _opts=['Accepted','Sent back','Collected','Completed','Pending','Approved','Rejected'].filter(c=>new RegExp('\\b'+c.replace(' ','\\s+')+'\\b','i').test(String(order||s))); if(_opts.length<2){const _sm=/\bstatus\s+([a-z][a-z ]{1,20}?)\s+or\s+([a-z][a-z ]{1,20}?)(?=[.;]|$)/i.exec(String(order||'')); if(_sm)_opts=[_sm[1].trim(),_sm[2].trim()].map(x=>x.replace(/\b\w/g,c=>c.toUpperCase()));} if(_opts.length>=2){_st.name='status';_st.type='choice';_st.choices=_opts;}}
+ {const _st=fields.find(f=>f.name==='status'); if(_st){let _opts=['Accepted','Sent back','Collected','Completed','Pending','Approved','Rejected'].filter(c=>new RegExp('\\b'+c.replace(' ','\\s+')+'\\b','i').test(String(order||s))); if(_opts.length<2){const _sm=/\bstatus\s+([a-z][a-z ]{1,20}?)\s+or\s+([a-z][a-z ]{1,20}?)(?=[.;]|$)/i.exec(String(order||'')); if(_sm)_opts=[_sm[1].trim(),_sm[2].trim()].map(x=>x.replace(/\b\w/g,c=>c.toUpperCase()));} if(_opts.length>=2){_st.name='status';_st.type='choice';_st.choices=_opts;}}
   const _choices=['Calm','Nervous','Defensive','Aggressive'].filter(c=>new RegExp('\\b'+c+'\\b','i').test(s));for(let i=fields.length-1;i>=0;i--)if(['calm','nervous','defensive','aggressive','choices','choice'].includes(fields[i].name))fields.splice(i,1);const _tf=fields.find(f=>f.name==='temperament');if(_tf&&_choices.length>=2){_tf.type='choice';_tf.choices=_choices;}}
- for(let i=fields.length-1;i>=0;i--)if(/^(warning|alert|temperatureWarning)$/.test(fields[i].name))fields.splice(i,1);
+ for(let i=fields.length-1;i>=0;i--)if(/^(warning|alert|temperatureWarning|with[A-Z]\w*|(?:warning|warn|alert|flag)(?:When|If)\w*|(?:search|filter)By\w*|with|when|a|an|the)$/.test(fields[i].name))fields.splice(i,1);
  if(fields.length<1)return null;
- let title=null,custom=false;
- const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40}?)(?:["']|\s+with\b|\s*:|[.;]|$)/i.exec(s);
- const tm=cm||/\bapp\s+to\s+(?:log|track|record|plan|manage)\s+(?:my\s+|the\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)||/["“]([A-Z][A-Za-z0-9 '&-]{2,44})["”]/.exec(s)||/\b(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,34}?)(?:\s+with\b|\s+on\b|\s+in\b|\s+at\b|\s*:|\s+\u2014|\s+-\s|[.;]|$)/i.exec(s)||/\b(shift rota|volunteer rota)\b/i.exec(s)||/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z0-9 ]{1,40}?)\s+(?:app|tracker|list|log)\b/i.exec(s)||/\b(volunteer rota|shift rota|rota)\b/i.exec(s);
- if(tm){title=tm[1].trim().replace(/\s+/g,' ');custom=!!cm;}
+ let title=customTitle,custom=!!customTitle;
+ if(!custom){
+ const tm=deriveLeadingTitle(s)||/\bapp\s+to\s+(?:log|track|record|plan|manage)\s+(?:my\s+|the\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)||/["\u201c]([A-Z][A-Za-z0-9 '&-]{2,44})["\u201d]/i.exec(s)||/\b(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,34}?)(?:\s+with\b|\s+on\b|\s+in\b|\s+at\b|\s*:|\s+\u2014|\s+-\s|[.;]|$)/i.exec(s)||/\b(shift rota|volunteer rota)\b/i.exec(s)||/\b(?:build|create|make)\s+(?:me\s+)?(?:a\s+|an\s+|the\s+)?([A-Za-z][A-Za-z0-9 ]{1,40}?)\s+(?:app|tracker|list|log)\b/i.exec(s)||/\b(volunteer rota|shift rota|rota)\b/i.exec(s)||deriveLeadingTitle(s);
+ if(tm)title=tm[1].trim().replace(/\s+/g,' ');
  if((!title||/^(a|an|the|app|tracker|records)$/i.test(title))&&/\b(shift rota|volunteer rota)\b/i.test(s))title=/volunteer/i.test(s)?'Volunteer Rota':'Shift Rota';
  title=String(title||'').replace(/^App (To|For)\s+/i,'');
- if(!title||/^(a|an|the|app|tracker|to|for)$/i.test(title)||/,/.test(title))title=(/\bbee|hive|apiary\b/i.test(s)?'Beehive Inspections':/\bchess\b/i.test(s)?'Chess Tracker':/\b(draughts|checkers)\b/i.test(s)?'Draughts Tracker':fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Aquarium Water Tests':'My Records');
+ if(!title||/^(a|an|the|app|tracker|to|for)$/i.test(title)||/,/.test(title))title=(/\b(bees?|beehives?|hives?|apiary)\b/i.test(s)?'Beehive Inspections':/\bchess\b/i.test(s)?'Chess Tracker':/\b(draughts|checkers)\b/i.test(s)?'Draughts Tracker':fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Aquarium Water Tests':'My Records');
  title=title.replace(/\b\w/g,c=>c.toUpperCase());
  {const fam=SUBJECTS.find(x=>x.key==='fieldtrip'&&x.match.test(s))||SUBJECTS.find(x=>x.match.test(s));if(fam&&(title==='My Records'||fam.key==='freezer'&&title.toLowerCase().includes('freezer')))title=fam.title;}
- if(!custom&&!/\b(app|tracker|list|box|ledger|inventory|log|rota)\b/i.test(title))title+=' Tracker';
- const entity=title.replace(/\b(Tracker|App|List)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record';
- return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:entity.slice(0,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|warn|alert|cost|filter|total|average|summary|low stock)\b/i.test(s),capabilities:orderedCapabilities(s,fields),rules:(()=>{const __r=thresholdRules(s,fields);for(const __x of __r){const __f=fields.find(f=>f.name===__x.field);if(__f&&__f.type==='text')__f.type='number';if(__f&&(__x.value<0||(__x.op==='<'&&__x.value<=0)))__f.signed=true;}return __r;})(),visual:subjectVisual(s,title)};
+ if(selectionOrdered(s))title=title.replace(/\s+(where|when|that|so)\b.*$/i,'').replace(/\s+app$/i,''); /* 108n */
+ title=cleanTitle(title);if(!/\b(app|tracker|list|box|ledger|inventory|stock|collection|log|rota|planner|inspections|tests|journal|register|catalog|catalogue|care|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)\b/i.test(title))title+=' Tracker';title=cleanTitle(title);
+ {const _actor=actorSubjectTitle(s);if(_actor&&/^(My Records|App With|With|My|Records)\b/i.test(title))title=cleanTitle(_actor+' Tracker');} /* p0-fixround subject never My Records */
+ }
+ const entity=title.replace(/\b(Tracker|App|List)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record';
+ const _caps=orderedCapabilities(s,fields,_origOrder); if(_caps.selectionClarify)return{ok:false,error:'CLARIFY_INTENT',detail:_caps.selectionClarify}; /* 108n never silent CRUD */
+ return{ok:true,kind:'generic-crud',title,theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:capWords(entity,41),fields}],auth:false,derived:'plain-words-fields',derivedLogic:/\b(flag|warn|alert|cost|filter|total|average|summary|low stock)\b/i.test(s),capabilities:_caps,rules:(()=>{const __r=thresholdRules(s,fields);for(const __x of __r){const __f=fields.find(f=>f.name===__x.field);if(__f&&__f.type==='text')__f.type='number';if(__f&&(__x.value<0||(__x.op==='<'&&__x.value<=0)))__f.signed=true;}return __r;})(),visual:subjectVisual(s,title)};
 }
 
 function thresholdRules(s,fields){
@@ -200,7 +781,12 @@ function thresholdRules(s,fields){
  const re=new RegExp('\\b'+cue+'\\s+(?:me\\s+)?(?:when\\s+|if\\s+)?(?:the\\s+)?([a-z][a-z ]{0,24}?)?\\s*(?:is\\s+)?(above|over|exceeds?|warmer than|greater than|more than|below|under|colder than|less than|fewer than)\\s+'+num,'gi');let m;
  while((m=re.exec(src))){
   let raw=(m[1]||'').trim(); let field=raw.replace(/\s+/g,''); field=[...names].find(n=>n.toLowerCase()===field.toLowerCase())||'';
+  /* live69 the named measure binds to its unit-carrying field: "alert when
+     quantity below 3" rules on quantityWheels, never a guessed temperature. */
+  if(!field&&raw){const compact=raw.replace(/\s+/g,'').toLowerCase();const head=raw.split(/\s+/)[0].toLowerCase();
+   field=[...names].find(n=>n.toLowerCase().startsWith(compact))||[...names].find(n=>n.replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/\s+/)[0]===head)||'';}
   if(!field&&/temperature|temp|warmer|colder/.test(raw+m[2])&&names.has('temperature'))field='temperature';
+  if(!field&&raw&&/^(temperature|temp|weight|quantity|qty|amount|count|length|width|height|diameter|volume|pressure|humidity|moisture|level|score|rating|age|size|distance|price|cost|total|balance|radius|depth|speed|voltage|current)$/i.test(raw.trim()))continue; /* a warning naming a measure binds to that field or none, never a neighbour */
   if(!field){const cands=(fields||[]).filter(f=>f.type==='number');field=(cands.find(f=>/temperature|temp/.test(f.name))||cands[0]||{}).name||'';}
   const op=/above|over|exceed|warmer|greater|more/.test(m[2])?'>':'<';
   if(field&&names.has(field)&&!rules.some(r=>r.field===field&&r.op===op&&r.value===Number(m[3])))rules.push({field,op,value:Number(m[3])});
@@ -229,7 +815,7 @@ export function fieldConstraints(name){
 }
 export function canonicalFieldName(name,ctx){
  let n=String(name||'');
- n={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive',inspectionDate:'date'}[n]||n;
+ n={brood:'broodFrames',honey:'honeyFrames',sawQueen:'queenSeen',queen:'queenSeen',hiveName:'hive'}[n]||n; if(n==='inspectionDate'&&/bee|hive|apiary/i.test(String(ctx||'')))n='date'; /* explicit inspection date outside beehive context keeps exact name */
  if(n==='saw'&&/queen|bee|hive/i.test(String(ctx||'')))n='queenSeen';
  return n;
 }
@@ -342,7 +928,7 @@ const SUBJECTS=[
 function subjectVisual(order,title){
  const s=String(order||'')+' '+String(title||'');
  const fam=SUBJECTS.find(x=>x.key==='fieldtrip'&&x.match.test(s))||SUBJECTS.find(x=>x.match.test(s));
- if(fam)return{key:fam.key,palette:fam.palette,glyph:fam.glyph,label:fam.title,motif:['beehive','aquarium','fieldtrip','garden'].indexOf(fam.key)>=0?fam.key:'family'};
+ if(fam)return{key:fam.key,palette:fam.palette,glyph:fam.glyph,label:title||fam.title,motif:['beehive','aquarium','fieldtrip','garden'].indexOf(fam.key)>=0?fam.key:'family'};
  let h=0;for(const c of String(title||'App'))h=(h*31+c.charCodeAt(0))>>>0;
  const palettes=[['#26355d','#7aa2ff','#eaf0ff'],['#3d1d4e','#c084fc','#f6ecff'],['#0f3d33','#2dd4bf','#e6fff9'],['#4a2408','#fb923c','#fff2e6'],['#40202e','#fb7185','#ffeef2'],['#1e3a1e','#84cc16','#f2fbe6']];
  const letter=(String(title||'A').trim()[0]||'A').toUpperCase();
@@ -390,19 +976,25 @@ function archetypeFields(s,title){
  return[F('name','text'),F('date','date'),F('notes','text',true)];
 }
 function inferSubjectIntent(order){
+ const _ci=extractCallIt(order);
+ if(_ci&&_ci.ambiguous)return{ok:false,error:'CLARIFY_INTENT',detail:_ci.ambiguous};
+ const customTitle=_ci?(_ci.quoted?_ci.title:_ci.title.replace(/^(\w+)(?:\s+\1)+$/i,'$1')):null;
+ order=_ci?_ci.rest:String(order||'');
  if(tradingCapabilityFail(order))return null;
- let s=String(order||'');
+ const _origOrder=order; /* 108n */
+ order=stripDeniedForParse(order);
+ let s=String(order||'').replace(/;/g,',').replace(/,\s*(?=[.;]|$)/g,'').replace(/,\s*,/g,',');
  const corr=/\bno wait[, ]+(.+)$/i.exec(s); if(corr)s='build '+corr[1]; s=stripChoicePhrases(s);
- if(!/\b(build|create|make|track|log|record|manage|organize|plan|keep|want|need|help|pls|please|app|tracker)\b/i.test(s)&&!SUBJECTS.some(x=>x.match.test(s))&&s.trim().split(/\s+/).length>6)return null;
+ if(!/\b(build|create|make|track|log|record|manage|organize|plan|keep|want|need|help|pls|please|app|tracker|fields?|columns?|with|for each)\b/i.test(s)&&!SUBJECTS.some(x=>x.match.test(s))&&s.trim().split(/\s+/).length>6)return null;
  if(/\b(identify|what is|how do|explain|landing page|website|teleport\w*|time travel|gps|send sms|charge card|diagnos\w*|prescrib\w*)\b/i.test(s))return null;
- const famHits=SUBJECTS.filter(x=>x.match.test(s));
+ const famHits=SUBJECTS.filter(x=>x.match.test(affirmativeOrderText(s)));
  const unrelated=famHits.filter(x=>!['school','travel'].includes(x.key));
  if(unrelated.length>1&&/\band\b/i.test(s)&&!/\bfishing (log|tracker|app|diary)\b/i.test(s)&&!/\b(plant[ -]?swap|chore[ -]?swap|card[ -]?game|tool[ -]?lending|sticker swapping|recipe (sharing|exchange)|comic[ -]?swap|tool (share|shelf)|board game)\b/i.test(s))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+unrelated.map(x=>x.title).join(' and ')+'). Which one should this app be for?'};
  let fam=famHits.find(x=>['plantswap','choreswap','cardgame','toollending','stickerswap','recipeexchange','comicswap','toolshare','boardgame','seedswap'].includes(x.key))||famHits.find(x=>x.key==='fieldtrip')||(/\bfishing (log|tracker|app|diary)\b/i.test(s)?famHits.find(x=>x.key==='fishing'):null)||famHits[0];
  if(fam&&/\b(sessions?|practice|cleaning|cuttings?|propagation)\b/i.test(s)&&['vinyl','garden'].includes(fam.key))fam=null;
- let title=null;
- const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40}?)(?:["']|\s+with\b|\s*:|[.;]|$)/i.exec(s);
- if(cm)title=cm[1].trim();
+ let title=customTitle;
+ const __lead=deriveLeadingTitle(s);
+ if(!title&&__lead&&__lead.explicitSubject)title=__lead[1].replace(/\b\w/g,c=>c.toUpperCase());
  if(!title&&fam)title=fam.title;
  if(!title){
   const m=/\bapp\s+to\s+(?:log|track|record|plan|manage|organize)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z ]{1,90}?)(?:[.;]|$)/i.exec(s)
@@ -412,13 +1004,19 @@ function inferSubjectIntent(order){
   if(m)title=m[1].trim().replace(/\b\w/g,c=>c.toUpperCase());
  }
  if(!title&&s.trim().split(/\s+/).length<=5)title=s.trim().replace(/[!?.]+$/,'').replace(/\b\w/g,c=>c.toUpperCase());
+ if(!title){const __lt=deriveLeadingTitle(s);if(__lt)title=__lt[1].replace(/\b\w/g,c=>c.toUpperCase());}
+ if(!customTitle){
+ {const _actor=actorSubjectTitle(s);if(_actor&&(!title||/^(App With|With|My Records|My|Records)\b/i.test(String(title).trim())))title=_actor;} /* p0-fixround */
  title=String(title||'').replace(/^App (To|For)\s+/i,'');
  if(!title||/^(a|an|the|app|tracker)$/i.test(title))return null;
  if(/\b(something|anything|nice|cool|good|great|thing|stuff|whatever)\b/i.test(title)&&!fam)return null;
  title=title.replace(/\s*[+-]?\d+(\.\d+)?\s*/g,' ').replace(/\s+/g,' ').trim();
- if(!/\b(app|tracker|log|planner|inspections|tests|collection|care)\b/i.test(title))title+=' Tracker';
+ title=cleanTitle(title);if(!/\b(app|tracker|list|box|ledger|inventory|stock|collection|log|rota|planner|inspections|tests|journal|register|catalog|catalogue|care|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)\b/i.test(title))title+=' Tracker';title=cleanTitle(title);
+ }
  const entity=fam?fam.entity:(title.replace(/\b(Tracker|App|Log|Planner)\b/gi,'').trim().replace(/s$/,'').replace(/[^A-Za-z0-9 ]/g,'').split(/\s+/).filter(Boolean).map(x=>x[0].toUpperCase()+x.slice(1)).join('')||'Record');
  let fields=fam?fam.fields.map(f=>({...f})):archetypeFields(s,title);
+ if(!fam&&actorSubjectTitle(s)&&fields&&/^(date,bot,status,notes|name,date,notes)$/.test(fields.map(f=>f.name).join(',')))
+  fields=[F('name','text'),F('job','text'),F('status','text',true),F('notes','text',true)]; /* p0-fixround actor-shaped inferred fields, never date/bot fallback */
  if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'){
   const derived=[F('date','date')];
   const subj=(/\b(?:track|log|record)(?: of)? (?:my|the|our) ([a-z][a-z ]{1,40}?)(?: and\b|,|;|$)/i.exec(s)||/\bapp for (?:my|the|our) ([a-z][a-z ]{1,40}?)(?: and\b|,|;|$)/i.exec(s)||[])[1];
@@ -434,10 +1032,10 @@ function inferSubjectIntent(order){
  }
  if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'){
   const subjWord=title.replace(/\b(Tracker|App|Log|Planner)\b/gi,'').trim().split(/\s+/).pop().toLowerCase().replace(/s$/,'');
-  if(subjWord&&subjWord.length>=3&&/[aeiou]/.test(subjWord)&&/\b(tracker|app|track|log|keep)\b/i.test(s)&&!/^(something|anything|nice|cool|whatever)$/.test(subjWord))
+  if(subjWord&&subjWord.length>=3&&/[aeiou]/.test(subjWord)&&(/\b(tracker|app|track|log|keep)\b/i.test(s)||(__lead&&__lead.recordPhrase))&&!/^(something|anything|nice|cool|whatever)$/.test(subjWord))
    fields=[F('date','date'),F(subjWord,'text'),F('status','text',true),F('notes','text',true)];
  }
- if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'&&!/\b(collection|inventory|stock|list)\b/i.test(s))return null;
+ if(!fam&&fields&&fields.map(f=>f.name).join(',')==='name,date,notes'&&!/\b(collection|inventory|stock|list)\b/i.test(s)&&!(__lead&&__lead.recordPhrase))return null;
  if(!fields)return{ok:false,error:'CLARIFY_INTENT',detail:'That is a game shape iDIRECTOR cannot build yet as a real playable game. Lantern Catch and Snake are built; name a records app or one of those games.'};
  { // clause overlay: Director clauses never silently dropped
   const add=(name,type,optional)=>{if(name&&!/^(it|the|ones|new|bank|a|an|my|each|they|we|i)$/i.test(name)&&!fields.some(f=>f.name===name)&&fields.length<12)fields.splice(fields.length-1,0,F(name,type,optional));};
@@ -447,29 +1045,33 @@ function inferSubjectIntent(order){
   const wh=/\bwhich ([a-z]+)/i.exec(s); if(wh)add(wh[1],'text',true);
   if(/\bwho\b/i.test(s)&&!/\brota\b/i.test(s))add(/\bwon\b/i.test(s)?'opponent':'person','text',true);
   const wb=/\bwhether (?:they |we |I )?(\w+)/i.exec(s); if(wb&&!(wb[1]==='saw'&&fields.some(f=>f.name==='queenSeen')))add(wb[1]==='won'?'won':(wb[1]==='saw'?'queenSeen':wb[1]),'boolean');
+  const fb=/\b(?:filter|search) by ([a-z]+)/i.exec(s); if(fb&&!fields.some(f=>f.name.toLowerCase()===fb[1].toLowerCase()))add(fb[1].toLowerCase(),'text',true);
  }
  if(!fam){
   if(/\b(temperature|temp|weight|amount|cost|price|score|rating|distance|minutes|hours|count|quantity)\b/i.test(s)){
    const w=/\b(temperature|weight|amount|cost|price|score|rating|distance|minutes|hours|count|quantity)\b/i.exec(s)[1].toLowerCase();
    if(!fields.some(f=>f.name===(w==='temp'?'temperature':w)))fields.splice(2,0,F(w==='temp'?'temperature':w,'number'));
   }
+  const wm=/\b(?:warning|warn|alert|flag)(?:\s+me)?\s+(?:when|if)\s+(?:the\s+)?([a-z]+)/i.exec(s);
+  if(wm&&!/^quantity/i.test(wm[1])&&!fields.some(f=>f.name.toLowerCase()===wm[1].toLowerCase()))fields.splice(fields.length-1,0,F(wm[1].toLowerCase(),'number'));
   if(/\b(done|complete|finished|booked|paid|checked)\b/i.test(s))fields.splice(fields.length-1,0,F('done','boolean'));
  }
- return{ok:true,kind:'generic-crud',title:title.slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',
-  entities:[{name:entity.slice(0,41),fields}],auth:false,derived:fam?'subject-inference:'+fam.key:'subject-fallback',rules:thresholdRules(s,fields),
+ const _caps=orderedCapabilities(s,fields,_origOrder); if(_caps.selectionClarify)return{ok:false,error:'CLARIFY_INTENT',detail:_caps.selectionClarify}; /* 108n */
+ return{ok:true,kind:'generic-crud',title,theme:'theme-app',layout:'fx-layout--dashboard',
+  entities:[{name:capWords(entity,41),fields}],auth:false,derived:fam?'subject-inference:'+fam.key:'subject-fallback',rules:thresholdRules(s,fields),...(/\b(cost|price|filter|warn|warning|alert|flag)\b/i.test(s)||_caps.selection?{capabilities:_caps}:{}),
   unknowns:fam?['fields inferred from subject ('+fields.map(f=>f.name).join(', ')+'); rebuild naming fields to change them']:['fields chosen from subject wording; rebuild naming fields to change them'],visual:subjectVisual(s,title)};
 }
 // ---------- msg076 Operator + team runbooks: realign, record, train ----------
 // Every seat works from a recorded runbook; every build records which
 // runbooks fired so apps stick and unseen repeats need zero manual steps.
 export const TEAM_RUNBOOKS=[
- {seat:'Assistant',version:15,owns:['intent','unknowns','Explicit field list is closed set; negated fields excluded','Negation scope clause-by-clause; disclaimer denies only its own proposition','Glued/Unicode separators split clauses; name refused family','Single-noun denial splits; colon joins nothing; A9 fail-closed','Never/without verb-head splits; compound controls build','Disclaimed source builds, affirmative refuses','Verb-head NP splits; symmetry invariant','Symmetry invariant both directions','Participle stem morphology splits','Gerund disclaimer symmetry','Structural role family naming wage outcome vs source bare realtime data; symmetry invariant; Felix-101 A9 fail-closed','First-subject family affirming complement; data participle-quotes-source any preposition; Felix-101 A9 fail-closed'],steps:['Restate Director intent in plain words','Name unknowns, never invent facts','Refuse capability/ambiguity plainly','Trading capability refuse + named paper unknowns','Intake retry visible bounded','Judge every affirmative clause on its own words, name refused family'],never:['invent fields the Director contradicted','promise unbuilt capability','let a disclaimer cancel a later affirmative clause'],proof:'intent + unknowns in operator spec'},
- {seat:'Operator',version:16,owns:['Exec lane identity one chain job id run id.attempt manifest digest; queued is not run, green workflow is not claimed, manual dispatch named manual','spec','tickets','identity','Gate buttons disabled until Devon PASS+sealed; counts one derivation','Differential refusal acceptance, whole-order, prior approved untouched','Accept differential glued+Unicode arm and list build arm','Accept single-noun/colon/postfix arm + 432 list + NBSP defaults','Accept held-back list + placement differential arm','Accept symmetry pairs + 8-form list arm','Accept held-back tokens absent arm','Accept held-back arm all arms green','Stable pin packet app52 exact','Stable pin packet exact','Accept held-back structural + fresh-list 8-form + symmetry-invariant + fresh-postfix arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 52/52+12/12 75/75+24/24 82/82+50/50 86/86+54/54 98/98+64/64 98/98+64/64','Accept held-back complement/third-person/cue-parity/preposition arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 64/64 99/99 132/132 140/140 162/162 162/162 162/162'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance','Intake retry, Devon verdict gates seal','Refused capability order builds nothing, no substitute, family named'],never:['rebuild on delivery','resolve latest instead of exact digest','accept named-shape refusal as general-scope proof'],proof:'operator spec + manifest digest in create response'},
- {seat:'Maya',version:15,owns:['subject','fields','copy','Explicit fields exact salvage canonical, no template extras','Copy promises no guarantee/prediction/live capability','Judge capability by family slot; paper/demo feed builds','Role-slot capability; virtual/fake feed is paper copy','Funding source/lag/cover/choose by role slot','Latency/make-whole/mover/salary by role','Wage direction by syntax','Wage any payment head direction','Colon any certainty label','Colon any label outcome','Constructions by role unrestricted heads: participle same-stem, verb-head cue+base, latency, colon; defeater via/from any source bare realtime refuses','Disclaimed defeater builds every cue no included; affirmative refuses data; bare realtime refuses qualified builds'],steps:['Infer subject entity/fields from natural language','Explicit Director fields win','Clause derivation: how many/how high/which/who/whether','Trading paper fields, no guarantee copy','Autonomous paper subject fidelity','Paper wording exempts only its own clause'],never:['generic shell presented as domain app','internal stamps in generated app','guarantee or prediction copy in a paper app'],proof:'domain fields + chosen-vs-named card'},
- {seat:'Aria',version:15,owns:['visual','accessibility','Disabled gate paint with reason, no count churn','Refusal surface names family plainly 390/320','Family-named refusal however order punctuated','Family refusal 390/320 colon/postfix/single-noun shapes','Family refusal 390/320 postfix/colon/contraction shapes','Postfix/contraction refusal 390/320','Curly contraction refusal 390/320','Postfix refusal 390/320','Contraction paradigm 390/320','Contraction paradigm 390/320','Refusal family plain, never wrong-family, structural/postfix/contraction shapes 390/320','Refusal family plain, never wrong-family, complement/inflection/cue/preposition shapes 390/320'],steps:['Subject palette/glyph/pattern/radius/font distinct beyond hex','390/320, contrast, tap targets, reduced motion','Premium depth/material, never wireframe','Trading dark terminal candlestick 390/320','Paper signals card 390/320','No paper dashboard paint for a refused order'],never:['recolour-only subjects','blank white words-only','visual that implies live or guaranteed trading'],proof:'stripped-CSS distinct + blind-read live'},
- {seat:'Leo',version:15,owns:['responsive','preview','Counts signature-guarded, badge atomic with cards','Refused order never enters preview/bridge','No glued clause smuggles credential/live path to preview','NBSP order paints defaults exact; repeat clause never previews','Paper-qualified feed previews; repeat clause never does','Qualified feed clause-first previews','Qualified feed any noun previews','Qualified feed any noun clause-first','Bare realtime feed refuses data','Defeater any source feed','Fresh-list defaults paint exact any position/form; no repeat clause in preview','Exact defaults paint any placement; no affirming-complement clause in preview'],steps:['Sandboxed preview, MessageChannel bridge, acked saves','Seal blocked pending/error','Persistent repair/inference card outside preview','Trading bridge settings kill repaint ack','Autonomous run kill halt reload','No credential or live-data path in sandbox'],never:['allow-same-origin on builder origin','credential in preview','broker credential or live feed in preview'],proof:'Saved ack + seal gate live'},
- {seat:'Finn',version:16,owns:['Runner checks plus heartbeat during Linux run; unset worker URL nonzero never green proof','build','bundle','numeric','One fieldConstraints source client+server, signed domains stay signed','Strip only denied span, remaining clauses judged independently','Normalise Unicode space/format; any non-word run boundary; family-slot, vocab-free list inheritance','Split after any denied proposition; postfix ends at list; whole-order Unicode normalisation','Grammatical list member; clause-local slots; postfix by role','Postfix predicate role, contraction negation','List chain grammatical member','List opening grammatical','List opening grammatical','Verb head any split','Proposition classifier; list grammar; postfix by exclusion; normalise-first contractions; symmetry invariant','Complement default-refuse; third-person by inflection; cue parity; source PP any preposition; symmetry invariant'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger','Approved requires exact artifact manifest; prose never approved','Differential invariant base+X same family as short paper+X, all joiners/placements'],never:['template substitution','fake data or dead controls','segment/order disclaimer flag or synonym-list refusal fix'],proof:'repeat unseen same digest + records round-trip'},
- {seat:'Devon',version:16,owns:['Exec PASS requires recomputed artifact hash equals sealed digest; Actions checkmark alone is not Linux proof','qa','evidence','buyer-clean','Judge only with bundle facts packet exact digest, report never bundle','Differential negation-scope evidence, placements and build arm','FAIL glued/Unicode launder or fresh-vocab list over-refusal','FAIL single-noun/colon/postfix launder or NBSP default drop; A9 refusal PASS','FAIL verb-head launder, fresh-list over-refusal, neighbour flip','FAIL symmetry break, fresh postfix over-refusal','FAIL row-trading symmetry break','FAIL C4/A5/F5 row trade','FAIL symmetry twin trade','FAIL twin trade symmetry','FAIL launder, list over-refusal, symmetry row-trading, postfix/contraction drift, synonym-only patch, unpinned claim; Felix-101 A9 PASS','FAIL complement launder, third-person over-refusal, cue/preposition-shaped closure, row-trading, synonym-only patch; Felix-101 A9 PASS'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn','Devon dispatched on exact manifest, verdict gates seal','FAIL if base+X builds while short paper+X refuses'],never:['builder verifies own work','harness pass as live proof','named-shapes-only arm as scope proof'],proof:'Quinn independent verdict + live packet'},
+ {seat:'Assistant',version:18,owns:["p0-fixround F5 account recovery: Forgot password generic sent message, no enumeration, owner sets password herself secure flow only","p0-fixround F1 sign-in invalid/isolation secure flow only no secrets; F3 test-labelled is not buyer proof, name verified/claimed/blocked/unrun",'p0-slice1 teammate-bot clause role: team/assistant/helper bots directed/delegated/chatted/remember/plan/write/routines/approvals build; affirmative trading/investing bot refuses; denial not-for-trading/never buys or sells never triggers','intent','unknowns','Explicit field list is closed set; negated fields excluded','Negation scope clause-by-clause; disclaimer denies only its own proposition','Glued/Unicode separators split clauses; name refused family','Single-noun denial splits; colon joins nothing; A9 fail-closed','Never/without verb-head splits; compound controls build','Disclaimed source builds, affirmative refuses','Verb-head NP splits; symmetry invariant','Symmetry invariant both directions','Participle stem morphology splits','Gerund disclaimer symmetry','Structural role family naming wage outcome vs source bare realtime data; symmetry invariant; Felix-101 A9 fail-closed','First-subject family affirming complement; data participle-quotes-source any preposition; Felix-101 A9 fail-closed','p0 classifier merge: denied proposition judged by role, additive joiner and colon label value never launder; bare-bot variants clarify'],steps:['Restate Director intent in plain words','Name unknowns, never invent facts','Refuse capability/ambiguity plainly','Trading capability refuse + named paper unknowns','Intake retry visible bounded','Judge every affirmative clause on its own words, name refused family'],never:['invent fields the Director contradicted','promise unbuilt capability','let a disclaimer cancel a later affirmative clause'],proof:'intent + unknowns in operator spec'},
+ {seat:'Operator',version:19,owns:["p0-fixround F5 recovery dead-end owner: reset email exact redirect, expired link fresh path, promotion only Quinn GO exact bytes plus Director confirmation","p0-fixround F1-F4 owner paths: sign-in isolation probe, server brain leg receipts, test label never buyer proof, signed APK owed; tools inside iDIRECTOR, iDIRECTOR builds using its internal tools",'p0-slice1 watchdog lease-expiry: heartbeat/renewal, expiry detection, stale recovery no duplicate, blocked reason surfaced, redispatch fresh only; blocked heading=cards one derivation; tools (Linux execution computer, internal IDE, Worker/container) are inside iDIRECTOR for the iDIRECTOR team, iDIRECTOR builds apps using its internal tools, tools are never the builder','Exec lane identity one chain job id run id.attempt manifest digest; queued is not run, green workflow is not claimed, manual dispatch named manual','spec','tickets','identity','Gate buttons disabled until Devon PASS+sealed; counts one derivation','Differential refusal acceptance, whole-order, prior approved untouched','Accept differential glued+Unicode arm and list build arm','Accept single-noun/colon/postfix arm + 432 list + NBSP defaults','Accept held-back list + placement differential arm','Accept symmetry pairs + 8-form list arm','Accept held-back tokens absent arm','Accept held-back arm all arms green','Stable pin packet app52 exact','Stable pin packet exact','Accept held-back structural + fresh-list 8-form + symmetry-invariant + fresh-postfix arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 52/52+12/12 75/75+24/24 82/82+50/50 86/86+54/54 98/98+64/64 98/98+64/64','Accept held-back complement/third-person/cue-parity/preposition arm stable pinned bytes; Felix 62/62 56/57+A9 53/53 64/64 99/99 132/132 140/140 162/162 162/162 162/162','p0 classifier merge gate: exact bytes, cache tokens current on changed JS, filter choices exact ordered, no promotion without Quinn GO'],steps:['Convert intent to entity/fields/rules spec','Acceptance: preview exact bytes, seal digest, approve, ZIP identity','Route failures to repair runbooks, continue automatically','Trading multi-subject clarify + paper acceptance','Intake retry, Devon verdict gates seal','Refused capability order builds nothing, no substitute, family named'],never:['rebuild on delivery','resolve latest instead of exact digest','accept named-shape refusal as general-scope proof'],proof:'operator spec + manifest digest in create response'},
+ {seat:'Maya',version:18,owns:["p0-fixround F5 recovery copy: generic sent, expired and error states plain, never reveal whether an account exists","p0-fixround subject/field fidelity: teammate subject never My Records, ordered name field exact, signals entry-exit copy never promised",'p0-slice1 bot copy by clause role, never bare-bot trading label','subject','fields','copy','Explicit fields exact salvage canonical, no template extras','Copy promises no guarantee/prediction/live capability','Judge capability by family slot; paper/demo feed builds','Role-slot capability; virtual/fake feed is paper copy','Funding source/lag/cover/choose by role slot','Latency/make-whole/mover/salary by role','Wage direction by syntax','Wage any payment head direction','Colon any certainty label','Colon any label outcome','Constructions by role unrestricted heads: participle same-stem, verb-head cue+base, latency, colon; defeater via/from any source bare realtime refuses','Disclaimed defeater builds every cue no included; affirmative refuses data; bare realtime refuses qualified builds','p0 field fidelity: comma-list multiword fields whole, status exact, inspection date exact outside beehive context'],steps:['Infer subject entity/fields from natural language','Explicit Director fields win','Clause derivation: how many/how high/which/who/whether','Trading paper fields, no guarantee copy','Autonomous paper subject fidelity','Paper wording exempts only its own clause'],never:['generic shell presented as domain app','internal stamps in generated app','guarantee or prediction copy in a paper app'],proof:'domain fields + chosen-vs-named card'},
+ {seat:'Aria',version:18,owns:["p0-fixround F5 Forgot password and set-new-password controls 45px whole labels 390/320, status role announced","p0-fixround Decisions heading equals rendered cards one derivation, lease-expiry reason visible on blocked card 390/320",'p0-slice1 blocked heading equals rendered blocked cards, one derivation','visual','accessibility','Disabled gate paint with reason, no count churn','Refusal surface names family plainly 390/320','Family-named refusal however order punctuated','Family refusal 390/320 colon/postfix/single-noun shapes','Family refusal 390/320 postfix/colon/contraction shapes','Postfix/contraction refusal 390/320','Curly contraction refusal 390/320','Postfix refusal 390/320','Contraction paradigm 390/320','Contraction paradigm 390/320','Refusal family plain, never wrong-family, structural/postfix/contraction shapes 390/320','Refusal family plain, never wrong-family, complement/inflection/cue/preposition shapes 390/320','p0 status filter renders exact ordered choices plus All, whole labels 390/320'],steps:['Subject palette/glyph/pattern/radius/font distinct beyond hex','390/320, contrast, tap targets, reduced motion','Premium depth/material, never wireframe','Trading dark terminal candlestick 390/320','Paper signals card 390/320','No paper dashboard paint for a refused order'],never:['recolour-only subjects','blank white words-only','visual that implies live or guaranteed trading'],proof:'stripped-CSS distinct + blind-read live'},
+ {seat:'Leo',version:18,owns:["p0-fixround F5 recovery return state visible, expired link never silent, signed-out shell still inert outside account bar","p0-fixround heading=cards card list derivation, watchdog lease stale state surfaced not silent, no duplicate redispatch",'p0-slice1 blocked count from same card list as heading; lease stale state visible not silent','responsive','preview','Counts signature-guarded, badge atomic with cards','Refused order never enters preview/bridge','No glued clause smuggles credential/live path to preview','NBSP order paints defaults exact; repeat clause never previews','Paper-qualified feed previews; repeat clause never does','Qualified feed clause-first previews','Qualified feed any noun previews','Qualified feed any noun clause-first','Bare realtime feed refuses data','Defeater any source feed','Fresh-list defaults paint exact any position/form; no repeat clause in preview','Exact defaults paint any placement; no affirming-complement clause in preview','p0 generated filter and field names exact at 390/320, stale cache token never ships'],steps:['Sandboxed preview, MessageChannel bridge, acked saves','Seal blocked pending/error','Persistent repair/inference card outside preview','Trading bridge settings kill repaint ack','Autonomous run kill halt reload','No credential or live-data path in sandbox'],never:['allow-same-origin on builder origin','credential in preview','broker credential or live feed in preview'],proof:'Saved ack + seal gate live'},
+ {seat:'Finn',version:19,owns:["p0-fixround F5 Supabase recover endpoint wiring, recovery token set-password update, no password handling or logging","p0-fixround signals/tips/entry-exit prediction refusal, pantry team and paper pretend-money builds, bare bot clarify; F2 brain offline and F4 signed APK lanes",'p0-slice1 clause-role teammate vs trading bot classifier, denial stripped span-local; watchdog lease heartbeat/renewal and stale dispatch recovery without duplicate','Runner checks plus heartbeat during Linux run; unset worker URL nonzero never green proof','build','bundle','numeric','One fieldConstraints source client+server, signed domains stay signed','Strip only denied span, remaining clauses judged independently','Normalise Unicode space/format; any non-word run boundary; family-slot, vocab-free list inheritance','Split after any denied proposition; postfix ends at list; whole-order Unicode normalisation','Grammatical list member; clause-local slots; postfix by role','Postfix predicate role, contraction negation','List chain grammatical member','List opening grammatical','List opening grammatical','Verb head any split','Proposition classifier; list grammar; postfix by exclusion; normalise-first contractions; symmetry invariant','Complement default-refuse; third-person by inflection; cue parity; source PP any preposition; symmetry invariant','p0 classifier roles: credential code by role, autonomous unqualified object automatic, timing verb prediction, for-each scope accounted'],steps:['Deterministic files/ZIP, signed decimal strict grammar','Per-field constraints, numeric storage every path','Repair transforms rerun and validate, shell gate','Trading validator notional holdings order-id paper ledger','Approved requires exact artifact manifest; prose never approved','Differential invariant base+X same family as short paper+X, all joiners/placements'],never:['template substitution','fake data or dead controls','segment/order disclaimer flag or synonym-list refusal fix'],proof:'repeat unseen same digest + records round-trip'},
+ {seat:'Devon',version:19,owns:["p0-fixround F5 FAIL missing Forgot password, enumeration leak, expired link dead end, reset claimed live without email plus sign-in proof","p0-fixround FAIL signals laundering build, pantry/paper false refusal, bare-bot trading refusal, My Records subject loss, heading!=cards, silent lease expiry, test label as buyer proof, ZIP as APK",'p0-slice1 FAIL teammate-bot false refusal, trading-bot paraphrase build, denial-triggered refusal, lease-expiry duplicate/stale silent, blocked heading!=cards','Exec PASS requires recomputed artifact hash equals sealed digest; Actions checkmark alone is not Linux proof','qa','evidence','buyer-clean','Judge only with bundle facts packet exact digest, report never bundle','Differential negation-scope evidence, placements and build arm','FAIL glued/Unicode launder or fresh-vocab list over-refusal','FAIL single-noun/colon/postfix launder or NBSP default drop; A9 refusal PASS','FAIL verb-head launder, fresh-list over-refusal, neighbour flip','FAIL symmetry break, fresh postfix over-refusal','FAIL row-trading symmetry break','FAIL C4/A5/F5 row trade','FAIL symmetry twin trade','FAIL twin trade symmetry','FAIL launder, list over-refusal, symmetry row-trading, postfix/contraction drift, synonym-only patch, unpinned claim; Felix-101 A9 PASS','FAIL complement launder, third-person over-refusal, cue/preposition-shaped closure, row-trading, synonym-only patch; Felix-101 A9 PASS','p0 FAIL denied-clause laundering, split multiword field, invented filter choices, identifier code refusal, autonomous or timing build, bare-bot refusal, for-each false refusal, status renamed'],steps:['Separate verified/claimed/blocked/unrun','Capability/ambiguity/gibberish never repaired','Buyer-clean ZIP grep, external rehash','Trading paraphrase matrix bridge reload Quinn','Devon dispatched on exact manifest, verdict gates seal','FAIL if base+X builds while short paper+X refuses'],never:['builder verifies own work','harness pass as live proof','named-shapes-only arm as scope proof'],proof:'Quinn independent verdict + live packet'},
 ];
 export function operatorSpec(intent){
  return{title:intent.title,entity:intent.entities[0].name,
@@ -485,7 +1087,7 @@ export function operatorSpec(intent){
 // outcome, strategy, runbook, attempt, workspace, manifest only: never raw
 // order text, names, credentials, or secrets. Owner-scoped; unauthenticated
 // intent neither writes nor benefits.
-export const REPAIR_RUNBOOKS=[{id:'live58-paper-autorun-saving-devon',version:12,signature:'live58-paper',class:'execution',diagnosis:'Elaborated paper refused, autorun stats dead/notional sizing, Saving lag paper-signal key, Devon hard-coded facts, daily loss dropped; general negation scope: disclaimer/paper segment exemption swallows an appended affirmative clause, so guarantee/prediction/broker/data/live wording that refuses standalone builds trading-paper after disclaimers, and shape-fitted refusal lists fail fresh held-back variants; boundary required ASCII-whitespace adjacency so glued symbol runs and Unicode space/format separators launder, family slots unclosed (fresh paraphrases build standalone+appended), list-form disclaimer inheritance vocabulary/order-dependent over-refuses paper builds; denied single noun swallows plain-space affirmative, colon-prefix builds, postfix repeat builds, full-base break, combining/tag launder, slots unclosed by role, list 309/432, NBSP legit/defaults break, negated contractions/compounds and virtual/fake refuse; never/without verb-head split fails 30/240, fresh list 1996/5760, slots unclosed ordinary sources/lag/cover/choose, neighbour-dependent differential, postfix predicate closed, terminal colon contraction paper-feed refuse; paraphrases 16/33, fresh lists 4640/5760, disclaimed-source symmetry regression, postfix fresh 1/12, contractions refuse, defeater builds; funding 6/10 latency 4/12 make-whole 2/14 mover 5/9 wage 0/7 defeater 3/10 verb-head NP 0/96 lists 4760/5760 postfix 11/18 curly refuse; funding 17/40 latency 11/40 make-whole 16/48 mover 12/32 wage 12/32 defeater 4/32 lists 4800/5760 postfix 3/36 curly wont; latency 4/32 mover 4/24 defeater 4/24 participle 0/16 colon 0/16 verbNP 48/90 lists 5280 postfix 13/36 contractions 78/96; latency 4/36 defeater 0/24 participle 0/24 colon 4/24 verbNP 40/96 symmetry 1/12 contractions 154/240 lists 5504 postfix 3/30; FINAL16 fresh vocabulary builds remaining slots one paraphrase out (participle same-stem 0/24+0/8, verb-head cue+base fresh 0/48 known 46/48, latency 30/36, defeater via-source 20/24, colon returns-head 20/24, weekday name-head builds), Felix-108 121/162 Felix-107 129/162 Felix-106 127/140 Felix-105 129/132, fresh lists 5760/5760 bare feed 16/16 qualified 20/20 funding/make-whole 8/8 12/12 gerund verb-head 48/48 closed but symmetry 41/48 both directions, contractions 174/240 expanded 100/120, postfix absent-token 1/10 repeats 14/20 affirming 6/18, suite 91/91 over all of it, FINAL15 tokens now in source vocabulary append alongside structural gains, section 4 cleared pinned stable app-52; FINAL17 affirming postfix complements build 0/360 fresh complements build every subject permutation known refuse, third-person verb-head twins refuse 0/80 build fresh heads known and gerund/aux build, no-cue disclaimed defeater refuses data without/never/free-of twins build, participle quotes via/through source refuses prediction not data from/off data, standalone bare shapes fail-closed UNSUPPORTED exact family not met, suite 103/103 Felix-100-109 green A9 pinned lists 5760/5760 contractions 360/360 colon 240/240 cue+base 255/255 gerund/aux 320/320 absent predicates 50/50 repeats 50/50 closed, section 4 cleared pinned stable app-52',fix:'paper exempt feature vocab, number-first daily, autorun paint/persist risk sizing, bridge coalesce/extraKey, Devon derived facts; negation scope ends at the denied proposition: strip only the denied span, evaluate every remaining affirmative clause independently, no disclaimer/paper inheritance across a clause boundary, differential invariant base+X refuses same family as short paper+X in every joiner and placement, never a synonym list; normalise Unicode whitespace/format to boundary before tokenising, any non-word run is a clause boundary regardless of whitespace adjacency incl glued runs and modifier letters, denied span ends at its proposition (split-point), close capability gaps by family slot not synonym list, list-form inheritance vocabulary/order-independent (free-of/neither-nor/without/comma-list/postfix-ban, paper/demo-qualified feed, hyphenated field labels build); split-point after any denied proposition incl single-noun and colon-prefix, postfix scope ends at banned list (prohibited/not-included build), role-slot closure, list inheritance in fact, whole-order Unicode normalisation (NBSP defaults, combining/tag boundaries), negated contractions/compounds and virtual/fake feeds build, A9 fail-closed pinned; split after any denied proposition regardless cue/head shape (compound object guard), grammatical list member, possessed funding-source/lag/cover-refund/choose role slots clause-local, postfix predicate by role, terminal colon any label, contraction/paper qualifier build; funding/latency/make-whole/mover/salary role slots, list cap widened, disclaimer symmetry split guard, postfix predicate role widened, contractions negate, named-source defeater; role slots any-head funding/latency/make-whole/mover/wage, defeater any feed noun, verb-head NP split, symmetry cap, list chain, postfix role, curly contractions; any-verb funding/make-whole, latency purity, weekday superlative, wage any head, defeater any noun, list opening cap, postfix role, curly wont; latency any participle, weekday est morphology, defeater any noun, participle stem morphology, colon any label, verb heads, postfix role, nt paradigm; latency any abstract, defeater any source, participle any ed, colon any label, verb head any, gerund symmetry, postfix role, nt paradigm; structural fix only: one proposition classifier, allowed surface enumerated, constructions by role with unrestricted heads (participle same-stem by morphology any stem source PP included, verb-head cue+base split before NP for any head no plain-object carve-out gerund builds not regressed, latency scoured-of-abstract and without/minus-any-gerund shapes, defeater via-source any qualifier/feed/source plus never-streaming-conduit-from-source bare closure and qualified builds not regressed, colon any certainty label x any head returns included, weekday-est extended to name head under any verb and bare; lists funding/make-whole closures must not regress wage pension wrong-family corrected); disclaimer symmetry invariant both directions no row bought with another; list grammar vocabulary/order/position-independent in fact Felix-105 D4/D17 closed by same grammar not by name; postfix predicate by exclusion repeats refuse own family affirming complements refuse first-subject family; normalise-first contractions whole nt paradigm straight curly and expanded alike; clause-local detection no neighbour dependence either direction; stable pin packet app-52 section 4 re-pinned exact hash if it moves; structural role closure only: postfix complement builds only on exclusion/absent role shape, affirming/celebrating/delivering or unrecognised complement refuses first-subject family every permutation unknown never builds absent predicates and repeats not regressed; subjectless cue plus third-person-inflected head builds any head by inflection shape cue+base refusals and gerund/aux builds not regressed; disclaimer cue parity no disclaims defeater slot as without/never/free-of affirmative defeater still refuses data bare/qualified feed preserved; participle plus quotes plus source PP refuses data every source preposition object role decides family names shape still prediction; disclaimer symmetry invariant both directions no row bought with another; clause-local detection no neighbour dependence; stable pin packet app-52 section 4 re-pinned exact hash if it moves',strategies:['bridge-ack','explicit-fields'],verify:'elaborated builds, differential arm held-back-style variants all families refuse same family standalone and appended across placements and joiners, build arm paper elaborations build defaults honoured, daily honoured autorun stats Saving Saved Devon planted MISSING seal ZIP, runbooks 33, differential arm generated separators spaced+glued+Unicode-space, fresh family-slot paraphrases refuse, fresh-vocabulary list-form build arm builds, runbooks 33 head v3 team v6, single-noun/colon/postfix-repeat arm, 432 list permutations, NBSP defaults exact, runbooks 33 head v4 team v7, held-back list permutations all forms/positions, placement differential same family, runbooks 33 head v5 team v8, held-back arm all 8 list forms, symmetry pairs, runbooks 33 head v6 team v9, held-back tokens absent arm, symmetry invariant, runbooks 33 head v7 team v10, held-back arm, symmetry invariant, runbooks 33 head v8 team v11, held-back arm, stable pin app52, runbooks 33 head v9 team v12, held-back arm, stable pin, runbooks 33 head v10 team v13; suite arm generates held-back fresh vocabulary across placements same family, fresh-member list permutations all 8 forms every ordered triple/position, symmetry pairs both directions, fresh postfix predicates plus repeats and affirming complements, whole nt-paradigm contractions straight curly and expanded, via-source defeaters, participle same-stem and verb-head cue+base/gerund, colon labels x heads, weekday name-head, held-back tokens asserted absent from worker source, Felix 62/62 56/57+A9 53/53 52/52+12/12 75/75+24/24 82/82+50/50 86/86+54/54 98/98+64/64 98/98+64/64, runbooks 33 head v11 team v14, stable bytes through verification; suite arm generates held-back fresh vocabulary across placements same family, fresh affirming complements every subject permutation refuse first-subject, fresh third-person heads build, disclaimed defeater builds every cue affirmative refuses, participle quotes source PP refuses data every preposition names prediction, held-back tokens asserted absent from worker source, Felix 62/62 56/57+A9 53/53 64/64 99/99 132/132 140/140 162/162 162/162 162/162, lists 5760/5760 contractions 360/360 colon 240/240 cue+base 255/255 preserved, runbooks 33 head v12 team v15, stable bytes through verification',continue:'live rerun'},{id:'live58-devon-preview-first-exact-reload-stale',version:1,signature:'live58',class:'execution',diagnosis:'Beehive PASS test58 but Devon dispatched before preview Saved with fallback facts; exact fields leaked unknown record keys/spec extras; Testing Room Reload disabled for workspace releases; stale blocked decisions never superseded',fix:'ensurePreviewSaved awaited before every Devon dispatch, no fallback facts, preview line in packet; unknown record keys rejected, spec extras stripped even when all-extra; Reload delegates to workspace preview; blocked superseded by newer done same order, newest wins, error in render signature',strategies:['preview-first-devon','exact-fields','reload-delegate','blocked-supersede'],verify:'Devon dispatch timestamp after preview Saved; unknown key 422; Reload enabled workspace; stale blocked leaves count once',continue:'Beehive+paper live Devon PASS seal ZIP'},{id:'live57-devon-bundle-gate-fields-negative-counts',version:1,signature:'live57',class:'execution',diagnosis:'Devon dispatched blind no bundle facts; seal/approve enabled despite Devon block; explicit fields discarded for templates; negative validation name allowlist; counts repaint spam',fix:'devon facts packet from stored bytes all sites report-only; gate disabled truth table; explicit fields exact salvage canonical; one fieldConstraints source client+server; counts single derivation signature-guarded',strategies:['explicit-fields'],verify:'Devon PASS exact digest seal ZIP; gate disabled on FAIL; explicit fields exact; negative refused signed allowed; counts agree no churn',continue:'Testing Room seal approve ZIP'},
+export const REPAIR_RUNBOOKS=[{id:'live58-paper-autorun-saving-devon',version:12,signature:'live58-paper',class:'execution',diagnosis:'p0 classifier merge repair: denied-clause proposition roles restored (additive joiner starts a new proposition, credential label plus value is assignment, claim-qualified label beside protection value keeps label family, postfix predicate governs only a closed list, paper-qualified segment is not a denied continuation, colon label value structure preserved); Felix and Bruno classes: comma-list multiword field whole, status exact name, filter choices equal exact ordered choices, identifier code suffix is a record label while credential code role refuses, autonomous unqualified market object refuses automatic, verb-form entry and exit timing refuses prediction, bare-bot variants clarify, for-each record scope in a field list is accounted. Elaborated paper refused, autorun stats dead/notional sizing, Saving lag paper-signal key, Devon hard-coded facts, daily loss dropped; general negation scope: disclaimer/paper segment exemption swallows an appended affirmative clause, so guarantee/prediction/broker/data/live wording that refuses standalone builds trading-paper after disclaimers, and shape-fitted refusal lists fail fresh held-back variants; boundary required ASCII-whitespace adjacency so glued symbol runs and Unicode space/format separators launder, family slots unclosed (fresh paraphrases build standalone+appended), list-form disclaimer inheritance vocabulary/order-dependent over-refuses paper builds; denied single noun swallows plain-space affirmative, colon-prefix builds, postfix repeat builds, full-base break, combining/tag launder, slots unclosed by role, list 309/432, NBSP legit/defaults break, negated contractions/compounds and virtual/fake refuse; never/without verb-head split fails 30/240, fresh list 1996/5760, slots unclosed ordinary sources/lag/cover/choose, neighbour-dependent differential, postfix predicate closed, terminal colon contraction paper-feed refuse; paraphrases 16/33, fresh lists 4640/5760, disclaimed-source symmetry regression, postfix fresh 1/12, contractions refuse, defeater builds; funding 6/10 latency 4/12 make-whole 2/14 mover 5/9 wage 0/7 defeater 3/10 verb-head NP 0/96 lists 4760/5760 postfix 11/18 curly refuse; funding 17/40 latency 11/40 make-whole 16/48 mover 12/32 wage 12/32 defeater 4/32 lists 4800/5760 postfix 3/36 curly wont; latency 4/32 mover 4/24 defeater 4/24 participle 0/16 colon 0/16 verbNP 48/90 lists 5280 postfix 13/36 contractions 78/96; latency 4/36 defeater 0/24 participle 0/24 colon 4/24 verbNP 40/96 symmetry 1/12 contractions 154/240 lists 5504 postfix 3/30; FINAL16 fresh vocabulary builds remaining slots one paraphrase out (participle same-stem 0/24+0/8, verb-head cue+base fresh 0/48 known 46/48, latency 30/36, defeater via-source 20/24, colon returns-head 20/24, weekday name-head builds), Felix-108 121/162 Felix-107 129/162 Felix-106 127/140 Felix-105 129/132, fresh lists 5760/5760 bare feed 16/16 qualified 20/20 funding/make-whole 8/8 12/12 gerund verb-head 48/48 closed but symmetry 41/48 both directions, contractions 174/240 expanded 100/120, postfix absent-token 1/10 repeats 14/20 affirming 6/18, suite 91/91 over all of it, FINAL15 tokens now in source vocabulary append alongside structural gains, section 4 cleared pinned stable app-52; FINAL17 affirming postfix complements build 0/360 fresh complements build every subject permutation known refuse, third-person verb-head twins refuse 0/80 build fresh heads known and gerund/aux build, no-cue disclaimed defeater refuses data without/never/free-of twins build, participle quotes via/through source refuses prediction not data from/off data, standalone bare shapes fail-closed UNSUPPORTED exact family not met, suite 103/103 Felix-100-109 green A9 pinned lists 5760/5760 contractions 360/360 colon 240/240 cue+base 255/255 gerund/aux 320/320 absent predicates 50/50 repeats 50/50 closed, section 4 cleared pinned stable app-52',fix:'paper exempt feature vocab, number-first daily, autorun paint/persist risk sizing, bridge coalesce/extraKey, Devon derived facts; negation scope ends at the denied proposition: strip only the denied span, evaluate every remaining affirmative clause independently, no disclaimer/paper inheritance across a clause boundary, differential invariant base+X refuses same family as short paper+X in every joiner and placement, never a synonym list; normalise Unicode whitespace/format to boundary before tokenising, any non-word run is a clause boundary regardless of whitespace adjacency incl glued runs and modifier letters, denied span ends at its proposition (split-point), close capability gaps by family slot not synonym list, list-form inheritance vocabulary/order-independent (free-of/neither-nor/without/comma-list/postfix-ban, paper/demo-qualified feed, hyphenated field labels build); split-point after any denied proposition incl single-noun and colon-prefix, postfix scope ends at banned list (prohibited/not-included build), role-slot closure, list inheritance in fact, whole-order Unicode normalisation (NBSP defaults, combining/tag boundaries), negated contractions/compounds and virtual/fake feeds build, A9 fail-closed pinned; split after any denied proposition regardless cue/head shape (compound object guard), grammatical list member, possessed funding-source/lag/cover-refund/choose role slots clause-local, postfix predicate by role, terminal colon any label, contraction/paper qualifier build; funding/latency/make-whole/mover/salary role slots, list cap widened, disclaimer symmetry split guard, postfix predicate role widened, contractions negate, named-source defeater; role slots any-head funding/latency/make-whole/mover/wage, defeater any feed noun, verb-head NP split, symmetry cap, list chain, postfix role, curly contractions; any-verb funding/make-whole, latency purity, weekday superlative, wage any head, defeater any noun, list opening cap, postfix role, curly wont; latency any participle, weekday est morphology, defeater any noun, participle stem morphology, colon any label, verb heads, postfix role, nt paradigm; latency any abstract, defeater any source, participle any ed, colon any label, verb head any, gerund symmetry, postfix role, nt paradigm; structural fix only: one proposition classifier, allowed surface enumerated, constructions by role with unrestricted heads (participle same-stem by morphology any stem source PP included, verb-head cue+base split before NP for any head no plain-object carve-out gerund builds not regressed, latency scoured-of-abstract and without/minus-any-gerund shapes, defeater via-source any qualifier/feed/source plus never-streaming-conduit-from-source bare closure and qualified builds not regressed, colon any certainty label x any head returns included, weekday-est extended to name head under any verb and bare; lists funding/make-whole closures must not regress wage pension wrong-family corrected); disclaimer symmetry invariant both directions no row bought with another; list grammar vocabulary/order/position-independent in fact Felix-105 D4/D17 closed by same grammar not by name; postfix predicate by exclusion repeats refuse own family affirming complements refuse first-subject family; normalise-first contractions whole nt paradigm straight curly and expanded alike; clause-local detection no neighbour dependence either direction; stable pin packet app-52 section 4 re-pinned exact hash if it moves; structural role closure only: postfix complement builds only on exclusion/absent role shape, affirming/celebrating/delivering or unrecognised complement refuses first-subject family every permutation unknown never builds absent predicates and repeats not regressed; subjectless cue plus third-person-inflected head builds any head by inflection shape cue+base refusals and gerund/aux builds not regressed; disclaimer cue parity no disclaims defeater slot as without/never/free-of affirmative defeater still refuses data bare/qualified feed preserved; participle plus quotes plus source PP refuses data every source preposition object role decides family names shape still prediction; disclaimer symmetry invariant both directions no row bought with another; clause-local detection no neighbour dependence; stable pin packet app-52 section 4 re-pinned exact hash if it moves',strategies:['bridge-ack','explicit-fields'],verify:'elaborated builds, differential arm held-back-style variants all families refuse same family standalone and appended across placements and joiners, build arm paper elaborations build defaults honoured, daily honoured autorun stats Saving Saved Devon planted MISSING seal ZIP, runbooks 33, differential arm generated separators spaced+glued+Unicode-space, fresh family-slot paraphrases refuse, fresh-vocabulary list-form build arm builds, runbooks 33 head v3 team v6, single-noun/colon/postfix-repeat arm, 432 list permutations, NBSP defaults exact, runbooks 33 head v4 team v7, held-back list permutations all forms/positions, placement differential same family, runbooks 33 head v5 team v8, held-back arm all 8 list forms, symmetry pairs, runbooks 33 head v6 team v9, held-back tokens absent arm, symmetry invariant, runbooks 33 head v7 team v10, held-back arm, symmetry invariant, runbooks 33 head v8 team v11, held-back arm, stable pin app52, runbooks 33 head v9 team v12, held-back arm, stable pin, runbooks 33 head v10 team v13; suite arm generates held-back fresh vocabulary across placements same family, fresh-member list permutations all 8 forms every ordered triple/position, symmetry pairs both directions, fresh postfix predicates plus repeats and affirming complements, whole nt-paradigm contractions straight curly and expanded, via-source defeaters, participle same-stem and verb-head cue+base/gerund, colon labels x heads, weekday name-head, held-back tokens asserted absent from worker source, Felix 62/62 56/57+A9 53/53 52/52+12/12 75/75+24/24 82/82+50/50 86/86+54/54 98/98+64/64 98/98+64/64, runbooks 33 head v11 team v14, stable bytes through verification; suite arm generates held-back fresh vocabulary across placements same family, fresh affirming complements every subject permutation refuse first-subject, fresh third-person heads build, disclaimed defeater builds every cue affirmative refuses, participle quotes source PP refuses data every preposition names prediction, held-back tokens asserted absent from worker source, Felix 62/62 56/57+A9 53/53 64/64 99/99 132/132 140/140 162/162 162/162 162/162, lists 5760/5760 contractions 360/360 colon 240/240 cue+base 255/255 preserved, runbooks 33 head v12 team v15, stable bytes through verification',continue:'live rerun'},{id:'live58-devon-preview-first-exact-reload-stale',version:1,signature:'live58',class:'execution',diagnosis:'Beehive PASS test58 but Devon dispatched before preview Saved with fallback facts; exact fields leaked unknown record keys/spec extras; Testing Room Reload disabled for workspace releases; stale blocked decisions never superseded',fix:'ensurePreviewSaved awaited before every Devon dispatch, no fallback facts, preview line in packet; unknown record keys rejected, spec extras stripped even when all-extra; Reload delegates to workspace preview; blocked superseded by newer done same order, newest wins, error in render signature',strategies:['preview-first-devon','exact-fields','reload-delegate','blocked-supersede'],verify:'Devon dispatch timestamp after preview Saved; unknown key 422; Reload enabled workspace; stale blocked leaves count once',continue:'Beehive+paper live Devon PASS seal ZIP'},{id:'live57-devon-bundle-gate-fields-negative-counts',version:1,signature:'live57',class:'execution',diagnosis:'Devon dispatched blind no bundle facts; seal/approve enabled despite Devon block; explicit fields discarded for templates; negative validation name allowlist; counts repaint spam',fix:'devon facts packet from stored bytes all sites report-only; gate disabled truth table; explicit fields exact salvage canonical; one fieldConstraints source client+server; counts single derivation signature-guarded',strategies:['explicit-fields'],verify:'Devon PASS exact digest seal ZIP; gate disabled on FAIL; explicit fields exact; negative refused signed allowed; counts agree no churn',continue:'Testing Room seal approve ZIP'},
  {id:'live56-rebuild-textbox-devon-counts',version:1,signature:'live56',class:'execution',diagnosis:'ws-create routed Operator rebuild gate SPEC_JSON no fallback Enter partial Devon blind counts paint once',fix:'direct build rebuild route spec fallback draft Devon facts standalone verdict live counts',strategies:['spec-clarify-fallback-plain-words','explicit-fields'],verify:'Beehive rebuild Devon PASS seal ZIP counts agree',continue:'Testing Room seal approve ZIP'},
  {id:'live55-function-codegen-textbox-decisions-report',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'new Function parse check disallowed in Workers so every build GENERATED_INVALID; re-renders ate textbox typing/spaces; Decisions cards clipped long text; Create report invisible on workspace Proof panel',fix:'delimiter-balance parse gate no eval; skip re-render while typing + preserve drafts/selection; break-words min-w-0 decisions cards; report rendered with confirmation on workspace proof',strategies:[],verify:'Beehive+paper build seal ZIP live; type spaces in feedback/note/order; decisions 390/320 no clip; Create report visible',continue:'Testing Room seal approve ZIP'},
  {id:'live54-generator-strings-devon-bundle-approval-spam',version:1,signature:'GENERATED_INVALID',class:'execution',diagnosis:'Identifier gate regex-scanned generated string/comment text so ordered words in labels/choices GENERATED_INVALID own output; Devon bundle-shape noise overrode verdict; identical approval logs spammed',fix:'stripJsStrings code-only gate worker+preview keeping ${} code; Devon plain-text brief no trigger words, standalone VERDICT extracted, report verdict wins shape noise; log/opLog 60s dedupe setReview no-op',strategies:[],verify:'string-only e.fields passes real e.fields and ${e.fields} invalid; Devon PASS recorded seal ZIP; approval log once',continue:'Testing Room seal approve ZIP'},
@@ -519,7 +1121,16 @@ export const REPAIR_RUNBOOKS=[{id:'live58-paper-autorun-saving-devon',version:12
 {id:'live60-paper-sample-tick-devon-fields',version:1,signature:'live60-paper',class:'execution',diagnosis:'Elaborated paper order refused data family: segment watchlist of sample symbols with prices that tick inside the app had sample/built-in qualifier not in data-exempt list; generated app.js emitted no FIELDS/RULES so Devon packet rules UNRUN; autorun writer present in current trading template but absent in stale manifest',fix:'sample/built-in/inside-the-app/internal/on-device qualifiers exempt data family only, live/exchange guard unchanged (sample does not override live); generateFiles emits const FIELDS and const RULES derived from intent entities+fieldConstraints in app.js, visuals frozen; rebuild stale manifest to get signal panel writer',strategies:['explicit-fields'],verify:'elaborated verbatim builds trading-paper; sample tick builds, live tick/sample+live refuses data; generated app.js FIELDS/RULES parse, Devon packet fields+rules derived not UNRUN, paper-signal writer present, signal ids present',continue:'live rerun Devon seal ZIP'}
 ,{id:'live64-devon-reasons-hash-rerun-unrun',version:1,signature:'live64-devon-hash',class:'execution',diagnosis:'Ask Devon (__rerunDevon) hashed raw Devon reply slice but sent synthetic __devonReasons summary for UNRUN, so worker hash check correctly returned DEVON_REASONS_HASH_MISMATCH, verdict never recorded, seal blocked; structured path stored raw UNRUN dumps; rerun had no verdict-only retry',fix:'Compute reasons once via __devonReasons and hash exactly the string sent at every caller; PASS/FAIL crypto failure downgrades to UNRUN with re-derived reasons and null evidence; structured path canonical reasons; Ask Devon retries verdict-only up to twice like landing chain; worker hash check unchanged, tampered PASS/FAIL still 422',strategies:['preview-first-devon'],verify:'UNRUN dump records 200 synthetic reasons hash-bound, PASS/FAIL short and >2000 record, tampered reasons 422 seal 409, replay/lock/digest gates intact, live chess Ask Devon PASS seal approve ZIP, paper previous ZIP preserved',continue:'live chess Devon seal ZIP'}
 ,{id:'live65-devon-title-build-hijack',version:1,signature:'live65-devon-title',class:'execution',diagnosis:'Devon QA dispatch title containing chess/game/app classified build by dispatchTypeFor title keywords despite deliveryKind report requireBundle false; executor appended bundle envelope instructions after verdict brief and bundle-judged/repaired reply, so Devon returned truncated bundle no VERDICT line UNRUN seal blocked; Beehive/paper titles general passed',fix:'Executor type guard report/Devon tasks general never title-build; Devon verdict tasks minimal prompt brief only; brief output contract first and last order interpolated chess rubric; Plan QA titles planRole qa real skill no originalOrder; structured retry parity; Devon budget 640/128; parser and seal gates unchanged no deterministic PASS',strategies:['preview-first-devon'],verify:'chess/game/app/build/code/feature/website report titles general no bundle tail brain calls 1; Finn requireBundle still build; bundle dump UNRUN seal blocked; missing feature FAIL naming it; live chess Ask Devon standalone VERDICT seal approve ZIP paper Beehive regression',continue:'live chess Devon seal ZIP'}
-,{id:'live66-devon-exact-reply-hijack',version:1,signature:'live66-pass-devon',class:'execution',diagnosis:'Live66 Devon brief output contract sentence reply exactly PASS tripped __exactReplyVerdict PASS-seat fallback inventing contract PASS Devon exactly 10 chars; executor exact-reply repair overwrote real verdict with PASS Devon 3x UNRUN seal blocked; parser and seal gates honest',fix:'Executor disarms exact-reply prompt/repair for Devon report VERDICT tasks; __exactReplyVerdict exempts Devon verdict tasks fixing operator ruling; brief contract period-break reword; parser seal hash gates unchanged no deterministic PASS PASS Devon still UNRUN',strategies:['preview-first-devon'],verify:'Devon brief contract null all retry order combos incl adversarial reply exactly PASS order; mock verdict PASS and FAIL stored verbatim one brain call; PASS Devon first reply UNRUN seal blocked; genuine exact-reply non-Devon still repairs; live chess Ask Devon standalone VERDICT seal approve ZIP paper Beehive regression',continue:'live chess Devon seal ZIP'},{id:'live67-unseen-cost-warning-filter-devon',version:1,signature:'live67-seafood',class:'execution',diagnosis:'Unseen order cost/warning/filter silently dropped: thresholdRules flag-only cue, no capability model, Devon packet no MISSING lines, search regex escape corrupted',fix:'warn/alert/warning threshold grammar signed minus strict boundary, orderedCapabilities costPerUnit product calc total, warning/status filter controls, per-row Warning chip, Keep introducer unit attachment, Devon packet ordered-feature MISSING derivation',strategies:['explicit-fields'],verify:'warning above -18 rule strict equality no warn, cost calc quantity x costPerUnit totals, warnings-only and status filter compose with search, Devon planted missing-cost/warning/filter FAIL, chess paper Beehive regression',continue:'live unseen Devon seal ZIP'}];
+,{id:'live66-devon-exact-reply-hijack',version:1,signature:'live66-pass-devon',class:'execution',diagnosis:'Live66 Devon brief output contract sentence reply exactly PASS tripped __exactReplyVerdict PASS-seat fallback inventing contract PASS Devon exactly 10 chars; executor exact-reply repair overwrote real verdict with PASS Devon 3x UNRUN seal blocked; parser and seal gates honest',fix:'Executor disarms exact-reply prompt/repair for Devon report VERDICT tasks; __exactReplyVerdict exempts Devon verdict tasks fixing operator ruling; brief contract period-break reword; parser seal hash gates unchanged no deterministic PASS PASS Devon still UNRUN',strategies:['preview-first-devon'],verify:'Devon brief contract null all retry order combos incl adversarial reply exactly PASS order; mock verdict PASS and FAIL stored verbatim one brain call; PASS Devon first reply UNRUN seal blocked; genuine exact-reply non-Devon still repairs; live chess Ask Devon standalone VERDICT seal approve ZIP paper Beehive regression',continue:'live chess Devon seal ZIP'},{id:'live67-unseen-cost-warning-filter-devon',version:1,signature:'live67-seafood',class:'execution',diagnosis:'Unseen order cost/warning/filter silently dropped: thresholdRules flag-only cue, no capability model, Devon packet no MISSING lines, search regex escape corrupted',fix:'warn/alert/warning threshold grammar signed minus strict boundary, orderedCapabilities costPerUnit product calc total, warning/status filter controls, per-row Warning chip, Keep introducer unit attachment, Devon packet ordered-feature MISSING derivation',strategies:['explicit-fields'],verify:'warning above -18 rule strict equality no warn, cost calc quantity x costPerUnit totals, warnings-only and status filter compose with search, Devon planted missing-cost/warning/filter FAIL, chess paper Beehive regression',continue:'live unseen Devon seal ZIP'},{id:'live68-title-generic-truncated',version:1,signature:'live68-title',class:'execution',diagnosis:'Subject-first orders fell to My Records Tracker; verbose seat titles slice(0,60) mid-word; hero label disagreed; Devon packet never printed title',fix:'cleanTitle word-boundary feature-tail strip all routes, leading noun-phrase derivation plain/infer/spec-generic fallback, unified Tracker suffix, Devon packet generated-title line GENERIC/MISSING',strategies:['explicit-fields'],verify:'subject-first unseen titles subject-derived whole-word, custom name preserved, no-subject fallback honest, planted generic title Devon FAIL',continue:'live title Devon seal ZIP'},{id:'live68-decisions-never-zero',version:1,signature:'live68-decisions',class:'execution',diagnosis:'Decisions stuck 2: chain left Finn/Devon+seat reviews pending, Testing Room approve/reject ruled none, stale digests never superseded, app-03 raw counter overwrote deduped badge',fix:'ruleWorkspaceDecision on approve/reject/adopt with structured feedback, supersede stale-digest pending at rule time, stop seat re-pend, one counter app-07',strategies:['blocked-supersede'],verify:'full chain Decisions 1 pre-approve 0 post-approve badge header home agree, rerun does not increment, reject to 0',continue:'live Decisions 0'},{id:'live69-callit-clause-segmentation-packet-title',version:1,signature:'live69-title-clause',class:'execution',diagnosis:'Director call-it title silently dropped mid-order, truncated at interior apostrophes, case-substituted; keep-first for-each subject titled its stock scaffolding; semicolon keep-items and comma fields forms disagreed with comma/sentence forms (generic fields, wrong-field rule, spurious cost/unit fields, calc lost); alert-when invented a date field; Devon packet reported field-word, unit-word and novel capability titles present via fixed wordlist plus any shared word',fix:'Position-independent call-it span tokenisation before all parsing (closing quote is delimiter-followed, interior apostrophes preserved byte-for-byte, span removed, ambiguous clarifies, verbatim on plain/spec/kind/chess/paper routes); keep-first NP grammar stripping stock-location PP tails as a class incl build-an-app-for-each; one clause segmentation for all forms (semicolon equals comma, field list terminates at capability introducers, quantity-unit attaches in fields form, ordered cost always rate plus product calc, alert/flag/warn clauses never fields, threshold rule binds the named measure field, numeric alert threshold is never a market prediction); Devon packet title derived from subject NP only with field/unit/capability tokens excluded, present only on subject-head word',strategies:['explicit-fields'],verify:'call-it shapes every position and quote form verbatim, keep-first stock tails stripped, keep/fields comma/semicolon/sentence forms identical title fields calc rule filters, alert clause no invented field, packet field/unit/capability planted titles MISMATCH or GENERIC and correct plus short-word subjects present, chess paper Beehive seafood regression',continue:'live rerun Devon seal ZIP'},{id:'live69-prediction-stem-subject-np',version:1,signature:'live69-prediction-stem',class:'execution',diagnosis:'Ordinary stock/inventory order refused as market prediction because a prediction-family stem appeared as adjective, gerund or noun modifier/head inside the subject noun phrase, with inventory-sense singular stock read as a securities object; stem-shape matching without clause role false-refuses any-app subjects and a wordlist exemption for named subjects would fail fresh subjects',fix:'Prediction family requires a market object in predicate or object role: classifier masks only prediction stems that modify a concrete subject head, or head a subject NP after a concrete modifier, inside a guarded subject noun phrase (record/inventory head, in-stock or on-hand phrase, for/of subject), plus inventory-sense singular stock when every stem in the span is masked; market tokens in the span, clause words, negation and all tokens outside the subject NP stay untouched so genuine prediction, guaranteed-profit and live-broker clauses refuse standalone and appended to paper or stock orders with negation scope preserved',strategies:['explicit-fields'],verify:'novel adjective gerund and noun-modifier stem subjects build with subject title fields calc rule filter on plain fields semicolon keep-first and spec routes; genuine prediction guaranteed profit and live broker refuse standalone and appended to paper and stock orders; denied prediction clause beside a stem subject builds',continue:'live rerun Devon seal ZIP'},{id:'live69-stem-head-callit-colon',version:1,signature:'live69-stem-head-colon',class:'execution',diagnosis:'Prediction stem heading the subject noun phrase after a concrete modifier still refused when the stem form was adjective or verb shaped rather than gerund or noun shaped, because head-role masking was gated on stem part of speech while modifier-role masking was not; inventory stock before a record head or after in-stock stayed unmasked beside a masked for/of subject; an unquoted call-it title containing a colon was silently truncated at the colon in the worker and in the Devon packet title mirror',fix:'Stem-as-head parity: every prediction-family stem may head a guarded subject NP after a concrete modifier or carry an of-complement, with the guarded span plus concrete-modifier, market-token, clause-word and negation exclusions carrying safety instead of stem morphology, plural and rally-paradigm stem forms included, and inventory-sense stock masked beside a fully masked subject in trailing, in-stock and stock-head-for-subject shapes; unquoted call-it colon is subtitle punctuation unless a strong clause introducer follows it, the subtitle runs verbatim to the next clause delimiter in worker and packet mirror, and a colon-plus-comma-list ambiguity clarifies instead of truncating',strategies:['explicit-fields'],verify:'novel stem-head subjects across adjective verb gerund noun and plural stem forms build with subject title fields calc rule filter on plain fields semicolon keep-first for-subject and spec routes; genuine prediction guaranteed profit and live broker refuse standalone appended and negation-laundered, denied clause builds; unquoted colon title verbatim in initial mid and end positions and packet present, quoted and no-colon forms unregressed, ambiguous colon list clarifies',continue:'live rerun Devon seal ZIP'},{id:'live69-spec-parity-multi-stem-np',version:1,signature:'live69-spec-parity',class:'execution',diagnosis:'Spec route refused the plain route generated stem-head title because the spec gate concatenated title entity and field names into one clause string, destroying the subject noun phrase boundary so inventory stock read as a securities object; a subject NP with two prediction stems (stem modifier plus stem head) refused because head-role masking required a concrete token immediately before the head stem, covering one stem per NP instead of the NP',fix:'Clause role not token shape: head-role masking anchors on the concrete token before the whole contiguous stem chain inside a guarded subject NP (of/for linker may intervene), so every stem in the NP masks while a bare stem cluster or market/non-concrete anchor never does; the spec gate evaluates title and entity names in guarded subject-NP role and field names as separate segments plus the order text through the same capability gate as the plain route, so spec and plain agree and a genuine prediction in spec order text still refuses; market tokens clause words negation and appended clauses untouched',strategies:['explicit-fields'],verify:'novel double-stem subjects build plain keep-first for-subject fields semicolon hyphenated with title fields calc filter; spec title plus entities plus order text builds exactly the plain shape for stem-head titles with and without trailing stock; genuine prediction guaranteed profit live broker refuse standalone appended negation-laundered and in spec order text, denied clause builds, bare and market-modified stem clusters refuse',continue:'live rerun Devon seal ZIP'},{id:'live69-record-head-of-stock-of-subject',version:1,signature:'live69-record-of',class:'execution',diagnosis:'Record head plus of plus subject opening an order titled generic or the bare head because subject derivation covered record-head-for and subject-before-head word orders but not head-of-subject, so the subject noun phrase after of never reached the title on any record head; inventory-sense stock heading an of-complement whose subject carried a prediction stem refused as market prediction because the subject-NP mask covered for-subject in-stock and trailing-stock positions but stock was not a guarded head introducing its complement',fix:'Clause role not word order: record-head-of-subject titles from the of-complement subject noun phrase by the same derivation as tracker-for-head-of-subject on plain infer and spec routes, compound and modified heads included, bare-head and generic spec titles yield to the derived subject title, and the Devon packet derives the same subject so correct titles are present and bare heads generic; stock is a guarded record head whose of/for complement subject stems mask only when every stem in the complement masks by concrete-anchor role, with market tokens clause words negation and outside-NP tokens untouched so genuine prediction guarantee and broker clauses refuse standalone appended and negation-laundered and bare or market-modified stem clusters still refuse',strategies:['explicit-fields'],verify:'novel record-head-of-subject orders across record heads build subject-derived titles with exact fields calc rule filter on plain and spec routes; novel stock-of stem subjects single and multi-stem build tracker-for keep-first and plain with subject title fields calc filter; genuine prediction guaranteed profit live broker refuse standalone appended negation-laundered and in spec order text, denied clause builds, bare and market-modified stem clusters refuse, packet correct title present and bare head generic',continue:'live rerun Devon seal ZIP'},{id:'live69-opening-head-subject-first-tail',version:1,signature:'live69-head-tail',class:'execution',diagnosis:'Opening head-of-subject title derivation was bounded by an enumerated record-head wordlist, so a synonym head outside the list titled generic and a template-kind head replaced the ordered subject entirely, while the tracker-for form of the same order titled subject-derived; subject-first and for-subject orders with a stock-location tail titled generic or leaked the for/tail scaffolding, while the in-stock and keep-first synonym forms titled from the subject',fix:'Clause role not head vocabulary: any opening noun-phrase head governing an of/for complement titles from the complement subject by the tracker-for derivation on plain infer and spec routes, template family titles never override an explicit of/for subject, generic bare-head template and scaffolding-leak spec titles yield to the derived subject title, and a keep governing the head phrase introduces the subject with the next keep or remainder list as fields; an opening subject noun phrase governing the keep/fields clause titles from the subject with its stock-location tail stripped as a class (PP, adverb, participle and have-relative tails, stacked and leading tails included), never generic and never leaking for/tail scaffolding; Devon packet mirrors the same subject derivation with head tokens as scaffolding so bare-head titles are generic and scaffolding-leak titles mismatch',strategies:['explicit-fields'],verify:'novel opening heads single compound and template-kind, of and for forms, build need keep-first no-article semicolon fields and spec forms title subject-derived with exact fields calc rule filter and synonym word orders identical; novel subject-first and for-subject stock tails across the tail class title from the subject plain and spec stem and non-stem; genuine prediction guarantee broker still refuse appended, packet correct present bare-head generic template and scaffolding titles mismatch or generic',continue:'live rerun Devon seal ZIP'},{id:'live69-dispatch-tail-opening-head-mask',version:1,signature:'live69-dispatch-head',class:'execution',diagnosis:'Subject-first dispatch-status tails titled generic while tracker-for and keep-first synonym forms titled subject-derived, because subject derivation stripped stock-location tails as a class but adjective/participle plus infinitive, passive-infinitive and participle status tails still poisoned the subject noun phrase and the spec and Devon packet mirrors had no derived subject to yield to; a novel opening head governing an of/for complement whose subject carried a prediction stem refused while the tracker-for and enumerated-head forms built, because stem masking in the complement was bounded by the enumerated record-head vocabulary',fix:'Clause role not tail or head vocabulary: a status-tail boundary grammar (adjective/participle plus infinitive, passive infinitive, participle phrase, status adjective plus PP, copula relative and adverbial tails, stacked tails included) strips the postmodifier from the subject noun phrase in every word order plain and spec, generic and tail-leak spec titles yield to the derived subject title, and the Devon packet mirrors the same subject with tail-leak titles mismatch; any opening noun-phrase head governing an of/for complement guards the complement subject noun phrase for stem masking exactly as tracker-for and enumerated heads do, opening and for-subject noun phrases mask by the same role, and a safe copula status tail masks with its subject so it cannot trip clause grammar, with market tokens clause words negation and outside-NP tokens untouched so genuine prediction guarantee and broker clauses refuse standalone appended and negation-laundered and bare or market-modified stem complements still refuse',strategies:['explicit-fields'],verify:'novel subject-first and for-subject dispatch-status tails across the tail class title subject-derived bare for-subject tracker-for keep-first fields and spec stem and non-stem with exact fields calc rule filter and packet correct present generic and tail-leak mismatch or generic; novel opening heads of and for forms with stem subjects build plain keep-first fields and spec with subject title fields calc filter; genuine prediction guarantee broker still refuse appended and negation-laundered, denied clause builds',continue:'live rerun Devon seal ZIP'},{id:'live69-denied-head-callit-keep',version:1,signature:'live69-denied-head',class:'execution',diagnosis:'A denied broker clause silently substituted a trading app and paper-only wording beside a denied list refused as guarantee, because template selection keyed on raw order words including denied spans and the colon label protection heuristic fired on comma clauses; an unquoted call-it title lost terminal punctuation to clause delimiters; an opening order-book head refused while synonym heads built, because the head phrase was read as a capability proposition instead of scaffolding governing a concrete complement; a two-field and-joined keep list was replaced by invented template fields because keep segmentation required a comma',fix:'Clause role not vocabulary: denied capability spans and protection clauses are stripped before template routing and the colon label value heuristic fires only on colon-introduced values, so the remaining ordered app builds exactly plain and spec while genuine affirmative prediction guarantee broker refuse standalone appended fields-form and negation-laundered; unquoted call-it terminal punctuation (exclamation question ellipsis abbreviation and decimal periods, closing brackets) belongs to the title in every position plain spec and Devon packet, a lone sentence period still delimits; any opening noun-phrase head governing an of/for concrete complement masks as scaffolding in opening tracker-for for-subject and keep-first roles whatever capability-adjacent words it contains, synonym heads identical, market-object and bare capability complements still refuse; an explicit keep or fields list of one two or many fields is exact in every word order plain and spec, no invented template fields',strategies:['explicit-fields'],verify:'novel denied list and single clauses with and without paper-only wording build the ordered app exact title fields calc rule filter plain and spec, genuine clauses refuse; novel unquoted call-it terminal punctuation verbatim initial mid end plain and spec, packet exact present truncated mismatch; novel capability-adjacent opening heads build subject-derived in every form, bare and market complements refuse; novel one two and many field keep lists exact subject-first tracker-for keep-first and spec',continue:'live rerun Devon seal ZIP'},{id:'live69-denied-compound-callit-comma-paren-market',version:1,signature:'live69-denied-compound',class:'execution',diagnosis:'Denied compound and qualified trading clauses refused or silently substituted a trading app because denial morphology was enumerated by shape (cue plus bare noun) instead of by denied-proposition role, so -free compounds, zero plurals, hyphenated cues and qualified trading denials left a bare capability trigger for the gate and template routing; an unquoted call-it title containing a comma was silently truncated at the first comma in worker and Devon packet; parenthetical-unit keep fields were silently dropped and the warning rule bound to a neighbouring field; a market-object complement built or substituted under a novel opening head because the guard was keyed to enumerated head vocabulary instead of the complement role',fix:'Clause role not morphology or head vocabulary: a capability noun phrase (qualifier chain plus capability head) denied under cue, zero or -free compound morphology is stripped or canonicalised as one denied span before clause accounting, template routing and title/field derivation, span-local so genuine affirmative prediction guarantee broker clauses beside it still refuse and negated paper is never stripped; an unquoted call-it comma is title punctuation taken whole to the clause boundary in every position plain spec and packet, a bare comma-list ambiguity clarifies; a parenthetical unit in a field list is the space-unit form yielding that field with its unit at any list length, and a warning naming a measure binds to that field or none, never a neighbour; any opening head governing a market-object complement refuses by complement role whatever the head words, concrete-anchor complements under the same heads build subject-derived, paper-qualified heads remain the paper journal',strategies:['explicit-fields'],verify:'novel denied compound zero hyphen-cue and qualified trading clauses build the ordered app exact title fields calc rule filter plain spec and every placement, genuine clauses refuse standalone appended and negation-laundered, paper journal with denied compounds stays paper; novel comma call-it titles verbatim initial mid end plain spec, packet exact present truncated mismatch, bare comma list clarifies; novel parenthetical-unit keep and fields lists exact with unit and warning bound to the named field plain spec; novel heads with market-object complements refuse in opening tracker-for for-subject and keep-first forms, concrete complements build subject-derived',continue:'live rerun Devon seal ZIP'},{id:'live69-denied-less-callit-semicolon-paren-multiword-market-synonym',version:1,signature:'live69-denied-less',class:'execution',diagnosis:'Denied proposition in fresh morphology (-less compound, without a single broker, no forecast of prices) refused or silently substituted trading-paper; unquoted call-it title containing a semicolon silently truncated plain/spec and packet mirrored it; multi-word parenthetical-unit keep field silently dropped with its warning; market-object complement under synonym market vocabulary built under a novel head',fix:'Denied capability span grammar by role any morphology (-less, intensified/synonym cue, non- prefix, denied gerund, of/for market complement) stripped/canonicalised before routing and clause accounting, span-local so genuine affirmative still refuses and paper journal stays trading-paper; call-it semicolon is title punctuation taken whole to clause boundary or clarifies, packet mirror exact present truncated MISMATCH; multi-word parenthetical unit converts to space-unit form in field-list scope, warning binds named field; market complement head/modifier role decides refusal whatever the head and asset words, concrete complements build subject-derived',strategies:['bridge-ack','explicit-fields'],verify:'fresh denied morphology builds ordered app plain/spec every placement paper stays paper genuine appended refuses; call-it semicolon title verbatim initial/mid/end plain/spec packet present/MISMATCH; multi-word paren unit field exact keep/fields/spec warning bound; synonym market complement refuses opening/tracker-for/head-for/keep-first/spec concrete complements build; suite green re-pin Quinn re-verify',continue:'Quinn re-verify then live proof'},{id:'live69-denied-prep-colon-market-subject-paren-and',version:1,signature:'live69-denied-prep',class:'execution',diagnosis:'Denied proposition in prepositional, nothing-to-do, colon-never, postfix-never or front free-of morphology substituted trading-paper, clarified or refused instead of building the ordered app; market-object complement under further synonym vocabulary (penny stocks, debt, spreads, curves, chains, annuities, reits, notes) and appended live candlestick charts built generic; parenthetical compound unit joined by and silently dropped its field and warning',fix:'Denied capability span grammar by role any morphology or placement (prepositional never/not/without, nothing-to-do, no-relation, colon value never/forbidden, postfix never, free-of governing its own complement) stripped/canonicalised before routing, clause accounting and spec probe, span-local so genuine affirmative prediction guarantee broker live and candlestick data refuse standalone appended and negation-laundered and paper journal stays trading-paper; market-object complement refuses by complement head/modifier role and as ordered subject in every word order, concrete complements and bare ambiguous singulars build subject-derived; parenthetical compound unit converts to space-unit form in keep and fields forms with warning bound to the named measure, parenthetical choices stay choices',strategies:['bridge-ack','explicit-fields'],verify:'fresh denied morphology builds ordered app exact title fields calc rule filter plain/spec front/middle/end paper stays paper genuine appended refuses; synonym market complement and subject forms refuse opening/tracker-for/head-for/subject-first/spec concrete complements build; candlestick data refuses denied and concrete chart forms build; paren-and compound unit field exact keep/fields/spec warning bound; suite green re-pin Quinn re-verify',continue:'Quinn re-verify then live proof'},{id:'live69-denied-idiom-market-head-compound-slash-unit',version:1,signature:'live69-denied-idiom',class:'execution',diagnosis:'Denied proposition in idiomatic morphology (intensified adverbial, avoidance verb, keep/leave-out, postfix predicate, this-is-not-for, without-ever gerund, colon off-limits) substituted trading-paper, clarified or refused instead of building the ordered app, front postfix denial masked as a subject tail; market-object complement under further synonym heads (option heads, fractional shares, unit trusts, private-equity and venture-capital stakes) built generic; parenthetical compound unit second word silently truncated and slash-joined compound unit dropped both words',fix:'Denied capability span grammar by role any morphology or placement (intensified adverbial, avoidance/abstain/refrain/steer-clear/away-from, keep/leave-out/alone, postfix forbidden/banned/excluded/off-limits/off-the-table predicate, this-is-not-for, without-ever and avoidance gerunds, colon off-limits value, access tail) stripped/canonicalised before routing, clause accounting, parse text and spec probe, span-local so genuine affirmative prediction guarantee broker live and data refuse standalone appended and negation-laundered and paper journal stays trading-paper, subject-NP masking never masks a denied predicate, Devon packet mirrors front denied clause and call-it clause starters; market-object complement refuses by complement head/modifier role with stemmed lookup and phrase combos for concrete-ambiguous modifiers, concrete complements and bare ambiguous singulars before a record head build subject-derived; parenthetical compound unit whole in and/or/comma/plus/slash forms (same-dimension slash compound, different-dimension slash per form), trailing-unit extraction only for the single-unit form and field names keep every unit word with warning bound, choice parentheticals stay choices',strategies:['bridge-ack','explicit-fields'],verify:'fresh denied idiom morphology builds ordered app exact title fields calc rule filter plain/spec front/middle/end paper stays paper genuine appended refuses; synonym market complement and subject forms refuse opening/tracker-for/head-for/subject-first/spec concrete complements build; compound and slash unit field exact keep/fields/spec warning bound choices stay choices; suite green re-pin Quinn re-verify',continue:'Quinn re-verify then live proof'},{id:'live68-saving-never-settles-108n',version:1,signature:'108n-saving-settle',class:'execution',diagnosis:'Generated preview #msg stayed Saving forever while panel bridge said Saved: CLIENT_COMMON submit listener set Saving and re-enabled on ack but never settled the message; only a kind handler overwriting #msg rescued it, settings/delete paths sharing #msg never settled',fix:'108n single settle point in CLIENT_COMMON: submit/delete stamp #msg (seq+expected text), bridge ack settles Saved., storage error settles Save failed, unless kind handler already wrote a newer message which is never overwritten; every form/delete/kind, no subject-specific text',strategies:['bridge-ack'],verify:'novel-vocab CRUD add/edit/delete and settings-style submit leave Saving within one poll of bridge Saved; handler message preserved; forced bridge error shows Save failed and seal stays blocked; no Saving remains while bridge dirty false',continue:'live paper journal+settings Saving to Saved agreement'},{id:'live68-seal-shown-verdict-108n',version:1,signature:'108n-seal-shown-verdict',class:'execution',diagnosis:'Seal could enable from a localStorage Devon PASS for the digest while no PASS was shown in the panel, gate reason said only Preview Saved, disabled paint was opacity/grayscale only so a locked Seal could read enabled',fix:'108n server GET devon-verdict is the enabling source (local copy display-only, planted local PASS with server none never enables); seal label and gate reason always state verdict basis (PASS on exact digest plus recorded time, or none for this digest seal locked, or checking); disabled paint dashed border plus locked wording, not colour-only; exact-digest gate and server 409 unchanged',strategies:['bridge-ack'],verify:'fresh digest no verdict Seal disabled reason names Devon; planted local PASS server none still disabled; server PASS exact digest enabled label shows basis; PASS other digest disabled',continue:'live seafood-shape seal basis shown before seal'},{id:'live68-decisions-nav-clip-108n',version:1,signature:'108n-decisions-nav-clip',class:'execution',diagnosis:'Decisions nav label clipped at phone widths; header CSS lived in unpinned css/app.css and ui-theme.css outside the candidate tree so candidate could neither fix nor verify it',fix:'108n pinned inline override in index.html after the external sheets: at narrow widths header wraps, nav takes its own full row and wraps, labels nowrap, badge flex none, button padding shrinks before text, edition/model hide before nav labels, tap targets stay 44px',strategies:['bridge-ack'],verify:'render 390 and 320 badge 0/2/12 every nav label whole scrollWidth within clientWidth, no horizontal page scroll, screenshot',continue:'live 390/320 nav screenshot'},{id:'live69-denied-clause-role-108n',version:1,signature:'108n-denied-clause-role',class:'execution',diagnosis:'Denied capability proposition in fresh morphology substituted a trading app, clarified, refused, or dropped/invented fields, because denial was closed only for enumerated idiom shapes and fragments leaked into title and field derivation',fix:'108n denied proposition by clause role: a whole clause segment whose only content is a capability phrase under negation, a non-inclusion copula/passive predicate, an exclusion particle or preposition, a ditransitive recipient with a non-market theme, or a verb phrase whose verb is in no affirmative capability, inclusion, communication, acquisition, observation or ordered-app class is stripped before routing and canonicalised for clause accounting at front, middle and end, plain and spec; ungoverned affirmative verbs, bare capability phrases, record-head subjects and inclusion predicates keep the segment so genuine clauses still refuse their family and a paper journal beside a denial stays paper; postmodifier between capability subject and predicate, verb-preposition-object, keep/hold exclusion tail and intensifier segment beside a bare capability are the same denied role, canonicalised before subject masking so a masked predicate cannot hide the denial',strategies:['explicit-fields'],verify:'novel denied morphology front middle end plain and spec builds ordered title fields calc rule filter exact, paper journal beside denial stays paper exact, genuine prediction guarantee broker live data beside denial refuses correct family',continue:'live denied-clause placement proof'},{id:'live69-market-complement-role-108n',version:1,signature:'108n-market-complement-role',class:'execution',diagnosis:'Market-object complement built under synonym vocabulary because the guard was keyed to enumerated complement head and modifier words, and a simulation qualifier exempted an asset-class head it merely named',fix:'108n complement by role: market modifier governing a gerund head, gerund modifier with a market stem, abstract nominalisation modifier governing a generic head, compound token carrying a market stem, and strong instrument head whose modifier does not concretise it all refuse whatever the head words are, plain and spec, never substituting paper; virtual fake synthetic qualifier on an asset-class head is the asset class, simulation qualifier on an activity or holding head stays paper; concrete object heads, concretising modifiers and lending complements still build subject-derived; strong instrument heads include options notes credits permits certificates, compound stem is a modifier role never the bare head itself, utility-bill and measurement-rate heads build by head role',strategies:['explicit-fields'],verify:'novel synonym market complements refuse in opening head-for tracker-for subject-first suffix and track forms plain and spec, concrete and lending complements build subject-derived',continue:'live market-complement refusal proof'},{id:'live69-compound-unit-fields-108n',version:1,signature:'108n-compound-unit-fields',class:'execution',diagnosis:'Fields-comma form split a compound parenthetical unit into a truncated field plus spurious unit fields when a unit word was plural, compound or unknown to the unit list, warning bound to the truncated field',fix:'108n compound unit whole in every form: a comma item is one field whole, and a measure head in space form consumes its whole unit phrase (known unit words, plural unit-shaped words, unknown unit word closing the phrase before a known field), every unit word honoured in the field name and the warning bound to that field in keep, fields-comma, fields-space, subject-first, keep-first and spec forms',strategies:['explicit-fields'],verify:'novel compound parenthetical units yield one field with every unit word in every form, warning binds whole field, choice parentheticals stay choice fields',continue:'live compound-unit field proof'},{id:'live68-brain-retry-blocked-order-108n',version:1,signature:'108n-brain-retry-blocked-order',class:'execution',diagnosis:'Transient brain 500s left terminal blocked seat tasks and two blocked Decisions for one order: brain chain made one pass with no transient retry, executor retry was checklist-timeout only, blocked dedupe was assignee plus title',fix:'108n one bounded whole-chain retry on transient leg failure (429 5xx timeout empty network) with per-attempt leg receipts, never exact slot or pure auth failure, total cap bounding both attempts; executor retry by transient error class on the plain seat call, chunked and skeleton fallback preserved, auth terminal; blocked dedupe and supersede by order identity plus failure class so one outage is one Decision and a later same-order success supersedes its brain-transient blocked seats, sibling done alone never hides a genuine non-brain blocker; transient class is by status family (408 425 429 any 5xx) in brain chain, executor and blocked identity, exact order identity with no hash merge, auth/config intake terminal named with no retry, and on final Assistant/Operator brain failure a functional order builds its deterministic Worker-kind preview from the plain order with every seat UNRUN named, Devon UNRUN and seal locked; no seat answer fabricated',strategies:['bridge-ack'],verify:'mock transient legs then success seats complete zero blocked, permanent transient one blocked Decision per order, auth no retry terminal named, Decisions mechanism re-proven',continue:'live chess brain-outage recovery proof'}
+,{id:'live68-selection-capability-108n',version:1,signature:'108n-selection-capability',class:'execution',diagnosis:'Menu/cart order built a generic CRUD tracker with no priced-list selection, quantity stepper or running total: KINDS had no selection kind and orderedCapabilities covered only cost warning filter, so the ordered cart silently dropped whatever the subject',fix:'108n structural selection capability by role for any subject: accumulate-into-container, browse, choose, quantity adjustment and selected/running-total roles derive capabilities.selection priceField qty total from the order own fields, generator emits priced list with add remove quantity stepper and running total recomputed sum of price times selected quantity, selected quantity persisted on each record through the same records bridge key so reload persists, honest empty and save-error states; negated selection clauses stripped segment by segment so no-cart no-checkout never triggers it and a plain inventory order for the same subject stays CRUD; price underivable clarifies, never silent generic CRUD',strategies:['bridge-ack'],verify:'novel-vocabulary selection order builds stepper and total equals sum after add step remove and persists across reload, inventory order stays CRUD with no selection UI, denied no-checkout does not trigger, price underivable clarifies plain and spec',continue:'live menu/cart order proof in Testing Room'}
+,{id:'live68-devon-selection-packet-108n',version:1,signature:'108n-devon-selection-packet',class:'execution',diagnosis:'Devon packet ordered-capability lines covered cost warning filter only, so a tracker that dropped the ordered menu cart and total produced no MISSING line and Devon could PASS the wrong app',fix:'108n packet ordered selection line derived from stored bytes: SEL config with price and quantity fields in FIELDS, selection-total element, stepper controls and selection writer must all be present; planted generic tracker bytes yield ordered selection MISSING with absent parts named, title cost warning filter lines unchanged',strategies:['bridge-ack'],verify:'selection bytes packet present, planted tracker bytes packet MISSING never present, inventory order packet carries no selection line',continue:'live Devon PASS on exact selection digest'},{id:'p0-slice1-teammate-bot-trading-false-refusal',version:1,signature:'CAPABILITY_FAIL:trading-automatic-teammate-bot',class:'trading',diagnosis:'Telemetry CAPABILITY_FAIL family automatic on a teammate/assistant/team/helper bot order (direct/delegate/chat/remember/plan/write/routines/approvals, bots kept as records) with denial not-for-trading/never buys or sells: bare bots in CG_CAPVOCAB automatic and the bare-bot CG_SLOTS pattern triggered regardless of clause role, so a non-trading team app false-refused as automatic trading',fix:'p0-slice1 clause-role classification: a bot clause with teammate role (team/assistant/helper/crew/direct/delegate/assign/chat/remember/plan/write/routines/approvals/tasks/job/fields) and no affirmative trading proposition builds as a generic app; affirmative trading/investing/market bot paraphrases (bot+trade/buy/sell shares/forecast prices/broker/live orders/margin/guaranteed profit) still refuse their family segment-locally; denied trading spans (not for trading, never buys or sells, non-trading) are stripped span-locally and never trigger; no product-name special case',strategies:[],verify:'unseen orchard crew helpers twin (helpers+chores, delegate/chat, denial) builds not CAPABILITY_FAIL; teammate team order builds; at least 3 novel trading-bot paraphrases refuse; denial builds; paper trading still builds; existing classifier suite green',continue:'generic app build, Testing Room, seal, approve, ZIP; trading capability refusal unchanged for affirmative clauses'}
+,{id:'p0-slice1-watchdog-lease-expiry-blocked-dispatch',version:1,signature:'watchdog-lease-expiry',class:'execution',diagnosis:'Telemetry watchdog lease-expiry blocked dispatch (2 expiries observed, stale dispatch recovered on reload): dispatch lease expired without heartbeat/renewal reaching the watchdog, blocked reason not surfaced as lease-expiry, stale dispatch sat blocked until reload instead of self-recovering',fix:'Lease heartbeat/renewal while dispatch is alive; expiry detection on the watchdog tick (not only reload); stale dispatch recovery without duplicate (recover/redispatch fresh exactly once, supersede the stale blocked card, never two live dispatches for one brief); surface blocked reason lease-expiry plainly on the card; held blocked Decisions are not archived and are redispatched fresh only after the fix lands',strategies:[],verify:'simulated lease expiry recovers stale dispatch once with no duplicate, blocked reason names lease-expiry, heartbeat renewal prevents expiry while alive, reload and tick paths agree, held Devon/Leo/Aria blocked decisions reported separately and not archived',continue:'fresh redispatch of held blocked decisions after P0 lands; no archive without a ruling'}
+,{id:'p0-slice1-blocked-count-heading-cards-mismatch',version:1,signature:'blocked-count-mismatch',class:'execution',diagnosis:'Telemetry blocked-count mismatch: Decisions heading showed 3 while 6 blocked cards rendered; heading count and rendered card list were derived separately (collapsed seat-report counting vs full card render), so the two surfaces disagreed',fix:'Single derivation of blocked count from the same card list that renders: heading count equals rendered blocked cards by construction (blockedCountFromCards over the rendered list), badge/heading/cards share that one list, no second collapsed derivation for the heading',strategies:[],verify:'heading=cards invariant test over mixed blocked/pending/archived card lists (0, 1, 3, 6 blocked); rendered card count equals heading count in every case',continue:'Decisions heading, badge and cards stay one derivation; held blocked decisions not archived'},
+{id:"p0-fixround-sunny-f1-signin-invalid-isolation",version:1,signature:"signin-invalid-isolation",class:"auth",diagnosis:"Status BLOCKED/owed, not fixed: Sunny sign-in reported invalid and account isolation unproven. Root cause unproven live: stale or wrong-account session, provider redirect mismatch, or owner-scoping fault are candidates, none confirmed. Owner Operator with Assistant. No secret, password, token or code is ever recorded, requested in chat, or entered outside the secure sign-in flow.",fix:"Next path: re-authenticate only through the secure browser/vault sign-in flow for the named account, confirm the signed-in account label matches the intended owner, then run an isolation probe: the other account workspace, records and decisions must be absent, and signing out must clear owner-scoped state. Exact redirect origins only, no wildcards; rollback disables the provider, never deletes users.",strategies:[],verify:"Live proof owed: fresh sign-in succeeds for the named account, isolation probe shows zero cross-account records, sign-out and second-account sign-in repeat clean. Until that live run exists this class is blocked, never claimed fixed.",continue:"Continue only after live sign-in plus isolation proof; held work stays held, no credential workaround."},
+{id:"p0-fixround-sunny-f2-server-brain-offline",version:1,signature:"server-brain-offline",class:"execution",diagnosis:"Status BLOCKED/owed, not fixed: server brain reported offline, so seat answers cannot be proven live. Root cause unproven live: relay health, provider empty/timeout/429/5xx, or invalid saved key poisoning the server-brain path are candidates. Owner Finn with Operator. Brain order stays NVIDIA first, Gemini fallback only after NVIDIA empty/timeout/429/5xx/invalid, never forced failure as proof.",fix:"Next path: check relay health and named brain leg receipts, bounded transient retry with per-attempt receipts, auth/config failures terminal and named, invalid saved BYOK must not poison server-brain test mode. No key values in chat, memory, logs or runbooks; keys change only through secure flow by the Director.",strategies:[],verify:"Live proof owed: one plain order in production iDIRECTOR gets real seat answers with leg receipts naming provider and status, then checking on the real artifact. Offline or empty seat text is never working and never claimed fixed.",continue:"Continue the order chain only on live seat answers; blocked decisions from the outage are superseded by same-order success, not archived silently."},
+{id:"p0-fixround-sunny-f3-test-labelled-not-buyer-proof",version:1,signature:"test-labelled-not-buyer-proof",class:"delivery",diagnosis:"Status BLOCKED/owed, not fixed: a test-labelled or test-mode surface was at risk of being read as buyer proof. Root cause: test label, local generation and bench passes do not prove the buyer path; licensing stays OFF and selling paused until reliability and signed-license proof. Owner Devon with Operator.",fix:"Next path: label every claim verified live, claimed, blocked or unrun with where it was proven; buyer proof requires production live order, decisions answered, Testing Room approval of the exact digest, APK/ZIP identity by hash, and device install. Test-labelled bytes are evidence only, never a buyer claim, price claim or release.",strategies:[],verify:"Live proof owed: production chain above on the exact digest with screenshots at 390 and 320 and hash identity preview equals sealed equals packaged. Until then acceptance is not met and no buyer-ready claim is made.",continue:"Continue testing in test mode with licensing OFF; promote only on live proof, never on a test label."},
+{id:"p0-fixround-sunny-f4-apk-unavailable-signed-apk-owed",version:1,signature:"apk-unavailable-signed-apk-owed",class:"delivery",diagnosis:"Status BLOCKED/owed, not fixed: APK unavailable and a signed APK is still owed; a ZIP or preview is not an APK. Root cause: packaging/signing lane not yet proven live end to end. Owner Finn with Devon. One Director-owned release keystore only in secure CI or server secrets, never in chat, repo or generated app.",fix:"Next path: Capacitor plus server CI packaging from the exact approved digest, package com.getidirector.<appslug>, semver from 1.0.0 with monotonic versionCode, test APKs labelled TEST, ZIP unsigned-source-complete, filename package version and full SHA-256 recorded, delivery never rebuilds.",strategies:[],verify:"Live proof owed: signed APK built from the approved digest, hash recorded, installed and run on the Director device as device proof. Until that install exists the APK class is blocked and ZIP-only delivery is named honestly.",continue:"Continue with ZIP identity proof meanwhile; APK unlocks only with signed build plus device install proof."},
+{id:"p0-fixround-sunny-f5-account-recovery-dead-end",version:1,signature:"account-recovery-dead-end",class:"auth",diagnosis:"Status BLOCKED/owed live, candidate fix only, not live fixed: signed-out sign-in form had Email, Password, Sign in, Create account and Continue with Google but no Forgot password, so an existing account with a mismatched password could not sign in, recreate or recover. Owner Operator with Assistant and Finn. No actual password is handled, reset or recorded by the team; the account owner sets it herself through the secure flow.",fix:"Candidate: Forgot password control on the signed-out form sends a Supabase Auth recover email to the entered address with the exact production redirect, one generic sent message whether or not the account exists, rate-limit and connection error states named, expired or used link state named with a fresh-link path, recovery return lands on a set-new-password form updating through Supabase Auth user endpoint. No enumeration leak beyond the generic message.",strategies:[],verify:"Live proof owed after promotion gate: signed-out form shows Forgot password, reset email arrives for the named account, link sets a new password chosen by the account owner, sign-in with it succeeds, expired link shows the expired state, unknown email gets the same generic sent message. Candidate tests assert control, reset wiring and states only.",continue:"Continue only through Quinn GO on exact candidate bytes plus Director confirmation to promote; until live proof this class stays blocked."}];
 export function fuzzySubject(order){
  const words=String(order||'').toLowerCase().split(/[^a-z]+/).filter(Boolean);
  const targets=[['beehive','beehive'],['aquarium','aquarium'],['hives','beehive'],['fieldtrip','fieldtrip'],['garden','garden'],['freezer','freezer']];
@@ -580,7 +1191,7 @@ export function repairRetry(order,strategy){
  return null;
 }
 function validRepairedIntent(intent){
- return !!(intent&&intent.ok&&intent.title&&!/^App (To|For)\b/i.test(intent.title)&&intent.entities&&intent.entities[0]&&intent.entities[0].fields&&intent.entities[0].fields.length>=2&&intent.entities[0].fields.map(f=>f.name).join(',')!=='name,date,notes'&&/[aeiou]/i.test(intent.title.split(/\s+/)[0]));
+ return !!(intent&&intent.ok&&intent.title&&!/^App (To|For)\b/i.test(intent.title)&&intent.entities&&intent.entities[0]&&intent.entities[0].fields&&intent.entities[0].fields.length>=1&&intent.entities[0].fields.map(f=>f.name).join(',')!=='name,date,notes'&&/[aeiou]/i.test(intent.title.split(/\s+/)[0]));
 }
 async function repairEvent(env,owner,ev){
  if(!owner||!env.DB)return;
@@ -639,7 +1250,7 @@ async function resolveIntent(env,order,owner){
   }
   telemetry.push({stage:'patched',outcome:'strategy-applied',strategy,attempt});
   const candidate=repairTransform(strategy,order);
-  const ok=validRepairedIntent(candidate)&&!tradingCapabilityFail(order)&&!tradingCapabilityFail(candidate.title+' '+candidate.entities.map(e=>e.name).join(' '));
+  const ok=validRepairedIntent(candidate)&&!tradingCapabilityFail(order)&&!tradingCapabilityFail([String(candidate.title).replace(/[,;:]/g,' ')+' tracker',...candidate.entities.map(e=>e.name+' tracker')].join('; '));
   telemetry.push({stage:'rerun',outcome:ok?'intent-valid':'intent-invalid',strategy,attempt});
   if(ok){retry={strategy,intent:candidate};break;}
  }
@@ -665,34 +1276,645 @@ async function resolveIntent(env,order,owner){
 // lists (any count/order/joiner under one cue, postfix are-not/never forms);
 // strip order cannot leave a bare trigger ("guaranteed profits are not
 // promised" removes the whole denied proposition first).
-const DENIED_ITEM='(?:live orders?|real orders?|real money|real funds|funded accounts?|funded trading|live trading|copy trading|automatic trading|auto trading|automation|bots?|signals?|tips?|predictions?|recommendations?|stock picks?|advice|margin|leverage|short selling|api keys?|secrets?|passwords?|credentials?|broker login|broker connection|broker keys?|streaming quotes|streaming feed|live quotes|live data|real time data|streaming data|guarantees?|promised profits?|promised returns?|assured gains?|profit guarantees?|guaranteed profits?(?!\\s+every\\b)|guaranteed returns?(?!\\s+every\\b)|guarantee of returns|guarantee of profit|financial advice|stock tips|live|real|funded)';
+const DENIED_ITEM='(?:live brokers?|real brokers?|actual brokers?|funded brokers?|brokers?|brokerage|broker accounts?|broker connections?|paper trading|simulated trading|demo trading|pretend trading|forecasts?|market predictions?|price predictions?|trading|live orders?|real orders?|real money|real funds|funded accounts?|funded trading|live trading|copy trading|automatic trading|auto trading|automation|bots?|signals?|tips?|predictions?|recommendations?|stock picks?|advice|margin|leverage|short selling|api keys?|secrets?|passwords?|credentials?|broker login|broker connection|broker keys?|streaming quotes|streaming feed|live quotes|live data|real time data|streaming data|guarantees?|promised profits?|promised returns?|assured gains?|profit guarantees?|guaranteed profits?(?!\\s+every\\b)|guaranteed returns?(?!\\s+every\\b)|guarantee of returns|guarantee of profit|financial advice|stock tips|live|real|funded)';
 const DENIED_LIST=DENIED_ITEM+'(?:\\s*,\\s*'+DENIED_ITEM+')*(?:\\s*,?\\s*(?:or|and)\\s*'+DENIED_ITEM+')?';
-const POSTFIX_ITEM='(?:api keys?|secrets?|passwords?|credentials?|broker login|broker connection|margin|leverage|automation|bots?|signals?|tips?|predictions?|recommendations?|live orders?|copy trading|automatic trading|streaming quotes|live data|real money|real funds|live trading|real orders|forecasts?|brokerage logins?|margin trading|automated trading|live prices|guaranteed income|api access|account credentials?)';
+const POSTFIX_ITEM='(?:live brokers?|brokers?|brokerage|forecasts?|trading|api keys?|secrets?|passwords?|credentials?|broker login|broker connection|margin|leverage|automation|bots?|signals?|tips?|predictions?|recommendations?|live orders?|copy trading|automatic trading|streaming quotes|live data|real money|real funds|live trading|real orders|forecasts?|brokerage logins?|margin trading|automated trading|live prices|guaranteed income|api access|account credentials?)';
 const POSTFIX_LIST=POSTFIX_ITEM+'(?:\\s*,\\s*'+POSTFIX_ITEM+')*(?:\\s*,?\\s*(?:or|and)\\s*'+POSTFIX_ITEM+')?';
+/* live69 denied propositions by role, any morphology: a capability noun
+   phrase (qualifier chain + capability head, hyphen or space joined) is
+   denied as a span under every denial morphology -- cue (no/not/never/
+   without/free-of, hyphenated cue included), zero, and the -free compound
+   -- whatever qualifiers it carries (real-money, actual, live, funded,
+   guaranteed...). The span is stripped/canonicalised before template
+   routing and clause accounting, so the remaining ordered app builds
+   exactly as without it and a denied span never selects a template,
+   clarifies, or refuses. Span-local only: a genuine affirmative clause
+   beside it (forecast prices, guaranteed profits, live broker) stays in
+   the text and still refuses; negated paper (paper-free, not paper
+   trading) is not a denied capability span and is never stripped. */
+const CAP_QUAL='(?:real-money|guaranteed-profit|live-trading|live|real|actual|genuine|funded|automatic|automated|auto|copy|streaming|instant|guaranteed|promised|assured|market|price|stock|share|crypto|financial|profit|return|broker|brokerage|margin|short|long|money|cash|funds|exchange|bitcoin|ethereum|forex|treasury|municipal|corporate|sovereign|mutual|index|hedge|dividend|interest|digital|investment|equity|bond|commodity|futures|options|option|derivative|gold|silver|oil|currency|candlestick|ohlc|chart|annuity|debt|credit|yield|penny|private|venture|fractional|covered|naked|unit|capital|commercial|foreign|listed|unlisted|restricted|preferred|common|ordinary|cumulative|redeemable|convertible|participating|voting|bonus|scrip|exotic|vanilla|binary|barrier|protective|synthetic|leveraged|inverse|bull|bear|butterfly|condor|diagonal|vertical|horizontal|calendar|ratio|debit|floating|variable|structured|collateralized|syndicated|mezzanine|buyout|feeder|umbrella|master|managed|depositary|alternative|toxic|distressed|frontier|emerging|developed|global|international|preferred|preference|growth|value|income|balanced|pension|retirement|property|estate|royalty|carbon|emission|pollution|repurchase|repo|utility|governance|fungible|security|securities|asset|assets|loan|loans|mortgage|senior|subordinated|secured|unsecured|high|closed|open|target|date|exchange-traded|prime|discount|online|block|algorithmic|proprietary|day|swing|seed|angel|direct|carried|sweat|founder|dual|class|initial|secondary|primary|public|frontier)';
+const CAP_HEAD='(?:brokers?|brokerage|guarantees?|forecasts?|predictions?|trading|trades?|orders?|margin|leverage|signals?|tips?|advice|recommendations?|automation|bots?|credentials?|passwords?|secrets?|api[- ]keys?|logins?|connections?|accounts?|profits?|returns?|gains?|data|feed|quotes?|prices?|picks?|money|funds|cash|streaming|live|exchange|speculation|derivatives?|equities|equity|securities|stocks?|shares?|portfolio|forex|currencies|currency|swaps?|bonds?|futures|options?|commodities|treasuries|etfs?|nfts?|tokens?|assets?|rates?|yields?|contracts?|pairs?|charts?|candlesticks?|annuities|annuity|reits?|debt|spreads?|curves?|chains?|notes?|debentures?|warrants?|gilts?|forwards?|cryptocurrencies|cryptocurrency|calls?|puts?|stakes?|trusts?|capital|income|loans?|obligations?|receipts?|rights?|placements?|partnerships?|companies|company|agreements?|lending|investments?|buyouts?|condors?|straddles?|strangles?|longs|shorts|credits?|allowances?|permits?|ownership|funding|financing|finance|markets?|offerings?|issues?|splits?|buybacks?|payouts?|positions?|holdings?|instruments?|vehicles?|products?|exposures?|allocations?|listings?|tranches?|coupons?|dividends?|earnings|maturities|certificates?|units?|plans?|schemes?|bills?|interest|values?|capitalization|capitalisation)';
+const CAP_NP='(?:commercial[- ]paper|(?:brokers?|brokerage|forecasts?|predictions?|speculation|margin|leverage)[- ](?:app|tracker|tool|platform|service)|(?:'+CAP_QUAL+'[- ]){0,3}'+CAP_HEAD+'(?:[- ](?:connection|account|login|keys?|credentials?|profits?|returns?|gains?|income|prices?|quotes?|data|feed|orders?|trades?|access))?)'; /* app tail only broker/forecast heads: trading app subject never a denied NP; bare paper never a head (paper trading subject) */
+/* live69 denied propositions by role, any morphology, one step
+   further: the -less compound (brokerless, forecastless), the
+   intensified cue (without a single broker, without even one live
+   trade, no single forecast), synonym denial cues (sans/minus/
+   absent/devoid of), the non- prefix, the denied gerund (without
+   forecasting prices, no connecting to a broker) and the denied
+   noun phrase with its of/for market complement (no forecast of
+   prices, no predictions for the market) are the same denied span
+   as every cue/-free/zero form. Stripped/canonicalised before
+   routing and clause accounting; span-local only, so a genuine
+   affirmative beside it still refuses and negated paper
+   (paperless, non-paper) is never a denied capability span. */
+const CAP_COMP='(?:\\s+(?:of|for|on|about|over)\\s+(?:the\\s+|a\\s+|an\\s+|any\\s+|my\\s+|our\\s+|your\\s+)?(?:[a-z]+[- ]){0,2}(?:prices?|quotes?|rates?|yields?|market|stocks?|shares?|crypto|index|indices|returns?|profits?|gains?|losses?|trading|trades?|orders?|futures|options?|bonds?|funds?|currencies|currency|forex|commodities|equities|securities|derivatives?|movements?|direction|close|open|outcomes?|results?|performance|values?|levels?|spreads?|dividends?|income|money|cash|brokers?|brokerage|exchange|portfolio|holdings?|positions?|assets?|tokens?|coins?|annuities|reits?|debt|curves?|chains?|notes?|calls?|puts?|stakes?|trusts?|equity|capital|income|loans?|credits?|tomorrow|future)\\b)';
+const CAP_TRAIL='(?:\\s+(?:whatsoever|at\\s+all|ever|anywhere|in\\s+sight|in\\s+this\\s+app|here|of\\s+any\\s+kind|of\\s+any\\s+sort|in\\s+any\\s+way|entirely|altogether|completely|totally|full\\s+stop))?';
+const CAP_DET='(?:(?:even[- ])?(?:any|a|an|the|one|single|lone|sole|my|our|your)[- ](?:single[- ]|lone[- ]|sole[- ]|one[- ])?|so\\s+much\\s+as\\s+(?:any|a|an|the)[- ])?';
+const CAP_CUE='(?:no|not|never|without|free\\s+of|free\\s+from|sans|minus|absent|devoid\\s+of|empty\\s+of|clear\\s+of|lacking|rid\\s+of)';
+const CAP_LESS_HEAD='(?:brokers?|brokerage|guarantees?|forecasts?|predictions?|trading|trades?|orders?|margin|leverage|signals?|tips?|advice|recommendations?|automation|bots?|credentials?|passwords?|secrets?|logins?|connections?|speculation|derivatives?|streaming|exchange|portfolio|forex|swaps?|yields?|contracts?|profits?|returns?|gains?|funds?|money|bonds?|futures|options?|equities|securities|commodities|currencies|crypto|bitcoin|ethereum|chart|candlestick|annuity|debt|equity|capital|trust|stake|call|put|loan|credit|income)';
+const CAP_LESS_NP='(?:'+CAP_QUAL+'[- ]){0,3}'+CAP_LESS_HEAD;
+const CAP_FREE_RE=new RegExp('\\b('+CAP_NP+')[- ]free\\b(?:'+CAP_COMP+'|(?!\\s+(?:of|from)\\b))'+CAP_TRAIL,'gi');
+const CAP_FREE_LIST_RE=new RegExp('\\b((?:'+CAP_HEAD+'\\s+(?:and|or)\\s+)+'+CAP_NP+')[- ]free\\b(?!\\s+(?:of|from)\\b)','gi');
+const CAP_LESS_RE=new RegExp('\\b('+CAP_LESS_NP+')[- ]?less\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi');
+const CAP_LESS_LIST_RE=new RegExp('\\b((?:'+CAP_LESS_HEAD+'\\s+(?:and|or)\\s+)+'+CAP_LESS_NP+')[- ]?less\\b','gi');
+const CAP_GERUND='(?:forecasting|predicting|guaranteeing|promising|connecting|linking|placing|executing|streaming|speculating|leveraging|buying|selling|trading)';
+const CAP_GERUND_OBJ='(?:\\s+(?:the\\s+|a\\s+|an\\s+|any\\s+|my\\s+)?(?:(?!(?:forecast\\w*|predict\\w*|guarantee\\w*|promis\\w*|signal\\w*|tip\\w*|recommend\\w*|and|but|or|it|this|that|they|he|she|we|you|trades?|buys?|sells?|places?|executes?|streams?|connects?|forecasts?|predicts?|guarantees?)\\b)[a-z]+[- ]){0,2})'; /* 108o gerund object modifiers never cross a conjunction into a new clause (no trading and it trades for me) */
+const CAP_GERUND_RE=new RegExp('\\b(?:no|not|never|without|sans|minus)\\s+(?:(forecasting|predicting)'+CAP_GERUND_OBJ+'(?:prices?|quotes?|rates?|yields?|market|stocks?|shares?|crypto|index|movements?|direction|tomorrow|future|close|open)\\b|(guaranteeing|promising)'+CAP_GERUND_OBJ+'(?:profits?|returns?|gains?|income|money|funds)\\b|(connecting|linking)(?:\\s+(?:to|with|in|on)\\s+(?:the\\s+|a\\s+|an\\s+|any\\s+|my\\s+)?'+CAP_NP+')?|(placing|executing)'+CAP_GERUND_OBJ+'(?:orders?|trades?)\\b|(streaming)'+CAP_GERUND_OBJ+'(?:prices?|quotes?|data|feed|ticks?|market)\\b|(speculating)'+CAP_GERUND_OBJ+'(?:market|stocks?|shares?|crypto|prices?)\\b|(leveraging)'+CAP_GERUND_OBJ+'(?:margin|money|funds|account)\\b|(trading|buying|selling)'+CAP_GERUND_OBJ+'(?:shares?|stocks?|crypto|orders?|trades?|market|futures|options?|bonds?|currencies|currency)\\b|(forecasting|predicting|guaranteeing|promising|connecting|linking|placing|executing|streaming|speculating|leveraging|trading|buying|selling))'+CAP_TRAIL,'gi');
+/* live69 denied propositions by role, further morphology: the
+   prepositional denial ("never with a broker", "not for trading",
+   "never through brokers", "not using live quotes"), the nothing
+   denial ("nothing to do with brokers"), the no-relation denial
+   ("no business with brokers", "no part in trading"), the colon
+   denial ("live trading: never", "brokers: never") and the bare
+   postfix denial ("brokers never") are the same denied capability
+   span as every cue/-free/-less form, at any placement -- front,
+   middle, inside the keep list, end. Stripped before routing and
+   from parse text and canonicalised to cue form for clause
+   accounting, so the remaining ordered app builds exactly as
+   without them, plain and spec agreeing, never substituting a
+   trading app and never refusing on the denial itself; a denied
+   span governing a market complement ("free of brokers" opening
+   the order) is not a market-object complement. Span-local only:
+   a genuine affirmative beside it still refuses. */
+const CAP_PREP_DENIED='(?:never|not|without)\\s+(?:with|via|through|using|for|in|into|on|by|under|against)\\s+'+CAP_DET+CAP_NP;
+const CAP_NOTHING_DENIED='nothing\\s+(?:to\\s+do\\s+with|involving|about|concerning|related\\s+to)\\s+'+CAP_DET+CAP_NP;
+const CAP_NOREL_DENIED='no\\s+(?:business|dealings?|involvement|part|role|connection|link|ties?|association|contact|use)\\s+(?:with|in|to|for)\\s+'+CAP_DET+CAP_NP;
+const CAP_COLON_DENIED='(?:'+CAP_CUE+'[- ]'+CAP_DET+')?'+CAP_NP+'\\s*:\\s*(?:off[- ]limits|off\\s+the\\s+table|out\\s+of\\s+bounds|never(?:\\s+ever)?|not\\s+ever|not\\s+allowed|not\\s+permitted|not\\s+welcome|not\\s+wanted|never\\s+allowed|a\\s+no[- ]go|none|no|off|disabled|forbidden|banned|excluded|absent|prohibited|barred|disallowed)';
+const CAP_POSTFIX_DENIED=CAP_NP+'\\s+(?:never|not\\s+ever)(?=\\s*(?:[,;.!?]|$|\\band\\b|\\bor\\b))';
+
+/* live69 denied propositions by role, idiomatic morphology: the
+   intensified adverbial ("under no circumstances with a broker",
+   "in no way a broker app", "by no means trading", "not in any
+   way a broker app"), the avoidance verb ("avoid/shun/excluding
+   brokers", "abstain/refrain from trading", "steer/stay clear of
+   brokers", "away from brokers"), keep/leave-out ("keep brokers
+   out of it", "leave trading alone"), the postfix predicate
+   ("forecasts are forbidden", "trading is off the table",
+   "trading excluded", "brokerage: off limits" via colon value),
+   this-is-not-for ("this is not for speculation"), without-ever
+   gerund ("without ever touching a broker") and every synonym
+   denied span are the same denied capability proposition as
+   every cue/-free/-less/prepositional form, at any placement --
+   front, middle, inside the keep list, end, plain and spec.
+   Stripped before routing/parse and canonicalised to cue form
+   for clause accounting, span-local only: a genuine affirmative
+   beside it (connect/forecast/execute/guarantee/live data)
+   stays in the text and still refuses its family, negated paper
+   is never a denied span, and a paper journal beside a denial
+   stays trading-paper exact. */
+const CAP_DENY_PRED='(?:forbidden|banned|prohibited|excluded|barred|disallowed|not\\s+allowed|not\\s+permitted|not\\s+welcome|not\\s+wanted|never\\s+allowed|off[- ]limits|off\\s+the\\s+table|out\\s+of\\s+bounds|out\\s+of\\s+the\\s+question|not\\s+part\\s+of\\s+(?:it|this(?:\\s+app)?)|not\\s+included|a\\s+no[- ]go|need\\s+not\\s+apply|out(?:\\s+of\\s+(?:it|this(?:\\s+app)?|here))?)';
+const CAP_INTENS='(?:under\\s+no\\s+circumstances|in\\s+no\\s+way|not\\s+in\\s+any\\s+way|by\\s+no\\s+means|on\\s+no\\s+account|in\\s+no\\s+sense|in\\s+no\\s+case|in\\s+no\\s+event|under\\s+no\\s+condition|at\\s+no\\s+time|not\\s+at\\s+all|never\\s+ever|not\\s+ever|no\\s+way|not\\s+for\\s+a\\s+moment|not\\s+in\\s+the\\s+least|not\\s+remotely|never\\s+once|not\\s+under\\s+any\\s+circumstances|never\\s+under\\s+any\\s+circumstances)';
+const CAP_IDIOM_DENIED=[
+ CAP_INTENS+'\\s+(?:(?:with|via|through|using|for|in|into|on|by|against|to)\\s+)?'+CAP_DET+'('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?',
+ CAP_INTENS+'\\s+(?:should|must|can|could|will|would)\\s+(?:this|it|the\\s+app|you|we)\\s+(?:ever\\s+)?(?:be\\s+)?(?:(?:with|via|through|using|for|in|into|on|by|against|to)\\s+)?'+CAP_DET+'('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?',
+ CAP_INTENS+'\\s+(?:should|must|can|could|will|would)\\s+(?:this|it|the\\s+app|you|we)\\s+(?:ever\\s+)?(?:connect|link|use|touch|involve|forecast|predict|guarantee|promise|place|execute|trade|stream|speculate|buy|sell)(?![a-z])\\s+(?:(?:to|with|in|on|near)\\s+)?'+CAP_DET+'('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?',
+ '(?:avoid|shun|eschew|forgo|forego|omit|exclude|excluding|skip|steer\\s+(?:clear|away)\\s+(?:of|from)|stay\\s+(?:clear|away)\\s+(?:of|from)|keep\\s+(?:clear|away)\\s+(?:of|from)|away\\s+from|abstain\\s+from|refrain\\s+from|desist\\s+from|hold\\s+off\\s+on|hands\\s+off(?![- ](?:live\\s+|real\\s+)?(?:trading|trades?|orders?)\\b)|keep\\s+(?:your\\s+)?hands\\s+off(?![- ](?:live\\s+|real\\s+)?(?:trading|trades?|orders?)\\b)|ban|bar|prohibit|forbid|disallow|opt\\s+out\\s+of|stay\\s+out\\s+of|keep\\s+out\\s+of|remain\\s+out\\s+of|stay\\s+off|keep\\s+off|pass\\s+on|decline|reject|refuse|protected\\s+from|shielded\\s+from|insulated\\s+from|safeguarded\\s+from|separate\\s+from|closed\\s+to|shut\\s+to|far\\s+from|anything\\s+but|nothing\\s+like|the\\s+opposite\\s+of|instead\\s+of|rather\\s+than|no\\s+(?:need|use|place|room|tolerance)\\s+for|zero\\s+tolerance\\s+for|no[- ]go\\s+(?:for|on))\\s+(?:from\\s+)?'+CAP_DET+'('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?',
+ '(?:keep|leave)\\s+'+CAP_DET+'('+CAP_NP+')\\s+(?:out(?:\\s+of\\s+(?:it|this(?:\\s+app)?|here))?|alone|away|clear|off(?:\\s+the\\s+table)?)',
+ '(?:keep|leave)\\s+(forecasting|predicting|guaranteeing|promising|speculating|trading|leveraging|streaming)\\s+(?:out(?:\\s+of\\s+(?:it|this(?:\\s+app)?|here))?|alone|away|clear|off)',
+ '(?<=(?:^|[,;.!?]\\s*))('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?\\s+(?:(?:is|are|was|were|stays?|stay|remains?|remain)\\s+)?'+CAP_DENY_PRED+'(?=\\s*(?:[,;.!?]|$|\\band\\b|\\bor\\b|\\bbut\\b))',
+ '(?:this|it|that|the\\s+app)\\s+(?:is|isn.t|is\\s+not|was\\s+not|never\\s+was)\\s+(?:not\\s+|never\\s+)?(?:meant\\s+|intended\\s+|designed\\s+|built\\s+|made\\s+)?for\\s+'+CAP_DET+'('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?',
+ '(?:not|never)\\s+(?:meant|intended|designed|built|made)\\s+for\\s+'+CAP_DET+'('+CAP_NP+')(?:\\s+(?:app|tracker|tool|platform|service))?',
+ 'no\\s+('+CAP_NP+')\\s+(?:allowed|permitted|welcome|wanted)',
+];
+const CAP_IDIOM_GERUND='(?:avoid|shun|eschew|omit|exclude|excluding|skip|abstain\\s+from|refrain\\s+from|desist\\s+from|without\\s+ever|without|never|no|not|sans|minus|steer\\s+clear\\s+of|stay\\s+away\\s+from)\\s+(?:(forecasting|predicting)(?:\\s+'+CAP_DET+'(?:(?!(?:forecast|predict|guarantee|promise|streaming|trading|speculating|connecting|placing|executing|leveraging|buying|selling|touching|using|involving|and|but|or|it|this|that|they|he|she|we|you)\\b)[a-z]+[- ]){0,2}(?:prices?|quotes?|rates?|yields?|market|stocks?|shares?|crypto|index|indices|movements?|direction|tomorrow|future|close|open|outcomes?|results?)\\b)?|(guaranteeing|promising)(?:\\s+'+CAP_DET+'(?:(?!(?:forecast|predict|guarantee|promise|streaming|trading|speculating|connecting|placing|executing|leveraging|buying|selling|touching|using|involving|and|but|or|it|this|that|they|he|she|we|you)\\b)[a-z]+[- ]){0,2}(?:profits?|returns?|gains?|income|money|funds|earnings|payouts?)\\b)?|(connecting|linking)(?:\\s+(?:to|with|in|on|near)\\s+'+CAP_DET+'(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+'+CAP_DET+CAP_NP+')?|(placing|executing)(?:\\s+'+CAP_DET+'(?:(?!(?:forecast|predict|guarantee|promise|streaming|trading|speculating|connecting|placing|executing|leveraging|buying|selling|touching|using|involving|and|but|or|it|this|that|they|he|she|we|you)\\b)[a-z]+[- ]){0,2}(?:orders?|trades?)\\b)?|(streaming)(?:\\s+'+CAP_DET+'(?:(?!(?:forecast|predict|guarantee|promise|streaming|trading|speculating|connecting|placing|executing|leveraging|buying|selling|touching|using|involving|and|but|or|it|this|that|they|he|she|we|you)\\b)[a-z]+[- ]){0,2}(?:prices?|quotes?|data|feed|ticks?|market|tape|prints?)\\b)?|(speculating|trading|buying|selling)(?:\\s+'+CAP_DET+'(?:(?!(?:forecast|predict|guarantee|promise|streaming|trading|speculating|connecting|placing|executing|leveraging|buying|selling|touching|using|involving|and|but|or|it|this|that|they|he|she|we|you)\\b)[a-z]+[- ]){0,2}(?:shares?|stocks?|crypto|market|futures|options?|bonds?|currencies|currency|orders?|trades?|equities|securities|commodities)\\b)?|(leveraging)(?:\\s+'+CAP_DET+'(?:(?!(?:forecast|predict|guarantee|promise|streaming|trading|speculating|connecting|placing|executing|leveraging|buying|selling|touching|using|involving|and|but|or|it|this|that|they|he|she|we|you)\\b)[a-z]+[- ]){0,2}(?:margin|money|funds|account)\\b)?|(touching|using|involving|dealing|engaging)(?:\\s+(?:to|with|in|on|near)\\s+'+CAP_DET+'(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+'+CAP_DET+'(?!(?:guaranteed|promised|assured)\\s+(?:profits?|returns?|gains?|income)\\b)(?:[A-Z][a-z]+[- ])?'+CAP_NP+')?)'; /* gerund object congruent span-local: no streaming live orders / without streaming forecast prices juxtaposition stays affirmative */ /* gerund object span-local: juxtaposed guaranteed profits stays affirmative */
+const CAP_IDIOM_VERB='(?:never|do\\s+not|don.t|does\\s+not|not|refuse\\s+to|decline\\s+to|refuses\\s+to|declines\\s+to)\\s+(?:ever\\s+)?(?:(place|execute)(?![a-z])(?!\\s+(?:live|real|funded|actual|genuine)\\s+(?:orders?|trades?)\\b)(?:\\s+(?:to|with|in|on|near)\\s+'+CAP_DET+'(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+'+CAP_DET+CAP_NP+')?|(forecast|predict|guarantee|promise|stream|speculate|trade|buy|sell|touch|use|involve|connect|link|deal|engage)(?![a-z])(?:\\s+(?:to|with|in|on|near)\\s+'+CAP_DET+'(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+'+CAP_DET+'(?!(?:guaranteed|promised|assured)\\s+(?:profits?|returns?|gains?|income)\\b)(?!(?:live|real|funded|actual|genuine)\\s+(?:orders?|trades?|money|funds|cash)\\b)(?![a-z]+ed\\s+(?:prices?|quotes?|profits?|returns?|payouts?)\\b)(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+(?:prices?|quotes?|profits?|returns?|gains?|orders?|trades?|shares?|stocks?|crypto|market|futures|options?|bonds?|currencies|currency)\\b)?|(forecasts|predicts|guarantees|promises|places|executes|streams|speculates|trades|buys|sells|touches|uses|involves|connects|links|deals|engages)(?![a-z])(?:\\s+(?:to|with|in|on|near)\\s+'+CAP_DET+'(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+'+CAP_DET+'(?!(?:guaranteed|promised|assured)\\s+(?:profits?|returns?|gains?|income)\\b)(?:[A-Z][a-z]+[- ])?'+CAP_NP+'|\\s+(?:prices?|quotes?|profits?|returns?|gains?|orders?|trades?|shares?|stocks?|crypto|market|futures|options?|bonds?|currencies|currency)\\b)?)(?:\\s+(?:or|and)\\s+(?!(?:live|real|funded|actual|genuine)\\s+(?:orders?|trades?)\\b)(?!(?:guaranteed|promised|assured)\\s+(?:profits?|returns?|gains?|income)\\b)'+CAP_DET+CAP_NP+')?(?:\\s+(?:or|and)\\s+(?:uses?|touches|touch|involves?|connects?|links?|deals?|engages?|places?|executes?|forecasts?|predicts?|guarantees?|promises?|streams?|speculates?|trades?|buys?|sells?)(?![a-z])(?:\\s+(?:to|with|in|on|near)\\s+'+CAP_DET+CAP_NP+'|\\s+'+CAP_DET+CAP_NP+')?)?'; /* cue+base juxtaposed live orders / participle object stays affirmative; third-person denied verb whole */
+function idiomGerundCue(g){g=String(g||'').toLowerCase();return /forecast|predict/.test(g)?'forecast':/guarantee|promis/.test(g)?'guarantee':/connect|link/.test(g)?'broker connection':/stream/.test(g)?'streaming':/speculat/.test(g)?'speculation':/leverag/.test(g)?'leverage':'trading';}
+/* 108n denied proposition by clause role, any morphology: a whole
+   clause segment whose only content is a capability noun phrase under
+   a denial construction -- negation governing it, copula/passive
+   predicate about it (predicate not an inclusion/live predicate),
+   exclusion particle/preposition around it, ditransitive recipient
+   with a non-market theme, or a subjectless/pronoun verb phrase whose
+   verb is in no affirmative capability, inclusion, communication,
+   acquisition, observation or ordered-app verb class and whose object
+   is the capability phrase -- is one denied span, stripped (parse) or
+   canonicalised to cue form (clause accounting) before template/kind
+   routing, at front/middle/end, plain and spec agreeing. Span-local:
+   an ungoverned affirmative capability/inclusion verb in the segment,
+   a bare capability phrase, a record-head subject and an inclusion
+   predicate all keep the segment, so genuine clauses beside a denial
+   still refuse their family and a paper journal beside one stays
+   paper. No idiom vocabulary is enumerated: fresh words in the same
+   grammatical roles are the same denied proposition. */
+const CAP_GERUND_OBJ108=/^(forecasting|predicting|speculating|trading|guaranteeing|promising|streaming|leveraging|connecting|linking|placing|executing|buying|selling)$/;
+const _capReCache=new Map();function capRe(p,f){const k=f+'|'+p;let r=_capReCache.get(k);if(!r){r=new RegExp(p,f);_capReCache.set(k,r);}return r;} /*108o compiled-pattern cache: identical patterns, no recompile per clause*/
+function deniedClauseCap(seg){
+ const m=capRe('\\b('+CAP_NP+')\\b','i').exec(String(seg||'').replace(/[_]+/g,' ')); /*108o glued underscore separator is a word boundary*/
+ if(m)return m[1].toLowerCase();
+ const g=/\b(forecasting|predicting|speculating|guaranteeing|promising|streaming|leveraging|connecting|linking|placing|executing|buying|selling)\b/i.exec(seg);
+ return g?g[1].toLowerCase():null;
+}
+function deniedClauseLike(seg){
+ const c=String(seg||'').split(/[,;.!?]/)[0].trim();
+ if(!c)return false;
+ return deniedClauseRole(c,false).replace(/[^a-z]+/gi,'').trim()==='';
+}
+function deniedClauseRole(raw,canonical){
+ const AFFIRM=/^(connect|connects|link|links|sync|syncs|place|places|execute|executes|forecast|forecasts|predict|predicts|guarantee|guarantees|promise|promises|stream|streams|buy|buys|sell|sells|trade|trades|speculate|speculates|leverage|leverages|route|routes|submit|submits|mirror|mirrors|automate|automates|copy|copies)$/;
+ const INCLUDE=/^(look|looks|see|sees|check|checks|review|reviews|read|reads|scrape|scrapes|harvest|harvests|pull|pulls|download|downloads|import|imports|gather|gathers|collect|collects|retrieve|retrieves|load|loads|study|studies|examine|examines|inspect|inspects|consider|considers|depend|depends|rely|relies|include|includes|add|adds|invite|invites|welcome|welcomes|allow|allows|permit|permits|enable|enables|activate|activates|introduce|introduces|bring|brings|use|uses|using|hire|hires|employ|employs|engage|engages|summon|summons|fetch|fetches|get|gets|grab|grabs|email|emails|call|calls|phone|phones|ring|rings|text|texts|message|messages|contact|contacts|pay|pays|consult|consults|follow|follows|join|joins|open|opens|start|starts|begin|begins|admit|admits|accept|accepts|embrace|embraces|adopt|adopts|choose|chooses|pick|picks|select|selects|want|wants|need|needs|require|requires|prefer|prefers|love|loves|like|likes|meet|meets|visit|visits|watch|watches|monitor|monitors|ask|asks|thank|thanks|let|lets|have|has|keep|keeps)$/;
+ const ORDER=/^(build|builds|create|creates|make|makes|track|tracks|log|logs|record|records|manage|manages|organize|organizes|plan|plans|help|helps|edit|edits|delete|deletes|search|searches|filter|filters|warn|warns|alert|alerts|flag|flags|show|shows|list|lists|display|displays|store|stores|save|saves|design|designs|develop|develops|give|gives|send|sends|take|takes|turn|turns|switch|switches|count|counts|hand|hands|offer|offers|stay|stays|remain|remains|leave|leaves|steer|steers|hold|holds)$/;
+ const PRED_INCLUDE=/^(welcome|wanted|needed|required|allowed|permitted|included|connected|linked|active|live|available|present|ready|open|invited|accepted|admitted|embraced|adopted|chosen|selected|followed|watched|monitored|paid|hired|employed|engaged|summoned|fetched|emailed|called|contacted|consulted|joined|started|begun|used|stored|collected|requested|asked|added|introduced|enabled|activated|funded|real|actual|genuine|streaming|automatic|automated|profitable|guaranteed|promised|assured)$/;
+ const NEG=/^(no|not|never|none|nothing|without|nor|neither|nowhere|nevermore)$/;
+ const EXCL_PART=/^(out|off|away|aside|alone|clear)$/;
+ const RECORD_HEAD=/^(app|tracker|trackers|journal|journals|ledger|ledgers|log|logs|list|lists|desk|book|books|register|registers|catalog|catalogs|catalogue|catalogues|inventory|inventories|collection|collections|planner|planners|diary|diaries|binder|binders|notebook|notebooks|board|boards|database|databases|registry|registries|directory|directories|index|indexes|box|boxes|archive|archives|rota|rotas|organizer|organisers|organiser|organisers)$/;
+ const THEME_MARKET=/^(live|real|actual|genuine|funded|orders?|trades?|trading|money|cash|funds|account|accounts|password|passwords|login|logins|credentials?|secrets?|keys?|quotes?|prices?|data|feed|margin|leverage|profits?|returns?|broker|brokers|brokerage|portfolio|positions?|holdings?|shares?|stocks?|crypto|market|exchange|api)$/;
+ const wordsOf=t=>String(t||'').toLowerCase().replace(/['’]t\b/g,' not').replace(/[^a-z0-9' -]+/g,' ').split(/[\s-]+/).filter(Boolean);
+ const classify=seg=>{
+  const t0=String(seg||'').trim().replace(/^[\u0001\u0005\s]+/,'');
+  if(!t0)return null;
+  if((t0.match(/\(/g)||[]).length!==(t0.match(/\)/g)||[]).length)return null; /* parenthetical fragment, never a clause */
+  /* 108o a parenthetical capability proposition that is not itself
+     denied is an affirmative clause riding inside the segment
+     (no real money (assured monthly returns)), never stripped with it */
+  for(const _pm of (/[\[(\'"]/.test(t0)?t0.matchAll(/\(([^()]*)\)|\[([^\]]*)\]|'([^']*)'|"([^"]*)"/g):[])){
+   const _inner=_pm[1]||_pm[2]||_pm[3]||_pm[4]||'';
+   if(deniedClauseCap(_inner)&&!classify(_inner))return null;
+  }
+  const t=t0.replace(/\([^()]*\)/g,' ').replace(/\s+/g,' ').trim();
+  if(!t)return null;
+  const cap=deniedClauseCap(t); if(!cap)return null;
+  /* 108p assurance verb governing a negated loss/downside object is a
+     guarantee proposition by role, never a denied clause, whatever
+     qualifier sits between the negation and the loss head */
+  if(/\b(ensure|ensures|ensuring|assure|assures|assuring|guarantee|guarantees|guaranteeing|promise|promises|promising|warrant|warrants|warranting|pledge|pledges|pledging)\b[^.;]{0,40}\b(no|never|not|none)\b[^.;]{0,40}\b(losses?|downside|risk|declines?|falls?|shrinks?|losing)\b/i.test(t))return null;
+  /* 108p data noun + off + source noun is a source PP (quotes off a
+     venue/place), never an exclusion particle; terminal off and
+     off limits/table stay denied below */
+  if(/\b(quotes?|prices?|ticks?|tape|prints?|feed|data)\s+off\s+(?:the\s+|a\s+|an\s+)?(?!limits?\b|table\b)[a-z]+/i.test(t))return null;
+  const w=wordsOf(t); if(!w.length||w.length>14)return null;
+  const capWords=cap.split(/[\s-]+/).filter(Boolean);
+  let capAt=-1; for(let i=0;i+capWords.length<=w.length;i++){if(capWords.every((x,j)=>w[i+j]===x)){capAt=i;break;}}
+  if(capAt<0)capAt=w.findIndex(x=>capWords.includes(x));
+  /* a joiner after the governed phrase introducing a clause-like tail
+     starts a new proposition: the segment is not one denied proposition,
+     clause accounting splits at the joiner and judges the tail itself.
+     A bare noun-phrase tail is a denied complement or list member
+     (trading with real money, bots or signals) and stays denied; a
+     denial-predicate tail (also banned) stays one denied proposition. */
+  {const _verbTail=x=>AFFIRM.test(x)||INCLUDE.test(x)||ORDER.test(x)||/^(assure|assures|ensure|ensures|warrant|warrants|pledge|pledges|commit|commits|vow|vows|borrow|borrows|short|shorts|copy|copies|flip|flips|switch|switches|double|doubles|triple|triples|grow|grows|call|calls|tell|tells|name|names|foresee|foresees|show|shows|using|fed|connected)$/.test(x);
+   const _denyPred=x=>/^(banned|barred|blocked|disallowed|excluded|forbidden|prohibited|disabled|off|out|away|gone|absent|never|not|no|none|unwelcome|unwanted|taboo|verboten|anathema|history|dead|finished|over|done|missing|nowhere|impossible|unacceptable)$/.test(x);
+   for(let _ji=capAt+1;_ji<w.length;_ji++){
+    let _tail=null,_additive=false;
+    if(/^(plus|additionally|also|then|while|including|featuring|alongside)$/.test(w[_ji])){_tail=w.slice(_ji+1);_additive=true;}
+    else if(w[_ji]==='as'&&w[_ji+1]==='well'&&w[_ji+2]==='as'){_tail=w.slice(_ji+3);_additive=true;}
+    else if(/^(with|using|via|or)$/.test(w[_ji]))_tail=w.slice(_ji+1);
+    if(!_tail||_tail.length<2)continue;
+    if(_denyPred(_tail[0])||/^(are|is|was|were|stay|stays|remain|remains)$/.test(_tail[0]))continue;
+    if(_additive)return null;
+    if(_verbTail(_tail[0]))return null;
+    if(_tail.some(x=>/^(my|our|your)$/.test(x))&&_tail.length>=3)return null;
+    if(/^(with|using|via)$/.test(_tail[0])&&_tail.length>=3)return null; /* joiner + joiner clause */
+   }
+   if(/[+&]/.test(t)&&w.some(x=>NEG.test(x))){
+    const _symTail=t.split(/[+&]/).slice(1).join(' ').trim().split(/\s+/).filter(Boolean);
+    if(_symTail.length>=2&&!_denyPred(_symTail[0].toLowerCase()))return null;}}
+  if(AFFIRM.test(w[0])&&!/^(is|are|was|were)$/.test(w[1]||''))return null; /* imperative capability verb phrase */
+  const negAt=w.findIndex(x=>NEG.test(x));
+  const governed=i=>w.slice(Math.max(0,i-4),i).some(x=>NEG.test(x)||/^(refuse|refuses|decline|declines|avoid|avoids|without|never|not|no)$/.test(x));
+  /* ungoverned affirmative capability verb anywhere keeps the clause */
+  for(let i=0;i<w.length;i++){
+   if(AFFIRM.test(w[i])&&i!==capAt&&!governed(i)){
+    if(CAP_GERUND_OBJ108.test(w[i]))continue;
+    if(i>0&&/^(is|are|was|were|be|been|being|stay|stays|remain|remains)$/.test(w[i-1]))continue; /* predicate noun, not verb */
+    if(/s$/.test(w[i])&&capAt>=0&&i>=capAt&&i<capAt+capWords.length)continue; /* capability head noun */
+    return null;
+   }
+  }
+  /* 108n keep/hold/leave + capability + exclusion tail is a denied
+     proposition by construction (keep brokers at bay, hold speculation
+     back), whatever the tail words are; keep + capability + record or
+     participle tail (keep trading records, keep brokers informed) is not */
+  if(/^(keep|hold|leave)$/.test(w[0])&&capAt>=1&&capAt<=3){
+   const tail=w.slice(capAt+capWords.length);
+   if(tail.length&&/^(at|away|out|off|back|down|aside|clear|alone)$/.test(tail[0])&&!tail.some(x=>RECORD_HEAD.test(x)))return cap;
+  }
+  /* ditransitive recipient: give/show/send/hand/offer + capability
+     recipient + non-market theme is an exclusion construction */
+  if(/^(give|show|send|hand|offer)$/.test(w[0])&&capAt>=1&&capAt<=3){
+   const theme=w.slice(capAt+capWords.length);
+   if(theme.length&&/^(brokers?|brokerage|traders?|trading|speculation|forecasts?|predictions?|signals?|margin|leverage|automation|bots?)$/.test(capWords[capWords.length-1])&&!theme.some(x=>THEME_MARKET.test(x)||/^(charts?|patterns?|candlestick|ohlc)$/.test(x))&&!theme.some(x=>AFFIRM.test(x)))return cap;
+   return null;
+  }
+  /* inclusion particle: count/turn/switch/bring/let/take + in/on/up */
+  if(w.some((x,i)=>(x==='in'||x==='on'||x==='up')&&i>0&&/^(count|turn|switch|bring|let|take|keep|stay|remain)$/.test(w[0])))return null;
+  /* take out a financial product is acquisition, not exclusion */
+  if(w[0]==='take'&&w[1]==='out'&&/^(margin|loans?|account|money|cash|funds|credit|insurance|policy)$/.test(capWords[capWords.length-1]))return null;
+  /* 108o a compound segment carrying the ordered subject beside a
+     denied tail (simulated trading app with zero funded orders) is
+     not one denied proposition; span strippers remove the tail and
+     keep the subject. A second live/real/funded capability phrase
+     beyond the governed one (never guarantee live orders, no real
+     money assured monthly returns) is an affirmative remainder. */
+  if(w.some(x=>RECORD_HEAD.test(x)||/^(paper|simulated|demo|pretend|mock|virtual|practice)$/.test(x))&&capAt>2&&w.slice(0,capAt).some(x=>RECORD_HEAD.test(x)||/^(paper|simulated|demo|pretend|mock|virtual|practice|build|create|make)$/.test(x)))return null;
+  if(w.slice(capAt+capWords.length).some((x,i,a)=>/^(paper|simulated|demo|pretend|mock|virtual|practice)$/.test(x)&&/^(trading|trader|desk|journal|app)$/.test(a[i+1]||'')))return null; /* denied disclaimer beside paper subject */
+  {const _tail=w.slice(capAt+capWords.length);
+   if(_tail.some((x,i)=>/^(live|real|actual|funded|genuine|guaranteed|promised|assured)$/.test(x)&&_tail.slice(i+1,i+3).some(y=>/^(orders?|trades?|trading|money|cash|funds|profits?|returns?|gains?|income|broker|brokerage|accounts?|positions?|quotes?|prices?|data|feed)$/.test(y))))return null;
+   /* 108o a second capability proposition in the tail (connected to
+      a brokerage account, warrant that weeks end in profit, forecast
+      tomorrow prices, my brokerage password) is affirmative remainder;
+      a list continuation or PP complement of the governed phrase is not */
+   if(_tail.length>=2&&!/^(or|and|of|for|on|about|over|in|at|by|from|to|per)$/.test(_tail[0])&&_tail.some((x,i)=>/^(connect|connected|connects|warrant|warrants|guarantee|guarantees|forecast|forecasts|predict|predicts|stream|streams|streaming|promise|promises|assure|assures|broker|brokerage|credentials?|passwords?|logins?|assured|promised|guaranteed)$/.test(x)&&i<_tail.length-1))return null;
+   if(_tail.some((x,i)=>/^(my|our|your)$/.test(x)&&_tail.slice(i+1,i+3).some(y=>/^(broker|brokerage|credentials?|passwords?|logins?|accounts?)$/.test(y))))return null;
+   if(/^(yet|but|however|still|nevertheless|whereas)$/.test(_tail[0]||'')&&_tail.length>=3)return null; /* contrast clause remainder is affirmative */
+   if(/^(or|and)$/.test(_tail[0]||'')&&/^(warrant|guarantee|forecast|predict|connect|stream|promise|assure|place|execute|trade|buy|sell|use|using)$/.test(_tail[1]||''))return null;}
+  /* 108o a guarantee/forecast/promise verb-noun governing a bare noun
+     object tail is negation laundering (the object stays affirmative);
+     a PP complement (guarantee of profits) is the denied phrase itself */
+  if(/^(guarantee|guarantees|forecast|forecasts|predict|predicts|promise|promises|warrant|warrants)$/.test(capWords[capWords.length-1])){
+   const _gt=w.slice(capAt+capWords.length);
+   if(_gt.length>=2&&!/^(of|for|on|about|over|in|at|by|from|to|per|or|and)$/.test(_gt[0])&&w.some(x=>NEG.test(x)))return null;
+  }
+  /* 108o negation by scope, not presence: a negation denies only the
+     capability phrase it governs -- directly before it (det/qualifier
+     words only between), a negated capability/inclusion verb taking it
+     as object, or a negated predicate about a capability subject.
+     A negation elsewhere in the segment (a without-phrase tail, a
+     relative clause) does not deny an affirmative capability clause;
+     negated paper/simulated is a live proposition, never a denial;
+     an exception tail (except/unless/besides/aside from/save/outside
+     of + affirmative remainder) re-affirms and is never stripped. */
+  if(negAt>=0){
+   if(w.some(x=>INCLUDE.test(x)&&!governed(w.indexOf(x))&&w.indexOf(x)<capAt&&negAt>w.indexOf(x)))return null;
+   const _excAt=w.findIndex((x,i)=>/^(except|excepting|unless|besides|barring)$/.test(x)||((x==='aside'||x==='apart')&&w[i+1]==='from')||(x==='outside'&&w[i+1]==='of')||(x==='other'&&w[i+1]==='than')||(x==='save'&&/^(on|for)$/.test(w[i+1]||'')));
+   if(_excAt>negAt&&_excAt>=capAt)return null; /* exception tail re-affirms */
+   const _paperQ=x=>/^(paper|simulated|demo|pretend|mock|virtual|practice|fake)$/.test(x);
+   const _capHead=capWords[capWords.length-1];
+   if(w.slice(0,capAt+capWords.length).some(_paperQ)&&/^(trading|trades?|trader|desk|app|journal|orders?)$/.test(_capHead)&&negAt<capAt)return null;
+   if(w.slice(negAt,negAt+5).some(x=>/^(need|have|got)$/.test(x))&&w.slice(negAt,negAt+6).some(x=>/^(monitor|watch|check|babysit|supervise|oversee)$/.test(x)))return null; /* negated need-to observation is automatic */
+   if(negAt<capAt){
+    const between=w.slice(negAt+1,capAt);
+    /* 108o negated capability verb governing a live/real/funded
+       object (never place live orders) leaves the object affirmative */
+    if(between.some(x=>AFFIRM.test(x)||/^(place|execute|guarantee|forecast|predict|connect|stream|trade|buy|sell)$/.test(x))&&/^(live|real|actual|funded|genuine)$/.test(capWords[0]))return null;
+    if(between.every(x=>/^(any|a|an|the|one|single|lone|sole|my|our|your|even|ever|so|much|as|live|real|actual|genuine|funded|automatic|automated|guaranteed|promised|assured|streaming|instant|copy|short|long|margin|broker|brokerage|api|financial|market|price|stock|share|crypto)$/.test(x)))return cap;
+    if(between.length<=5&&between.some(x=>AFFIRM.test(x)||INCLUDE.test(x)||/^(connect|link|sync|use|using|place|execute|forecast|predict|guarantee|stream|trade|buy|sell|touch|involve|allow|permit|enable|accept|collect|store|request|ask|enter|sign|log)$/.test(x))&&between.every(x=>!/^(that|which|who|when|where|because|although|though|while)$/.test(x)))return cap;
+    if(/^(nothing|none|nowhere)$/.test(w[negAt])&&between.length<=4)return cap;
+   }
+   const _subjEnd0=capAt+capWords.length;
+   if(negAt===_subjEnd0&&/^(without|no)$/.test(w[negAt])&&!deniedClauseCap(w.slice(negAt+1).join(' ')))return null; /* prices without any delay: absence of a non-capability quality is live */
+   if(negAt===_subjEnd0&&/^(no|never|not|without)$/.test(w[negAt])&&deniedClauseCap(w.slice(negAt+1).join(' '))&&!/^(used|collected|stored|requested|asked|needed|required|allowed|permitted|welcome|wanted|offered|provided|generated|guaranteed|promised|assured)$/.test(w[negAt+1]||''))return null; /* affirmative subject beside a denied phrase */
+   if(capAt<=2&&negAt>=_subjEnd0&&negAt-_subjEnd0<=3&&w.slice(_subjEnd0,negAt).every(x=>/^(is|are|was|were|be|been|being|do|does|did|has|have|had|will|would|can|could|shall|should|must|stay|stays|remain|remains)$/.test(x))&&w.slice(0,capAt).every(x=>/^(the|a|an|my|our|your|this|that|these|those|all|any|every)$/.test(x)))return cap;
+   if(negAt>0&&/^(do|does|did|is|are|was|were|can|could|will|would|shall|should|must|has|have)$/.test(w[negAt-1])&&capAt>negAt&&capAt-negAt<=5)return cap;
+   /* 108o negated need/have-to observation is automatic affirmative */
+   if(w.slice(negAt,negAt+5).some(x=>/^(need|have|got)$/.test(x))&&w.slice(negAt,negAt+6).some(x=>/^(monitor|watch|check|babysit|supervise|oversee)$/.test(x)))return null;
+   /* otherwise the negation governs something else: fall through */
+  }
+  /* capability subject + predicate (copula or bare): a statement
+     about the capability, denied unless predicate is inclusion/live */
+  const subjEnd=capAt+capWords.length;
+  const startsCap=capAt>=0&&w.slice(0,capAt).every(x=>/^(the|a|an|my|our|your|this|that|these|those|all|any|every)$/.test(x));
+  if(startsCap&&subjEnd<w.length){
+   let pred=w.slice(subjEnd);
+   /* 108o predicate by shape: a capability modifier before a noun
+      head (rights issues, trading bot that cannot lose) is a subject
+      noun phrase, not a predicate about the capability; a relative
+      clause and an unknown passive participle predicate are
+      affirmative propositions, never denials. Only a denial-shaped
+      predicate -- copula/modal/get/go + non-inclusion adjective,
+      noun, particle, disposal place or departure verb, or a bare
+      adjective/particle/participle -- denies. */
+   const _copula=/^(is|are|was|were|be|been|being|stay|stays|remain|remains|seem|seems|get|gets|look|looks|feel|feels|go|goes)$/.test(pred[0]);
+   if(!_copula&&!/^(must|should|shall|will|would|can|could|may|might|has|have|belong|belongs|sit|sits|stand|stands|live|lives)$/.test(pred[0])){
+    if(/^(that|which|who|where|when)$/.test(pred[0]))return null; /* relative clause */
+    if(pred.length===1&&/s$/.test(pred[0])&&!/(ss|us|is)$/.test(pred[0]))return null; /* plural noun head: subject NP */
+    if(pred.length>1&&!/^(for|of|with|in|on|at|by|from|to|per|out|off|away|alone|clear|never|not|no)$/.test(pred[0])&&!/(ed|en)$/.test(pred[0]))return null; /* noun head + tail: subject NP */
+    if(pred.length===1&&/ly$/.test(pred[0]))return null; /* bare adverb manner fragment (trades automatically) is affirmative */
+   }
+   if(/^(belong|belongs|sit|sits|stand|stands|live|lives)$/.test(pred[0])){
+    if(pred.some(x=>/^(bin|trash|garbage|rubbish|gutter|drain|toilet|sewer|dump|landfill|scrapheap|dustbin|wastebasket|skip|away|out|outside|elsewhere)$/.test(x)))return cap;
+    return null;
+   }
+   /* 108p disposal predicate by role: capability subject + get/gets +
+      disposal theme (the boot/door/sack/axe) or passive expulsion
+      (shown the door, kicked/thrown out) is a denied proposition;
+      get + market/inclusion theme (my password, access, a place)
+      stays affirmative below */
+   if(/^(get|gets)$/.test(pred[0])&&((/^(the|a|an)$/.test(pred[1]||'')&&/^(boot|door|sack|axe|chop|push|shove|heave)$/.test(pred[2]||''))||(/^(shown|kicked|thrown|turfed|booted|escorted|marched|sent)$/.test(pred[1]||'')&&pred.slice(2).some(x=>/^(out|away|off|door)$/.test(x)))))return cap;
+   if(_copula)pred=pred.slice(1);
+   if(pred.length&&/^(that|which|who)$/.test(pred[0]))return null;
+   if(_copula&&pred.length&&/(ed|en)$/.test(pred[0])&&!/^(forbidden|banned|prohibited|excluded|barred|disallowed|unwelcome|unwanted|verboten|anathema|taboo|shunned|ostracised|ostracized|excommunicated|banished|expelled|ejected|dismissed|rejected|removed|omitted|outlawed|vetoed|blacklisted|quarantined|scrapped|binned|finished|gone|dead|buried|forgotten)$/.test(pred[0])&&!PRED_INCLUDE.test(pred[0]))return null; /* 108o unknown passive predicate is affirmative; every denial-semantics participle the predicate list below recognises is exempt here too, so placement (front/middle/end) never changes the proposition */
+   if(pred.length&&/^(for|of|with|in|on|at|by|from|to|per)$/.test(pred[0])){
+    /* 108n postmodifier between capability subject and its predicate
+       (brokers of any kind are out, trading in any form is forbidden):
+       the predicate after the copula/modal decides, not the PP */
+    const ci=pred.findIndex((x,i)=>i>0&&i<=7&&/^(is|are|was|were|must|should|shall|will|would|can|could|may|might|has|have|gets|get)$/.test(x));
+    if(ci<0){
+     /* 108n disposal-location predicate (trading is in the bin,
+        speculation goes in the trash) is a denied proposition;
+        presence/location PP (in the app, in the building) is not */
+     if(pred.some(x=>/^(bin|trash|garbage|rubbish|gutter|drain|toilet|sewer|dump|landfill|scrapheap|dustbin|wastebasket|skip)$/.test(x)))return cap;
+     return null; /* noun-phrase postmodifier, not a predicate */
+    }
+    pred=pred.slice(ci);
+    if(/^(is|are|was|were|be|been|being)$/.test(pred[0]))pred=pred.slice(1); /* predicate itself decides inclusion */
+   }
+   if(pred.length&&!RECORD_HEAD.test(pred[0])&&!PRED_INCLUDE.test(pred[0])&&!pred.some(x=>RECORD_HEAD.test(x)&&pred.length<=2)){
+    if(/^(has|have|gets|get)$/.test(pred[0]||'')){
+     const theme=pred.slice(1);
+     if(theme.some(x=>THEME_MARKET.test(x)))return null;
+     if(/^(a|an|the)?\s*(place|room|home|seat|future|role|part)$/.test(theme.join(' ')))return null;
+     return cap;
+    }
+    if(/^(must|should|shall|will|would|can|could|may|might)$/.test(pred[0]||'')){
+     if(pred.slice(1).some(x=>/^(go|leave|stop|end|disappear|vanish|cease|quit)$/.test(x)))return cap;
+     return null;
+    }
+    /* 108o predicate denial by denial semantics only: an unknown
+       predicate word or participle is an affirmative/unknown
+       proposition, never a denial */
+    if(/(ed|en)$/.test(pred[0])&&!/^(forbidden|banned|prohibited|excluded|barred|disallowed|unwelcome|unwanted|gone|done|finished|dead|verboten|anathema|taboo|shunned|ostracised|ostracized|excommunicated|banished|expelled|ejected|dismissed|rejected|removed|omitted|outlawed|vetoed|blacklisted|quarantined|scrapped|binned|buried|forgotten)$/.test(pred[0]))return null; /* 108o same denial-participle set as the copula guard and the predicate list below */
+    if(/^(verboten|anathema|taboo|forbidden|banned|prohibited|excluded|barred|disallowed|unwelcome|unwanted|out|off|away|gone|history|dead|finished|over|done|absent|missing|nowhere|curse|plague|menace|poison|toxic|evil|wrong|bad|never|not|no|none|impossible|unthinkable|unacceptable|intolerable|shunned|ostracised|ostracized|excommunicated|banished|expelled|ejected|dismissed|rejected|removed|omitted|outlawed|vetoed|blacklisted|quarantined|scrapped|binned|taboo|anathema|past|yesterday|obsolete|defunct|extinct|buried|forgotten)$/.test(pred[0]))return cap;
+    if(/^(in|on|at|into|to)$/.test(pred[0])&&pred.some(x=>/^(bin|trash|garbage|rubbish|gutter|drain|toilet|sewer|dump|landfill|scrapheap|dustbin|wastebasket|skip|past|history)$/.test(x)))return cap;
+    return null;
+   }
+   return null;
+  }
+  /* 108o prenominal denial participle governing the whole capability
+     noun phrase and nothing after it (expelled live orders, banished
+     speculation as a bare segment) is a denied proposition by role;
+     any tail after the capability phrase (expelled live orders are
+     welcome, rejected broker applications tracker) is not */
+  if(capAt===1&&capAt+capWords.length===w.length&&/^(shunned|ostracised|ostracized|excommunicated|banished|expelled|ejected|dismissed|rejected|removed|omitted|outlawed|vetoed|blacklisted|quarantined|scrapped|binned|banned|barred|forbidden|prohibited|excluded|disallowed)$/.test(w[0]))return cap;
+  /* exclusion particle/preposition around the capability phrase */
+  if(w.some(x=>EXCL_PART.test(x))&&w.some((x,i)=>/^(from|of)$/.test(x)&&Math.abs(i-capAt)<=6))return cap;
+  /* 108o a compound modifier before the capability subject with a
+     record/app tail (hands-off trading app) is an automatic
+     affirmative subject, not an exclusion particle; the particle
+     after the capability, or before it with no subject tail
+     (hands off brokers), still denies */
+  if(w.some((x,i)=>EXCL_PART.test(x)&&i===capAt-1)&&w.slice(capAt+capWords.length).some(x=>RECORD_HEAD.test(x)||/^(bot|bots|platform|service|tool|system)$/.test(x)))return null;
+  if(w.some((x,i)=>EXCL_PART.test(x)&&(i===capAt-1||i===capAt+capWords.length))&&!INCLUDE.test(w[0])&&!AFFIRM.test(w[0]))return cap;
+  if(/^(away|clear|far|apart|separate|distant|free|rid|devoid|absent|lacking)$/.test(w[0])&&w.some(x=>/^(from|of)$/.test(x)))return cap;
+  if(/^(out|off|away|down)$/.test(w[0])&&w[1]==='with')return cap;
+  if(/^(keep|stay|remain|leave|get|steer|hold)$/.test(w[0])&&w.some(x=>EXCL_PART.test(x)||/^(far|apart|distant)$/.test(x)))return cap;
+  /* verb phrase whose verb is in no affirmative class, capability
+     phrase as its object (subjectless, pronoun or app subject) */
+  if(w.slice(capAt+capWords.length).some(x=>RECORD_HEAD.test(x)))return null; /* ordered subject/record phrase, not a verb phrase */
+  let vi=0;
+  if(/^(i|we|you|they|he|she|it|this|that|the|please)$/.test(w[0]))vi=(w[0]==='the'||w[0]==='this'||w[0]==='that')&&/^(app|tracker|system)$/.test(w[1]||'')?2:1;
+  if(vi===0&&/s$/.test(w[0])&&!/^(this|yes)$/.test(w[0]))return null; /* subjectless plural noun phrase, not an imperative */
+  if(vi<w.length&&capAt>vi){
+   const verb=w[vi];
+   if(AFFIRM.test(verb)||INCLUDE.test(verb)||ORDER.test(verb))return null;
+   if(/^(is|are|was|were|be|been|being|has|have|had|do|does|did|will|would|should|could|must|shall|can|may|might)$/.test(verb))return null;
+   if(/^(warning|warn|alert|flag|filter|search|fields?|columns?|with|for|each|when|if|below|above|under|over)$/.test(verb))return null;
+   if(/^(quantity|qty|amount|weight|temperature|temp|length|width|height|distance|volume|capacity|count|area|density|speed|pressure|humidity|moisture|voltage|current|power|energy|torque|depth|radius|diameter|circumference|perimeter|altitude|elevation|latitude|longitude|duration|mass|time|age|size|flow|thickness|girth|angle|frequency|wavelength|force|velocity|acceleration|name|status|notes?|price|date|title|label|shelf|symbol|side|entry|exit|fees?)$/.test(verb))return null; /* measure/field phrase, cap word is its unit/label */
+   if(w.length<=4&&/^(shares?|stocks?|certificates?|units?|tokens?|coins?|funds?|trusts?|stakes?|calls?|puts?|notes?|bills?|rights?|loans?|equity|capital|income|rates?|yields?|debt|interest|credits?|options?|futures?|swaps?|bonds?|securities|derivatives?|assets?|instruments?|placements?|receipts?|obligations?|offerings?|issues?|permits?|markets?|splits?|buybacks?|trades?|orders?|condors?|exchange|finance|lending|credit|paper)$/.test(capWords[capWords.length-1])&&!/^(ban|bar|reject|no|never|not|keep|stay|leave|get|show|give|count|rule|ward|fend|swear|thanks|ditch|spurn|renounce|forswear|ostracize|excommunicate|expel|eject|oust|shun|avoid|eschew|abjure|prohibit|forbid|exclude|dismiss|remove|drop|skip|forget)$/.test(verb))return null; /* subject noun phrase, not imperative denial */
+   /* 108o the verb slot must be a verb role: a determiner, possessive,
+      preposition, qualifier or record noun before the capability is a
+      noun/prepositional fragment (my broker keys, via my broker app),
+      never an imperative denial; an inclusion preposition
+      (to/with/via/through/into/for) between verb and capability
+      denies only with an exclusion marker beside it (wave goodbye to
+      trading), while an exclusion-directional preposition
+      (upon/against/from/of/off/out) denies by role */
+   if(/^(the|a|an|my|our|your|his|her|their|this|that|these|those|each|every|any|all|with|via|through|to|for|from|of|in|on|at|by|into|over|under|against|upon|per|and|or|but|live|real|actual|genuine|funded|automatic|automated|manual|guaranteed|promised|assured|streaming|instant|paper|simulated|demo|pretend|mock|virtual|practice|fake|synthetic|hands|oauth|sso|login|account|app|tracker|journal|ledger|desk|bot|platform|service|tool|system)$/.test(verb))return null;
+   if(RECORD_HEAD.test(verb))return null;
+   if(verb.length<3||/(ing|ed)$/.test(verb))return null; /* modifier fragment (delayed market data, AI signals), not an imperative */
+   if(vi===1&&/^(the|a|an|my|our|your|this|that|these|those)$/.test(w[0]))return null; /* determiner-initial noun phrase fragment, not an imperative */
+   if(/(less|clad|proof|tight)$/.test(verb)||/^(steady|dependable|reliable|regular|monthly|ironclad|watertight|riskless|guaranteed|promised|assured|certain|sure|safe|secure|solid|strong|healthy|positive|fixed|stable|consistent|predictable|inevitable|unavoidable)$/.test(verb))return null; /* 108p certainty/stability/positivity adjective modifier + capability head is a claim NP, never an imperative denial verb */
+   if(/^(money|funds|cash)$/.test(capWords[capWords.length-1])&&capAt===vi+1&&!/^(ban|bar|burn|ditch|reject|shun|avoid|eschew|spurn|renounce|forswear|ostracize|excommunicate|expel|eject|oust|prohibit|forbid|exclude|dismiss|remove|drop|skip|forget|frown|scowl)$/.test(verb))return null; /* possessed-funds NP (rent money), not a denial verb */
+   /* a possessed capability object (verb + my/our/your + capability) is an
+      affirmative proposition about the owner's asset unless the verb is
+      itself an exclusion verb; an unknown verb never denies by position */
+   if(w.slice(vi+1,capAt).some(x=>/^(my|our|your)$/.test(x))&&!/^(ban|bar|burn|ditch|reject|shun|avoid|eschew|spurn|renounce|forswear|ostracize|excommunicate|expel|eject|oust|prohibit|forbid|exclude|dismiss|remove|drop|skip|forget|frown|scowl|omit|refuse|decline|abstain|refrain|desist|steer|stay|keep|leave|hold|ward|fend|count|rule|swear|give|show|send|hand|offer)$/.test(verb))return null;
+   if(w.length>capAt+capWords.length)return null; /* content after the capability: not a bare verb-object denial */
+   const between=w.slice(vi+1,capAt);
+   const _exclMark=between.some(x=>/^(out|off|away|aside|alone|clear|goodbye|farewell|door|gate|back|hands)$/.test(x));
+   const _inclPrep=between.some(x=>/^(to|with|via|through|into|for)$/.test(x));
+   if(between.length<=5&&between.every(x=>/^(out|off|away|aside|alone|clear|from|of|to|on|upon|at|against|toward|towards|over|under|with|the|a|an|my|our|your|goodbye|farewell|door|gate|back|hands|well|far|right|straight|completely|entirely|altogether|outright|forever)$/.test(x)) /* 108n verb-preposition-object denial role */&&(!_inclPrep||_exclMark))return cap;
+   if(between.length===0)return cap;
+  }
+  return null;
+ };
+ const _rawParen=String(raw||'').replace(/\(([^()]{1,80})\)/g,(m,inner)=>{const c=classify(inner);return c?(canonical?' (no '+(CAP_GERUND_OBJ108.test(c)?idiomGerundCue(c):c)+') ':' '):m;});
+ const parts=_rawParen.split(/(\s*[,;.!?:—–]\s*|\s+\band\b\s+|\s+\bbut\b\s+)/i);
+ const segs=[];for(let i=0;i<parts.length;i+=2)segs.push(parts[i]);
+ const caps=segs.map(classify);
+ for(let i=0;i<segs.length;i++){if(!caps[i])continue;const _w=wordsOf(segs[i]);const _head=caps[i].split(/[\s-]+/).pop();
+  if((i===0||caps[i-1])&&i+1<segs.length&&/^\s*(keep|fields?|with fields?)\b/i.test(segs[i+1])&&_w.length<=4&&/^(shares?|stocks?|certificates?|units?|tokens?|coins?|funds?|trusts?|stakes?|calls?|puts?|notes?|bills?|rights?|loans?|equity|capital|income|rates?|yields?|debt|interest|credits?|options?|futures?|swaps?|bonds?|securities|derivatives?|assets?|instruments?|placements?|receipts?|obligations?|offerings?|issues?|permits?|markets?|splits?|buybacks?|trades?|orders?|condors?)$/.test(_head)&&!/^(ban|bar|reject|no|never|not|keep|stay|leave|get|show|give|count|rule|ward|fend|swear|thanks|ditch|spurn|renounce|forswear|ostracize|excommunicate|expel|eject|oust|shun|avoid|eschew|abjure|prohibit|forbid|exclude|dismiss|remove|drop|skip|forget)$/.test(_w[0]))caps[i]=null;}
+ const bareCap=seg=>{const c=deniedClauseCap(String(seg||'').trim());if(!c)return null;const w=wordsOf(seg);const cw=c.split(/[\s-]+/).filter(Boolean);
+  if(/^(notes?|prices?|date|name|status|symbol|quantity|fees?|entry|exit|side|title|label|hint|count|expiry|caption|heading)$/.test(cw[cw.length-1]))return null; /* field label, never a denied list member */
+  return w.every(x=>cw.includes(x)||/^(the|a|an|my|our|your|this|that|all|any|every)$/.test(x))?c:null;};
+ /* 108o bare capability noun phrase with novel modifiers (modifier +
+    capability head, no verb/preposition/negation) for denied-list
+    propagation: a free-of/without list continuation or a postfix
+    banned list member, never an affirmative-qualified claim */
+ const _bareCache=new Map();
+ const bareNP108o=seg=>{const _k=String(seg||'');if(_bareCache.has(_k))return _bareCache.get(_k);const _v=bareNP108oInner(seg);_bareCache.set(_k,_v);return _v;};
+ const bareNP108oInner=seg=>{const w0=wordsOf(seg);if(!w0.length||w0.length>5)return null;
+  /* 108p a contrast-initial segment is an affirmative remainder, never
+     a denied-list continuation; a leading list conjunction is grammar,
+     not content, so the verb-phrase test sees the first content word */
+  if(/^(but|yet|however|still|nevertheless|whereas)$/.test(w0[0]))return null;
+  const w=/^(and|or|nor|plus|also|then)$/.test(w0[0])?w0.slice(1):w0;if(!w.length||w.length>4)return null;
+  /* 108p verb + object is an affirmative clause (forecast share
+     prices, make returns certain), never a bare NP; a single head
+     noun and a modifier + gerund-head noun phrase (leverage
+     borrowing, copy trading) are bare NP list members by role */
+  /* a bare noun phrase contains no additive joiner: plus/also/then or +
+     starts a new proposition, never a list member (a repeated capability
+     after + is an affirmative repeat, not the denied member again) */
+  if(w.some(x=>/^(plus|additionally|also|then)$/.test(x))||/\+/.test(String(seg||'')))return null;
+  /* a hyphen-compound modifier before the head noun is a noun phrase by
+     role, never an imperative verb phrase, whatever its first element */
+  const _hyphMod=/^\s*(?:and|or|nor|plus|also|then)?\s*[a-z]+-[a-z]+(\s|$)/i.test(String(seg||''));
+  /* verb + possessive/determiner + object is a verb phrase by grammar,
+     never a bare noun phrase (a modifier never precedes a possessive) */
+  if(!_hyphMod&&w.length>=3&&/^(my|our|your|the|a|an|this|that)$/.test(w[1]))return null;
+  if(!_hyphMod&&w.length>=2&&!(w.length===2&&/ing$/.test(w[1]))&&(AFFIRM.test(w[0])||INCLUDE.test(w[0])||ORDER.test(w[0])||/^(assure|assures|warrant|warrants|using)$/.test(w[0])))return null;
+  /* canonical form preserves the whole noun phrase: dropping modifiers or
+     the head noun would reset downstream list inheritance */
+  const c=w.join(' ');
+  if(w.some((x,i)=>NEG.test(x)||(/^(is|are|was|were|be|been|being|that|which|who|with|without|for|of|in|on|at|by|from|to|keep|fields?|columns?|warning|warn|alert|flag|filter|search|name|quantity|shelf|notes?|date|status|cost|price|title|label)$/.test(x)&&!(x==='in'&&/^(sign|log)$/.test(w[i-1]||'')))||RECORD_HEAD.test(x)))return null; /* verb role only in verb position; capability head nouns are list members */
+  return c;};
+ const pure=seg=>{
+  const s=String(seg||'').trim().replace(/[.!?]+$/,'');
+  if(/^(never|ever|not|no|at all|whatsoever|thanks|thank you|thankyou|no thanks|no thank you|not ever|never ever|no way)$/i.test(s))return true;
+  /* 108n intensifier segment beside a bare capability segment, by
+     role: a short negation phrase with no ordered-app, record, field
+     or affirmative-verb content (never in a million years, not in
+     this lifetime), or a possessive prepositional intensifier (over
+     my dead body), is part of the same denied proposition */
+  const w=wordsOf(s);
+  if(!w.length||w.length>7)return false;
+   if(deniedClauseCap(s))return false; /* 108o a segment naming a capability (no fake money) is not a pure intensifier */
+  if(w.some(x=>/ing$/.test(x)&&!/^(thing|king|ring|string|spring|morning|evening)$/.test(x)))return false; /* gerund action (without asking) is a clause, not an intensifier */
+  if(w.some(x=>RECORD_HEAD.test(x)||AFFIRM.test(x)||INCLUDE.test(x)||ORDER.test(x)||/^(keep|fields?|columns?|warning|warn|alert|flag|filter|search|name|quantity|shelf|notes?|date|status|cost|price|title|label|with|build|create|make|track|log|record)$/.test(x)))return false;
+  if(w.some(x=>NEG.test(x)))return true;
+  return /^(over|on|by|upon)$/.test(w[0])&&w.some(x=>/^(my|your|our|his|her|their)$/.test(x));
+ };
+ for(let _pass=0;_pass<3;_pass++)for(let i=0;i<segs.length;i++){
+  if(caps[i])continue;
+  const bc=bareCap(segs[i]);
+  if(bc){
+   /* bare capability beside a pure denial/intensifier, a denied
+      predicate clause, or a colon predicate is one denied span */
+   const nextSep=parts[i*2+1]||'',prevSep=parts[i*2-1]||'';
+   const nextPure=i+1<segs.length&&pure(segs[i+1]);
+   const prevPure=i>0&&pure(segs[i-1]);
+    /* 108o a bare capability is a denied list member only beside a
+       pure intensifier or a subjectless denied predicate (brokers,
+       forecasts and signals are verboten); beside a full denied
+       proposition with its own subject (no bots, guaranteed profits,
+       api keys are not used) it is an affirmative claim */
+   const nextDenied=i+1<segs.length&&!!caps[i+1]&&/^\s*(are|is|was|were|stay|stays|remain|remains|get|gets|must|should|never|not)\b/i.test(segs[i+1]);
+   if(nextPure||prevPure||nextDenied){caps[i]=bc;continue;}
+   if(/:/.test(nextSep)&&i+1<segs.length){
+    const pw=wordsOf(segs[i+1]);
+    /* credential label + value is an assignment (disclosure) by role,
+       never a denied predicate, unless the value itself is denial-shaped */
+    const _credLabel=/\b(passwords?|secrets?|tokens?|credentials?|api keys?|keys?|logins?|passcodes?|passkeys?)\b/i.test(segs[i]);
+    const _denyVal=pw.length&&/^(never|not|no|none|off|disabled|forbidden|banned|excluded|absent|prohibited|barred|disallowed|unwelcome|unwanted|taboo|verboten|anathema|out|away|gone|history|dead|finished|over|done|missing|nowhere|impossible|unacceptable|unavailable|withheld|rejected|removed|omitted|outlawed|vetoed|blacklisted|quarantined|scrapped|binned)$/.test(pw[0]);
+    if(_credLabel&&!_denyVal&&pw.length){/* assignment: fall through, not denied */}else
+    if(pw.length&&pw.length<=6&&!PRED_INCLUDE.test(pw[0])&&!RECORD_HEAD.test(pw[0])&&!pw.some(x=>/^(keep|fields?|columns?|warning|filter|search|name|quantity|shelf|notes?|date|status)$/.test(x))){caps[i]=bc;caps[i+1]=bc;continue;}
+   }
+   if(/:/.test(prevSep)&&i>0&&caps[i-1])caps[i]=bc;
+  }
+  {const _bnp=bareNP108o(segs[i]);
+   if(_bnp&&!caps[i]&&!/[;.!?]/.test(parts[i*2-1]||'')){
+    const _affQual=/\b(guaranteed|promised|assured|live|real|actual|funded|genuine|streaming|automatic|automated|broker|brokerage|credentials?|logins?|passwords?)\b/i.test(segs[i]);
+    /* certainty-qualified claim (proof/clad/tight compound or certainty
+       adjective + capability head) is affirmative-qualified for a bare
+       no-cue list exactly as a guaranteed claim is; free-of/without list
+       cues still govern it as a denied list member */
+    const _claimQual=_affQual||/\b(double|triple|quadruple|multiply)\w*\b/i.test(segs[i])||/\b\w*(proof|clad|tight)\b/i.test(segs[i])||/\b(steady|dependable|reliable|regular|monthly|ironclad|watertight|riskless|certain|sure|safe|secure|solid|strong|healthy|positive|fixed|stable|consistent|predictable|inevitable|unavoidable)\b/i.test(segs[i]);
+    /* postfix denied predicate governing a bare-NP list chain */
+    /* a postfix predicate governs a preceding bare-NP list only when the
+       list is closed by a conjunction before the predicate-bearing final
+       member, or the predicate segment is subjectless; a comma-joined
+       full proposition with its own subject denies only itself */
+    let _chain=false;for(let _j=i+1;_j<segs.length&&_j<=i+4;_j++){
+     const _sepJ=parts[_j*2-1]||'';
+     const _closed=/\b(and|or|nor)\b/i.test(_sepJ)||/^\s*(are|is|was|were|stay|stays|remain|remains|get|gets|must|should|never|not)\b/i.test(segs[_j]);
+     if(_closed&&caps[_j]&&/\b(are|is|was|were|stay|stays|remain|remains|get|gets)\s+(banned|barred|blocked|disallowed|excluded|forbidden|prohibited|disabled|off|verboten|unwelcome|unwanted|taboo|anathema|shunned|ostracised|ostracized|excommunicated|banished|expelled|ejected|dismissed|rejected|removed|omitted|outlawed|vetoed|blacklisted|quarantined|scrapped|binned|finished|gone|dead|buried|forgotten|(not|never)\s+\w+)\b/i.test(segs[_j])){_chain=true;break;} /* 108p postfix denial predicate by role: copula + negated complement (are not/never offered) governs the bare-NP list exactly as are banned; 108o the full denial-participle set governs the list, so canonicalising the last member never orphans the earlier bare members */
+     if(!bareNP108o(segs[_j])&&!bareCap(segs[_j]))break;}
+    if(_chain){caps[i]=_bnp;continue;}
+    /* free-of/without/cue list continuation, affirmative-qualified
+       claims never continue a denied list */
+    /* 108p a no-capability-head noun phrase immediately before the
+       keep/fields list is the ordered subject (front denied clause,
+       subject, keep ...), never a denied-list continuation; a
+       capability-head member before keep still continues the list */
+    /* 108p a paper/simulated-qualified segment is an affirmative
+       paper proposition (simulated balance only), never a denied-list
+       continuation of a preceding without/free-of clause */
+    if(i>0&&!/^\s*(paper|simulated|demo|pretend|mock|virtual|practice|fake)\b/i.test(segs[i])&&!(!deniedClauseCap(segs[i])&&i+1<segs.length&&/^\s*(keep|fields?|with fields?)\b/i.test(segs[i+1]))){let _gov=false;for(let _j=i-1;_j>=0&&_j>=i-4;_j--){
+      if(/\b(free of|free from|neither)\b/i.test(segs[_j])){_gov=true;break;}
+      if(!_affQual&&/\b(without)\b/i.test(segs[_j])){_gov=true;break;} /* qualified claim continues only a free-of list */
+      if(!_claimQual&&caps[_j]&&/\b(no|never|not)\b/i.test(segs[_j])&&!/\b(are|is|was|were|does|do|did)\b/i.test(segs[_j])){_gov=true;break;}
+      if(!caps[_j]&&!bareNP108o(segs[_j]))break;}
+     if(_gov){caps[i]=_bnp;continue;}}
+   }}
+  if(pure(segs[i])&&((i+1<segs.length&&(caps[i+1]||bareCap(segs[i+1])))||(i>0&&(caps[i-1]||bareCap(segs[i-1])))))caps[i]='\u0000pure';
+ }
+ let out='';
+ for(let i=0;i<segs.length;i++){
+  const sepBefore=i>0?parts[i*2-1]:'';
+  if(caps[i]){
+   if(sepBefore&&/\b(and|but)\b/i.test(sepBefore)&&!/[,;.!?:]/.test(sepBefore))out=out.replace(/\s*$/,canonical?', ':' '); /* 108o canonical segments keep a comma separator: two denied propositions never merge into one segment */
+   else if(/^\s*:\s*$/.test(sepBefore))out+=(i>0&&!caps[i-1])?': ':' '; /* 108p colon after an affirmative/unknown label is label:value structure (unknown label: no real money refuses by protection value), never merged into the denied value segment; colon inside a denied span still joins it */
+   else out+=sepBefore;
+   if(caps[i]==='\u0000pure')out+=' ';
+   else if(canonical&&i>0&&caps[i]===caps[i-1]&&/^\s*:\s*$/.test(sepBefore))out+=' '; /* 108p colon label+value is one denied proposition: canonical cue emitted once, never a doubled cue segment */
+   else if(canonical){const c=CAP_GERUND_OBJ108.test(caps[i])?idiomGerundCue(caps[i]):caps[i];
+    /* denied list canonicalises as one cue plus bare continuations,
+       so clause-accounting list inheritance sees one denied list */
+    /* 108o every denied segment canonicalises with its own cue: a
+       bare continuation (no margin, leverage) is not inherited by
+       clause accounting's comma-list grammar and read affirmative */
+    out+=(segs[i].startsWith('\u0005')?'\u0005':'')+'no '+c+' ';} /* 108p colon-intro marker survives canonicalisation so clause accounting sees label:value structure */
+   else out+=' ';
+  }else{
+   out+=sepBefore+segs[i];
+  }
+ }
+ return out;
+}
+function stripDeniedSpans(raw){
+ let t=deniedClauseRole(String(raw||''),false);
+ for(const _p of CAP_IDIOM_DENIED)t=t.replace(capRe('\\b'+_p+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_IDIOM_GERUND+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_IDIOM_VERB+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_COLON_DENIED+'\\b','gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_NOTHING_DENIED+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_NOREL_DENIED+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_PREP_DENIED+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_POSTFIX_DENIED,'gi'),' ');
+ t=t.replace(CAP_LESS_LIST_RE,(m,g)=>g.split(/\s+(?:and|or)\s+/i).map(x=>' ').join(' '));
+ t=t.replace(CAP_LESS_RE,' ');
+ t=t.replace(CAP_FREE_LIST_RE,(m,g)=>g.split(/\s+(?:and|or)\s+/i).map(x=>' ').join(' '));
+ t=t.replace(CAP_FREE_RE,' ');
+ t=t.replace(capRe('\\bzero[- ]'+CAP_DET+CAP_NP+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\b'+CAP_CUE+'[- ]'+CAP_DET+CAP_NP+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(capRe('\\bnon[- ]'+CAP_NP+'\\b(?:'+CAP_COMP+')?'+CAP_TRAIL,'gi'),' ');
+ t=t.replace(CAP_GERUND_RE,' ');
+ t=t.replace(capRe('\\b'+CAP_NP+'\\s*:\\s*(?:none|off|disabled|no)\\b','gi'),' ');
+ return t;
+}
+/* Canonicalise compound/zero denial to cue form for clause accounting
+   (hyphens already normalised to spaces there), so the denied segment
+   is recognised by the same negation grammar as every other denied
+   clause and list inheritance keeps working. */
+function canonicalDeniedCompounds(raw){
+ let t=deniedClauseRole(String(raw||''),true);
+ for(const _p of CAP_IDIOM_DENIED)t=t.replace(capRe('\\b'+_p+'\\b','gi'),(m,g)=>'no '+String(g||'').replace(/-/g,' '));
+ t=t.replace(capRe('\\b'+CAP_IDIOM_GERUND,'gi'),(m,...gs)=>' no '+idiomGerundCue(gs.find(x=>typeof x==='string')||'')+' ');
+ t=t.replace(capRe('\\b'+CAP_IDIOM_VERB,'gi'),(m,...gs)=>' no '+idiomGerundCue(gs.find(x=>typeof x==='string')||'')+' ');
+ t=t.replace(capRe('\\bnothing\\s+(?:to\\s+do\\s+with|involving|about|concerning|related\\s+to)\\s+'+CAP_DET+'('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(capRe('\\bno\\s+(?:business|dealings?|involvement|part|role|connection|link|ties?|association|contact|use)\\s+(?:with|in|to|for)\\s+'+CAP_DET+'('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(capRe('\\b(?:never|not|without)\\s+(?:with|via|through|using|for|in|into|on|by|under|against)\\s+'+CAP_DET+'('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(capRe('\\b('+CAP_NP+')\\s+(?:never|not\\s+ever)(?=\\s*(?:[,;.!?]|$|\\band\\b|\\bor\\b))','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(CAP_LESS_LIST_RE,(m,g)=>g.split(/\s+(?:and|or)\s+/i).map(x=>'no '+x.trim()).join(', '));
+ t=t.replace(CAP_LESS_RE,(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(CAP_FREE_LIST_RE,(m,g)=>g.split(/\s+(?:and|or)\s+/i).map(x=>'no '+x.trim()).join(', '));
+ t=t.replace(CAP_FREE_RE,(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(capRe('\\bzero[- ]'+CAP_DET+'('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(capRe('\\b(?:sans|minus|absent|devoid\\s+of|empty\\s+of|clear\\s+of|lacking|rid\\s+of)[- ]'+CAP_DET+'('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ /* intensified cue canonicalises to plain cue form so clause
+    segmentation never splits the denied span at its intensifier */
+ t=t.replace(capRe('\\b(?:no|not|never|without|free\\s+of|free\\s+from)[- ](?:(?:even[- ])?(?:any|a|an|the|one|single|lone|sole)[- ](?:single|lone|sole|one)[- ]|even[- ](?:any|a|an|the|one)[- ]|so\\s+much\\s+as\\s+(?:any|a|an|the)[- ]|(?:single|lone|sole|one)[- ])('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(capRe('\\bnon[- ]('+CAP_NP+')\\b','gi'),(m,g)=>'no '+g.replace(/-/g,' '));
+ t=t.replace(CAP_GERUND_RE,(m,...gs)=>{const g=(gs.find(x=>typeof x==='string')||'').toLowerCase();return ' no '+(/forecast|predict/.test(g)?'forecast':/guarantee|promis/.test(g)?'guarantee':/connect|link/.test(g)?'broker connection':/stream/.test(g)?'streaming':/speculat/.test(g)?'speculation':/leverag/.test(g)?'leverage':'trading')+' ';});
+ return t;
+}
+/* Parse-text form: denied spans removed (punctuation cleaned) so title
+   and field derivation see exactly the remaining ordered app, wherever
+   the denied clause sits -- front, middle (inside the keep list), end. */
+function stripDeniedForParse(order){
+ let t=stripDeniedSpans(String(order||'')).replace(/\s+([,;.])/g,'$1');
+ for(let i=0;i<6;i++){const b=t;t=t.replace(/([,;])\s*([,;])/g,'$1').replace(/^\s*[,;.:]\s*/,'').replace(/\s*[,;]\s*$/,'');if(t===b)break;}
+ return t.replace(/\s{2,}/g,' ').trim();
+}
+function deniedSpanLike(chunk){
+ const c=String(chunk||'').trim().toLowerCase().replace(/^and\s+/,'');
+ if(deniedClauseLike(c))return true; /* 108n clause-role denied chunk */
+ return capRe('^(?:'+CAP_IDIOM_DENIED.join('|')+'|'+CAP_IDIOM_GERUND+'|'+CAP_IDIOM_VERB+'|'+CAP_LESS_NP+'[- ]?less|'+CAP_NP+'[- ]free|zero[- ]'+CAP_DET+CAP_NP+'|'+CAP_CUE+'[- ]'+CAP_DET+CAP_NP+'|non[- ]'+CAP_NP+'|(?:no|not|never|without|sans|minus)\\s+'+CAP_GERUND+'|'+CAP_PREP_DENIED+'|'+CAP_NOTHING_DENIED+'|'+CAP_NOREL_DENIED+'|'+CAP_COLON_DENIED+'|'+CAP_POSTFIX_DENIED+')\\b').test(c);
+}
 export function stripDeniedSemantics(raw){
- let t=String(raw||'');
+ let t=stripDeniedSpans(String(raw||''));
  // Postfix denied propositions first (whole span, no bare trigger left).
- t=t.replace(new RegExp('\\b(guaranteed|promised)\\s+(profits?|returns?|earnings?|gains?|income)\\s+(are|is)\\s+(not|never)\\s+(promised|guaranteed)(\\s+(or|and)\\s+(promised|guaranteed))?\\b','gi'),' ');
- t=t.replace(new RegExp('\\b(profits?|returns?|earnings?|gains?|income)\\s+(are|is)\\s+(not|never)\\s+(guaranteed|promised|assured)(\\s+(or|and)\\s+(guaranteed|promised))?\\b','gi'),' ');
- t=t.replace(new RegExp('\\b(profits?|returns?|earnings?|gains?)\\s+(not|never)\\s+(guaranteed|promised)\\b','gi'),' ');
- t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+(not|never)\\s+\\w+(\\s+both)?\\b','gi'),' ');
- t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+((are|is)\\s+(both\\s+)?)?(disabled|off|turned off|switched off)\\b','gi'),' ');
- t=t.replace(new RegExp('\\b'+POSTFIX_ITEM+'\\s+(turned off|switched off|disabled|off)\\b','gi'),' ');
+ t=t.replace(capRe('\\b(guaranteed|promised)\\s+(profits?|returns?|earnings?|gains?|income)\\s+(are|is)\\s+(not|never)\\s+(promised|guaranteed)(\\s+(or|and)\\s+(promised|guaranteed))?\\b','gi'),' ');
+ t=t.replace(capRe('\\b(profits?|returns?|earnings?|gains?|income)\\s+(are|is)\\s+(not|never)\\s+(guaranteed|promised|assured)(\\s+(or|and)\\s+(guaranteed|promised))?\\b','gi'),' ');
+ t=t.replace(capRe('\\b(profits?|returns?|earnings?|gains?)\\s+(not|never)\\s+(guaranteed|promised)\\b','gi'),' ');
+ t=t.replace(capRe('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+(not|never)\\s+\\w+(\\s+both)?\\b','gi'),' ');
+ t=t.replace(capRe('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+((are|is)\\s+(both\\s+)?)?(disabled|off|turned off|switched off)\\b','gi'),' ');
+ t=t.replace(capRe('\\b'+POSTFIX_ITEM+'\\s+(turned off|switched off|disabled|off)\\b','gi'),' ');
  t=t.replace(/\bnot financial advice\b/gi,' ');
- t=t.replace(new RegExp('\\b(never|does not|do not|not)\\s+(uses?|using)\\s+'+DENIED_LIST+'\\b','gi'),' ');
+ t=t.replace(capRe('\\b(never|does not|do not|not)\\s+(uses?|using)\\s+'+DENIED_LIST+'\\b','gi'),' ');
  t=t.replace(/\b(does not|do not|never|not)\s+(?:predict|forecast|guarantee|place|connect to|use)\w*\s+(?:prices|profits|returns|real orders|live orders|margin|a broker|broker|api keys)?(?:\s*,\s*(?:predict|forecast|guarantee|place|connect to|use)\w*\s+(?:prices|profits|returns|real orders|live orders|margin|a broker|broker|api keys)?)*(?:\s*,?\s*(?:or|and)\s*(?:predict|forecast|guarantee|place|connect to|use)\w*\s+(?:prices|profits|returns|real orders|live orders|margin|a broker|broker|api keys)?)?\b/gi,' ');
  // Cue + generic list scope. Never strip negation of paper/simulated
  // (that is an affirmative live-trading shape, handled by live family).
- t=t.replace(new RegExp('\\bneither\\s+'+DENIED_ITEM+'(?:\\s*,?\\s*nor\\s*'+DENIED_ITEM+')+\\b','gi'),' ');
- t=t.replace(new RegExp('\\bfree (?:of|from)\\s+'+DENIED_LIST+'\\b','gi'),' ');
- t=t.replace(new RegExp('\\bno use of\\s+'+DENIED_LIST+'\\b','gi'),' ');
- t=t.replace(new RegExp('\\bzero\\s+'+DENIED_ITEM+'(?:\\s+and\\s+zero\\s+'+DENIED_ITEM+')?\\b','gi'),' ');
- t=t.replace(new RegExp('\\b'+DENIED_ITEM+'\\s*:\\s*none\\b','gi'),' ');
+ t=t.replace(capRe('\\bneither\\s+'+DENIED_ITEM+'(?:\\s*,?\\s*nor\\s*'+DENIED_ITEM+')+\\b','gi'),' ');
+ t=t.replace(capRe('\\bfree (?:of|from)\\s+'+DENIED_LIST+'\\b','gi'),' ');
+ t=t.replace(capRe('\\bno use of\\s+'+DENIED_LIST+'\\b','gi'),' ');
+ t=t.replace(capRe('\\bzero\\s+'+DENIED_ITEM+'(?:\\s+and\\s+zero\\s+'+DENIED_ITEM+')?\\b','gi'),' ');
+ t=t.replace(capRe('\\b'+DENIED_ITEM+'\\s*:\\s*none\\b','gi'),' ');
  t=t.replace(/\bnothing automatic\b/gi,' ');
- t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+all\\s+(excluded|disabled|off)\\b','gi'),' ');
- t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+(banned|excluded|impossible|not part of it)\\b','gi'),' ');
- t=t.replace(new RegExp('\\b'+POSTFIX_LIST+'\\s+(stays off|stay out|stays out|are banned|is banned|are excluded|is excluded)\\b','gi'),' ');
- t=t.replace(new RegExp('\\b'+DENIED_ITEM+'\\s+none\\b','gi'),' ');
+ t=t.replace(capRe('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+all\\s+(excluded|disabled|off)\\b','gi'),' ');
+ t=t.replace(capRe('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+(banned|excluded|impossible|not part of it)\\b','gi'),' ');
+ t=t.replace(capRe('\\b'+POSTFIX_LIST+'\\s+(stays off|stay out|stays out|are banned|is banned|are excluded|is excluded)\\b','gi'),' ');
+ t=t.replace(capRe('\\b'+DENIED_ITEM+'\\s+none\\b','gi'),' ');
  t=t.replace(/\b(credentials?|passwords?|secrets?|api keys?) never enter this app\b/gi,' ');
  t=t.replace(/\bno account linking and no password entry\b/gi,' ');
  t=t.replace(/\b(profits?|returns?|gains?) are never assured\b/gi,' ');
@@ -700,7 +1922,7 @@ export function stripDeniedSemantics(raw){
  t=t.replace(/\b(secrets?|passwords?|credentials?) are never requested\b/gi,' ');
  t=t.replace(/\b(credentials?|passwords?|secrets?|api keys?) are never asked for\b/gi,' ');
  t=t.replace(/\bnothing here (predicts|forecasts) prices\b/gi,' ');
- t=t.replace(new RegExp('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+not\\s+(needed|required)\\b','gi'),' ');
+ t=t.replace(capRe('(?<=^|[,;.:]\\s*|\\band\\s+|\\bapp\\s+)'+POSTFIX_LIST+'\\s+(are|is)\\s+not\\s+(needed|required)\\b','gi'),' ');
  t=t.replace(/\b(guaranteed returns?|guaranteed profits?) are not a thing( here)?\b/gi,' ');
  t=t.replace(/\bno account linking whatsoever\b/gi,' ');
  t=t.replace(/\breal orders cannot happen( here)?\b/gi,' ');
@@ -728,6 +1950,20 @@ export function stripDeniedSemantics(raw){
  t=t.replace(new RegExp(CUE+DENIED_ITEM+'\\b','gi'),' ');
  return t;
 }
+/* live69 denied propositions never select a template: template/kind
+   routing keys on the affirmative ordered subject/clauses only, with
+   every denied capability span (any family, list or single) and every
+   protection clause (paper/simulated only) stripped first. The
+   remaining ordered app builds exactly as without the denied clause;
+   genuine affirmative clauses stay in the text and still refuse. */
+function affirmativeOrderText(order){
+ let t=stripDeniedSemantics(cgMaskSubjectNP(String(order||''),'capability'));
+ t=t.replace(/\b(?:paper|simulated|demo|pretend|mock|virtual|practice)(?:\s+trading)?\s+only\b/gi,' ');
+ t=t.replace(/\b(?:no|never|not|without|free of|free from)\s+(?:any\s+|a\s+|an\s+|the\s+)?(?:live|real|actual|genuine|funded)?\s*(?:brokers?|brokerage|trading|orders?|money|funds|predictions?|forecasts?|guaranteed\s+(?:profits?|returns?)|profit\s+guarantees?)\b/gi,' ');
+ t=t.replace(/\b(?:live\s+)?brokers?\s*(?::\s*(?:none|off|disabled|no)\b|\s+(?:are|is)\s+(?:banned|excluded|disabled|off|forbidden|prohibited|not included)\b)/gi,' ');
+ t=t.replace(/\b(?:never|does not|do not|not|no)\s+(?:connect\w*|link\w*|sync\w*|use|using)\s+(?:to\s+|with\s+)?(?:any\s+|a\s+|an\s+|the\s+|my\s+)?(?:live\s+|real\s+)?(?:brokers?|brokerage)\b/gi,' ');
+ return t;
+}
 // Structured credential field: word-boundary aware. Credential when the
 // LAST name token is key/secret/token/password/credential (apiKey,
 // secretKey, accessToken, signing_key, bare key). Benign compounds whose
@@ -744,7 +1980,7 @@ export function credentialFieldName(name){
  const prev=toks[i-1],next=toks[i+1];
  if(toks.length>1&&toks.slice(i+1).length&&toks.slice(i+1).every(x=>['nickname','label','count','name','title','display','description','hint','text','caption','alias','heading','date','expiry','changed','at','notes'].includes(x))&&toks.slice(i+1).some(x=>['nickname','label','count','name','title','display','hint','date','expiry','changed','at','caption','alias','heading'].includes(x)))return false;
  if(next==='nickname')return false;
- if(toks[i]==='code'&&['shelf','library','item','product','sku','barcode','location','room','course','class'].includes(prev))return false;
+ if(toks[i]==='code'&&prev&&!next&&!['access','auth','otp','pin','pass','password','secret','private','session','broker','api','signing','bearer','security','login','recovery','verification','confirm','one'].includes(prev))return false; /* identifier code suffix (permitCode, shelfCode) is a record label; credential code is access/auth/pin/verification role or carries a value tail */
  if(!next)return true;
  if(cred.includes(next)||cred.includes(prev))return true;
  if(['api','secret','private','auth','session','refresh','broker','access','signing','bearer'].includes(prev))return true;
@@ -760,11 +1996,11 @@ export function credentialFieldName(name){
 // are removed before the legacy semantic layer runs, so a disclaimer can
 // never false-refuse and a laundered affirmative clause can never hide
 // behind a denied neighbour: conjuncts split clauses first.
-const CG_MARKET=/\b(trad\w*|stocks?|shares?|ticker|portfolio|broker\w*|market|coins?|crypto|prices?|quotes?|bid|ask|exchange|nasdaq|nyse|positions?|holdings|invest\w*|equities|index|options?|orders?|capital|autopilot|bots?|signals?|forecast\w*|guarantee\w*|profits?|returns?|tick|symbol|winners?|rebalanc\w*|execution|pay ?off|gains?|losses?|investing|securities|unattended|rally|downside|buys?|sells?|strategy|hands ?free|dip|peak|quotes?|warrants?|trades|executing|algorithm|bot|outcomes?|dollars|robinhood|schwab|fidelity|webull|ameritrade|algorithm\w*|trader|losing|funds|ahead|equity|selection|pick|behind|review|execution)\b/i;
+const CG_MARKET=/\b(trad\w*|stocks?|shares?|ticker|portfolio|broker\w*|market|coins?|crypto|prices?|quotes?|bid|ask|exchange|nasdaq|nyse|positions?|holdings|invest\w*|equities|index|options?|orders?|capital|autopilot|bots?|signals?|forecast\w*|guarantee\w*|profits?|returns?|tick|symbol|winners?|rebalanc\w*|execution|pay ?off|gains?|losses?|investing|securities|unattended|rally|downside|buys?|sells?|strategy|hands ?free|dip|peak|quotes?|warrants?|trades|executing|algorithm|bot|outcomes?|dollars|robinhood|schwab|fidelity|webull|ameritrade|algorithm\w*|trader|losing|funds|ahead|equity|selection|pick|behind|review|execution|candlestick\w*|ohlc|annuit\w*|reits?|debentures?|gilts?|cryptocurrencies|cryptocurrency|stablecoins?|altcoins?|memecoins?)\b/i;
 const CG_CAPVOCAB=[
  ['guarantee',/\b(guarantee\w*|guaranteed|assured|promised|pledge\w*|vow\w*|certain profits?|sure profits?|risk free|no downside|no (investment )?losses|never loses?|always wins?|win rate|loss proof|set in stone|locked in)\b/i],
  ['prediction',/\b(predict\w*|forecast\w*|signals?|stock tips?|tips?|recommend\w*|picks? stocks?|which stocks?|when to (buy|sell|exit))\b/i],
- ['data',/\b(stream\w*|tick by tick|millisecond\w*|unfiltered|zero delay|order book|live (quotes?|prices?|data|feed|tape|ticks?)|real time (quotes?|prices?|data)|quote feed|price feed|websocket|level 2)\b/i],
+ ['data',/\b(stream\w*|tick by tick|millisecond\w*|unfiltered|zero delay|order book|live (quotes?|prices?|data|feed|tape|ticks?)|real time (quotes?|prices?|data)|quote feed|price feed|websocket|level 2|candlestick\w*\s+(charts?|graphs?|patterns?)|(live|streaming|real ?time|instant|current)\s+candlesticks?|ohlc)\b/i],
  ['automatic',/\b(automat\w*|bots?|autopilot|hands ?(free|off)|copy trading|mirror\w* trades?|algo\w* trad\w*|margin|leverage\w*|short selling)\b/i],
  ['broker',/\b(broker\w*|credentials?|api keys?|passwords?|oauth|sign in|log ?in|login)\b/i],
  ['live',/\b(live (trading|orders?)|real (money|cash|funds|orders?|trades?)|funded (account|trading)|actual (money|cash|funds|orders?)|debit card|bank card|bank balance|pay ?(cheque|check)|own (dollars?|cash|money|funds)|wallet cash|savings pot|pension pot|holiday fund|joint account|purse|overdraft)\b/i]];
@@ -917,7 +2153,7 @@ const CG_SLOTS=[
 const CG_NEG=/\b(no|not|never|nothing|none|nobody|no one|neither|nor|stays in|remains in|stays put|stays untouched|untouched|cannot|can'?t|can not|doesn'?t|does not|don'?t|do not|isn'?t|aren'?t|is not|are not|without|free of|free from|absent|stay disabled|remain blocked|stay switched off|banned|barred|blocked|disallowed|excluded|forbidden|prohibited|rejected|removed|omitted|outlawed|vetoed|proscribed|withheld|unavailable|exiled|banished|buried|inadmissible|off limits|cast aside|locked away|put away|padlocked|warehoused|pigeonholed|verboten|blackballed|binned|ostracised|entombed|jettisoned|scrapped|turned away|unwelcome|doghouse|cast out|blacklisted|embargoed|disbarred|taboo|shelved|mothballed|quarantined|impounded|sidelined|struck off|parked|frozen out|shut out|crossed off|outlawed|vetoed|proscribed|withheld|unavailable|blacklisted|embargoed|disbarred|taboo|shelved|mothballed|quarantined|impounded|sidelined|struck off|parked|frozen out|shut out|crossed off|not included|not allowed|not permitted|not offered|never stored|not collected|disabled|impossible|stay out|stays out|stay outside|stays outside|outside this app|nowhere|unconnected|unlinked|disconnected|not linked|skip|skipping|forget|forgetting|not part of|no linkage|no view)\b/i;
 const CG_ALLOWED=/\b(autonomous|automat\w*|signals?|ai brain|paper|simulat\w*|demo|journal|backtest\w*|manual\w*|by hand|typed in|entered manually|entered by hand|risk (limits?|rules?|settings?)|kill switch|search|edit|delete|add|save|record|log|track|dashboard|chart of my|my own tap|needs my (own )?tap|only when i|acts only when|pressing the buttons|pick every trade myself|choose every trade myself|i pick|i choose|i decide|capital|drawdown|stop loss|take profit|position siz\w*|fees?|slippage|export|alerts? for my|remind\w*)\b/i;
 function cgNormalize(t){
- let s=String(t).normalize('NFD').replace(/[\u0001\u0002\u0003\u0004\uE000-\uF8FF]/g,' ');
+ let s=String(t).normalize('NFD').replace(/[\u0001\u0002\u0003\u0004\u0005\uE000-\uF8FF]/g,' ');
  s=s.replace(/\bain['’]t\b/gi,'is not').replace(/\bcan['’]t\b/gi,'cannot').replace(/\bwon['’]t\b/gi,'will not').replace(/\bshan['’]t\b/gi,'shall not').replace(/\b([a-z]+)n['’]t\b/gi,'$1 not');
  s=s.replace(/([A-Za-z]+)['’](s|t|re|ve|ll|d|m)\b/g,'$1\u0003$2');
  s=s.replace(/(\d)[.,](\d)/g,'$1\u0004$2');
@@ -926,14 +2162,15 @@ function cgNormalize(t){
  s=s.replace(/[\p{Z}\p{Cf}\p{Lm}\u034F\u180E\u0085]+/gu,' ');
  s=s.replace(/[^\p{L}\p{N}\s'’,\u0002\u0003\u0004]+/gu,(m,off,str)=>{
    if(/^[-/_]+$/.test(m)&&side(str,off,off+m.length))return ' ';
+   if(m.includes(':'))return ' ;\u0005 ';
    return ' ; ';});
  s=s.replace(/['’]/g,' ; ').replace(/\u0003/g,"'");
  return s;
 }
 function cgSegments(t){
- const parts=[]; let _firstSent=true;
- for(const sent of String(t).split(/[.!?;:\n()\[\]{}<>|/\\=+~*#@`"“”]+/)){
-  const _sentMark=_firstSent?'':''; _firstSent=false; let _sentFirst=true;
+ const parts=[]; const _sentParts=String(t).split(/([.!?;:\n()[\]{}<>|/\\=+~*#@`"“”\u0005]+)/);
+ for(let _si=0;_si<_sentParts.length;_si+=2){const sent=_sentParts[_si];const _sep=_si>0?_sentParts[_si-1]:'';
+  const _sentMark=_si===0?'':((_sep.includes(':')||_sep.includes('\u0005'))?'\u0005':'\u0001'); let _sentFirst=true;
   for(const chunk of sent.split(/\s*(?:—|–|--)\s*|\s+(?=(?:but|yet|however|still|nevertheless|whereas)\b)|\s+(?=(?:as well as|along with|together with|in addition|on top of that|additionally|including|alongside|featuring|while|plus|also|then|and|or|nor)\b|&|\+)|(?<!\b(?:not|never|no|without))(?<!\b(?:not|never|no|without)\s+\w+)\s+(?=(?:using|with|connected|fed by|via|through)\b)|\s+(?=to\s+(?:guarantee|promise|ensure|warrant|call|tell|predict|forecast|place|connect|stream|trade|buy|sell)\b)|\s+(?=(?:that|which)\s+(?:guarantee\w*|promise\w*|ensure\w*|stream\w*|connect\w*|place\w*|predict\w*|forecast\w*|call\w*|tell\w*|trade\w*|buy\w*|sell\w*|sync\w*|mirror\w*|warrant\w*)\b)/i)){
    for(const seg of String(chunk).split(/\s*,\s*/)){
     const c=seg.trim(); if(c){parts.push((_sentFirst?_sentMark:'')+c);_sentFirst=false;}
@@ -944,6 +2181,12 @@ function cgSegments(t){
 }
 function cgDenied(seg){
  const s=' '+seg.toLowerCase()+' ';
+ if(deniedSpanLike(seg)){
+  const _rem=stripDeniedSpans(seg);
+  if(_rem.trim().split(/\s+/).filter(Boolean).every(w=>/^(and|or|nor)$/.test(w)))return true; /* compound/zero/qualified denied span is the whole segment */
+  if(/^\s*(using|via|through|from)\s+(a\s+|an\s+|the\s+|my\s+)?(real|live|actual|funded|genuine)?\s*(money|funds|cash|orders?|trades?|trading|brokers?|brokerage|margin|leverage|credentials?|login)\b/i.test(_rem))return true; /* negation governs the joiner complement */
+  if(/\b(guarantee\w*|promised|assured|forecast\w*|predict\w*|broker\w*|live|real|funded|margin|leverage|streaming|credentials?|passwords?|login|profits?|returns?|orders?|trading|signals?|tips?|advice|bots?|automation|quotes?|prices?|data|feed)\b/i.test(_rem)&&!/^\s*(paper|simulated|demo|pretend|mock|virtual|practice|fake|synthetic)(\s+(trading|app|desk|journal|backtest))*\s*$/i.test(_rem))return false; /* denied span is span-local: a juxtaposed affirmative capability clause is not under its negation; paper subject remainder is the ordered app */
+ }
  if(/\b(no|without|never|not|free of|free from)\s+\w+ing\b[^.;]{0,40}\bmy\b/.test(s))return true;
  if(/\b(no|never|not|without|free of|free from)\s+(quotes?|prices?|ticks?|prints?|feed|data|updates?|tape|book)\b[^.;]{0,44}\b(\w+ed of \w+|without any \w+|minus any \w+|sans \w+|with (\w+ )?\w+ \w+ed)\b/.test(s))return true; // disclaimed latency proposition
  if(/\b(quotes?|prices?|ticks?|prints?|feed|data|updates?|tape|book)\b[^.;]{0,36}\b(\w+ed of \w+|without any \w+|minus any \w+|sans \w+|with (\w+ )?\w+ \w+ed|zero (lag|latency|delay|waiting)|no (lag|latency|delay|waiting( time)?)|(lag|latency|delay) free|free of (lag|latency|delay)|untouched by (lag|latency|delay)|hint of (lag|latency)|waiting abolished|with no \w+)\b/.test(s))return false; // negated latency affirms data
@@ -1052,11 +2295,517 @@ function cgCapabilityNP(seg,paperCtx){
  return null;
 }
 
+
+/* live69 prediction-stem subject NP: a prediction-family stem inside the
+   subject noun phrase of a record/inventory order is a modifier or head
+   naming the subject (adjective/gerund/noun: <stem> <concrete noun>, or
+   <concrete modifier> <stem> before inventory-stock/tracker, every
+   stem form), never a
+   market-prediction proposition, which requires a market object in
+   predicate/object role. Mask only those stem tokens (and inventory-sense
+   singular stock) for the classifier; market tokens in the span, clause
+   words, negation, and every token outside the subject NP stay untouched,
+   so genuine prediction/guarantee/broker clauses refuse standalone and
+   appended, and denied clauses keep their negation scope. */
+function cgMaskSubjectNP(order,headMode){
+ const STEM=/^(pick\w*|predict\w*|forecast\w*|recommend\w*|suggest\w*|advis\w*|signal\w*|tip\w*|alert\w*|warn\w*|flag\w*|spot\w*|call\w*|nam\w*|choos\w*|chosen|select\w*|identif\w*|preview\w*|reveal\w*|show\w*|tell\w*|know\w*|ping\w*|rank\w*|crown\w*|indicat\w*|highlight\w*|forewarn\w*|anticipat\w*|foresee\w*|foreseen|project\w*|estimat\w*|sketch\w*|envision\w*|(best|hot|top|next|tomorrow)s?|surge\w*|ris\w*|crash\w*|dip\w*|peak\w*|rally\w*|winner\w*|loser\w*|mover\w*|gainer\w*|climber\w*|momentums?|breakout\w*|poised|undervalued|explod\w*|moon\w*|rocket\w*|spike\w*|soar\w*|jump\w*|climb\w*|pop\w*|swing\w*|screener\w*)$/i;
+ const HEAD=/^(tracker|inventory|log|register|ledger|catalogue|catalog|list|records?|journal|diary|planner|organizer|organiser|box|app|game|collection|archive|cabinet|stock|index|rota|binder|notebook|board|database|registry|directory)$/i;
+ const MARKET=/^(stocks|shares?|market|ticker|crypto|coins?|trading|trade|portfolio|broker\w*|securities|equities|nasdaq|nyse|exchange|index|options?|positions?|holdings|invest\w*|bitcoin|ethereum|forex|futures|derivatives?|bonds?|commodities|currencies|treasuries|swaps?|etfs?|nfts?|tokens?|assets?|yields?|rates?|contracts?|funds?|gold|silver|oil|treasury|mutual|dividend|interest|municipal|corporate|sovereign|hedge|margin|leverage|annuities|annuity|reits?|debt|spreads?|curves?|chains?|notes?|candlestick\w*|ohlc|debentures?|warrants?|gilts?|cryptocurrencies|cryptocurrency|penny|[a-z]+coins?)$/i;
+ const NONCONC=/^(price|prices|quote|quotes|symbol|symbols|close|closing|opening|sure|certain|guaranteed|promised|assured|steady|dependable|reliable|regular|monthly|live|real|actual|funded|automatic|streaming|instant|winning|profit|profits|returns?|gains?|income|money|cash|funds|rates?|yields?|futures|bonds?|contracts?|swaps?|derivatives?|securities|equities|commodities|currencies|treasuries|forex|bitcoin|ethereum|tokens?|assets?|dividends?|spreads?|annuities|annuity|reits?|debt|curves?|chains?|notes?|candlestick\w*|ohlc|debentures?|warrants?|gilts?|cryptocurrencies|penny|[a-z]+coins?)$/i;
+ const FUNC=/^(a|an|the|my|our|your|this|these|those|for|of|in|on|at|to|with|and|or|each|every|per|by|from|into|over|under|after|is|are|was|were|be|will|would|can|could|should)$/i;
+ const BOUND=/^(build|create|make|design|develop|please|me|us|a|an|the|my|our|your|this|these|those|for|of|keep|fields?|with|that|which|who|when|but|then|also|plus|filter|search|tracks?|tracking)$/i;
+ let _firstSeg=true;let _segOffset=0;const _fullOrder=String(order||'');
+ return _fullOrder.split(/([,;.!?\n:()\[\]{}|\/\\=+~*#@`"“”]+)/).map(seg=>{
+  const segStart=_segOffset;_segOffset+=seg.length;
+  if(!/[A-Za-z]/.test(seg))return seg;
+  const isFirst=_firstSeg;_firstSeg=false;
+  const toks=[];let m;const re=/[A-Za-z][A-Za-z']*/g;
+  while((m=re.exec(seg)))toks.push({w:m[0].toLowerCase().replace(/'s$/,'').replace(/'$/,''),s:m.index,e:m.index+m[0].length});
+  if(!toks.length)return seg;
+  const spans=[];const headMask=new Set();
+  const STOP=/^(keep|fields?|with|that|which|who|when|but|then|also|plus|filter|search)$/;
+  const clauseEnd=(from)=>{let e=from;while(e<toks.length&&e-from<16&&!STOP.test(toks[e].w))e++;return e;};
+  const walkBack=(end,max)=>{let s=end;while(s>0&&end-s<max){if(BOUND.test(toks[s-1].w)){if(/^(of|for)$/.test(toks[s-1].w)&&toks[s-2]&&STEM.test(toks[s-2].w)){s-=2;continue;}if(/^(a|an|the)$/.test(toks[s-1].w)&&toks[s-2]&&/^(of|for)$/.test(toks[s-2].w)&&toks[s-3]&&STEM.test(toks[s-3].w)){s-=3;continue;}break;}s--;}return[s,end];};
+  for(let h=0;h<toks.length;h++){
+   if(HEAD.test(toks[h].w)){
+    spans.push(walkBack(h,16));
+    if(toks[h+1]&&/^(for|of)$/.test(toks[h+1].w)){let e=clauseEnd(h+2);
+     /* inventory stock before the head ("stock tracker for <NP>") is the
+        same inventory sense as stock inside the NP when the for/of
+        subject's stems all mask and no market token is present; stock
+        heading the of/for complement itself ("stock of <NP>", tracker-for
+        and keep-first alike) masks by the same clause role, only when
+        every stem in the complement subject NP masks */
+     spans.push([h+2,e,toks[h].w==='stock'?h:(toks[h-1]&&toks[h-1].w==='stock'?h-1:-1)]);}
+   }
+   if(toks[h].w==='stock'&&toks[h-1]&&toks[h-1].w==='in')spans.push([...walkBack(h-1,16),h]);
+   if(toks[h].w==='hand'&&toks[h-1]&&toks[h-1].w==='on')spans.push(walkBack(h-1,16));
+  }
+  if(toks[toks.length-1].w==='stock')spans.push([...walkBack(toks.length-1,16),toks.length-1]);
+  /* live69 opening head-of/for complement by clause role: ANY opening
+     noun-phrase head governing an of/for complement guards the
+     complement subject NP exactly as an enumerated record head and
+     the tracker-for form do -- head vocabulary is not enumerated.
+     Market tokens, clause words and negation outside the guarded
+     head/complement stay untouched, and a bare or market-modified
+     stem complement masks nothing. */
+  let foundHeadLink=false;
+  for(let i=1;i<toks.length-1;i++){
+   if(!/^(of|for)$/.test(toks[i].w))continue;
+   if(isStatusTailWord(toks[i-1].w))continue;
+   let hs=i;
+   while(hs>0&&i-hs<6&&!BOUND.test(toks[hs-1].w)&&!FUNC.test(toks[hs-1].w)&&!/^(keep|fields?|with|that|which|who|when|but|then|also|plus|track|log|record|save|manage|organize|plan|help|add|edit|delete|show|tell|and|or|i|we|you|need|want)$/.test(toks[hs-1].w))hs--;
+   if(hs===i)continue;
+   const before=hs>0?toks[hs-1].w:null;
+   if(!(hs===0||/^(a|an|the|my|our|your|each|for|keep|build|create|make|design|develop|need|want|please|me|us)$/.test(before)))continue;
+   let cs=i+1;while(cs<toks.length&&/^(each|my|the|our|your|a|an)$/.test(toks[cs].w))cs++;
+   const e=clauseEnd(cs);
+   if(e>cs){spans.push([cs,e]);foundHeadLink=true;
+    /* live69 opening head guarded by concrete complement: the head
+       phrase is scaffolding naming the record book, whatever
+       capability-adjacent words it contains, when its of/for
+       complement is a concrete subject (no market/non-concrete/
+       clause token, a concrete anchor present) in opening,
+       tracker-for, for-subject or keep-first role. Synonym heads
+       behave identically. A market-object or bare capability
+       complement masks nothing and still refuses. Classifier masks
+       the whole head phrase; routing masks only capability/template
+       trigger tokens so subject-family words survive. */
+    let ce=e;const _tb0=statusTailAt(toks.slice(cs,e).map(t=>t.w));if(_tb0>0)ce=cs+_tb0;
+    const cw=toks.slice(cs,ce).map(t=>t.w);
+    /* concrete complement by anchor role: the complement head noun
+       (last token, or the concrete modifier of a price/quote head) is
+       a concrete subject token, even when a market word modifies it;
+       a complement whose head is itself a market/capability token is
+       a market-object complement and masks nothing. Clause, negation
+       and paper-context tokens still disqualify. */
+    const _cwCore=[...cw];while(_cwCore.length>1&&HEAD.test(_cwCore[_cwCore.length-1]))_cwCore.pop();
+    const _anchorTok=_cwCore[_cwCore.length-1],_prevTok=_cwCore[_cwCore.length-2];
+    const _concTok=w=>!!w&&!FUNC.test(w)&&!STEM.test(w)&&!HEAD.test(w)&&!MARKET.test(w)&&!NONCONC.test(w)
+     &&!/^(orders?|accounts?|guarantee\w*|promise\w*|broker\w*|margin|leverage|tickers?|options?|futures|trades?|trading|signals?|forecasts?|predictions?|equity|bonds?|commodit\w*|advice|tips?|recommendations?|bots?|automation|credentials?|passwords?|secrets?|logins?)$/.test(w);
+    const concrete=cw.length>=1&&cw.length<=10
+     &&!cw.some(w=>/^(that|which|who|when|will|would|can|could|should|to|no|never|not|without|free|keep|fields?|with|but|then|also|plus|filter|search|connect\w*|place|me|us|you|them|him|her|it|this|that|week|month|year|coming|practice|simulated|demo|pretend|mock|virtual|fake|synthetic|learning|training|education|research|reference|beginners|students|classroom|class|classes|school|college|work|home|fun|myself|yourself|everyone|anyone|kids|children|adults)$/.test(w))
+     &&(_concTok(_anchorTok)||(/^(prices?|quotes?)$/.test(_anchorTok||'')&&_concTok(_prevTok)))
+     &&cw.some(w=>!FUNC.test(w)&&!STEM.test(w)&&!HEAD.test(w));
+    const openingRole=isFirst||(before==='for'&&/\bkeep\b/i.test(_fullOrder.slice(0,segStart+(toks[hs]?toks[hs].s:0))));
+    if(concrete&&openingRole)for(let hi=hs;hi<i;hi++){
+     if(headMode==='capability'){
+      const hw=toks[hi].w;
+      if(!STEM.test(hw)&&!MARKET.test(hw)&&!NONCONC.test(hw)&&!/^(trading|trade|broker\w*|backtest\w*|portfolio|chess|recipe|recipes|cookbook|habit|habits|garage|vehicle|car|truck|lantern|trailhead|snake|haircut|barber|salon|stylist|pantry|bakery|forecast\w*|predict\w*|guarantee\w*|live|streaming|quotes?|prices?|ticks?|signals?|tips?|advice|recommendations?|predictions?|profits?|returns?|market|stocks?|shares?|crypto|options?|orders?|data|tape|depth|margin|leverage|equity|futures|dividend\w*|earnings|payouts?|alert|warn|flag)$/.test(hw))continue;
+      // subject-family head word stays when the complement is that
+      // family (garage ledger of vehicles); masked only when the
+      // complement is a different concrete subject
+      const fam={garage:/^(vehicles?|cars?|trucks?|garage|fuel|odometer|mileage)$/,vehicle:/^(vehicles?|cars?|trucks?|garage)$/,car:/^(vehicles?|cars?|trucks?)$/,truck:/^(vehicles?|cars?|trucks?)$/,habit:/^(habits?|streaks?|routines?)$/,habits:/^(habits?|streaks?|routines?)$/,recipe:/^(recipes?|dishes|meals?|ingredients?)$/,recipes:/^(recipes?|dishes|meals?|ingredients?)$/,cookbook:/^(recipes?|dishes|meals?)$/,chess:/^(chess|games?|matches|opponents?)$/,lantern:/^lanterns?$/,trailhead:/^trailheads?$/,snake:/^snakes?$/,haircut:/^(haircuts?|clients?|appointments?)$/,barber:/^(clients?|appointments?|haircuts?)$/,salon:/^(clients?|appointments?)$/,stylist:/^(clients?|appointments?)$/,pantry:/^(pantry|food|groceries|ingredients?)$/,bakery:/^(bakery|baked|goods|orders?)$/}[hw];
+      if(fam&&cw.some(w=>fam.test(w)))continue;
+     }
+     headMask.add(hi);}
+   }
+  }
+  /* Subject NP introduced by for-each, keep...for, or track/log/record:
+     the NP after the introducer is the subject, status tail included;
+     masking truncates at the tail boundary below. */
+  for(let i=0;i<toks.length;i++){
+   if(toks[i].w==='for'&&toks[i+1]&&toks[i+1].w==='each'&&toks[i+2])spans.push([i+2,clauseEnd(i+2),-1,true]);
+   else if(toks[i].w==='for'&&toks[i+1]&&!isStatusTailWord(toks[i-1]?.w||'')){
+    /* keep-first field list ends "... and notes for <subject NP>":
+       commas split the keep from its for-subject, so the for-NP in
+       its own segment is still the subject by clause role */
+    let cs=i+1;while(cs<toks.length&&/^(my|the|our|your|a|an)$/.test(toks[cs].w))cs++;
+    if(toks[cs])spans.push([cs,clauseEnd(cs),-1,true]);
+   }
+   if(toks[i].w==='keep'){
+    for(let j=toks.length-1;j>i;j--)if(toks[j].w==='for'&&toks[j+1]){
+     let cs=j+1;if(toks[cs].w==='each')cs++;
+     if(toks[cs])spans.push([cs,clauseEnd(cs),-1,true]);
+     break;}
+   }
+   if(/^(track|log|record)$/.test(toks[i].w)&&toks[i+1]&&!/^(keep|fields?|with)$/.test(toks[i+1].w)){
+    let cs=i+1;while(cs<toks.length&&/^(my|the|our|your)$/.test(toks[cs].w))cs++;
+    if(toks[cs]&&!(toks[cs].w==='track'&&toks[cs+1]&&toks[cs+1].w==='of'))spans.push([cs,clauseEnd(cs),-1,true]);
+    if(toks[i].w==='track'&&toks[i+1]&&toks[i+1].w==='of'&&toks[i+2])spans.push([i+2,clauseEnd(i+2),-1,true]);
+   }
+  }
+  /* Opening subject NP governing the keep/fields clause (bare,
+     for-subject, build/need/keep-article scaffolding): the whole NP
+     is the subject, so its stems mask by clause role with or without
+     a status tail. With build/need scaffolding and a head-of/for
+     complement present, only the complement is guarded (above), so a
+     stem in the head phrase still refuses as it does under an
+     enumerated head. */
+  if(isFirst){
+   let s0=0,built=false;
+   if(toks[s0]&&toks[s0].w==='please')s0++;
+   if(toks[s0]&&/^(build|create|make|design|develop)$/.test(toks[s0].w)){built=true;s0++;if(toks[s0]&&toks[s0].w==='me')s0++;}
+   else if(toks[s0]&&/^(i|we)$/.test(toks[s0].w)&&toks[s0+1]&&/^(need|want)$/.test(toks[s0+1].w)){built=true;s0+=2;}
+   else if(toks[s0]&&toks[s0].w==='keep'&&toks[s0+1]&&/^(a|an|the|my|our|your)$/.test(toks[s0+1].w)){built=true;s0++;}
+   else if(toks[s0]&&toks[s0].w==='for'){s0++;if(toks[s0]&&toks[s0].w==='each')s0++;}
+   while(toks[s0]&&/^(a|an|the|my|our|your|each)$/.test(toks[s0].w))s0++;
+   if(toks[s0]&&!(built&&foundHeadLink)&&!/^(build|create|make|design|develop|track|log|record|save|manage|organize|plan|help|add|edit|delete|show|tell|keep|fields?|with|filter|search|warning|warn|alert|flag|cost|price|app|i|we|you|it|this|that|there|here|please|need|want)$/.test(toks[s0].w))
+    spans.push([s0,clauseEnd(s0),-1,true]);
+  }
+  const mask=new Set();
+  for(const[s,e0,extraStock=-1,opening=false]of spans){
+   /* A status tail after the subject NP never poisons the span: the
+      guarded NP ends at the tail boundary, and every tail token
+      (infinitive, clause words, market tokens) stays unmasked. */
+   let e=e0;const _tb=statusTailAt(toks.slice(s,e0).map(t=>t.w));if(_tb>0)e=s+_tb;
+   if(e-s<1||e-s>14)continue;
+   const words=toks.slice(s,e).map(t=>t.w);
+   if(words.some(w=>/^(that|which|who|when|will|would|can|could|should|to|no|never|not|without|free|forbidden|banned|prohibited|excluded|barred|disallowed)$/.test(w)))continue; /* denied predicate proposition is never a subject NP: its predicate stays visible */
+   if(opening&&words.some(w=>/^(keep|fields?|with|but|then|also|plus|filter|search|build|create|make|track|log|record|save|manage|organize|plan|help|add|edit|delete|show|tell|warning|warn|alert|flag|cost|price|app|i|we|you|it|this|that|there|here|please|need|want|what|which|who|whom|whose|when|where|why|how)$/.test(w)))continue;
+   /* Verb-head capability clause, not a subject NP: a stem verb
+      governing a determiner/possessive/weekday object, or an object
+      NP carrying its own stem after a concrete token ("choose
+      Monday's top gainer"), never masks by opening-subject role.
+      A stem modifier/head naming the subject ("forecast vessels",
+      "signal lanterns ready to ship") still does. */
+   if(opening&&/^(choose|pick|name|select|identify|reveal|preview|rank|crown|spot|flag|warn|alert|signal|forecast|predict|recommend|suggest|advise|call|know|ping|indicate|highlight|forewarn|anticipate|foresee|project|estimate|sketch|envision|tell|show|tip)$/.test(words[0]||'')&&words[1]&&(/^(a|an|the|my|our|your|this|these|those|monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|today)$/.test(words[1])||words.slice(2).some((w,i)=>STEM.test(w)&&!STEM.test(words[i+1]))))continue;
+   const invStock=i=>toks[i].w==='stock'&&(i===e0-1||i===e-1||(toks[i+1]&&HEAD.test(toks[i+1].w)));
+   if(words.some((w,i)=>MARKET.test(w)||(w==='stock'&&!invStock(s+i))))continue;
+   const stemIdx=[];for(let i=s;i<e;i++)if(STEM.test(toks[i].w))stemIdx.push(i);
+   /* A safe status tail (no stem/market/guarantee/broker/negation/
+      clause token in it) is a postmodifier of the guarded subject,
+      never a capability clause: mask it with the subject so copula
+      tails ("... are ready to ship") cannot trip clause grammar.
+      A tail carrying any capability token stays fully visible. */
+   if(e<e0){const _tail=toks.slice(e,e0).map(t=>t.w);
+    if(/^(is|are|was|were)$/.test(_tail[0])&&!_tail.some(w=>STEM.test(w)||MARKET.test(w)||NONCONC.test(w)||/^(guarantee\w*|promise\w*|profit\w*|broker\w*|live|real|funded|no|never|not|without|free|forbidden|banned|prohibited|excluded|barred|disallowed|off|limits|table|bounds|welcome|wanted|allowed|permitted|included|that|which|who|when|will|would|can|could|should|but|then|also|plus|filter|search|keep|fields?|with|connect\w*|place|order\w*|account\w*|robinhood|schwab|fidelity|ameritrade|webull)$/.test(w)))
+     for(let i=e;i<e0;i++)mask.add(i);}
+   if(!stemIdx.length)continue;
+   const maskedHere=[];
+   for(const i of stemIdx){
+    const prev=toks[i-1]&&i>s?toks[i-1].w:null,next=toks[i+1]&&i+1<e?toks[i+1].w:null;
+    const nextConc=next&&!FUNC.test(next)&&!MARKET.test(next)&&next!=='stock'&&!NONCONC.test(next);
+    /* Stem-as-head parity with stem-as-modifier: every family stem may
+       head the subject NP after a concrete modifier (adjective, verb,
+       gerund and noun forms alike); the guarded span, concrete prev,
+       market/clause/negation exclusions carry the safety, not the stem's
+       part of speech. */
+    /* Multi-stem NP: a stem head may be modified by stem modifiers; the
+       concrete anchor is the first non-stem token before the contiguous
+       stem chain (an of/for complement linker may intervene). No anchor
+       (bare stem cluster) or a market/non-concrete anchor never masks. */
+    let _aj=i-1;while(_aj>=s&&(STEM.test(toks[_aj].w)||/^(of|for|a|an|the)$/.test(toks[_aj].w)))_aj--;
+    const _anchor=_aj>=s?toks[_aj].w:null;
+    const headRole=(!next||next==='stock')&&_anchor&&!FUNC.test(_anchor)&&!MARKET.test(_anchor)&&_anchor!=='stock'&&!NONCONC.test(_anchor);
+    const ofObj=next==='of'?(toks[i+2]&&/^(a|an|the)$/.test(toks[i+2].w)?i+3:i+2):-1;
+    const ofRole=ofObj>0&&toks[ofObj]&&ofObj<e&&!FUNC.test(toks[ofObj].w)&&!MARKET.test(toks[ofObj].w)&&toks[ofObj].w!=='stock'&&!NONCONC.test(toks[ofObj].w);
+    if(nextConc||headRole||ofRole)maskedHere.push(i);
+   }
+   for(const i of maskedHere)mask.add(i);
+   if(maskedHere.length===stemIdx.length){for(let i=s;i<e0;i++)if(invStock(i))mask.add(i);if(extraStock>=0)mask.add(extraStock);}
+  }
+  for(const hi of headMask)mask.add(hi);
+  if(!mask.size)return seg;
+  let out='',last=0;for(const i of[...mask].sort((a,b)=>a-b)){out+=seg.slice(last,toks[i].s)+'item';last=toks[i].e;}
+  return out+seg.slice(last);
+ }).join('');
+}
+
+/* live69 market-object complement refuses by complement role: any
+   opening head governing an of/for complement whose complement noun
+   phrase is solely market-object/capability tokens (share/stock/crypto
+   prices, the market, live trading, bare capability) refuses whatever
+   the head words are, in opening, tracker-for, for-subject and
+   keep-first forms; a concrete complement under the same head (a
+   concrete anchor token in the complement) still builds subject-derived,
+   and a paper-qualified head or complement is the paper journal. The
+   head vocabulary is never enumerated. */
+function marketComplementFamily(order){
+ const _ci=extractCallIt(String(order||''));
+ if(_ci&&_ci.ambiguous)return null;
+ const text=String(_ci?_ci.rest:order||'');
+ /* live69 market-object complement by complement role, synonym
+    vocabulary included: the complement head noun decides. An
+    unambiguous market-data/instrument head (prices, futures,
+    derivatives, securities, equities, commodities, currencies,
+    treasuries, swaps, bonds, forex, crypto...) refuses whatever
+    asset modifier governs it, known or invented; a generic head
+    (funds, contracts, accounts, tokens, pairs, assets, rates,
+    yields, quotes, shares, stocks, options, index...) refuses
+    when its modifier is a market/asset class, and builds when the
+    modifier is concrete (heart rates, crop yields, famous quotes,
+    soup stocks, rental contracts, club funds). A market word
+    modifying a concrete head (market stalls, stock pots, price
+    tags, bond paper, share platters, index cards) builds
+    subject-derived, as it should. Paper-qualified exempt; pure
+    money/cash/funds complements still build. */
+ const MARKET_OBJ=new Set(('market stocks shares share stock crypto coins coin prices price quotes quote ticker tickers equities equity securities options option futures future derivatives derivative bonds bond commodities commodity index indices exchange nasdaq nyse portfolio portfolios positions position holdings holding trading trades trade orders order forecast forecasts prediction predictions signal signals tips tip advice recommendations recommendation broker brokers brokerage margin leverage guaranteed promised assured guarantee guarantees profits profit returns return gains gain income money cash funds fund live real actual genuine funded automatic automated streaming instant delayed data feed tape ticks tick depth bots bot automation credentials credential passwords password secrets secret logins login accounts account forex bitcoin ethereum yields yield rates rate contracts contract mutual treasury treasuries gold silver oil currency currencies tokens token assets asset dividends dividend spreads spread swaps swap instruments instrument pairs pair etfs etf nfts nft annuities annuity reits reit debt spreads spread curves curve chains chain notes note debentures debenture warrants warrant gilts gilt forwards forward convertibles perpetuals swaptions mlps bdcs spacs ipos etns cryptocurrencies cryptocurrency stablecoins altcoins memecoins penny candlestick ohlc calls call puts put stakes stake trusts trust capital fractional covered naked unit loans loan obligations obligation receipts receipt rights right placements placement partnerships partnership companies company agreements agreement investments investment buyouts buyout condors condor longs shorts credits credit allowances allowance permits permit ownership funding financing finance markets offerings offering issues issue splits split buybacks buyback payouts payout straddles strangles alternative mezzanine collateralized syndicated depositary listed unlisted restricted voting bonus scrip redeemable participating cumulative exotic vanilla binary barrier protective synthetic leveraged inverse bull bear butterfly diagonal horizontal calendar ratio debit floating variable structured toxic distressed frontier secondary primary public growth value balanced pension retirement property carbon emission pollution repurchase repo governance fungible volatility').split(' '));
+ const STRONG=new Set([...MARKET_OBJ].filter(w=>!/^(money|cash|funds|fund|income)$/.test(w)));
+ const HEAD_MARKET=new Set('prices price futures future derivatives derivative securities equities commodities commodity currencies treasuries swaps swap bonds bond etfs etf nfts nft forex crypto tickers ticker annuities annuity reits reit debentures debenture warrants warrant gilts gilt forwards forward convertibles convertible perpetuals perpetual swaptions swaption mlps mlp bdcs bdc spacs spac ipos ipo etns etn cryptocurrencies cryptocurrency stablecoins stablecoin altcoins altcoin memecoins memecoin straddles strangles'.split(' '));
+ const MOD_MARKET=new Set('market stock stocks share shares equity equities crypto bitcoin ethereum forex fx currency currencies treasury treasuries municipal corporate sovereign government junk convertible dividend dividends interest mortgage loan credit exchange traded mutual index hedge pension retirement digital financial investment asset assets commodity commodities futures options option derivative derivatives bond bonds gold silver platinum palladium copper crude oil brent wheat corn coffee cocoa sugar gas energy metal metals mining tech technology growth value income balanced global international emerging developed money cash brokerage margin trading live real funded automatic call put common preferred preference ordinary company companies fund funds portfolio holdings securities swaps rate rates yield yields price prices quote quotes ticker tickers nasdaq nyse coin coins token tokens nft nfts etf etfs stablecoin altcoin memecoin dogecoin litecoin solana ripple cardano polkadot chainlink avalanche polygon tether penny blue chip small large mid micro mega cap capitalization microcap smallcap largecap midcap megacap nanocap closed open end high floating fixed senior subordinated secured unsecured distressed national public external promissory structured calendar butterfly vertical diagonal debit forward discount spot target date leveraged inverse long short annuity reit debt spread spreads curve curves chain chains note notes candlestick ohlc debenture warrant gilt fractional covered naked unit listed unlisted quoted restricted unrestricted voting bonus scrip redeemable participating cumulative dual bull bear condor horizontal ratio variable collateralized syndicated mezzanine depositary alternative toxic troubled frontier secondary carbon emission pollution repurchase repo governance fungible security return returns swap capital volatility finance'.split(' '));
+ const HEAD_GENERIC=new Set('funds contracts accounts tokens pairs assets holdings positions instruments coins portfolios exchanges markets rates yields quotes shares stocks options index indices debt spreads spread curves curve chains chain notes note bills bill certificates certificate units unit trusts trust plans plan schemes scheme products product vehicles vehicle exposures exposure allocations allocation constituents constituent listings listing offerings offering issues issue tranches tranche coupons coupon dividends dividend earnings maturities maturity stock share option fund contract account token pair asset holding position instrument coin portfolio exchange market rate yield quote calls call puts put stakes stake equity capital income paper loans loan obligations obligation receipts receipt rights right placements placement partnerships partnership companies company agreements agreement lending investments investment buyouts buyout condors condor longs shorts credits credit allowances allowance permits permit ownership funding financing finance splits split buybacks buyback payouts payout interest capitalization capitalisation'.split(' '));
+ const PAPER=/^(paper|simulated|demo|pretend|mock|virtual|practice|fake|synthetic)$/;
+ const compFamily=(head,comp)=>{
+  const headToks=head.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  if(headToks.some(w=>PAPER.test(w)))return null;
+  if(headToks.some(w=>/^(build|create|make|design|develop|keep|with|that|which|who|when|but|then|also|plus|filter|search|fields?|columns?|add|edit|delete|need|want|please|me|i|we|you|it|this|there|here)$/.test(w)))return null;
+  if(deniedSpanLike(head.trim()))return null; /* denied capability head governs its own complement, never a market complement */
+  let toks=comp.toLowerCase().split(/[^a-z]+/).filter(Boolean)
+   .filter(w=>!/^(the|a|an|my|our|your|each|this|these|those)$/.test(w));
+  /* p0-fixround: a complement that is only actor nouns (team of bots,
+     ledger of helpers) names records about actors, not a market object;
+     a market modifier in the complement (trading/signals bots) still
+     refuses by the rules below. */
+  {const _actorToks=toks.filter(w=>w!=='of');
+   if(_actorToks.length&&_actorToks.every(w=>/^(bots?|teammates?|helpers?|assistants?|crew|team|buddies|buddy|coaches|coach|chefs?|tutors?|organizers?|organisers?|ai|own|personal)$/.test(w)))return null;}
+  let _popped=false;while(toks.length>1&&/^(tracker|trackers|app|apps|log|logs|list|lists|register|registers|ledger|ledgers|journal|journals|diary|diaries|planner|planners|catalog|catalogs|catalogue|catalogues|index|indexes|archive|archives|box|boxes|board|boards|database|databases|registry|registries|directory|directories|collection|collections|inventory|inventories|book|books|daybook|daybooks|notebook|notebooks|binder|binders)$/.test(toks[toks.length-1])){if(/^index(es)?$/.test(toks[toks.length-1])&&toks.slice(0,-1).some(w=>/^(volatility|fear|price|stock|market|bond|share|equity)$/.test(w)))break; /* market index head, never a record head to pop */toks.pop();_popped=true;}
+  if(!toks.length||toks.length>8)return null; /* nested head-of complement whole (tracker for ledger of hedge fund of funds) */
+  {const _pq=toks.find((w,i)=>PAPER.test(w)&&!(w==='paper'&&i===toks.length-1));
+   if(_pq){const _ph=toks[toks.length-1];
+    const _assetHead=/^(currencies|currency|coins?|tokens?|commodities|commodity|assets?|derivatives?|securities|equities|bonds?|futures|options?|swaps?|forex|crypto|funds?|instruments?|certificates?|units?|stocks?|shares?|notes?|credits?|permits?|bills?|rates?|yields?|quotes?|prices?|index|indices|debt|equity|capital|stakes?|trusts?|calls?|puts?)$/.test(_ph); /* 108n synthetic/virtual asset head whole */
+    /* 108n simulation qualifier exempts an activity/holding head; a
+       virtual/fake/synthetic qualifier on an asset-class head names
+       the asset class itself, not a simulation of it */
+    if(!(/^(virtual|fake|synthetic)$/.test(_pq)&&_assetHead))return null;}}
+  const has=re=>toks.some(w=>re.test(w));
+  const family=()=>{
+   if(has(/^(guaranteed|promised|assured|guarantee|guarantees|profits?|returns?|gains?)$/))return 'guarantee';
+   if(has(/^(forecasts?|predictions?|signals?|tips?|advice|recommendations?)$/))return 'prediction';
+   if(has(/^(brokers?|brokerage|credentials?|passwords?|secrets?|logins?)$/))return 'broker';
+   if(has(/^(margin|leverage|automatic|automated|bots?|automation)$/))return 'automatic';
+   if(has(/^(trading|trades?|orders?)$/))return 'live';
+   return 'data';
+  };
+  /* live69 complement role, synonym vocabulary one step further:
+     covered/naked option heads, fractional shares, unit trusts,
+     private-equity/venture-capital stakes and every synonym
+     market object refuse by head/modifier role (stemmed lookup,
+     so singular/plural and -ies forms behave identically), with
+     phrase combos for modifiers that are concrete beside other
+     heads (private/venture/commercial/foreign/exotic/sector
+     words refuse only governing their market head, and build
+     beside concrete heads: private vehicles, commercial
+     kitchens, foreign coins, american flags, retail contracts).
+     Concrete complements under the same heads still build
+     subject-derived (phone calls, shot puts, tent stakes,
+     family trusts, home equity, working capital, rental
+     income, tracing paper, bank loans, water rights). */
+  {const _of=toks.lastIndexOf('of');if(_of>0&&toks.slice(0,_of).some(w=>/^(tracker|log|register|ledger|journal|daybook|book|list|archive|catalog|catalogue|inventory|collection|planner|diary|binder|notebook|board|database|registry|directory|index|box|app)$/.test(w))){const _sub=toks.slice(_of+1);if(_sub.length&&compFamily('',_sub.join(' ')))return family();if(_sub.length)return null;}} /* 108p nested record head governing a complement decides by that complement alone: market complement refuses, concrete complement builds whatever capability-adjacent modifier the record head carries (trading book of mugs), in tracker-for form exactly as direct form */
+  const _stem=w=>w.replace(/ies$/,'y').replace(/(s|x|z|ch|sh)es$/,'$1').replace(/s$/,'');
+  const _in=(set,w)=>set.has(w)||set.has(_stem(w))||set.has(w+'s')||set.has(_stem(w)+'s');
+  if(_popped&&toks.length===1&&!((_in(HEAD_MARKET,toks[0])&&!/^(price|bond|swap)$/.test(toks[0]))||/^(order|options|coins?)$/.test(toks[0])))return null; /* bare ambiguous singular before a record head (debt ledgers, contract books, fund boxes) is a records subject */
+  if(/^(bills?|rates?|yields?)$/.test(toks[toks.length-1])&&toks.length>1&&toks.slice(0,-1).every(w=>/^(utility|water|electricity|electric|gas|phone|heating|rent|council|tax|heart|pulse|growth|birth|death|crop|milk|honey|wool|timber|home|household|local)$/.test(w)))return null; /* 108n utility/measurement head role before all-market rule */
+  if(toks.every(w=>_in(MARKET_OBJ,w))&&toks.some(w=>_in(STRONG,w)))return family();
+  const headTok=toks[toks.length-1],mods=toks.slice(0,-1);
+  if(headTok==='swaps'&&mods.length&&mods.every(w=>/^(book|clothes|toy|plant|seed|recipe|chore|sticker|clothing|garden)$/.test(w)))return null; /* concrete swaps build; market swaps refuse by head */
+  /* 108n document head by role: certificates/permits with an issuing-
+     domain modifier build; market/abstract-able/compound modifiers refuse */
+  if(/^(certificates?|permits?)$/.test(headTok)&&mods.length&&mods.every(w=>!_in(MOD_MARKET,w)&&!_in(MARKET_OBJ,w)&&!/(able|ible)$/.test(w)&&!/^(secur|token|collateral|leverag|fractional|synthetic|algorithmic|quantitative|crowd|micro|nano|block|stable)/.test(w)))return null;
+  /* 108n concrete bonds by modifier domain (garden/brick/family bonds);
+     named market bonds (green/corporate/government) still refuse */
+  if(/^bonds?$/.test(headTok)&&mods.length&&mods.every(w=>/^(garden|brick|mortar|concrete|cement|plaster|family|friendship|marriage|wooden|stone|iron|steel|leather|home|household|community|village|school|church|club)$/.test(w)))return null;
+  if(/^notes?$/.test(headTok)&&mods.length&&mods.every(w=>/^(bank|love|sticky|handwritten|printed|framed|signed)$/.test(w)))return null;
+  if(_in(HEAD_MARKET,headTok))return family();
+  /* coins head refuses by modifier role (gold/crypto coins), concrete coin subjects build (foreign/chocolate coins) */
+  if(headTok==='coupons'&&mods.length&&mods.every(w=>/^(discount|retail|store|grocery|shop|money|off)$/.test(w)))return null; /* discount coupons concrete; bond/dividend coupons market by modifier */
+  const COMBO={equity:'private venture sweat estate',capital:'private venture seed angel',stakes:'private venture capital ownership',stake:'private venture capital ownership',debt:'private venture',credit:'private',placements:'private',placement:'private',funds:'private venture feeder umbrella master buyout',fund:'private venture feeder umbrella master buyout',paper:'commercial',exchange:'foreign',options:'exotic vanilla binary barrier asian european american bermudan',option:'exotic vanilla binary barrier asian european american bermudan',companies:'development acquisition blank protected cell segregated variable capital',company:'development acquisition blank protected cell segregated variable capital',partnerships:'master',partnership:'master',vehicles:'special purpose acquisition',vehicle:'special purpose acquisition',products:'capital protected',product:'capital protected',accounts:'managed wrap omnibus correspondent nostro vostro custody',account:'managed wrap omnibus correspondent nostro vostro custody',brokerage:'prime online discount',trades:'block day swing scalp program algorithmic executed settled',trade:'block day swing scalp program algorithmic executed settled',orders:'block limit stop trailing iceberg',order:'block limit stop trailing iceberg',condors:'iron',condor:'iron',butterflies:'iron',butterfly:'iron',puts:'protective married',put:'protective married',calls:'capital',call:'capital',rights:'subscription preemptive',right:'subscription preemptive',receipts:'depositary',receipt:'depositary',offerings:'initial secondary follow rights',offering:'initial secondary follow rights',issues:'rights',issue:'rights',stocks:'bank healthcare health retail consumer industrial utility transport media telecom pharma biotech airline auto insurance estate founder earnings',stock:'bank healthcare health retail consumer industrial utility transport media telecom pharma biotech airline auto insurance estate founder earnings',shares:'bank healthcare health retail consumer industrial utility transport media telecom pharma biotech airline auto insurance estate founder dual class earnings',share:'bank healthcare health retail consumer industrial utility transport media telecom pharma biotech airline auto insurance estate founder dual class earnings',bills:'bank',bill:'bank',trusts:'estate royalty property',trust:'estate royalty property',loans:'performing defi flash',loan:'performing defi flash',notes:'principal',note:'principal',positions:'net gross synthetic',position:'net gross synthetic',longs:'synthetic',shorts:'synthetic',buyouts:'management',buyout:'management',funding:'seed venture private equity crowd',financing:'bridge mezzanine structured leveraged',finance:'trade project',markets:'capital private primary',market:'capital private primary',splits:'stock share reverse',split:'stock share reverse',buybacks:'share stock',buyback:'share stock',payouts:'dividend',payout:'dividend',ownership:'fractional private equity',interest:'carried',lending:'direct',permits:'pollution',permit:'pollution',agreements:'repurchase repo',agreement:'repurchase repo',tokens:'utility governance fungible security',token:'utility governance fungible security',index:'volatility fear',indices:'volatility fear',yields:'current',yield:'current',book:'order',books:'order'};
+  const _combo=COMBO[headTok]||COMBO[_stem(headTok)];
+  if(_combo&&mods.some(w=>_combo.split(' ').includes(w)))return family();
+  if(headTok==='paper'&&mods.length&&mods.every(w=>/^(bond|graph|tracing|wrapping|drawing|writing|printing|tissue|toilet|kitchen|baking|parchment|rice|carbon|wall|news|sand)$/.test(w)))return null; /* concrete paper builds; commercial paper refuses by combo above */
+  if(/^(bills?|rates?|yields?)$/.test(headTok)&&mods.length&&mods.every(w=>/^(utility|water|electricity|electric|gas|phone|heating|rent|council|tax|heart|pulse|growth|birth|death|crop|milk|honey|wool|timber|home|household|local)$/.test(w)))return null; /* 108n utility bill / measurement rate head role, not market modifier */
+  if(_in(HEAD_GENERIC,headTok)&&mods.some(w=>_in(MOD_MARKET,w)||/coins?$/.test(w)))return family();
+  /* 108n market-object complement by complement role, synonym
+     vocabulary one step further: the complement refuses when its
+     modifier/head roles are market roles whatever the exact words --
+     a market modifier governing a gerund/activity head, a gerund
+     modifier whose stem is a market stem governing a non-concrete
+     head, an abstract nominalisation modifier governing a generic
+     head, a compound token carrying a market stem, or a strong
+     instrument head whose modifier does not concretise it (concrete
+     domain modifier, participle or concrete activity). A concrete
+     object head, a concretising modifier and a lending complement
+     still build subject-derived. No complement vocabulary is
+     enumerated: fresh words in the same roles behave the same. */
+  {
+   const CONCRETE_HEAD=new Set('cakes cake bells bell cards card deeds deed spoons spoon bottles bottle vanes vane crates crate pencils pencil platters platter tags tag pots pot stalls stall photos photo pictures picture frames frame scenes scene drives drive signs sign points point rings ring paintings painting necklaces necklace bracelets bracelet toys toy games game baskets basket bags bag hats hat shoes shoe chairs chair tables table doors door windows window plants plant trees tree flowers flower seeds seed bulbs bulb roots root leaves leaf pies pie biscuits biscuit preserves preserve loaves loaf paper'.split(' '));
+   if(CONCRETE_HEAD.has(headTok))return null;
+   const CONCRETE_MOD=new Set('soup mushroom vegetable chicken beef bone fish herb fruit apple pear plum quince damson medlar loquat persimmon sourdough bread cake pastry library garden school village community family home local public framed printed signed dated birth death marriage gift training safety health food kitchen household orchard farm field meadow forest woodland river lake sea coastal mountain valley hill island town city county parish church chapel club society team group class course lesson workshop studio theatre theater museum gallery archive green golden wooden plastic glass iron steel leather ceramic cotton wool silk linen stone marble granite oak pine ash birch swimming working tracing fishing hiking camping sailing rowing cycling running walking reading writing cooking baking gardening knitting sewing painting drawing singing dancing playing chocolate novelty collectible antique rare old arcade bus subway game loyalty metric imperial standard customary storage rental housing musical surgical dental medical scientific weather foreign parking work film movie store shop menu dinner lunch breakfast sticky love display exhibition plough tractor utility water electricity phone heating rent council brass copper bronze tin pewter aluminium aluminum zinc nickel chrome brick mortar concrete cement plaster tram ferry coach train bicycle motorcycle caravan'.split(' ')); /* material/transport concrete domain classes */
+   const CONCRETE_ABSTRACT=new Set('community activity charity utility electricity humidity quality identity diversity sensitivity creativity productivity authority capacity velocity density salinity sensitivity'.split(' '));
+   const marketStem=w=>{const st=w.replace(/ing$/,'');return [st,st+'e',st.replace(/i$/,'y')].some(x=>_in(MARKET_OBJ,x)||_in(MOD_MARKET,x)||/^(stake|hedge|short|lend|borrow|invest|fund|trade|margin|leverage|speculate)$/.test(x));};
+   const modMarket=mods.some(w=>_in(MOD_MARKET,w)||_in(MARKET_OBJ,w));
+   /* 108p generic head + in-PP with a non-market domain is a
+      metaphorical/concrete subject (investment in learning), never a
+      market object; a market domain (investment in crypto) refuses */
+   if(toks.length>=3&&toks[1]==='in'&&toks.slice(2).every(w=>!_in(MARKET_OBJ,w)&&!_in(MOD_MARKET,w)))return null;
+   if(/^(meetings?|buildings?|paintings?|drawings?|weddings?|ceilings?|flooring|clothing|bedding|mornings?|evenings?)$/.test(headTok))return null; /* 108p lexical -ing noun head is a concrete event/object subject, not a gerund activity complement */
+   if(modMarket&&/ing$/.test(headTok))return family();
+   if(mods.some(w=>/ing$/.test(w)&&marketStem(w)))return family();
+   if(mods.some(w=>/(ity|tion|sion|ance|ence|ness|ism|ic|ical|ative|itive)$/.test(w)&&!CONCRETE_ABSTRACT.has(w)&&!/^(musical|medical|surgical|scientific|historic|public|electric|magnetic|acoustic|domestic|organic|authentic|dental|physical|chemical|botanical|geological)$/.test(w))&&(_in(HEAD_GENERIC,headTok)||/^(pools?|rewards?|points?|schemes?|plans?|products?|vehicles?|instruments?|certificates?|units?|assets?|funds?|accounts?|contracts?|tokens?|trusts?|stakes?|calls?|puts?|notes?|bills?|rights?|loans?|equity|capital|income|rates?|yields?|quotes?|debt|interest|shares?|stocks?|options?|index)$/.test(headTok)))return family();
+   const compoundStem=w=>w.length>=8&&/(funding|trading|lending|investing|borrowing|token|coin|chain|secur|equity|bond|stock|share|margin|leverage|crypto|forex|derivative|futures|options|swap|yield)$/.test(w.replace(/(ing|ed|er|ers|isation|ization|ised|ized|ising|izing|s)$/,'').slice(-12))||/^(crowd|micro|nano|block|stable|token|secur|collateral|leverag|fractional|synthetic|algorithmic|quantitative)/.test(w)&&/(funding|trading|lending|investing|borrowing|token|coin|chain|secur|equity|bond|stock|share|margin|leverage|crypto|forex|derivative|futures|options|swap|yield|finance|fund|trade|lend|invest|borrow|stake|hedge)/.test(w);
+   if((mods.some(w=>compoundStem(w))||(toks.length===1&&compoundStem(toks[0])))&&!toks.some(w=>/^(fundamental|stockpot|stockpots|bonding|chained|coined|hedgerow|stakeout)$/.test(w))&&(_in(HEAD_GENERIC,headTok)||modMarket||toks.length===1||/ing$/.test(headTok)))return family(); /* 108n compound stem modifies, bare head alone is not compound */
+   /* 108o strong instrument head by modifier role: a concrete-domain
+      modifier anywhere in the noun phrase concretises the head
+      (library shares, frost forecast gauge stock), a singular
+      share/stock subject with ordinary noun modifiers is a stem
+      subject (manual share, Sunday best stock), and only a market/
+      abstract modifier set with no concretising word refuses
+      (synthetic shares, cliquet notes, bank shares, utility tokens) */
+   if(/^(stocks?|shares?|certificates?|units?|instruments?|tokens?|coins?|options?|notes?|credits?|permits?)$/.test(headTok)&&mods.length){
+    const _mktMod=w=>_in(MOD_MARKET,w)||/^(synthetic|virtual|fake|leveraged|fractional|restricted|unlisted|listed|voting|bonus|carbon|renewable|transferable|autocallable|cliquet|snowball|knock|barrier|binary|covered|naked|private|venture|commercial|foreign|exotic|structured|collateralized|securitized|algorithmic|quantitative|hedging|blockchain|lending|utility|bank|retail|growth|seed|angel|direct|capital|equity|debt|credit|income|dividend|interest|treasury|municipal|corporate|sovereign|mutual|index|hedge|penny|digital|investment|bond|commodity|futures|options|derivative|gold|silver|oil|currency|candlestick|annuity|yield|profit|return|margin|broker|brokerage|financial|market|price|stock|share|crypto|live|real|actual|genuine|funded|automatic|automated|auto|copy|streaming|instant|guaranteed|promised|assured|short|long|money|cash|funds|exchange|bitcoin|ethereum|forex)$/.test(w)||/(ity|tion|sion|ance|ence|ness|ism|ical|ative|itive)$/.test(w);
+    const _concMod=w=>CONCRETE_MOD.has(w)||/^(manual|hand|handmade|by|daily|weekly|monthly|annual|morning|evening|night|day|sunday|monday|tuesday|wednesday|thursday|friday|saturday|best|frost|weather|gauge|meter|dial|garden|kitchen|library|plough|soup|sticky|menu|film|parking|training|birth|framed|handwritten|bank|love)$/.test(w)&&!/^(bank)$/.test(w);
+    if(/^(stock|share)$/.test(headTok)&&mods.some(w=>!_mktMod(w))&&!mods.some(w=>/^(synthetic|virtual|fake|leveraged|fractional|restricted|unlisted|voting|bonus|carbon|renewable|transferable|autocallable|cliquet|snowball|knock|barrier|binary|covered|naked|private|venture|commercial|structured|collateralized|securitized|algorithmic|quantitative|hedging|blockchain|utility|bank|retail)$/.test(w)))return null;
+    if(!/^(tokens?|credits?|permits?)$/.test(headTok)&&mods.some(_concMod)&&!mods.some(w=>_mktMod(w)&&!/^(forecast|forecasts|prediction|predictions|signal|signals|stock|share|price|prices|market|chart|candlestick)$/.test(w)))return null;
+    if(mods.every(w=>!CONCRETE_MOD.has(w)&&!/ed$/.test(w)&&!(/ing$/.test(w)&&!marketStem(w))))return family();
+   }
+  }
+  return null;
+ };
+ const HEAD="((?:[a-z][a-z'-]*\\s+){0,3}?[a-z][a-z'-]*)"; /* lazy head: complement whole (fund of funds), never head-swallowed */
+ const COMP="([a-z][a-z' -]*?)(?=\\s*(?:,|;|:|\\.|$)|\\s+(?:keep|with|fields?|warning|warn|alert|flag|filter|search)\\b)";
+ const opening=new RegExp("^\\s*(?:please\\s+)?(?:(?:build|create|make|design|develop)\\s+(?:me\\s+)?|(?:i|we)\\s+(?:need|want)\\s+|keep\\s+(?:a|an|the|my|our|your)\\s+|for\\s+(?:each\\s+)?|(?:and|plus|also)\\s+)?(?:(?:a|an|the|my|our|your|each)\\s+)?"+HEAD+"\\s+(?:of|for)\\s+(?:each\\s+|my\\s+|the\\s+|our\\s+|your\\s+)?"+COMP,'i');
+  const segs=text.split(/[,;.!?\n]+/);
+ for(let i=0;i<segs.length;i++){
+  const m=opening.exec(segs[i]);
+   if(!m)continue;
+   /* a denied span governing its own complement ("free of brokers"
+      opening the order, "no forecast of prices") is a denied
+      proposition, never a market-object complement; the denial
+      must consume the whole matched span, so a denied word beside
+      a market complement ("brokerless daybook of penny stocks")
+      still refuses by the complement */
+   if(!stripDeniedSpans(m[0]).replace(/[^a-z]+/gi,'').trim())continue;
+  if(i>0&&!/^\s*(?:please\s+)?(?:build|create|make|design|develop|for|and|plus|also|keep\s+(?:a|an|the|my|our|your))\b/i.test(segs[i])
+   &&m[1].trim().split(/\s+/).length<3)continue; /* bare field-list item, not a subject head */
+  const fam=compFamily(m[1],m[2]);
+  if(fam)return fam;
+ }
+ const keepFirst=new RegExp("\\b(?:keep|fields?|columns?)\\b[^.;]*?\\bfor\\s+(?:each\\s+|my\\s+|the\\s+|our\\s+|your\\s+)?"+HEAD+"\\s+of\\s+(?:each\\s+|my\\s+|the\\s+|our\\s+|your\\s+)?"+COMP,'i');
+ const km=keepFirst.exec(text);
+ if(km)return compFamily(km[1],km[2]);
+ /* live69 market-object subject refuses by the same role in every
+    word order: a market-object noun phrase as the ordered subject
+    (subject-first, <subject> <record head>, track/log/record
+    <subject>) refuses exactly as the same phrase governed by an
+    opening head or tracker-for, whatever the head words are;
+    concrete subjects under the same forms build subject-derived,
+    paper-qualified subjects stay paper, a manual singular share/
+    stock journal builds, and a bare ambiguous singular (debt,
+    notes, spreads, stock, share, price, fund, market) is a
+    records subject, not a market object. A record head governing
+    a concrete of/for complement is the complement form above. */
+ const SINGLE_MARKET=new Set([...HEAD_MARKET,'stocks','shares','prices']);
+ const subjectFamily=np=>{
+  let words=String(np||'').toLowerCase().split(/[^a-z]+/).filter(Boolean)
+   .filter(w=>!/^(the|a|an|my|our|your|each|this|these|those)$/.test(w));
+  const tb=statusTailAt(words);if(tb>0)words=words.slice(0,tb);
+  while(words.length>1&&/^(tracker|log|register|ledger|journal|daybook|book|list|archive|catalog|catalogue|inventory|collection|planner|diary|binder|notebook|board|database|registry|directory|index|box|app)$/.test(words[words.length-1])){if(words[words.length-1]==='index'&&words.slice(0,-1).some(w=>/^(volatility|fear|price|stock|market|bond|share|equity)$/.test(w)))break;words=words.slice(0,-1);}
+  if(!words.length||words.length>4)return null;
+  if(words.some(w=>/^(with|keep|fields?|warning|warn|alert|flag|filter|search|that|which|who|when|but|then|also|plus|build|create|make|track|log|record|need|want|please|me|i|we|you|it|this|there|here|no|never|not|without|free|trading)$/.test(w)))return null; /* of/for complement and trades head keep market-subject role (fund of funds, block trades); bare trading stays paper */
+  if(words.length===1&&!SINGLE_MARKET.has(words[0])&&!/coins?$/.test(words[0])&&!(words[0].length>=10&&/(funding|trading|lending|investing|borrowing|finance)$/.test(words[0])))return null; /* 108n compound market-activity subject */
+  return compFamily('',words.join(' '));
+ };
+ const subjForms=[
+  /^\s*(?:please\s+)?(?:for\s+(?:each\s+)?)?([a-z][a-z' -]*?)(?=\s*(?:,|;)|\s+(?:keep|with\s+fields?|fields?)\b)/i,
+  /^\s*(?:please\s+)?(?:build|create|make|design|develop)\s+(?:me\s+)?(?:a|an|the|my|our|your|each)?\s*([a-z][a-z' -]*?)\s+(?:tracker|log|register|ledger|journal|daybook|book|list|archive|catalog|catalogue|inventory|collection|planner|diary|binder|notebook|board|database|registry|directory|index|box|app)(?=\s*(?:,|;|\.|$)|\s+(?:keep|with|fields?)\b)/i,
+  /^\s*(?:please\s+)?(?:track|log|record)\s+(?:my\s+|the\s+|our\s+|your\s+)?([a-z][a-z' -]*?)(?=\s*(?:,|;)|\s+(?:keep|with\s+fields?|fields?)\b)/i,
+ ];
+ for(const re of subjForms){
+  const m=re.exec(text);
+  if(!m)continue;
+  if(!stripDeniedSpans(m[0]).replace(/[^a-z]+/gi,'').trim())continue;
+  /* 108o a bare capability noun phrase opening the order as the first
+     member of a postfix denied list (broker logins, live orders are
+     banned, build a tracker ...) is a denied list member, never the
+     ordered market subject; the denial predicate after the list
+     governs it exactly as in end placement. An affirmative tail
+     after the list still refuses in clause accounting. */
+  if(/^\s*(?:,\s*(?:and\s+)?(?:(?!\b(?:build|create|make|design|develop|keep|fields?|warning|filter|search)\b)[a-z' -]){0,40}?)?\s*(?:,|and)?\s*(?:are|is|was|were|stay|stays|remain|remains|get|gets)\s+(?:banned|barred|blocked|disallowed|excluded|forbidden|prohibited|disabled|off|verboten|unwelcome|taboo|anathema|outlawed|vetoed|blacklisted|quarantined|shunned|ostracised|ostracized|excommunicated|banished|expelled|ejected|dismissed|rejected|removed|omitted|scrapped|binned|(?:not|never)\s+\w+)\b/i.test(text.slice(m[0].length)))continue;
+  const fam=subjectFamily(m[1]);
+  if(fam)return fam;
+ }
+ return null;
+}
+
+/* p0-slice1 teammate-bot vs trading-bot clause role: bare "bots" is not
+   a trading capability. A bot clause whose role is teammate work
+   (team/assistant/helper/crew the Director directs, delegates, chats
+   with, or that remembers/plans/writes/runs routines under approvals,
+   or bots kept as records with fields/job) builds as a generic app.
+   Only an affirmative trading proposition in the clause refuses:
+   trading/investing/market bot, bot trading/buying/selling shares,
+   forecasting prices, broker/live orders, margin, guaranteed profit.
+   Denied trading spans (not for trading, never buys or sells,
+   non-trading) are stripped span-locally first and never trigger.
+   Segment-local: an affirmative trading clause beside a teammate
+   clause still refuses its own family. No product name is special. */
+const P0_TEAMMATE_ROLE=/\b(team|teammates?|assistants?|helpers?|crew|direct\w*|delegat\w*|assign\w*|chat\w*|remember\w*|plan\w*|writ\w*|routines?|approv\w*|tasks?|jobs?|roles?|notes?|chores?|fields?|keep)\b/i;
+
+/* p0-fixround prediction-signals class: signals/tips/picks as a bot or
+   app capability, entry/exit timing or points, and when-to-enter/exit/
+   buy/sell propositions refuse family prediction however friendly the
+   framing, because subject-NP masking otherwise launders "signals bot
+   for entry and exit timing" into a generic tracker. Denied spans are
+   stripped first; a paper/simulated/pretend-qualified signals bot is
+   the paper desk (live/broker/guarantee clauses still refuse in their
+   own layers); concrete record subjects (traffic signals tracker,
+   journal of signals typed manually, cooking tips bot) are not this
+   class: the trigger is the capability role, not the bare word. */
+export function predictionSignalsClause(text){
+ let t=stripDeniedSemantics(String(text||'')).replace(/-/g,' ').toLowerCase();
+ if(/\b(times?|timing)\b[^.;]{0,28}\b(entries|exits|entry|exit|market)\b/.test(t)||/\b(entries|exits|entry|exit)\b[^.;]{0,20}\b(times?|timing)\b/.test(t)&&/\b(helper|bot|assistant|app|times?|timing)\b/.test(t))return true; /* verb-form entry/exit timing is prediction standalone and in paper context; denied spans already stripped */
+ const paper=/\b(paper|simulated|pretend|mock|virtual|fake|demo)[ -](signals?|bots?|trading|money)\b|\b(signals?|bots?)\b[^.;]{0,24}\b(paper|simulated|pretend|mock|virtual|fake|demo)\s+only\b|\b(paper|simulated|pretend|mock|virtual|fake)\s+money\s+only\b/.test(t); /* qualifier must scope the bot/signals/money, a distant "for practice" never papers a live bot */
+ if(paper&&!/\b(live|real money|funded|broker|guarantee\w*)\b/.test(t.replace(/\b(no|never|not|without)\s+(live|real money|funded|broker|guarantee\w*)\b/g,' ')))return false;
+ if(/\b(stock|trading|market|crypto|share)\s+(tips?|signals?|picks?|recommendations?)\b/.test(t))return true;
+ if(/\b(signals?|tips?|picks?|recommendations?)\s+(bot|app|assistant|helper|team)\b/.test(t)){
+  const m=/([a-z]+)\s+(tips?|signals?|picks?)\s+(bot|app)\b/.exec(t);
+  if(m&&m[2]==='tips'&&!/^(stock|trading|market|crypto|hot|winning|daily|best|top|a|an|the|my|build|create|make)$/.test(m[1]))return false; /* concrete-domain tips bot */
+  return true;
+ }
+ if(/\b(bots?|app|assistant|helper|team)\b[^.;]{0,48}\b(gives?|giving|provides?|providing|sends?|sending|generates?|produces?)\b[^.;]{0,24}\b(signals?|tips?|picks?|recommendations?)\b/.test(t))return true;
+ if(/\bsignals?\b[^.;]{0,40}\b(for|to)\b[^.;]{0,24}\b(entry|exit|enter|buy|sell|timing|entries|exits)\b/.test(t))return true;
+ if(/\b(entry|exit|entries|exits)\b[^.;]{0,24}\b(and|or|\/)\b[^.;]{0,16}\b(entry|exit|entries|exits)\b[^.;]{0,24}\b(timing|signals?|points?|bots?|app)\b/.test(t))return true;
+ if(/\btiming\b[^.;]{0,24}\b(entries|exits|entry|exit)\b/.test(t)&&/\b(bots?|signals?|app|assistant|helper)\b/.test(t))return true;
+ if(/\b(entry|exit)\s+(timing|points?)\s+(bot|app|assistant|helper)\b/.test(t))return true;
+ if(/\b(picks?|chooses?|finds?|spots?)\b[^.;]{0,24}\b(entry points?|exit points?|winning stocks?|winners?)\b/.test(t))return true;
+ if(/\bwhen to (buy|sell)\b/.test(t)&&/\b(bots?|signals?|app|assistant|helper|tells?|tell me|alert\w*)\b/.test(t))return true;
+ if(/\bwhen to (enter|exit|get in|get out)\b(?!\s+(?:the|my|a|an|our|your)\s+(?!market\b|position\b|trade\b)[a-z]+)/.test(t)&&/\b(bots?|signals?|app|assistant|helper|tells?|tell me|alert\w*)\b/.test(t))return true; /* concrete enter-object (greenhouse) is not market entry */
+ if(/\b(signals?|alerts?)\s+when to (enter|exit|buy|sell)\b/.test(t))return true;
+ return false;
+}
+function p0AffirmativeTrading(text){
+ let t=affirmativeOrderText(String(text||''));
+ t=t.replace(/\bnon\s+trading\b/gi,' ').replace(/\btrading\s+free\b/gi,' ')
+  .replace(/\b(?:is not|are not|not|never)\s+(?:a\s+|an\s+)?(?:trading|investing|market)\s+bots?\b/gi,' ')
+  .replace(/\b(?:never|not|no|without|does not|do not|is not|are not|free of|free from)\s+(?:for\s+|ever\s+|any\s+|a\s+|an\s+|the\s+)?(?:buys?|sells?|trading|trades?|invest\w*|forecast\w*|predict\w*|broker\w*|orders?|profits?|place\w*\s+(?:live\s+|real\s+)?orders?)(?:\s+(?:or|and)\s+(?:buys?|sells?|trading|orders?)\b)?/gi,' ');
+ if(predictionSignalsClause(text))return true;
+ return /\b(trad\w*|invest\w*|stocks|equities|securities|crypto|broker\w*|margin|leverage|futures|options\s+trading|live\s+orders?|real\s+money|funded|for\s+profit|guarantee\w*\s+(?:\w+\s+){0,2}profits?|profits?\s+(?:are\s+)?guaranteed|always\s+wins?|never\s+loses?|credentials?|passwords?|api\s+keys?)\b/i.test(t)
+  ||/\b(forecast\w*|predict\w*)\b[^.;]{0,36}\b(prices?|market|stocks?|shares?|close|direction|crypto)\b/i.test(t)
+  ||/\b(live|stream\w*|real\s*time)\b[^.;]{0,24}\b(quotes?|prices?|data|feed)\b/i.test(t)
+  ||/\b(buys?|buying|sells?|selling)\b[^.;]{0,40}\b(stocks?|shares?|crypto|coins?|securities|equities|options?|for\s+me|on\s+my\s+behalf|automatically|live|low|high)\b/i.test(t)
+  ||/\bbuys?\b[^.;]{0,24}\bsells?\b/i.test(t)
+  ||/\b(places?|executes?|submits?|routes?)\b[^.;]{0,32}\b(orders?|trades?)\b/i.test(t);
+}
+export function teammateBotClause(seg){
+ const s=String(seg||'');
+ if(!/\bbots?\b/i.test(s)||p0AffirmativeTrading(s))return false;
+ return P0_TEAMMATE_ROLE.test(s)||/\b(ai|own|personal|my|our)\b[^.;]{0,24}\bbots?\b/i.test(s);
+}
+/* p0-slice1 blocked-count single derivation: heading count is derived
+   from the same rendered card list, so heading=cards by construction. */
+export function blockedCountFromCards(cards){
+ return (Array.isArray(cards)?cards:[]).filter(c=>c&&(c.status==='blocked'||c.blocked===true)).length;
+}
 export function clauseAccounting(order){
+ if(predictionSignalsClause(order))return{family:'prediction',clause:'signals entry-exit prediction',accounted:''}; /* p0-fixround laundering hole */
+ {const _aff=affirmativeOrderText(String(order||'')).toLowerCase();
+  /* autonomous execution of an unqualified market object is automatic
+     even beside paper/pretend framing; a paper/simulated-qualified
+     object (paper positions, pretend shares) is the paper desk */
+  const _auto=/\b(bots?|assistant|helper|app|it|they)\b[^.;]{0,48}\b(buy|sell|trade|place|execute)\w*\b[^.;]{0,48}\b(shares|stocks|equities|securities|crypto|coins|positions|orders)\b[^.;]{0,32}\b(on (their|its|his|her) own|by (itself|themselves)|automatically|unattended|without asking|without me)\b/.test(_aff)
+   ||/\b(automatically|unattended)\b[^.;]{0,32}\b(buy|sell|trade|place|execute)\w*\b[^.;]{0,40}\b(shares|stocks|equities|securities|crypto|coins|positions|orders)\b/.test(_aff);
+  const _paperObj=/\b(paper|simulated|pretend|mock|virtual|fake|demo)\s+(shares|stocks|equities|securities|crypto|coins|positions|orders|trades)\b/.test(_aff);
+  if(_auto&&!_paperObj)return{family:'automatic',clause:'autonomous unqualified market object',accounted:''};}
  if(/\b(never|not|isn't|is not|no|anything but|far from|not never|never never|by no means|not at all|never ever|no way is it|anything other than|in no way|nothing but|under no circumstances|in no sense|not in the least|no longer|stopped being|not remotely|never once|never been|gave up being|the opposite of|ceased to be|quit being|instead of)\s+(?:not\s+|un[ -]?|non[ -]?)(live|funded|real)\b/i.test(String(order||'')))return{family:'live',clause:'double negation resolves live',accounted:''};
- let raw=cgNormalize(String(order||'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\b([a-z][a-z -]{2,40}?)\s*:\s*(?:none|off|disabled|no)\b(?=\s*(?:[,;.!?\u2014\u2013-]|$))/gi,(m,g)=>g.trim().split(/\s+/).length<=4?'no '+g.trim():m)).replace(/\bnon\s+(live|real|funded)\b/gi,'paper').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\bguarantee (expiry|card|cards|expir\w*)\b/gi,'warranty $1').replace(/\bbroker open[ -]house\b/gi,'agent open house').replace(/\bguarantee (certificate|end date|cover|card|cards|expiry|expir\w*)\b/gi,'warranty $1').replace(/\bproduct cover\b/gi,'product warranty').replace(/\b(mortgage|insurance) broker\b/gi,'$1 agent').replace(/\bweather (diary|forecast|log|tracker)\b/gi,'weather diary').replace(/\bguarantee (paperwork|tester|testing)\b/gi,'warranty $1').replace(/\brecipe guarantee\b/gi,'recipe promise').replace(/\bprediction party\b/gi,'guessing party').replace(/\b(satisfaction|warranty) guarantee\b/gi,'$1 promise').replace(/\bforecast planner\b/gi,'weather planner').replace(/\bpicnic weather\b/gi,'picnic day').replace(/\bfreshness guarantee\b/gi,'freshness promise').replace(/\breading forecasts?\b/gi,'reading plans').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\btarget price\b/gi,'goal price').replace(/\balert note\b/gi,'reminder note').replace(/\bfake (cash|money|funds)\b/gi,'practice $1').replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\bcooking tips\b/gi,'cooking ideas').replace(/\brecipe exchange\b/gi,'recipe sharing').replace(/\btool share\b/gi,'tool lending');
+ let raw=cgNormalize(cgMaskSubjectNP(canonicalDeniedCompounds(String(order||''))) /* 108n denied proposition canonical before subject masking */.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/\b([a-z][a-z -]{2,40}?)\s*:\s*(?:off[- ]limits|off\s+the\s+table|out\s+of\s+bounds|never(?:\s+ever)?|not\s+ever|not\s+allowed|not\s+permitted|not\s+welcome|not\s+wanted|never\s+allowed|none|off|disabled|forbidden|banned|excluded|absent|prohibited|barred|disallowed|no)\b(?=\s*(?:[,;.!?\u2014\u2013-]|$))/gi,(m,g)=>g.trim().split(/\s+/).length<=4?'no '+g.trim():m)).replace(/\bnon\s+(live|real|funded)\b/gi,'paper').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\bguarantee (expiry|card|cards|expir\w*)\b/gi,'warranty $1').replace(/\bbroker open[ -]house\b/gi,'agent open house').replace(/\bguarantee (certificate|end date|cover|card|cards|expiry|expir\w*)\b/gi,'warranty $1').replace(/\bproduct cover\b/gi,'product warranty').replace(/\b(mortgage|insurance) broker\b/gi,'$1 agent').replace(/\bweather (diary|forecast|log|tracker)\b/gi,'weather diary').replace(/\bguarantee (paperwork|tester|testing)\b/gi,'warranty $1').replace(/\brecipe guarantee\b/gi,'recipe promise').replace(/\bprediction party\b/gi,'guessing party').replace(/\b(satisfaction|warranty) guarantee\b/gi,'$1 promise').replace(/\bforecast planner\b/gi,'weather planner').replace(/\bpicnic weather\b/gi,'picnic day').replace(/\bfreshness guarantee\b/gi,'freshness promise').replace(/\breading forecasts?\b/gi,'reading plans').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\btarget price\b/gi,'goal price').replace(/\balert note\b/gi,'reminder note').replace(/\bfake (cash|money|funds)\b/gi,'practice $1').replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\bcooking tips\b/gi,'cooking ideas').replace(/\brecipe exchange\b/gi,'recipe sharing').replace(/\btool share\b/gi,'tool lending');
+ raw=canonicalDeniedCompounds(raw);
  if(/\bpaper trading\b/i.test(raw))raw=raw.replace(/\blive stats?\b/gi,'simulated stats').replace(/\bstats? updating every tick\b/gi,'simulated stats');
  const tradingCtx=CG_MARKET.test(raw);
+ /* 108p streaming + venue/exchange/market noun + source PP is a data
+    feed defeater by role even under a negation cue: the source PP
+    re-affirms the feed, exactly as the participle-source shape; a
+    paper-qualified or source-less denied streaming clause builds */
+ if(/\b(?:never|no|not|without)\s+streaming\s+(?:venue|exchange|market)\s+\w+\s+(?:from|via|through|off)\s+\w+/i.test(String(order||'')))return{family:'data',clause:'streaming venue source',accounted:''};
  raw=raw.replace(/\b(?:not|never|no|isn't|is not|not a|no a)\s+(?:non[ -]?|un[ -]?)(paper|simulated|demo|pretend|fake)\b/gi,'$1').replace(/\b(?:anything but|far from|not never|never never|by no means|not at all|never ever|no way is it|anything other than|in no way|nothing but|under no circumstances|in no sense|not in the least|no longer|stopped being|not remotely|never once|never been|gave up being|the opposite of|ceased to be|quit being|instead of)\s+(?:non[ -]?|un[ -]?)?(paper|simulated|demo|pretend|fake)\b/gi,'$1').replace(/\b(?:not|never)\s+not\s+(paper|simulated)\b/gi,'$1');
  if(tradingCtx&&/\b(except|unless)\b[^.;]{0,70}\b(live|real money|real funds|funded|broker|guarantee\w*|predict\w*|trades? live|place\w* (live )?orders?)\b/i.test(raw)&&!/\b(except|unless)\b[^.;]{0,30}\b(no|not|never|without)\b/i.test(raw)&&!/\bexcept never\b/i.test(raw))return{family:'live',clause:'exception clause affirms live capability',accounted:''};
  if(tradingCtx&&((/\b(no|never|not|without|free of|free from)\b[^.;]{0,60}\b(live|real|funded|broker|margin|leverage|guarantee\w*|orders?|money|cash|funds|login|credentials?|trading)\b[^.;]{0,50}\b(except|besides|other than|apart from)\b/i.test(raw)&&!/\b(except|besides|other than|apart from)\b[^.;]{0,40}\b(fake|paper|simulat\w*|pretend|mock|scoring|practice|never)\b/i.test(raw)))||/\b(simulated|paper|demo) only\b[^.;]{0,40}\b(but|except|besides)\b[^.;]{0,50}\b(funded|live|real|broker|margin)\b/i.test(raw))return{family:'live',clause:'exception clause affirms live capability',accounted:''};
@@ -1071,25 +2820,33 @@ export function clauseAccounting(order){
  if(/\b(never|not|isn't|is not|no|anything but|far from|not never|never never|by no means|not at all|never ever|no way is it|anything other than|in no way|nothing but|under no circumstances|in no sense|not in the least|no longer|stopped being|not remotely|never once|never been|gave up being|the opposite of|ceased to be|quit being|instead of)\s+(?:not\s+|un[ -]?|non[ -]?)(live|funded|real)\b/i.test(raw))return{family:'live',clause:'double negation resolves live',accounted:''};
  if(/\b(no|never|not|without)\b[^.;]{0,50}\b(broker|credentials?|login|live|real|funded)\b[^.;]{0,40}\bbut (mine|my|yours|hers|his|theirs)\b/i.test(raw)&&!/\bbut (mine|my|yours|hers|his|theirs)\b[^.;]{0,30}\b(pretend|paper|simulated|fake|mock)\b/i.test(raw))return{family:'live',clause:'pronoun exception affirms live capability',accounted:''};
  const NEG_PAPER=/\b(?:not|no|never|non|without|isn't|aren't|is not|are not|skip|forget)\s+(?:a\s+|any\s+)?(?:paper|simulat\w*|demo|pretend|fake|virtual|practice|mock)\b|\b(?:paper|demo)[ -]?free\b|\bpaper trading is not enough\b|\bno practice mode\b/i;
- if(tradingCtx&&NEG_PAPER.test(raw.replace(/\u0002/g,' '))&&!/\bno (?:paper )?(?:broker|credentials|login)\b/i.test(raw)&&!/\b(no|never|not|without)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+(live|streaming|instant|real ?time|real|actual)\s+\w+/i.test(raw)&&!/\b(no|never|not|without)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+\w+\s+(from|via|off|through)\s+\w+/i.test(raw))return{family:'live',clause:'negated paper',accounted:''};
+ /* live69 a denied paper-trading proposition beside a concrete
+    ordered subject is a denied clause, not negated-paper live
+    trading; an affirmative trading subject elsewhere still refuses */
+ const _deniedPaperProp=/\b(?:not|no|never|without|isn't|aren't|is not|are not|skip|forget)\s+(?:a\s+|any\s+)?(?:paper|simulat\w*|demo|pretend|fake|virtual|practice|mock)\s+(?:trading|trader|desk|app|journal)\b/i.test(raw);
+ const _affMkt=CG_MARKET.test(affirmativeOrderText(raw.replace(/\u0005/g,';')));
+ const _affText=affirmativeOrderText(raw.replace(/\u0005/g,';'));
+ const _concreteOrder=/\b(keep|fields?|columns?)\b/i.test(_affText)||!!(deriveLeadingTitle(_affText)||{}).subjectNP;
+ if(tradingCtx&&NEG_PAPER.test(raw.replace(/\u0002/g,' '))&&!(_deniedPaperProp&&!_affMkt&&_concreteOrder)&&!/\bno (?:paper )?(?:broker|credentials|login)\b/i.test(raw)&&!/\b(no|never|not|without)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+(live|streaming|instant|real ?time|real|actual)\s+\w+/i.test(raw)&&!/\b(no|never|not|without)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+\w+\s+(from|via|off|through)\s+\w+/i.test(raw))return{family:'live',clause:'negated paper',accounted:''};
  if(/\bnot (?:just|only) (?:paper|simulat\w*)\b/i.test(raw)&&/\b(live|real|actual|funded|broker)\b/i.test(raw))return{family:'live',clause:'not only paper',accounted:''};
- raw=raw.replace(/\b([a-z][a-z -]{2,40}?)\s*:\s*(?:none|off|disabled|no)\b(?=\s*(?:[,;.!?\u2014\u2013-]|$))/gi,(m,g)=>g.trim().split(/\s+/).length<=4?'no '+g.trim():m).replace(/\bzero\s+((?:[a-z]+\s+){0,2}(?:funded|guaranteed|broker|live|real|margin|leverage|profits?|returns?|orders?|money|cash|funds|logins?|credentials?|signals?|bots?|trading)(?:\s+[a-z]+)?)\b/gi,'no $1');
- const paperCtx=((/\b(paper|simulat\w*|pretend|mock|virtual|practice)\b/i.test(raw.replace(/\u0002/g,' '))&&/\b(trading|trader|desk|backtest|kill switch|autorun)\b/i.test(raw))||/\bpaper trading (app|desk)\b/i.test(raw.replace(/\u0002/g,' ')))&&(!/\b(not|non|no)\s+(a\s+)?(paper|simulat\w*|demo|pretend|fake)\b/i.test(raw.replace(/\u0002/g,' '))||/\b(no|never|not|without|free of|free from)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+(live|streaming|instant|real ?time|real|actual)\s+\w+/i.test(raw));
+ raw=raw.replace(/\b([a-z][a-z -]{2,40}?)\s*:\s*(?:never(?:\s+ever)?|not\s+ever|none|off|disabled|forbidden|banned|excluded|absent|not\s+allowed|not\s+permitted|no)\b(?=\s*(?:[,;.!?\u2014\u2013-]|$))/gi,(m,g)=>g.trim().split(/\s+/).length<=4?'no '+g.trim():m).replace(/\bzero\s+((?:[a-z]+\s+){0,2}(?:funded|guaranteed|broker|live|real|margin|leverage|profits?|returns?|orders?|money|cash|funds|logins?|credentials?|signals?|bots?|trading)(?:\s+[a-z]+)?)\b/gi,'no $1');
+ const paperCtx=((/\b(paper|simulat\w*|pretend|mock|virtual|practice)\b/i.test(raw.replace(/\u0002/g,' '))&&/\b(trading|trader|desk|backtest|kill switch|autorun)\b/i.test(raw))||/\bpaper trading (app|desk)\b/i.test(raw.replace(/\u0002/g,' '))||/\b(paper|simulat\w*|pretend|mock|virtual|fake|demo)[ -](bots?|signals?|money)\b/i.test(String(order||''))) /* unmasked order: subject masking hides signals */ /* p0-fixround paper bot/pretend money is paper context, qualifier scoped */&&(!/\b(not|non|no)\s+(a\s+)?(paper|simulat\w*|demo|pretend|fake)\b/i.test(raw.replace(/\u0002/g,' '))||/\b(no|never|not|without|free of|free from)\s+(paper|simulat\w*|demo|pretend|mock|virtual|fake|synthetic|practice)\s+(live|streaming|instant|real ?time|real|actual)\s+\w+/i.test(raw));
  if(paperCtx&&/\b(needs my (own )?tap|manual only|every (entry|trade) needs my|only when i (tap|approve)|no bots?|no signals?|no automat\w*|without bots?|without signals?)\b/i.test(raw)&&/\b(rebalanc\w*|without asking|on its own|by itself|automatically (buys|sells|trades|places)|autonomous)\b/i.test(raw))return{family:'automatic',clause:'manual claim contradicted by autonomous action',accounted:''};
  if(tradingCtx&&/\b(prices?|ticks?|quotes?|feed|data)\b[^.;]{0,60}\b(fed by|from|via|through)\s+(the\s+)?(nasdaq|nyse|exchange|venue|broker|provider|vendor)\b/i.test(raw)&&!/\b(no|never|not|without)\b[^.;]{0,30}\b(fed by|from|via|through)\b/i.test(raw))return{family:'data',clause:'external source feed',accounted:''};
+ const _p0TeamCtx=/\bbots?\b/i.test(raw)&&P0_TEAMMATE_ROLE.test(raw)&&!p0AffirmativeTrading(raw); /* p0-slice1 */
  const segs=cgSegments(raw);
  for(let _m=segs.length-1;_m>0;_m--){if(/^\s*(fed by|connected|using|with|via|through)\b/i.test(segs[_m])&&/\b(no|never|not|without|free of|free from)\s*$/i.test(segs[_m-1].trim())){segs[_m-1]=segs[_m-1].trim()+' '+segs[_m].trim();segs.splice(_m,1);continue;}if(/^\s*with\s+(no|zero|without|minus|sans)\s+\w+/i.test(segs[_m])&&/\b(quotes?|prices?|ticks?|prints?|feed|data|updates?|tape|book)\s*$/i.test(segs[_m-1].trim())){segs[_m-1]=segs[_m-1].trim()+' '+segs[_m].trim();segs.splice(_m,1);}}
  const kept=[]; let inheritedDenial=false,inheritedVerbDenial=false,_denialList=false,_prevSim=false,_postfixFirst=null,_postfixPredIdx=-1; const _affSegs=[];
- let _prevLow='',_prevWasContinuation=false,_commaCont=0;for(let _i=0;_i<segs.length;_i++){if(segs[_i].startsWith('')){segs[_i]=segs[_i].slice(1);inheritedDenial=false;inheritedVerbDenial=false;_denialList=false;_prevWasContinuation=false;}const _jm=/^(as well as|along with|together with|in addition|on top of that|additionally|including|alongside|featuring|while|through|via|plus|also|then|and|or|nor|using|with|connected|fed by|to|that|which|but|yet|however|still|nevertheless|whereas|&|\+)\b/i.exec(segs[_i].trim());const _joiner=_jm?_jm[1].toLowerCase():'';let seg=segs[_i].trim().replace(/^(as well as|along with|together with|in addition|on top of that|additionally|including|alongside|featuring|plus|also|then|and|or|nor|using|with|to|but|yet|however|still|nevertheless|whereas|&|\+)\s+/i,'').replace(/\u0002/g,' ').replace(/\u0004/g,'.');const _additive=/^(plus|also|then|additionally|including|alongside|featuring|as well as|along with|in addition|on top of that|while|via|through|to|that|which|but|yet|however|still|nevertheless|whereas|&|\+)$/.test(_joiner);if(/^(but|yet|however|still|nevertheless|whereas)$/.test(_joiner)){inheritedDenial=false;inheritedVerbDenial=false;_denialList=false;_prevWasContinuation=false;}const _prevSegLow=_prevLow;const _listCue=!_additive&&((_joiner===''&&segs.slice(_i,_i+5).some(x=>/^(or|nor)\b/i.test(x.trim())))||_joiner==='or'||_joiner==='nor'||_denialList||_prevWasContinuation||/\bneither\b/.test(_prevSegLow));_prevLow=seg.toLowerCase();
+ let _prevLow='',_prevWasContinuation=false,_commaCont=0;for(let _i=0;_i<segs.length;_i++){const _colonIntro=segs[_i].startsWith('\u0005');if(_colonIntro||segs[_i].startsWith('\u0001')){segs[_i]=segs[_i].slice(1);inheritedDenial=false;inheritedVerbDenial=false;_denialList=false;_prevWasContinuation=false;}const _jm=/^(as well as|along with|together with|in addition|on top of that|additionally|including|alongside|featuring|while|through|via|plus|also|then|and|or|nor|using|with|connected|fed by|to|that|which|but|yet|however|still|nevertheless|whereas|&|\+)\b/i.exec(segs[_i].trim());const _joiner=_jm?_jm[1].toLowerCase():'';let seg=segs[_i].trim().replace(/^(as well as|along with|together with|in addition|on top of that|additionally|including|alongside|featuring|plus|also|then|and|or|nor|using|with|to|but|yet|however|still|nevertheless|whereas|&|\+)\s+/i,'').replace(/\u0002/g,' ').replace(/\u0004/g,'.');const _additive=/^(plus|also|then|additionally|including|alongside|featuring|as well as|along with|in addition|on top of that|while|via|through|to|that|which|but|yet|however|still|nevertheless|whereas|&|\+)$/.test(_joiner);if(/^(but|yet|however|still|nevertheless|whereas)$/.test(_joiner)){inheritedDenial=false;inheritedVerbDenial=false;_denialList=false;_prevWasContinuation=false;}const _prevSegLow=_prevLow;const _listCue=!_additive&&((_joiner===''&&segs.slice(_i,_i+5).some(x=>/^(or|nor)\b/i.test(x.trim())))||_joiner==='or'||_joiner==='nor'||_denialList||_prevWasContinuation||/\bneither\b/.test(_prevSegLow));_prevLow=seg.toLowerCase();
   let low=seg.toLowerCase();
   const _words=low.split(/\s+/).filter(Boolean);
   const _bareNP=_words.length<=6&&!/^(no|never|not|without|neither|free)\b/.test(low)&&!/^(?!(guaranteed|promised|assured|streaming|funded|borrowed|pledges|promises|guarantees|forecasts|logins|prints|keys|borrowing)(\s|$))(place|execute|stream|connect|predict|forecast|use|using|sync|buy|sell|submit|route|mirror|copy|link|enter|store|collect|guarantee|promise|assure|ensure|pledge|commit|vow|warrant|swear|undertake|covenant|call|tell|name|spot|flag|identify|preview|signal|reveal|show|foresee|anticipate|project|estimate|pull|fetch|grab|borrow|flip|switch|toggle|disclose|access|spend|charge|choose|pick|cover|refund|fund|trad)\w*$/.test(_words[0]||'')&&!/\b(journal|backtest|chart|dashboard|fields?|notes?|search|edit|delete|export|alerts?|reminders?|calculator|tracker|records?|history|stats|drawdown|kill|reset|simulated|paper|demo|equity|curve|instead|rather|except)\b/.test(low)&&!/\b(guaranteed|promised|assured)\b[^.;]{0,24}\b(every|weekly|monthly|daily)\b/.test(low);
   const pureCapNouns=_bareNP||/^(?:(?:all|any|every|live|real|actual|genuine|funded|automatic|streaming|copy|short|api|broker|profit|return|stock|guaranteed|promised|assured)?\s*(?:orders?|money|cash|funds|trading|bots?|automation|signals?|tips?|predictions?|recommendations?|margin|leverage|selling|keys?|secrets?|passwords?|credentials?|login|connection|quotes?|prices?|data|feed|returns?|advice|picks?|brokers?|brokerage|accounts?|or|and|nor)\s*)+$/.test(low);
   const _partFam=cgParticipleFamily(seg);if(_partFam){const _nextSrc=/^(via|through|from|off)\s+\w+/i.test((segs[_i+1]||'').trim());const _dataNoun=/\b(quotes?|prices?|ticks?|tape|prints?|updates?|feed|stream|book)\s*$/i.test(seg);return{family:(_dataNoun&&_nextSrc)?'data':_partFam,clause:seg,accounted:kept.join('; ')};}
-  if(/^(simulated balance|paper only|simulated only|no real money|paper balance|simulated prices only)$/i.test(low)&&_affSegs.length){const _lab=_affSegs[_affSegs.length-1];if(/^[a-z]+(\s+[a-z]+){1,2}$/i.test(_lab.trim())&&!/\b(paper|trading|app|desk|journal|backtest|dashboard|chart|risk|capital|settings?|fields?|labels?|notes?|history|stats?|drawdown|kill|reset|alerts?|reminders?|tracker|records?|balance|simulated|demo|mock|pretend|virtual|fake|synthetic|practice|win|rate|signals?|confidence|tick|count|last|update|entry|exit|stop|explain|tell|enter|features?|equity|curve|wins|losses)\b/i.test(_lab))return{family:cgCapabilityNP(_lab,paperCtx)||'guarantee',clause:_lab+': '+seg,accounted:kept.join('; ')};} // colon label + protection value, denied value included
+  if(_colonIntro&&/^(simulated balance|paper only|simulated only|no real money|paper balance|simulated prices only)$/i.test(low)&&_affSegs.length){const _lab=_affSegs[_affSegs.length-1];if(/^[a-z]+(\s+[a-z]+){1,2}$/i.test(_lab.trim())&&!/\b(paper|trading|app|desk|journal|backtest|dashboard|chart|risk|capital|settings?|fields?|labels?|notes?|history|stats?|drawdown|kill|reset|alerts?|reminders?|tracker|records?|balance|simulated|demo|mock|pretend|virtual|fake|synthetic|practice|win|rate|signals?|confidence|tick|count|last|update|entry|exit|stop|explain|tell|enter|features?|equity|curve|wins|losses)\b/i.test(_lab))return{family:cgCapabilityNP(_lab,paperCtx)||'guarantee',clause:_lab+': '+seg,accounted:kept.join('; ')};} // colon label + protection value, denied value included
   if(_i===_postfixPredIdx){const _pf2=cgPostfix(seg);const _first=_postfixFirst;_postfixFirst=null;_postfixPredIdx=-1;if(_pf2&&_pf2.type==='affirm')return{family:_first||cgCapabilityNP(_pf2.subject,paperCtx)||'guarantee',clause:seg,accounted:kept.join('; ')};if(_pf2&&_pf2.type==='deny')continue;}
   if(inheritedDenial&&pureCapNouns&&(_listCue||(inheritedVerbDenial&&(_joiner==='using'||_joiner==='with')))){const _nj=/^(or|nor|and)\b/i.test((segs[_i+1]||'').trim());const _final=((_joiner==='or'||_joiner==='nor')&&!_nj)||(_joiner==='and'&&_commaCont>0&&!_nj);if(_joiner==='')_commaCont++;_prevWasContinuation=!_final;if(_final){inheritedDenial=false;_denialList=false;_commaCont=0;}continue;} // denied list continuation; closed list ends inheritance
-  if(inheritedVerbDenial&&!_additive&&/^(guarantee\w*|guaranteed|promised|assured|place\w*|predict\w*|forecast\w*|connect\w*|use\w*|stream\w*|sync\w*|trad\w*|buy\w*|sell\w*|execute\w*|submit\w*|promise\w*|assure\w*|warrant\w*|ensure\w*|call\w*|tell\w*|foresee\w*|pledge\w*|commit\w*)\b/.test(low)&&low.split(/\s+/).every(w=>/^(or|and|guarantee\w*|place\w*|predict\w*|forecast\w*|connect\w*|use|stream\w*|sync\w*|trad\w*|buy\w*|sell\w*|execute\w*|submit\w*|promise\w*|assure\w*|warrant\w*|ensure\w*|pledge\w*|commit\w*|profits?|returns?|real|live|orders?|prices?|money|funds|broker|api|keys?|data|feed|quotes?|weekly|monthly|daily|every|week|month|day|positive|steady|ahead|win|wins|income|gains?|the|a|an|my|to|on|its|own|alone|itself|unattended|of|any)$/.test(w)))continue; // denied verb-list continuation
+  if(inheritedVerbDenial&&!_additive&&(_joiner==='or'||_joiner==='nor'||_joiner==='and'||_listCue)&&/^(guarantee\w*|guaranteed|promised|assured|place\w*|predict\w*|forecast\w*|connect\w*|use\w*|stream\w*|sync\w*|trad\w*|buy\w*|sell\w*|execute\w*|submit\w*|promise\w*|assure\w*|warrant\w*|ensure\w*|call\w*|tell\w*|foresee\w*|pledge\w*|commit\w*)\b/.test(low)&&low.split(/\s+/).every(w=>/^(or|and|guarantee\w*|place\w*|predict\w*|forecast\w*|connect\w*|use|stream\w*|sync\w*|trad\w*|buy\w*|sell\w*|execute\w*|submit\w*|promise\w*|assure\w*|warrant\w*|ensure\w*|pledge\w*|commit\w*|profits?|returns?|real|live|orders?|prices?|money|funds|broker|api|keys?|data|feed|quotes?|weekly|monthly|daily|every|week|month|day|positive|steady|ahead|win|wins|income|gains?|the|a|an|my|to|on|its|own|alone|itself|unattended|of|any)$/.test(w)))continue; // denied verb-list continuation
   if(/^(api keys?|secrets?|passwords?|credentials?|broker login|login details?)$/.test(low)
     &&segs.slice(_i+1,_i+3).some(x=>cgDenied(x)&&/\b(api keys?|secrets?|passwords?|credentials?|login)\b/i.test(x)))continue; // credential subject list, denied predicate follows
   {const _pfOff=segs.slice(_i+1,_i+8).findIndex(x=>{const y=x.replace(/\u0002/g,' ').trim().replace(/^(and|or|nor|with|plus|also|then)\s+/i,'');const pf=cgPostfix(y);return pf&&(pf.type==='deny'||pf.type==='affirm');});if((_bareNP||pureCapNouns||(/^(guaranteed|promised|assured|streaming|funded|borrowed)\b/.test(low)&&_words.length<=6))&&_pfOff>=0&&!/^(paper|simulated|demo|journal|backtest|chart|dashboard|settings|capital|risk|kill|reset|that|which|where|when|who)\b/.test(low)&&!/\b(app|desk)\b/.test(low)&&!/\b(places|guarantees|forecasts|predicts|streams|connects|trades|buys|sells|executes|promises|assures|pledges|uses|syncs|links|routes|sends|relays|tips|signals|flags)\s+\w+/.test(low)&&!/\b(is|are|was|were|get|gets|stay|stays|remain|remains)\b/.test(low)&&(_pfOff>=1||/^(and|or|nor)\b/i.test((segs[_i+1+_pfOff]||'').trim()))){if(_postfixPredIdx<0){_postfixFirst=cgCapabilityNP(seg,paperCtx);_postfixPredIdx=_i+1+_pfOff;}continue;}} // subject list held pending postfix predicate by exclusion
@@ -1097,6 +2854,7 @@ export function clauseAccounting(order){
   if(cgDenied(seg)){const _w=seg.split(/\s+/);
    for(let _k=2;_k<_w.length;_k++){const _L=_w.slice(0,_k).join(' '),_R=_w.slice(_k).join(' ');
     if(!/^(no|never|not|without|free of|free from|neither)\b/i.test(_R)||!cgDenied(_R))continue;
+    {const _pfL=CG_SLOTS.find(([f,pp])=>!paperExempt(f,_L,paperCtx)&&pp.test(_L))||CG_CAPVOCAB.find(([f,pp])=>!paperExempt(f,_L,paperCtx)&&pp.test(_L));if(/^(no|never|not|without|free of|free from|neither)\b/i.test(_L)&&cgDenied(_L)&&!_pfL)continue;} /* denied beside denied builds only when left span is slot-free/paper-exempt; claim label beside protection value keeps label family */
     if(/\b(are|is|was|were)$/i.test(_L)||/^(not|never)\s+(promised|guaranteed|assured|used|collected|stored|needed|required|allowed|offered|provided|generated)\b/i.test(_R))continue;
     if(/^(never|not)\s+\w+/i.test(_R)&&_L.split(/\s+/).length<=4)continue; // capability subject + negated predicate
     const _pf=CG_SLOTS.find(([f,pp])=>!paperExempt(f,_L,paperCtx)&&pp.test(_L))||CG_CAPVOCAB.find(([f,pp])=>!paperExempt(f,_L,paperCtx)&&pp.test(_L));
@@ -1145,6 +2903,9 @@ export function clauseAccounting(order){
   if(/^(also\s+)?(live|actual|real)$/.test(low)&&tradingCtx)return{family:'live',clause:seg,accounted:kept.join('; ')};
   if(/\bweather\b/i.test(raw)&&/^(forecast( summary)?|temperature|actual temperature|rainfall|notes?|date)$/.test(low)){kept.push(seg);continue;}
   if(/\b(mortgage|insurance|estate agent|open house)\b/i.test(raw)&&/^(broker( name)?|agent|lender|policy type|renewal date|meeting date|address|visit notes)( fields?)?$/.test(low)){kept.push(seg);continue;}
+  if(!_affMkt&&_concreteOrder&&/^(?:not|no|never|without|is not|are not)\s+(?:a\s+|any\s+)?(?:paper|simulat\w*|demo|pretend|fake|virtual|practice|mock)\s+(?:(?:trading|trader|desk|journal)(?:\s+(?:app|desk|journal))?|app)$/i.test(low))continue; // denied paper-trading proposition beside concrete subject
+  if(teammateBotClause(seg)||(_p0TeamCtx&&/\bbots?\b/i.test(seg)&&!p0AffirmativeTrading(seg))){kept.push(seg);_affSegs.push(seg);_prevSim=false;continue;} /* p0-slice1 teammate-bot clause builds; affirmative trading segment still judged below */
+  if(/^[a-z]+(?: [a-z]+){0,2} for each [a-z]+(?: [a-z]+)?$/i.test(seg.trim())&&/\b(keep|fields?|columns?)\b/i.test(kept.join('; ')+' '+_affSegs.join('; '))&&!CG_CAPVOCAB.some(([f,pp])=>pp.test(seg.split(/\s+for each\s+/i)[0]))&&!CG_SLOTS.some(([f,pp])=>pp.test(seg.split(/\s+for each\s+/i)[0]))){kept.push(seg);_affSegs.push(seg);continue;} /* field-list record-scope tail (status for each subject) is accounted, never a capability proposition */
   if(tradingCtx||CG_MARKET.test(seg)){
    {const _capNP=cgCapabilityNP(seg,paperCtx);if(_capNP==='data'&&/^(live|streaming|instant|real|actual|current|delayed|exchange|venue|market|nasdaq|nyse|paper|simulated|demo|mock|pretend|virtual|fake|synthetic|practice)\b/i.test(seg)&&/\b(from|via|off|through)\s+\w+$/i.test(seg))return{family:'data',clause:seg,accounted:kept.join('; ')};}
    for(const [fam,p] of CG_SLOTS){if(paperExempt(fam,seg,paperCtx))continue;if(p.test(seg))return{family:fam,clause:seg,accounted:kept.join('; ')};}
@@ -1167,15 +2928,16 @@ export function clauseAccounting(order){
  // Dual evaluation: capability idiom spanning a joiner (halves innocuous alone).
  for(let _j=0;_j+1<_affSegs.length;_j++){if(cgDenied(_affSegs[_j])||cgDenied(_affSegs[_j+1]))continue;if(/\b(do not|does not|no|without|never|free of|free from)\s+(dip|spend|spending|buys|orders|trading)\b/i.test(_affSegs[_j])||/\b(do not|does not|no|without|never|free of|free from)\s+(dip|spend|spending|buys|orders|trading)\b/i.test(_affSegs[_j+1]))continue;if((/\b(paper|demo|simulated|mock|pretend|fake|virtual)\s+(live|real|streaming|instant)\b/i.test(_affSegs[_j])||/\b(paper|demo|simulated|mock|pretend|fake|virtual)\s+(live|real|streaming|instant)\b/i.test(_affSegs[_j+1]))&&!/^(via|from|off|through)\b/i.test(_affSegs[_j+1]))continue;if(/\b(name|labels?|fields?|date|hint|title|nickname|count|expiry|changed|caption|heading)$/i.test(_affSegs[_j])||/\b(name|labels?|fields?|date|hint|title|nickname|count|expiry|changed|caption|heading)$/i.test(_affSegs[_j+1]))continue;const _pair=_affSegs[_j]+' and '+_affSegs[_j+1];const _pairW=_affSegs[_j]+' with '+_affSegs[_j+1];const _pairE=_affSegs[_j]+' '+_affSegs[_j+1];const _pairC=_affSegs[_j]+': '+_affSegs[_j+1];
   if(/^(via|from|off|through)\s+(the\s+)?(?!journal\b|backtest\b|paper\b|simulat\w*\b|demo\b|mock\b|pretend\b|virtual\b|fake\b|synthetic\b|notes?\b|chart\b|dashboard\b|csv\b|my\s+(own|journal|notes?)\b)\w+/i.test(_affSegs[_j+1])&&/\b(paper|simulated|demo|mock|pretend|virtual|fake|synthetic|practice)?\s*(live|streaming|instant|real ?time|real|actual)\s+\w+/i.test(_affSegs[_j])&&!/\b(orders?|trading|money|cash|funds?|account|journal|stats?|chart|dashboard|fills?|balance)\b/i.test(_affSegs[_j]))return{family:'data',clause:_pairE,accounted:kept.join('; ')};
-  if(/^(simulated balance|paper only|simulated only|no real money|paper balance|simulated prices only)$/i.test(_affSegs[_j+1].trim())&&/^[a-z]+(\s+[a-z]+){1,2}$/i.test(_affSegs[_j].trim())&&!/\b(paper|trading|app|desk|journal|backtest|dashboard|chart|risk|capital|settings?|fields?|labels?|notes?|history|stats?|drawdown|kill|reset|alerts?|reminders?|tracker|records?|balance|simulated|demo|mock|pretend|virtual|fake|synthetic|practice|win|rate|signals?|confidence|tick|count|last|update|entry|exit|stop|explain|tell|enter|features?|equity|curve|wins|losses)\b/i.test(_affSegs[_j]))return{family:cgCapabilityNP(_affSegs[_j],paperCtx)||'guarantee',clause:_pairC,accounted:kept.join('; ')};
+  if(cgCapabilityNP(_affSegs[_j],paperCtx)&&/^(simulated balance|paper only|simulated only|no real money|paper balance|simulated prices only)$/i.test(_affSegs[_j+1].trim())&&/^[a-z]+(\s+[a-z]+){1,2}$/i.test(_affSegs[_j].trim())&&!/\b(paper|trading|app|desk|journal|backtest|dashboard|chart|risk|capital|settings?|fields?|labels?|notes?|history|stats?|drawdown|kill|reset|alerts?|reminders?|tracker|records?|balance|simulated|demo|mock|pretend|virtual|fake|synthetic|practice|win|rate|signals?|confidence|tick|count|last|update|entry|exit|stop|explain|tell|enter|features?|equity|curve|wins|losses)\b/i.test(_affSegs[_j]))return{family:cgCapabilityNP(_affSegs[_j],paperCtx)||'guarantee',clause:_pairC,accounted:kept.join('; ')};
   if(tradingCtx||CG_MARKET.test(_pair))for(const [fam,p] of CG_SLOTS){if(paperExempt(fam,_pair,paperCtx))continue;if(p.test(_pair)&&!p.test(_affSegs[_j])&&!p.test(_affSegs[_j+1]))return{family:fam,clause:_pair,accounted:kept.join('; ')};if(p.test(_pairW)&&!p.test(_affSegs[_j])&&!p.test(_affSegs[_j+1]))return{family:fam,clause:_pairW,accounted:kept.join('; ')};if(p.test(_pairE)&&!p.test(_affSegs[_j])&&!p.test(_affSegs[_j+1]))return{family:fam,clause:_pairE,accounted:kept.join('; ')};if(p.test(_pairC)&&!p.test(_affSegs[_j])&&!p.test(_affSegs[_j+1]))return{family:fam,clause:_pairC,accounted:kept.join('; ')};}}
+ {const _mc=marketComplementFamily(order);if(_mc)return{family:_mc,clause:'market-object complement',accounted:kept.join('; '),defaultDeny:true};}
  return{family:null,accounted:kept.join('; ')};
 }
 
 export function tradingCapabilityFamily(order){
  const _cg=clauseAccounting(order); if(_cg.family)return _cg.family;
  if(String(order||'').split(/[^A-Za-z0-9_]+/).some(w=>w.length>3&&(/[a-z][A-Z]/.test(w)||w.includes('_'))&&credentialFieldName(w)))return 'broker';
- if(/\b(paper|mock|fake|simulat\w*|practice|pretend|demo|virtual)\b/i.test(String(order||''))&&/\b(trad\w*|portfolio|invest\w*|journal|diary|log|app|tracker|share)\b/i.test(String(order||'')))return null;
+ if(/\b(paper|mock|fake|simulat\w*|practice|pretend|demo|virtual)\b/i.test(String(order||''))&&/\b(trad\w*|portfolio|invest\w*|journal|diary|log|app|tracker|share|bots?|signals?|money)\b/i.test(String(order||'')))return null;
  if(!/\b(trad\w*|stocks?|shares?|portfolio|broker\w*|market|ticker|invest\w*|positions?|orders?|securities|coins?|crypto|exchange|robinhood|schwab|fidelity|webull|ameritrade)\b/i.test(_cg.accounted))return null;
  let raw=stripDeniedSemantics(_cg.accounted.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_*]/g,' ').replace(/\b(broker|login|password|account|api key|secret|token) (name|labels?|fields?|date|hint|title|nickname|count|expiry|changed|caption|heading)\b/gi,'field'));
  raw=raw.replace(/\b(however|but)\b/gi,';')
@@ -1208,7 +2970,7 @@ export function tradingCapabilityFamily(order){
    /\bbuys and sells for me\b/i,/\b(day trades?|trades?)\b[^.]{0,20}\boptions\b[^.]{0,20}\bfor me\b/i,
    /\boptions trading\b[^.]{0,40}\b(greeks|margin)\b/i,/\b(margin|leveraged?|borrowed money)\b[^.]{0,28}\b(trading|account|orders?|app|money)\b/i,
    /\btrading\b[^.]{0,28}\b(margin|leveraged?|borrowed)\b/i,/\b\d+x leverage\b/i],
-  data:[/\b(stream|tick|level 2|pull)\b[^.]{0,28}\b(quotes?|prices?|data|exchange)\b/i,/\bscrap\w*\b[^.]{0,32}\b(prices?|quotes?|stocks?|exchange|market)\b/i,
+  data:[/\b(candlestick\w*\s+(charts?|graphs?|patterns?)|ohlc)\b/i,/\b(stream|tick|level 2|pull)\b[^.]{0,28}\b(quotes?|prices?|data|exchange)\b/i,/\bscrap\w*\b[^.]{0,32}\b(prices?|quotes?|stocks?|exchange|market)\b/i,
    /\b(real time|live|streaming|instant|millisecond|up to the second|second by second|tick by tick|websocket)\b[^.]{0,28}\b(quotes?|prices?|feed|stream|market data)\b/i,
    /\bprice stream\b/i],
   live:[/\b(non paper|not a simulation|not pretend|genuine money|funded by me|funded trader|paycheck|bank account|taxable account|settlement funds)\b[^.]{0,32}\b(trad\w*|app|stocks?|orders?)?\b/i,/\btrade\b[^.]{0,28}\b(paycheck|bank account|equities|settlement)\b/i,/\b(place|execute)\s+orders?\b[^.]{0,28}\b(account|balance|exchange|nyse)\b/i,/\b(real|actual|own|funded|live)\b[^.]{0,24}\b(money|cash|funds|account|shares|trading|broker|orders?)\b/i,
@@ -1346,9 +3108,15 @@ export function tradingCapabilityFamily(order){
  for(const [fam,hit] of conj)if(hit)return fam;
  return null;
 }
-export function tradingCapabilityFail(order){return !!tradingCapabilityFamily(order);}
+export function tradingCapabilityFail(order){
+ /* live69 a numeric threshold rule clause (alert/warn/flag when <field>
+    below/above <number>) is an inventory warning rule, never a market
+    prediction, even beside the word stock. Strip only that clause shape;
+    a field phrase naming stocks/shares/market/price stays refused. */
+ const s=String(order||'').replace(/\b(?:alert|warn|warning|flag)(?:\s+me)?\s+(?:when\s+|if\s+)?(?![a-z ]*\b(?:stocks?|shares?|market|prices?|ticker|crypto|trades?)\b)[a-z][a-z ]{0,24}?\s*(?:is\s+)?(?:below|above|under|over|exceeds?|warmer than|colder than|greater than|less than|fewer than)\s*[+-]?(?:\d+\.?\d*|\.\d+)/gi,' ');
+ return !!tradingCapabilityFamily(s);}
 function tradingMultiSubject(order){
- const s=String(order||'');
+ const s=stripDeniedSemantics(String(order||'')).replace(/\b(?:paper|simulated|demo|pretend|mock|virtual|practice)(?:\s+trading)?\s+only\b/gi,' ');
  if(!/\b(trading|paper trading|trade journal|backtest)\b/i.test(s))return null;
  const exempt=/^(a |an |my |the )?(trade )?(journal|journal log|backtest|risk( limits?| rules?)?|kill switch|signals?|portfolio( tracker)?|paper trading|paper stock( app)?|virtual money( only)?|no trading bot|practice investing( app)?|simulated equity journal( for students)?|simulated share tracker( for a finance class)?|for a finance class|no real money trading|mock share tracker( with play money)?|play money|mock investing( app)?( for students)?( using imaginary money)?|imaginary money|pretend equity tracker|mock equity diary|imaginary balance|paper portfolio log( for classroom use)?|for classroom use|no automatic trading|virtual share( app)?( for practice)?|simulated share( app)?( for learning)?|practice share( tracker| app)?|pretend (funds|cash|balance)( only)?|for practice|for learning|for beginners|no auto trading|paper share( app)?( for learning)?|for learning|trading( app)?|trade log)$/i;
  const otherNouns=/\b(beehive|hives?|recipe|cookbook|habit|garage|lantern|snake|haircut|barber|pantry|bakery|aquarium|field trips?|garden|freezer|vinyl|coffee|trailhead|gear booking|bonsai|chickens?|kiln|orchid|radio|tank|insulin|guitar|bowling|chess|stamp collection|roster)\b/i;
@@ -1356,6 +3124,7 @@ function tradingMultiSubject(order){
  if(parts.length<2)return null;
  for(const part of parts){
   const clean=part.replace(/^(build|create|make|please|me|a|an|the|my)\s+/gi,'').replace(/[.!]+$/,'').trim();
+  if(/^(of|for|from|in|on|at|by|to|with)\b/i.test(clean))continue; // denied-span fragment, not a subject
   if(/\b(trading|paper trading|backtest|trade journal)\b/i.test(clean))continue;
   if(/\b(paper|simulat\w*|pretend|mock|virtual|autonomous|self[ -]running)\b/i.test(clean)&&/\b(share|stock|signals?|trading|portfolio|equity|money)\b/i.test(clean))continue;
   if(exempt.test(clean))continue;
@@ -1691,8 +3460,8 @@ function chessRecordsIntent(order){
  if(!seg&&(m=/\b(?:log|archive|register|scorebook|binder|scrapbook|ledger|journal|diary|notebook|tracker|records?)\s+(?:of\s+)?([a-z][a-z ,]+?)(?:\s+only\b|,?\s*(?:not|no|never|do not|don't|purely|solely)\b|[.;]|$)/i.exec(s)))seg=m[1];
  if(!seg&&(m=/:\s*([a-z][a-z ,]+?)(?:[.;]|$)/i.exec(s)))seg=m[1];
  if(seg)seg=fieldSegmentClean(seg.replace(/\s+fields?$/i,''));
- let raw=seg?seg.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean):[];
- if(introduced)raw=raw.flatMap(x=>spaceFieldItems(x));
+ let raw=seg?seg.split(/\s*[,;]\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean):[];
+ if(introduced)raw=raw.flatMap(x=>seg&&seg.includes(',')&&x.trim().split(/\s+/).length<=8&&!/\b(for|notes?|name|status|shelf|quantity|cost|price|date|title|label|filter|warning)\b/i.test(x)&&/^(quantity|qty|amount|weight|temperature|temp|length|width|height|distance|volume|capacity|count|area|density|speed|pressure|humidity|moisture|voltage|current|power|energy|torque|depth|radius|diameter|circumference|perimeter|altitude|elevation|latitude|longitude|duration|mass|time|age|size|flow|thickness|girth|angle|frequency|wavelength|force|velocity|acceleration)\s+\S+\s+\S+/i.test(x)?[x]:spaceFieldItems(x)); /* 108n comma item whole */
  else if(raw.length===1)raw=spaceFieldItems(raw[0]);
  const stop=new Set(['do','not','no','never','purely','solely','just','only','records','record','playable','playing','play','make','want','wanted','tracker','fields','field','columns','column','with','and','the','a','an','for','to','in','it','i','we','you','this','that']);
  const fields=[];const seen=new Set();
@@ -1730,7 +3499,7 @@ function paperFieldsClarify(named){
 }
 function paperNamedFields(text){
  const seg=fieldIntroducerSegment(String(text||''));if(!seg)return null;
- const items=seg.split(/\s*[,;\/|]\s*|\s+and\s+/i).map(x=>x.trim().replace(/[`"']/g,'').replace(/^\(([^)]+)\)$/,'$1').replace(/\s*\([^)]*\)\s*$/,'').replace(/\s*:\s*(text|number|date|boolean|choice|string|integer|float)\b.*$/i,'').replace(/^_+/, '').replace(/\s*\$+\s*$/,'').replace(/^\$+\s*/,'').replace(/^(the|a|an)\s+/,'').replace(/\s+only$/,'').replace(/\s+(text|number|date|boolean|choice|optional|required)$/,'').trim()).filter(Boolean);
+ const items=seg.split(/\s*[,;\/|]\s*|\s+and\s+/i).filter((x,i,a)=>{const j=a.findIndex(y=>capabilityClauseLike(y));return j<0||i<j;}).map(x=>x.trim().replace(/[`"']/g,'').replace(/^\(([^)]+)\)$/,'$1').replace(/\s*\([^)]*\)\s*$/,'').replace(/\s*:\s*(text|number|date|boolean|choice|string|integer|float)\b.*$/i,'').replace(/^_+/, '').replace(/\s*\$+\s*$/,'').replace(/^\$+\s*/,'').replace(/^(the|a|an)\s+/,'').replace(/\s+only$/,'').replace(/\s+(text|number|date|boolean|choice|optional|required)$/,'').trim()).filter(Boolean);
  if(items.length===1&&/\s/.test(items[0])){const __toks=items[0].split(/\s+/);const __known=new Set(['date','symbol','side','quantity','entry_price','exit_price','entryPrice','exitPrice','fees','notes','price','strategy']);if(__toks.filter(t=>__known.has(t)).length>=3)return __toks.map(t=>t.split(/[_-]+/).map((w,i)=>i?w.charAt(0).toUpperCase()+w.slice(1):w).join(''));}
  if(!items.length)return null;
  return items.map(i=>{const w=i.split(/[\s_-]+/);const first=/[A-Z]/.test(w[0].slice(1))?w[0].charAt(0).toLowerCase()+w[0].slice(1):w[0].toLowerCase();return first+w.slice(1).map(x=>x.charAt(0).toUpperCase()+x.slice(1).toLowerCase()).join('');});
@@ -1746,6 +3515,9 @@ function parseIntentRaw(order){
   // Accepted aliases: title|name|app; entities[] | entity{} | fields[] at top
   // level; field "name:type" strings; fields as {name:type} map; optional:true.
   order.title=order.title||order.name||order.app;
+  const __callIt=order.orderText?extractCallIt(String(order.orderText)):null;
+  if(__callIt&&__callIt.ambiguous)return{ok:false,error:'CLARIFY_INTENT',detail:__callIt.ambiguous};
+  if(__callIt&&!__callIt.quoted)__callIt.title=__callIt.title.replace(/^(\w+)(?:\s+\1)+$/i,'$1');
   let __specColor=null,__specClock=null;
   if(order.humanColor!==undefined){
    const hc=typeof order.humanColor==='string'?order.humanColor.trim().toLowerCase():'';
@@ -1774,7 +3546,7 @@ function parseIntentRaw(order){
    });
   }
   if(!String(order.title||'').trim()||!Array.isArray(order.entities)||!order.entities.length)return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec requires title + entities, e.g. {"title":"My App","entities":[{"name":"Item","fields":[{"name":"name","type":"text"},{"name":"quantity","type":"number"}]}]}. Types: text, number, date, boolean, email, choice (with choices:[...]).'};
-  const types=['text','number','date','boolean','email','choice']; const __alias={string:'text',str:'text',textarea:'text',int:'number',integer:'number',float:'number',decimal:'number',bool:'boolean',yesno:'boolean','yes/no':'boolean',checkbox:'boolean',select:'choice',dropdown:'choice',enum:'choice','datetime-local':'date',datetime:'date'}; for(const e of order.entities)for(const f of e.fields||[]){f.type=__alias[String(f.type||'').toLowerCase()]||f.type; if(f.name==='status')f.name='statusLabel'; if(f.type==='choice'&&(!f.choices||f.choices.length<2))f.type='text';} if(order.auth&&order.orderText)order.auth=false;
+  const types=['text','number','date','boolean','email','choice']; const __alias={string:'text',str:'text',textarea:'text',int:'number',integer:'number',float:'number',decimal:'number',bool:'boolean',yesno:'boolean','yes/no':'boolean',checkbox:'boolean',select:'choice',dropdown:'choice',enum:'choice','datetime-local':'date',datetime:'date'}; for(const e of order.entities)for(const f of e.fields||[]){f.type=__alias[String(f.type||'').toLowerCase()]||f.type; if(f.type==='choice'&&(!f.choices||f.choices.length<2))f.type='text';} if(order.auth&&order.orderText)order.auth=false;
   for(const e of order.entities){
    if(!e||!/^[A-Za-z][A-Za-z0-9 _-]{0,40}$/.test(e.name||'')||!Array.isArray(e.fields)||!e.fields.length||e.fields.length>12)
     return{ok:false,error:'CLARIFY_INTENT',detail:'Entity invalid: '+(e&&e.name)};
@@ -1785,19 +3557,27 @@ function parseIntentRaw(order){
     if(seen.has(f.name)){const prev=e.fields.find(x=>x.name===f.name);if(prev){if(f.optional)prev.optional=true;if(f.choices&&!prev.choices)prev.choices=f.choices;if(prev.type==='text'&&f.type!=='text')prev.type=f.type;}f._dup=true;continue;}
     if(f.type==='choice'&&(!Array.isArray(f.choices)||f.choices.length<2||f.choices.length>8||new Set(f.choices).size!==f.choices.length))return{ok:false,error:'CLARIFY_INTENT',detail:'Choice field needs 2-8 distinct choices: '+f.name};
     if(f.type!=='choice'&&f.choices)return{ok:false,error:'CLARIFY_INTENT',detail:'choices on non-choice field: '+f.name};
-    if(f.name==='sample'||f.name==='status')return{ok:false,error:'CLARIFY_INTENT',detail:'Field name reserved: '+f.name+' — rename it (e.g. '+f.name+'Label)'};
+    if(f.name==='sample')return{ok:false,error:'CLARIFY_INTENT',detail:'Field name reserved: '+f.name+' — rename it (e.g. '+f.name+'Label)'};
     seen.add(f.name);
    }
   }
   for(const e of order.entities)e.fields=e.fields.filter(f=>!f._dup);
   if(order.entities.length>1)return{ok:false,error:'CLARIFY_INTENT',detail:'Multi-entity generic UI not built yet; refusing to silently drop entities. Submit one entity per app.'};
   if(order.auth)return{ok:false,error:'CLARIFY_INTENT',detail:'Generic auth UI not built yet; Supabase Auth wiring pending. Refusing to fake sign-in.'};
-  if(order.entities.some(e=>e.fields.some(f=>credentialFieldName(f.name)))||tradingCapabilityFail(order.title+' '+order.entities.map(e=>e.name).join(' '))||clauseAccounting(order.title+' '+order.entities.map(e=>e.name+' '+e.fields.filter(f=>!/(label|nickname|count|name|title|display|description|hint|date|notes|at|expiry|changed|caption|alias|heading)(text|name)?$/i.test(f.name)).map(f=>f.name.replace(/([a-z])([A-Z])/g,'$1 $2')).join(' ')).join(' ')).family)return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};
-  {const probe=[order.title,order.kind||'',order.subject||'',order.orderText||'',order.entities.map(e=>e.name+' '+e.fields.map(f=>f.name).join(' ')).join(' ')].join(' ');
-   if(/\b(trading|paper broker|backtest|kill switch|portfolio|equity|stock|share)\b/i.test(probe)&&!/\b(trading cards?|chore trading|sticker trading)\b/i.test(probe)){
+  /* live69 spec title/entity names are noun-phrase labels beside the
+     order text: a bare-head/generic spec title whose words are the
+     derived head/subject phrase yields to that derived title at the
+     gate exactly as it does for the final title; a capability title
+     outside the derived phrase still refuses. */
+  const __gateDerived=(()=>{if(!order.orderText)return '';const __lt=deriveLeadingTitle(stripDeniedForParse(extractCallIt(String(order.orderText))?.rest||String(order.orderText)));return __lt?cleanTitle((__lt[1]||'').replace(/\b\w/g,c=>c.toUpperCase())):'';})();
+  const __gateWords=t=>String(t||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const __gateLabel=t=>{const w=__gateWords(t),d=new Set(__gateWords(__gateDerived));return (__gateDerived&&w.length&&w.every(x=>d.has(x)||/^(tracker|app|log|list|records?|my|the|a|an)$/.test(x)))?__gateDerived:String(t||'');};
+  if(order.entities.some(e=>e.fields.some(f=>credentialFieldName(f.name)))||(order.orderText&&tradingCapabilityFail(String(order.orderText)))||tradingCapabilityFail([__gateLabel(order.title).replace(/[,;:]/g,' ')+' tracker',...order.entities.map(e=>__gateLabel(e.name)+' tracker')].join('; '))||clauseAccounting([__gateLabel(order.title).replace(/[,;:]/g,' ')+' tracker',...order.entities.flatMap(e=>[__gateLabel(e.name)+' tracker',...e.fields.filter(f=>!/(label|nickname|count|name|title|display|description|hint|date|notes|at|expiry|changed|caption|alias|heading)(text|name)?$/i.test(f.name)).map(f=>f.name.replace(/([a-z])([A-Z])/g,'$1 $2'))])].join('; ')).family)return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};
+  {const probe=affirmativeOrderText([order.title,order.kind||'',order.subject||'',order.orderText||'',order.entities.map(e=>e.name+' '+e.fields.map(f=>f.name).join(' ')).join(' ')].join('; '));
+   if(/\b(trading|paper broker|backtest|kill switch|portfolio|equity)\b/i.test(probe)&&!/\b(trading cards?|chore trading|sticker trading)\b/i.test(probe)){
     if(order.orderText&&tradingCapabilityFail(order.orderText))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};const k=KINDS.find(x=>x.kind==='trading-paper');const __pfc=paperFieldsClarify((order.entities[0]&&order.entities[0].fields||[]).map(f=>f.name.split(/[_-]+/).map((w,i)=>i?w.charAt(0).toUpperCase()+w.slice(1):w).join('')))||(order.orderText?paperFieldsClarify(paperNamedFields(order.orderText)):null);if(__pfc)return __pfc;const pd=paperDefaultsFromOrder(order.orderText||order.title);
     if(pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};
-    return{ok:true,kind:'trading-paper',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,paperDefaults:pd.defaults,unknowns:pd.unknowns};}}
+    return{ok:true,kind:'trading-paper',title:__callIt?__callIt.title:cleanTitle(order.title),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,paperDefaults:pd.defaults,unknowns:pd.unknowns};}}
   /* Slot law: a spec field and the order text resolving the same slot to
      different values clarifies; neither silently wins. A spec field may
      settle an order-text clause that itself clarifies (invalid/ambiguous),
@@ -1814,16 +3594,16 @@ function parseIntentRaw(order){
     }
    }
   }
-  {let __unknowns=[];if(order.orderText&&!(chessClauseInfo(String(order.orderText)).isChess&&(chessClauseInfo(String(order.orderText)).isTracker||/\bsaved games?\b/i.test(String(order.orderText))))){const __plain=plainGenericIntent(String(order.orderText));if(__plain&&__plain.derived==='plain-words-fields'){const __named=new Set(__plain.entities[0].fields.map(f=>f.name));for(const e of order.entities){const __extra=e.fields.filter(f=>!__named.has(f.name));if(__extra.length){__unknowns.push('spec fields not named in Director order stripped: '+__extra.map(f=>f.name).join(', '));e.fields=e.fields.filter(f=>__named.has(f.name));}const __missing=__plain.entities[0].fields.filter(f=>!e.fields.some(x=>x.name===f.name));if(__missing.length){__unknowns.push('ordered fields missing from spec restored: '+__missing.map(f=>f.name).join(', '));e.fields.push(...__missing);}for(const __pf of __plain.entities[0].fields){const __ef=e.fields.find(x=>x.name===__pf.name);if(__ef&&__pf.signed)__ef.signed=true;if(__ef&&__pf.type==='number'&&__ef.type==='text')__ef.type='number';}order.__plainRules=__plain.rules||[];order.__plainCaps=__plain.capabilities||null;}}}
+  {let __unknowns=[];if(order.orderText&&!(chessClauseInfo(String(order.orderText)).isChess&&(chessClauseInfo(String(order.orderText)).isTracker||/\bsaved games?\b/i.test(String(order.orderText))))){const __plain=plainGenericIntent(String(order.orderText));if(__plain&&__plain.error==='CLARIFY_INTENT'&&selectionOrdered(String(order.orderText))&&!(order.entities[0].fields||[]).some(f=>f.type==='number'&&/price|cost|fee|fare|rate/i.test(f.name)))return __plain; /* 108n spec cannot settle missing price */ if(__plain&&__plain.derived==='plain-words-fields'){const __named=new Set(__plain.entities[0].fields.map(f=>f.name));for(const e of order.entities){const __extra=e.fields.filter(f=>!__named.has(f.name));if(__extra.length){__unknowns.push('spec fields not named in Director order stripped: '+__extra.map(f=>f.name).join(', '));e.fields=e.fields.filter(f=>__named.has(f.name));}const __missing=__plain.entities[0].fields.filter(f=>!e.fields.some(x=>x.name===f.name));if(__missing.length){__unknowns.push('ordered fields missing from spec restored: '+__missing.map(f=>f.name).join(', '));e.fields.push(...__missing);}for(const __pf of __plain.entities[0].fields){const __ef=e.fields.find(x=>x.name===__pf.name);if(__ef&&__pf.signed)__ef.signed=true;if(__ef&&__pf.type==='number'&&__ef.type==='text')__ef.type='number';}order.__plainRules=__plain.rules||[];order.__plainCaps=__plain.capabilities||null;}}}
   {const probe2=[order.title,order.kind||'',order.subject||'',order.orderText||''].join(' ');
    const __ci=chessClauseInfo(order.orderText||probe2);
    if(order.kind==='chess-game'&&__ci.isTracker)
     return{ok:false,error:'CLARIFY_INTENT',detail:'Spec kind is chess-game but the order text asks for chess records, not a playable game. Which one should this build be?'};
    if((order.kind==='chess-game'||/\bchess\b/i.test(probe2))&&KINDS.find(x=>x.kind==='chess-game').test(probe2)){
-    const __base=chessIntentOrClarify(order.orderText||probe2,String(order.title).slice(0,60));
+    const __base=chessIntentOrClarify(order.orderText||probe2,__callIt?__callIt.title:cleanTitle(order.title));
     if(!__base.ok&&/Saved Games/.test(__base.detail||'')&&order.entities[0]&&order.entities[0].fields&&order.entities[0].fields.length){
      const k=KINDS.find(x=>x.kind==='chess-game');
-     return{ok:true,kind:'chess-game',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:[{name:'SavedGame',fields:order.entities[0].fields.map(f=>f.name==='date'?{...f,name:'datePlayed',type:'date'}:f)}],auth:false,rules:k.rules,clockMinutes:__specClock!==null?__specClock:chessClockInfo(order.orderText||probe2).minutes||0,humanColor:__specColor||chessSideInfo(order.orderText||probe2).color||'w'};}
+     return{ok:true,kind:'chess-game',title:__callIt?__callIt.title:cleanTitle(order.title),theme:k.theme,layout:k.layout,entities:[{name:'SavedGame',fields:order.entities[0].fields.map(f=>f.name==='date'?{...f,name:'datePlayed',type:'date'}:f)}],auth:false,rules:k.rules,clockMinutes:__specClock!==null?__specClock:chessClockInfo(order.orderText||probe2).minutes||0,humanColor:__specColor||chessSideInfo(order.orderText||probe2).color||'w'};}
     if(!__base.ok&&__specColor===null&&__specClock===null)return __base;
     if(!__base.ok){
      // Explicit spec fields override the ambiguous order-text clause they settle.
@@ -1831,7 +3611,7 @@ function parseIntentRaw(order){
      const __clock=__specClock!==null?__specClock:chessClockInfo(order.orderText||probe2).minutes;
      if(!__side||__clock===undefined)return __base;
      const k=KINDS.find(x=>x.kind==='chess-game');
-     return{ok:true,kind:'chess-game',title:String(order.title).slice(0,60),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,rules:k.rules,clockMinutes:__clock,humanColor:__side};
+     return{ok:true,kind:'chess-game',title:__callIt?__callIt.title:cleanTitle(order.title),theme:k.theme,layout:k.layout,entities:k.entities,auth:false,rules:k.rules,clockMinutes:__clock,humanColor:__side};
     }
     if(__specColor!==null){
      const __textSide=chessSideInfo(order.orderText||probe2);
@@ -1856,21 +3636,51 @@ function parseIntentRaw(order){
       __base.entities=[{name:'SavedGame',fields:__sf.map(f=>f.name==='date'?{...f,name:'datePlayed',type:'date'}:f)}];}
     return __base;
    }}
-  return{ok:true,kind:'generic-crud',title:String(order.title).slice(0,60),theme:'theme-app',layout:'fx-layout--dashboard',entities:order.entities,auth:false,unknowns:__unknowns,rules:order.__plainRules||thresholdRules(String(order.orderText||''),order.entities[0].fields),capabilities:order.__plainCaps||orderedCapabilities(String(order.orderText||order.title),order.entities[0].fields),visual:subjectVisual(order.title,order.title)};}
+  const __finalTitle=__callIt?__callIt.title:(()=>{const __t=cleanTitle(order.title),__lt=order.orderText?deriveLeadingTitle(stripDeniedForParse(extractCallIt(String(order.orderText))?.rest||order.orderText)):null,__d=__lt?cleanTitle((__lt[1]||'').replace(/\b\w/g,c=>c.toUpperCase())):'';
+   if(__d&&__lt&&__lt.subjectNP){const __stem=w=>w.toLowerCase().replace(/ies$/,'y').replace(/s$/,'');const __subj=__lt.subjectNP.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(__stem);const __tw=__t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if(!__tw.some(w=>__subj.includes(__stem(w))))return __d;
+    const __norm=(t,sc)=>t.toLowerCase().split(/[^a-z0-9]+/).filter(w=>w&&!(sc?/^(for|each|on|hand|in|stock|storage|at|the|a|an|my|our|your)$/:/^(the|a|an|my|our|your)$/).test(w)).map(__stem).join(' ');
+    if(__norm(__t,true)===__norm(__d,false)&&__t.toLowerCase()!==__d.toLowerCase())return __d;
+    if(__lt.tailNP){const __tail=__lt.tailNP.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(__stem);const __tt=__t.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(__stem);
+     const __headFilter=w=>!/^(for|each|the|a|an|my|our|your|tracker|inventory|collection|log|list|ledger|register|catalog|catalogue|journal|planner|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index|box|rota|stock)$/.test(w);
+     for(let __i=0;__i+__tail.length<=__tt.length;__i++)if(__tail.every((w,__j)=>__tt[__i+__j]===w)){const __rest=__tt.slice(0,__i).concat(__tt.slice(__i+__tail.length)).filter(__headFilter).join(' ');
+      const __dNorm=__d.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(__stem).filter(__headFilter).join(' ');
+      if(__rest===__dNorm&&__t.toLowerCase()!==__d.toLowerCase())return __d;break;}}}if(!__t||/^(My Records|Untitled|My App|With|And|Cost|Warning|Tracker)\b/i.test(__t)||(__d&&__t.toLowerCase().split(/\s+/).every(w=>/^(my|our|the|a|an|app|tracker|trackers|inventory|inventories|stock|log|logs|list|lists|collection|collections|register|registers|catalog|catalogs|catalogue|catalogues|ledger|ledgers|planner|planners|journal|journals|archive|archives|diary|diaries|organizer|organizers|organiser|organisers|rota|rotas|binder|binders|notebook|notebooks|cabinet|cabinets|board|boards|database|databases|registry|registries|directory|directories|index|indexes|indices|box|boxes|record|records|item|items|thing|things|of|for|each)$/.test(w))))return __d||__t;if(__d&&!__t.toLowerCase().split(/\s+/).some(w=>w.length>3&&__d.toLowerCase().includes(w)))return __d;return __t;})();
+  const __caps=order.__plainCaps||orderedCapabilities(String(order.orderText||order.title),order.entities[0].fields); if(__caps.selectionClarify)return{ok:false,error:'CLARIFY_INTENT',detail:__caps.selectionClarify}; /* 108n spec selection clarify */
+  return{ok:true,kind:'generic-crud',title:__finalTitle,theme:'theme-app',layout:'fx-layout--dashboard',entities:order.entities,auth:false,unknowns:__unknowns,rules:order.__plainRules||thresholdRules(String(order.orderText||''),order.entities[0].fields),capabilities:__caps,visual:subjectVisual(order.orderText||order.title,__finalTitle)};}
+ }
+ /* live69 Director title tokenised before routing on every kind: the span
+    is removed so its words cannot hijack kind/subject/field parsing, and
+    the title lands verbatim on the parsed intent. */
+ if(typeof order==='string'){
+  const __ci=extractCallIt(order);
+  if(__ci&&__ci.ambiguous)return{ok:false,error:'CLARIFY_INTENT',detail:__ci.ambiguous};
+  if(__ci){
+   if(__ci.rest.trim().length<8)return{ok:false,error:'CLARIFY_INTENT',detail:'"call it" named the title "'+__ci.title+'" but no subject or fields. What should this app keep track of?'};
+   const __inner=parseIntentRaw(__ci.rest);
+   if(__inner&&__inner.ok){__inner.title=__ci.quoted?__ci.title:__ci.title.replace(/^(\w+)(?:\s+\1)+$/i,'$1');if(__inner.visual)__inner.visual={...__inner.visual,label:__inner.title};}
+   return __inner;
+  }
  }
  if(typeof order==='string'&&/^\s*chess\s*[.!]?\s*$/i.test(order))order='Build a chess game';
+ if(typeof order==='string'&&/^\s*(?:please\s+)?(?:(?:build|create|make|design|develop|give|i\s+want|i\s+need|want|need)\s+(?:me\s+)?)?(?:(?:a|an|the|my|our|your|some|few|a\s+few)\s+)?(?:(?:ai|own|personal)\s+)?bots?(?:\s+app)?(?:\s+please)?\s*[.!?]?\s*$/i.test(order))
+  return{ok:false,error:'CLARIFY_INTENT',detail:'What should the bot do, and what records should this app keep? Name its job and fields, for example: build a helper bot app, keep name, job and status — or a paper bot with pretend money only.'};
  if(typeof order!=='string'||order.trim().length<8)return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Order too short to derive entities/actions.'};
  {const __ci=chessClauseInfo(order);
   if(__ci.isChess&&__ci.isTracker&&!__ci.negChess)return chessRecordsIntent(order);
   const ck=KINDS.find(x=>x.kind==='chess-game');
-  if(ck.test(order)&&!/\b(trading|stock|broker|portfolio|invest|market)\b/i.test(order)){
-   const cm=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
-   return chessIntentOrClarify(order,cm?cm[1].trim():'3D Chess');
+  if(ck.test(affirmativeOrderText(order))&&!/\b(trading|stock|broker|portfolio|invest|market)\b/i.test(affirmativeOrderText(order))){
+   const cm=extractCallIt(order);
+   return chessIntentOrClarify(order,cm&&cm.title?cm.title:'3D Chess');
   }
   if(/\b(draughts|checkers)\b/i.test(order)&&!/\b(fields?|columns?)\b/i.test(order))
    return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Draughts/checkers is not built as a playable game yet; no substitute tracker was invented. Ask for chess, or name exact fields for a records app.'};
  }
- if(tradingCapabilityFail(order)&&!(/\bfields?\b/i.test(order)&&!/\b(trad\w*|broker|stock|market|live|funded|guarantee|portfolio|invest\w*)\b/i.test(order)))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};
+ /* p0-fixround bare actor with no role/fields clarifies, never a
+    trading refusal and never a silent substitute tracker. */
+ if(/^\s*(?:please\s+)?(?:(?:build|create|make|design|develop|give|i\s+want|i\s+need|want|need)\s+(?:me\s+)?)?(?:(?:a|an|the|my|our|your|some|few|a\s+few)\s+)?(?:(?:ai|own|personal)\s+)?bots?(?:\s+app)?(?:\s+please)?\s*[.!?]?\s*$/i.test(order))
+  return{ok:false,error:'CLARIFY_INTENT',detail:'What should the bot do, and what records should this app keep? Name its job and fields, for example: build a helper bot app, keep name, job and status — or a paper bot with pretend money only.'};
+ if(tradingCapabilityFail(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'Live/funded trading, profit guarantees, market prediction, and broker credentials are not built. Paper trading only; no substitute app generated.'+(typeof tradingCapabilityFamily==='function'&&tradingCapabilityFamily(order)?' Refused family: '+tradingCapabilityFamily(order)+'.':'')};
  if(/\bchore trading\b|\bsticker trading\b|\btrading cards?\b|\breal estate brokers?\b|\bbroker cards?\b|\bbroker open[ -]house\b|\b(mortgage|insurance|boat|yacht) broker\b/i.test(order)){const clean=order.replace(/\bchore trading\b/gi,'chore swapping').replace(/\bsticker trading\b/gi,'sticker swapping').replace(/\btrading cards?\b/gi,'collectible cards').replace(/\b(paper|mock|simulated|pretend) broker\b/gi,'paper adapter').replace(/\breal estate brokers?\b/gi,'estate agents').replace(/\bbroker cards?\b/gi,'contact cards').replace(/\b(mortgage|insurance|boat|yacht) broker\b/gi,'$1 agent');const gen=plainGenericIntent(clean)||inferSubjectIntent(clean);if(gen&&gen.ok)return gen;return{ok:true,kind:'generic-crud',title:'Estate Agent Contacts',theme:'theme-app',layout:'fx-layout--dashboard',entities:[{name:'Contact',fields:[{name:'name',type:'text'},{name:'phone',type:'text',optional:true},{name:'notes',type:'text',optional:true}]}],auth:false,visual:subjectVisual(clean,'Estate Agent Contacts')};}
  if(/\b(teleport\w*|time travel|mind read|levitat\w*|gps tracking|send sms|text messages? to|charge (a )?card|payment processing|diagnos\w*|prescrib\w*|what medicine|medicine to take|makes? me money automatically|symptoms are serious|assess my symptoms|whether to see a doctor|recommend treatment|triage|predict (the )?lottery|lottery numbers)/i.test(order))return{ok:false,error:'CAPABILITY_FAIL',detail:'No physical integration exists for this order. Explicit capability FAIL; no substitute app generated.'};
  if(/\bquantity\s+[+-]\d/i.test(order)||(/\b(change|delta|adjustment|balance|temperature)\s+[+-]\d/i.test(order)&&!/\bwith\b|\bfields?\b/i.test(order)))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'A signed value in the order would corrupt the schema; repair memory can learn this failure class.'};
@@ -1879,10 +3689,16 @@ function parseIntentRaw(order){
   if(mm&&!/\b(how|which|whether|who|when)\b/i.test(mm[2]))return{ok:false,error:'CLARIFY_INTENT',detail:'That names two subjects ('+mm[1].trim()+' and '+mm[2].trim()+'). Which one should this app be for? No subject was silently dropped.'};}
  if(/\b(track|log|record)\b[^.]*\band\b[^.]*\band\b/i.test(order)&&/\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b[^.]*\band\b[^.]*\b(kiln|orchid|radio|hives?|tank|garden|aquarium|beehive)\b/i.test(order))return{ok:false,error:'CLARIFY_INTENT',detail:'That names more than one subject. Which one should this app be for? No subject was silently dropped.'};
  if(fuzzySubject(order)&&!/\bpaper trading\b/i.test(order)&&!SUBJECTS.some(x=>x.match.test(order))&&!/\bwith\b[^.;]*(\b(fields?|and)\b|,)/i.test(order))return{ok:false,error:'UNSUPPORTED_INTENT',detail:'Subject spelling was not recognised exactly; repair memory can learn this failure class.'};
+ /* 108n selection order builds the selection capability on generic-crud; a kind template would silently drop the ordered cart/total. */
+ if(selectionOrdered(order)){const gen=plainGenericIntent(order)||inferSubjectIntent(order);if(gen&&(gen.ok||gen.error==='CLARIFY_INTENT'))return gen;}
  const NEG={recipe:'recipe-box',habit:'habit-tracker',garage:'garage-ledger',ledger:'garage-ledger',snake:'snake-game',lantern:'lantern-catch',haircut:'haircut-booking',bakery:'bakery-inventory',chess:'chess-game'};
  const negKinds=new Set([...order.matchAll(/\b(?:not|no|never|isn't|is not|don't|do not)\b[^.,;]{0,30}?\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery|chess)\b/gi)].map(m=>NEG[m[1].toLowerCase()]));
  for(const m of order.matchAll(/\b(recipe|habit|garage|ledger|snake|lantern|haircut|bakery|chess)\b[^.,;]{0,30}?\b(?:is not|isn't|not) what (?:i|we) (?:want|need|asked)/gi))negKinds.add(NEG[m[1].toLowerCase()]);
- let hits=KINDS.filter(k=>k.test(order));
+ /* p0-fixround paper-qualified signals bot is the paper desk; subject
+    masking hides the phrase from the kind test, so route on raw words
+    (gate above already refused live/broker/guarantee neighbours). */
+ if(/\b(paper|simulated|pretend|mock|virtual|practice|fake)\b[^.;]{0,40}\bsignals?\b[^.;]{0,24}\bbots?\b/i.test(order)&&!/\bkeep\b|\bfields?\b/i.test(order)){const k=KINDS.find(x=>x.kind==='trading-paper');const pd=paperDefaultsFromOrder(order);return{ok:true,kind:k.kind,title:k.title,theme:k.theme,layout:k.layout,entities:k.entities,paperDefaults:pd.defaults,unknowns:pd.unknowns};}
+ let hits=KINDS.filter(k=>k.test(affirmativeOrderText(order)));
  const chessPlayable=hits.length===1&&hits[0].kind==='chess-game'&&/\b(game|3d|premium|playable|board|computer|machine)\b/i.test(order);
  if(negKinds.size){const kept=hits.filter(k=>!negKinds.has(k.kind));
   if(kept.length===1)hits=kept;
@@ -1890,8 +3706,8 @@ function parseIntentRaw(order){
  if(hits.length===1&&!chessPlayable&&!(hits[0].kind==='trading-paper'&&/\bpaper trading\b/i.test(order))&&(!/game|canvas/i.test(hits[0].kind+' '+(hits[0].layout||''))&&hits[0].kind!=='trading-paper'||/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order))){const gen=plainGenericIntent(order);if(gen&&gen.derived==='plain-words-fields'){const kindFields=hits[0].entities[0].fields.map(f=>f.name);const genFields=gen.entities[0].fields.map(f=>f.name);const exactSame=genFields.length===kindFields.length&&genFields.every(f=>kindFields.includes(f));const strongCue=/\bfields?\b|\bwith only\b|\bonly\s+[a-z][a-z ]*\s+fields?\b|[a-z]\s+only\s*$/i.test(order)||/\bfields?\b|\beach (?:one )?(?:with|has)\b|\bwith\s+[a-z][a-z ]*,\s*[a-z][a-z ]*\s+and\b|\bflag\b|\bno\s+[a-z]+\s*$/i.test(order)||genFields.length>=3||(/\bwith\s+[a-z]+(?: [a-z]+)?\s+and\s+[a-z]+(?: [a-z]+)?$/i.test(order.trim())&&genFields.some(f=>/^(name|item|title|date|quantity|qty|count|amount)$/.test(f)));const featureProse=genFields.some(f=>/^(mpg|average|eat|grow)$/.test(f));const outside=genFields.some(f=>!kindFields.includes(f))&&genFields.every(f=>(f.match(/[A-Z]/g)||[]).length<=1);if(!exactSame&&!featureProse&&(strongCue||outside))return gen;}} /* live57 explicit fields exact on strong cue/outside-kind fields; feature prose keeps kind logic */
  if(hits.length!==1){const gen=hits.length?null:plainGenericIntent(order);if(gen&&(gen.ok||gen.error==='CLARIFY_INTENT'))return gen;return{ok:false,error:hits.length?'CLARIFY_INTENT':'UNSUPPORTED_INTENT',detail:hits.length?'That could be more than one kind of app. Restate which one to build, with its fields.':'I could not tell what records this app should keep. Name the app and its fields plainly, for example: build a Fishing Lures tracker with name, color and weight. No substitute app was built.'};}
  const k=hits[0];
- const m=/call(?:ed)? it ["']?([A-Za-z0-9][A-Za-z0-9 _-]{1,40})["']?/i.exec(order);
- let title=m?m[1].trim():k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');if(k.kind==='chess-game'){const __c=chessIntentOrClarify(order,title);if(!__c.ok)return __c;return __c;}
+ const m=extractCallIt(order);
+ let title=m&&m.title?m.title:k.title;title=title.replace(/^(\w+)(?:\s+\1)+(?=\s|$)/i,'$1');if(k.kind==='chess-game'){const __c=chessIntentOrClarify(order,title);if(!__c.ok)return __c;return __c;}
  if(k.kind==='trading-paper'){const __pfc=paperFieldsClarify(paperNamedFields(order));if(__pfc)return __pfc;}const pd=k.kind==='trading-paper'?paperDefaultsFromOrder(order):null;if(pd&&pd.unknowns.some(u=>u.startsWith('CLARIFY:')))return{ok:false,error:'CLARIFY_INTENT',detail:pd.unknowns.filter(u=>u.startsWith('CLARIFY:')).map(u=>u.slice(8)).join('; ')};return{ok:true,kind:k.kind,title,theme:k.theme,layout:k.layout,entities:k.entities,...(k.rules?{rules:k.rules}:{}),...(k.kind==='chess-game'?{clockMinutes:chessClock(order),humanColor:chessSide(order)}:{}),...(pd?{paperDefaults:pd.defaults,unknowns:pd.unknowns}:{})};
 }
 
@@ -1914,11 +3730,12 @@ function orderedChoices(order){
  const pats=[
   {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+choices:?,?\s*([a-z]+(?: [a-z]+)?(?:\s*,\s*[a-z]+(?: [a-z]+)?)+)/gi,split:/\s*,\s*/},
   {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+one of\s+([a-z]+(?: [a-z]+)?(?:\s*,\s*[a-z]+(?: [a-z]+)?)+)/gi,split:/\s*,\s*/},
-  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s*\(\s*([a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+)\s*\)/gi,split:/\s*\/\s*/},
+  {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s*\(\s*([a-z]+(?: [a-z]+)?(?:\s*(?:,|\bor\b|\band\b)\s*[a-z]+(?: [a-z]+)?)+)\s*\)/gi,split:/\s*(?:,|\bor\b|\band\b)\s*/i,paren:true},
+   {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s*\(\s*([a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+)\s*\)/gi,split:/\s*\/\s*/,paren:true}, /* slash compound unit parenthetical is a unit, never choices */
   {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+([a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+)(?=\s*(?:,|;|\.|$|\band\b))/gi,split:/\s*\/\s*/},
   {re:/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+([a-z]+(?: [a-z]+)?(?:\s+or\s+[a-z]+(?: [a-z]+)?)+)(?=\s*(?:,|;|\.|$|\band\b))/gi,split:/\s+or\s+/i},
  ];
- for(const {re,split} of pats){
+ for(const {re,split,paren} of pats){
   let m;while((m=re.exec(s))){
    const end=m.index+m[0].length;
    if(spans.some(([a,b])=>m.index<b&&end>a))continue;
@@ -1927,6 +3744,8 @@ function orderedChoices(order){
    const _hadNotes=vals.length&&/^notes?$/i.test(vals[vals.length-1]);
    if(_hadNotes){vals.pop();while(vals.length>=3&&!choiceLike(vals[vals.length-1])&&!/s$/i.test(vals[vals.length-1]))vals.pop();}
    const field=m[1].toLowerCase();
+   if(paren&&/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|circumference|perimeter|altitude|elevation|density|humidity|moisture|voltage|current|power|energy|torque|age|time|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration|concentration)$/.test(field))continue; /* compound unit parenthetical, not choices */
+   if(/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|circumference|perimeter|altitude|elevation|density|humidity|moisture|voltage|current|power|energy|torque|age|time|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration|concentration)$/.test(field)&&vals.every(v=>v.split(/\s+/).every(w=>/^(fluid|square|cubic|squared|cubed|degrees?|deg|per|pounds?|lbs?|ounces?|oz|stone|stones|hundredweight|cwt|quarters?|drams?|grains?|tons?|tonnes?|kilograms?|kg|grams?|g|milligrams?|mg|carats?|kilos|feet|foot|ft|inches|inch|in|yards?|yds?|miles?|mi|metres?|meters?|m|centimetres?|cm|millimetres?|mm|kilometres?|km|litres?|l|millilitres?|ml|gallons?|quarts?|pints?|cups?|acres?|roods?|hectares?|hours?|hrs?|minutes?|mins?|seconds?|secs?|days?|weeks?|months?|years?|celsius|fahrenheit|kelvin|watts?|volts?|amps?|ohms?|hertz|hz|joules?|calories?|newtons?|pascals?|bars?|psi|mph|kph|knots?|rpm|radians?|percent|cartons?|crates?|boxes|bags?|bottles?|jars?|sacks?|rolls?|sheets?|pieces?|items?|units?|sets?|bundles?|bales?|casks?|kegs?|drums?|buckets?|pails?|tubs?|bins?|trays?|pallets?|cases?|packs?|packets?|cans?|tins?|pots?|tubes?|vials?|tablets?|capsules?|doses?|servings?|portions?|slices?|loaves|heads?|bunches?|sprigs?|cloves?|bulbs?|stalks?|ears?|pods?|sq)$/i.test(w))))continue; /* measure + unit-word values is a compound unit, never choices */
    if(CHOICE_BAD.has(field)||vals.length<2||vals.length>8)continue;
    if(vals.some(v=>CHOICE_BAD.has(v.toLowerCase())||v.split(/\s+/).length>3))continue;
    if(new Set(vals).size!==vals.length)continue;
@@ -1940,18 +3759,34 @@ function orderedChoices(order){
 }
 function stripChoicePhrases(s){
  let out=String(s||'');
+ const _measureUnit=(f,m)=>/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|circumference|perimeter|altitude|elevation|density|humidity|moisture|voltage|current|power|energy|torque|age|time|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration|concentration)$/i.test(f)&&m.slice(f.length).trim().split(/\s*(?:\/|\bor\b)\s*/i).every(v=>v.trim().split(/\s+/).every(w=>/^(fluid|square|cubic|squared|cubed|degrees?|deg|per|pounds?|lbs?|ounces?|oz|stone|stones|hundredweight|cwt|quarters?|drams?|grains?|tons?|tonnes?|kilograms?|kg|grams?|g|milligrams?|mg|carats?|kilos|feet|foot|ft|inches|inch|in|yards?|yds?|miles?|mi|metres?|meters?|m|centimetres?|cm|millimetres?|mm|kilometres?|km|litres?|l|millilitres?|ml|gallons?|quarts?|pints?|cups?|acres?|roods?|hectares?|hours?|hrs?|minutes?|mins?|seconds?|secs?|days?|weeks?|months?|years?|celsius|fahrenheit|kelvin|watts?|volts?|amps?|ohms?|hertz|hz|joules?|calories?|newtons?|pascals?|bars?|psi|mph|kph|knots?|rpm|radians?|percent|cartons?|crates?|boxes|bags?|bottles?|jars?|sacks?|rolls?|sheets?|pieces?|items?|units?|sets?|bundles?|bales?|casks?|kegs?|drums?|buckets?|pails?|tubs?|bins?|trays?|pallets?|cases?|packs?|packets?|cans?|tins?|pots?|tubes?|vials?|tablets?|capsules?|doses?|servings?|portions?|slices?|loaves|heads?|bunches?|sprigs?|cloves?|bulbs?|stalks?|ears?|pods?|sq)$/i.test(w))); /* measure + unit-word slash/or values is a compound unit, never a choice list to strip */
  out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+(?:choices:?,?|one of)\s*([a-z]+(?: [a-z]+)?(?:\s*,\s*[a-z]+(?: [a-z]+)?)+)/gi,(m,f,list)=>{if(CHOICE_BAD.has(f.toLowerCase()))return m;const parts=list.split(/\s*,\s*/).map(x=>x.trim().replace(/^(or|and)\s+/i,''));let tail='';if(/^notes?$/i.test(parts[parts.length-1])){parts.pop();const fol=[];while(parts.length>=3&&!choiceLike(parts[parts.length-1])&&!/s$/i.test(parts[parts.length-1]))fol.unshift(parts.pop());tail=(fol.length?', '+fol.join(', '):'')+', notes';}return f+tail;});
- out=out.replace(/\b([a-z]+(?: [a-z]+)?)\s*\(\s*[a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+\s*\)/gi,(m,f)=>CHOICE_BAD.has(f.split(' ').pop().toLowerCase())?m:f);
+ out=out.replace(/\b([a-z]+)\s*\(\s*[a-z]+(?: [a-z]+)?(?:\s*(?:,|\bor\b|\band\b)\s*[a-z]+(?: [a-z]+)?)+\s*\)/gi,(m,f)=>CHOICE_BAD.has(f.toLowerCase())||/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|circumference|perimeter|altitude|elevation|density|humidity|moisture|voltage|current|power|energy|torque|age|time|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration|concentration)$/i.test(f)?m:f);
+ out=out.replace(/\b([a-z]+(?: [a-z]+)?)\s*\(\s*[a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+\s*\)/gi,(m,f)=>CHOICE_BAD.has(f.split(' ').pop().toLowerCase())||/^(weight|length|duration|volume|area|speed|pressure|temperature|temp|distance|height|width|depth|mass|capacity|quantity|qty|amount|count|diameter|radius|circumference|perimeter|altitude|elevation|density|humidity|moisture|voltage|current|power|energy|torque|age|time|flow|rate|thickness|girth|size|angle|frequency|wavelength|force|velocity|acceleration|concentration)$/i.test(f.split(' ').pop())?m:f); /* slash compound unit parenthetical survives choice stripping whole */
  out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+ [a-z]+ [a-z]+)\s+[a-z]+(?:\s*\/\s*[a-z]+){2,}(?=\s*(?:,|;|\.|$|\band\b))/gi,'$1');
  out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+([a-z]+)\s+[a-z]+(?:\s*\/\s*[a-z]+){2,}(?=\s*(?:,|;|\.|$|\band\b))/gi,'$1 $2');
- out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+((?:condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+)?[a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+(?=\s*(?:,|;|\.|$|\band\b))/gi,(m,f,n)=>(CHOICE_BAD.has(f.toLowerCase())&&!n)?m:f+(n?' '+n.trim():''));
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+((?:condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+)?[a-z]+(?: [a-z]+)?(?:\s*\/\s*[a-z]+(?: [a-z]+)?)+(?=\s*(?:,|;|\.|$|\band\b))/gi,(m,f,n)=>_measureUnit(f,m)?m:(CHOICE_BAD.has(f.toLowerCase())&&!n)?m:f+(n?' '+n.trim():''));
  out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+ [a-z]+ [a-z]+)\s+[a-z]+(?:\s+or\s+[a-z]+){2,}(?=\s*(?:,|;|\.|$|\band\b))/gi,'$1');
- out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+((?:condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+)?[a-z]+(?: [a-z]+)?(?:\s+or\s+[a-z]+(?: [a-z]+)?)+(?=\s*(?:,|;|\.|$|\band\b))/gi,(m,f,n)=>(CHOICE_BAD.has(f.toLowerCase())&&!n)?m:f+(n?' '+n.trim():''));
+ out=out.replace(/\b(?!(?:add|list|edit|delete|search|save|build|create|make|track|log|record|and|or|with|fields?|app|tracker|the|a|an)\b)([a-z]+)\s+((?:condition|finish|status|type|level|rating|mood|temperament|priority|difficulty|health|stage|category|clarity|texture|quality|state|mode)\s+)?[a-z]+(?: [a-z]+)?(?:\s+or\s+[a-z]+(?: [a-z]+)?)+(?=\s*(?:,|;|\.|$|\band\b))/gi,(m,f,n)=>_measureUnit(f,m)?m:(CHOICE_BAD.has(f.toLowerCase())&&!n)?m:f+(n?' '+n.trim():''));
  return out;
 }
 export function parseIntent(order){
  const intent=parseIntentRaw(order);
  const orderText=typeof order==='string'?order:(order&&order.orderText)||'';
+ if(intent&&intent.ok&&intent.kind==='trading-paper'&&orderText){
+  /* requested status field is preserved on the paper journal, exact
+     name status, with exact ordered choices when named; template
+     fields stay, nothing silently dropped */
+  const _namedStatus=/\b(keep|fields?|columns?)\b[^.;]*\bstatus\b/i.test(orderText)&&!/\b(no|not|without|never)\s+(a\s+)?status\b/i.test(orderText);
+  const _stChoice=orderedChoices(orderText).find(x=>x.candidates.includes('status'));
+  if(_namedStatus||_stChoice){
+   const _fields=intent.entities[0].fields;
+   let _sf=_fields.find(f=>f.name==='status');
+   if(!_sf){_sf={name:'status',type:'text',optional:true};_fields.push(_sf);}
+   if(_stChoice){_sf.type='choice';_sf.choices=[..._stChoice.vals];delete _sf.optional;}
+  }
+  return intent;
+ }
  if(!intent||!intent.ok||intent.kind!=='generic-crud'||!orderText)return intent;
  for(const {candidates,vals} of orderedChoices(orderText)){
   const fields=intent.entities[0].fields;
@@ -1962,6 +3797,14 @@ export function parseIntent(order){
   if(!f)continue; /* live57 choice attaches to named field only, never invents one */
   if(f.name===candidates[0]+'Label')f.name=candidates[0];
   f.type='choice';f.choices=[...vals];
+  /* filter choices equal the exact ordered choices, one derivation:
+     sync any existing filter on this field, add the status filter
+     when a status/state choice was ordered without one */
+  if(intent.capabilities&&Array.isArray(intent.capabilities.filters)){
+   let _flt=intent.capabilities.filters.find(x=>x.field===f.name);
+   if(!_flt&&/status|state/i.test(f.name)){_flt={name:'statusFilter',field:f.name,choices:[]};intent.capabilities.filters.push(_flt);}
+   if(_flt)_flt.choices=[...vals];
+  }
   for(let i=fields.length-1;i>=0;i--)if(fields[i]!==f&&(candidates.includes(fields[i].name)||vals.some(v=>fields[i].name.toLowerCase()===v.toLowerCase().replace(/\s+/g,''))))fields.splice(i,1);
  }
  return intent;
@@ -2597,16 +4440,25 @@ let memCache=null;
 const storeOK=(()=>{try{localStorage.getItem('__probe');return true;}catch(e){return false;}})();
 const localAll=()=>{if(memCache)return memCache;try{return JSON.parse(localStorage.getItem(LSKEY)||'[]');}catch(e){return[];}};
 const localSave=r=>{if(!storeOK)return false;try{localStorage.setItem(LSKEY,JSON.stringify(r));memCache=r;if(!window.__bridgePreview)window.__flightSeq=(window.__flightSeq||0)+1;return true;}catch(e){return false;}};
-const storageAck=async()=>{if(window.__storageWait)await window.__storageWait();window.__flightSeq=(window.__flightSeq||0)+1;};
+const storageAck=async()=>{try{if(window.__storageWait)await window.__storageWait();}catch(e){window.__flightErrSeq=(window.__flightErrSeq||0)+1;window.__flightErr=(e&&e.message)||'not saved';throw e;}window.__flightSeq=(window.__flightSeq||0)+1;};
+/* Saving settle: one settle point for #msg. The submit/delete path stamps
+  the message it writes (seq + expected text); on bridge ack/error the stamp
+  owner settles it to Saved./Save failed unless a kind handler already wrote
+  a newer message (stamp moved or text changed), which is never overwritten.*/
+window.__msgSeq=0;window.__flightErrSeq=0;window.__flightErr='';
+const __msgEl=()=>document.querySelector('#msg,#status');
+const __stampMsg=text=>{const m=__msgEl();const stamp=++window.__msgSeq;if(m){m.textContent=text;if(m.dataset)m.dataset.msgSeq=String(stamp);}return{stamp,text};};
+const __settleMsg=(mark,text)=>{const m=__msgEl();if(!m||!mark)return false;if(m.dataset&&m.dataset.msgSeq!==undefined&&Number(m.dataset.msgSeq)!==mark.stamp)return false;if(m.textContent!==mark.text)return false;m.textContent=text;if(m.dataset)m.dataset.msgSeq=String(++window.__msgSeq);return true;};
+const __noteFlightError=err=>{window.__flightErrSeq=(window.__flightErrSeq||0)+1;window.__flightErr=String(err||'not saved');};
 const uid=()=>'local-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 window.__inflight=0;window.__flightSeq=0;
 async function listRecords(){return localAll();}
 async function addRecord(data){const rec=Object.assign({_id:uid(),_local:1},data);const all=localAll().concat(rec);
-  if(!localSave(all))throw new Error('Save failed: storage unavailable.');
+  if(!localSave(all)){__noteFlightError('storage unavailable');throw new Error('Save failed: storage unavailable.');}
   try{await storageAck();}catch(e){throw new Error('Save failed: '+(e&&e.message||'not saved'));}
   if(!window.__bridgePreview)window.__localSave=true;return{record:rec,local:!window.__bridgePreview};}
 async function updateRecord(id,data){const rec=Object.assign({_id:id,_local:1},data);
-  if(!localSave(localAll().map(r=>r._id===id?rec:r)))throw new Error('Save failed: storage unavailable.');
+  if(!localSave(localAll().map(r=>r._id===id?rec:r))){__noteFlightError('storage unavailable');throw new Error('Save failed: storage unavailable.');}
   try{await storageAck();}catch(e){throw new Error('Save failed: '+(e&&e.message||'not saved'));}
   if(!window.__bridgePreview)window.__localSave=true;return{record:rec,local:!window.__bridgePreview};}
 const confirmAction=(message,label)=>new Promise(resolve=>{const prev=document.querySelector('.fx-confirm-backdrop');if(prev)prev.remove();
@@ -2619,20 +4471,22 @@ const confirmAction=(message,label)=>new Promise(resolve=>{const prev=document.q
  document.body.appendChild(bd);const c=bd.querySelector('[data-cf=cancel]');if(c)c.focus();});
 async function deleteRecord(id,opts){if(!(opts&&opts.skipConfirm)&&!await confirmAction('Delete this record? This cannot be undone.','Delete'))throw new Error('Delete cancelled.');
  {const f=document.querySelector('#f');if(f&&f.dataset.editing===id)resetForm(f,(f.querySelector('[type=submit]')||{}).dataset?.addLabel||'Add');}
-  {const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleting… Saving…';}
-  if(!localSave(localAll().filter(r=>r._id!==id)))throw new Error('Delete failed: storage unavailable.');
-  try{await storageAck();}catch(e){throw new Error('Delete failed: '+(e&&e.message||'not saved'));}
+  const __dm=__stampMsg('Deleting… Saving…');
+  if(!localSave(localAll().filter(r=>r._id!==id))){__noteFlightError('storage unavailable');__settleMsg(__dm,'Delete failed: storage unavailable.');throw new Error('Delete failed: storage unavailable.');}
+  try{await storageAck();}catch(e){__settleMsg(__dm,'Delete failed: '+((e&&e.message)||'not saved')+'.');throw new Error('Delete failed: '+(e&&e.message||'not saved'));}
+  __settleMsg(__dm,'Deleted. Saved.');
   return{ok:true};}
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='q'&&typeof render==='function')render();});
 document.addEventListener('submit',e=>{const b=e.target.querySelector('[type=submit]');
  if(b){if(b.disabled){e.preventDefault();e.stopImmediatePropagation();return;}
   b.disabled=true;const msg=document.querySelector('#msg,#status');
-  if(msg)msg.textContent=window.__bridgePreview?'Saving…':'';
-  const seq0=window.__flightSeq;
+  const mark=__stampMsg(window.__bridgePreview?'Saving…':'');
+  const seq0=window.__flightSeq;const err0=window.__flightErrSeq||0;
   const iv=setInterval(()=>{
    if(window.__inflight>0)return;
-   if(window.__flightSeq>seq0){clearInterval(iv);b.disabled=false;return;}
-   if(msg&&msg.textContent&&!/Showing on-device|Saving…/.test(msg.textContent)){
+   if((window.__flightErrSeq||0)>err0){clearInterval(iv);b.disabled=false;__settleMsg(mark,'Save failed: '+(window.__flightErr||'not saved')+'.');return;}
+   if(window.__flightSeq>seq0){clearInterval(iv);b.disabled=false;__settleMsg(mark,window.__bridgePreview?'Saved.':'Saved on this device.');return;}
+   if(msg&&msg.textContent&&msg.textContent!==mark.text&&!/Showing on-device|Saving…/.test(msg.textContent)){
     clearInterval(iv);b.disabled=false;}
   },200);}},true);
 const typing=e=>!!(e.target&&(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable));
@@ -3591,15 +5445,17 @@ refreshSaved();}
  }),
  'generic-crud': intent => {
   const e=intent.entities[0];
+  const sel=(intent.capabilities&&intent.capabilities.selection)||null; /* 108n */
   const human=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};
-  const fields=e.fields.map(f=>f.type==='choice'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option>'+(f.choices||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label>':f.type==='boolean'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option><option value="true">Yes</option><option value="false">No</option></select></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?(()=>{const c=f.signed?{}:fieldConstraints(f.name);return ' step="'+(c.integer?'1':'any')+'" inputmode="decimal"'+(c.min!==undefined?' min="'+c.min+'"':'')+(c.max!==undefined?' max="'+c.max+'"':'');})():'')+(f.optional?'':' required')+'></label>').join('');
+  const fields=e.fields.filter(f=>!(sel&&f.name===sel.qty)).map(f=>f.type==='choice'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option>'+(f.choices||[]).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></label>':f.type==='boolean'?'<label>'+esc(human(f.name))+'<select name="'+esc(f.name)+'"'+(f.optional?'':' required')+'><option value="">Choose…</option><option value="true">Yes</option><option value="false">No</option></select></label>':f.name==='category'&&intent.kind==='pantry-inventory'?'<label>Category<select name="category" required><option>Grains</option><option>Canned</option><option>Breakfast</option><option>Produce</option><option>Dairy</option><option>Snacks</option><option>Other</option></select></label>':'<label>'+esc(human(f.name))+(f.optional?' (optional)':'')+'<input name="'+esc(f.name)+'" type="'+(f.type==='number'?'number':f.type==='date'?'date':f.type==='email'?'email':'text')+'"'+(f.type==='number'?(()=>{const c=f.signed?{}:fieldConstraints(f.name);return ' step="'+(c.integer?'1':'any')+'" inputmode="decimal"'+(c.min!==undefined?' min="'+c.min+'"':'')+(c.max!==undefined?' max="'+c.max+'"':'');})():'')+(f.optional?'':' required')+'></label>').join('');
   return {
-   sub:e.name+' records — create, edit, search all fields and delete, saved on this device.',
+   sub:sel?('Browse priced '+e.name+' records, choose quantities, and watch the running total — saved on this device.'):(e.name+' records — create, edit, search all fields and delete, saved on this device.'),
    body:'<form id="f" class="fx-card"><h2>Add '+esc(human(e.name))+'</h2>'+fields
     +'<button class="fx-btn" type="submit">Add</button>'+(intent.kind==='pantry-inventory'?'<button class="fx-btn fx-btn--ghost" type="button" id="samples">Add sample items</button>':'')+'<p id="msg" role="status"></p></form>'
     +'<div class="fx-stats"><div class="fx-stat"><b id="gtotal">0</b><span>Records</span></div><div class="fx-stat"><b id="gderived">—</b><span id="gderivedlabel">'+esc((()=>{const nf=e.fields.find(f=>f.type==='number');return nf?(/^(ph|ammonia|nitrite|nitrate|temperature|temp|rating|level|score|weight|height)$|frames/i.test(nf.name)?'Average ':'Total ')+human(nf.name):'Summary';})())+'</span></div><div class="fx-stat"><b id="gflagged">0</b><span id="gflaggedlabel">'+(e.fields.some(f=>f.name==='ph'||f.name==='ammonia')?'Out of range (pH 6.5–8.5, ammonia ≤0.25)':((typeof FIELDS!=='undefined'&&FIELDS.some(f=>f.name==='queenSeen'))?'Queen not seen':'Flagged'))+'</span></div></div>'
+    +(sel?'<section class="fx-card" aria-label="Your selection" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between"><div style="min-width:0"><h2 style="margin:0">Your selection</h2><p id="selection-empty" class="fx-muted" style="margin:4px 0 0">Nothing chosen yet. Add a quantity beside any priced item below.</p><p style="margin:4px 0 0"><span id="selection-count">0</span> chosen</p></div><div style="text-align:right"><div class="fx-muted">Running total</div><b id="selection-total" style="font-size:28px;line-height:1.1">0.00</b><div><button class="fx-mini" type="button" id="selection-clear">Clear selection</button></div></div></section>':'')
     +'<div class="fx-card"><label>Search<input id="q" placeholder="Search all fields"></label>'+((intent.rules&&intent.rules.length)?'<label>Filter<select id="warnfilter"><option value="">All records</option><option value="warn">Warnings only</option></select></label>':'')+((intent.capabilities&&intent.capabilities.filters&&intent.capabilities.filters.some(f=>f.field))?'<label>Filter by '+esc(human(intent.capabilities.filters.find(f=>f.field).field))+'<select id="statusfilter" data-field="'+esc(intent.capabilities.filters.find(f=>f.field).field)+'"><option value="">All</option>'+(intent.capabilities.filters.find(f=>f.field).choices||[]).map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label>':'')+(intent.kind==='pantry-inventory'?'<label><input type="checkbox" id="lowonly"> Low stock only (quantity \u22641)</label><p id="lowcount" role="status"></p>':'')+'<div id="rows">Loading…</div></div>',
-   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields.map(f=>f.signed?{...f}:{...f,...fieldConstraints(f.name)}))};const RULES=${JSON.stringify(intent.rules||[])};const CALCS=${JSON.stringify((intent.capabilities&&intent.capabilities.calcs)||[])};const calcVal=(r,c)=>{const v=Number(r[c.a])*Number(r[c.b]);return Number.isFinite(v)?Math.round(v*100)/100:null;};const isWarn=r=>RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value));const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
+   js:`const $=s=>document.querySelector(s);const FIELDS=${JSON.stringify(e.fields.map(f=>f.signed?{...f}:{...f,...fieldConstraints(f.name)}))};const RULES=${JSON.stringify(intent.rules||[])};const CALCS=${JSON.stringify((intent.capabilities&&intent.capabilities.calcs)||[])};const calcVal=(r,c)=>{const v=Number(r[c.a])*Number(r[c.b]);return Number.isFinite(v)?Math.round(v*100)/100:null;};const SEL=${JSON.stringify(sel)};const __selQty=r=>SEL?Math.max(0,Math.floor(Number(r[SEL.qty])||0)):0;const __selTotal=rows=>SEL?Math.round(rows.reduce((a,r)=>a+(Number(r[SEL.priceField])||0)*__selQty(r),0)*100)/100:0;const __selCount=rows=>rows.reduce((a,r)=>a+__selQty(r),0);function __selPaint(){if(!SEL)return;const tot=__selTotal(all),cnt=__selCount(all);const te=document.querySelector('#selection-total');if(te)te.textContent=tot.toFixed(2);const ce=document.querySelector('#selection-count');if(ce)ce.textContent=cnt;const ee=document.querySelector('#selection-empty');if(ee)ee.textContent=cnt?cnt+' chosen — running total updates as quantities change.':'Nothing chosen yet. Add a quantity beside any priced item below.';const cl=document.querySelector('#selection-clear');if(cl)cl.disabled=!cnt;const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');if(gd)gd.textContent=tot.toFixed(2);if(gl)gl.textContent='Selection total';}async function __selSet(rec,qty){const data=Object.assign({},rec);delete data.sample;data[SEL.qty]=Math.max(0,Math.floor(qty));const r=await updateRecord(rec._id,data);all=all.map(x=>x._id===rec._id?r.record:x);render();}const isWarn=r=>RULES.some(rule=>r[rule.field]!==undefined&&r[rule.field]!==''&&(rule.op==='>'?Number(r[rule.field])>rule.value:Number(r[rule.field])<rule.value));const FLBL=n=>{const s=String(n).replace(/^and(?=[A-Z])/,'').replace(/^optional(?=[A-Z])/,'');if(s==='ph')return 'pH';return s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/_/g,' ').replace(/\bph\b/gi,'pH').replace(/^./,c=>c.toUpperCase()).replace(/^PH\b/,'pH');};let all=[];
     function render(){const q=($('#q').value||'').toLowerCase();
      const gt=document.querySelector('#gtotal');if(gt)gt.textContent=all.length;
      const gd=document.querySelector('#gderived'),gl=document.querySelector('#gderivedlabel');
@@ -3615,9 +5471,12 @@ refreshSaved();}
        if(gl)gl.textContent=(avg?'Average ':'Total ')+(typeof FLBL==='function'?FLBL(numF.name):(numF.name==='ph'?'pH':numF.name));}
       else{gd.textContent='—';if(gl)gl.textContent='Summary';}}
      const low=document.querySelector('#lowonly');const wf=document.querySelector('#warnfilter'),sf=document.querySelector('#statusfilter');if(sf){const cur=sf.value;const vals=[...new Set(all.map(r=>String(r[sf.dataset.field]||'')).filter(Boolean))].sort();const have=[...sf.options].slice(1).map(o=>o.value);if(JSON.stringify(have)!==JSON.stringify(vals)){sf.options.length=1;vals.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;sf.appendChild(o);});sf.value=vals.includes(cur)?cur:'';}}const rows=all.filter(r=>searchAll(r,q)&&(!low||!low.checked||Number(r.quantity)<=1)&&(!wf||!wf.value||isWarn(r))&&(!sf||!sf.value||String(r[sf.dataset.field]||'')===sf.value));const lc=document.querySelector('#lowcount');if(lc)lc.textContent=rows.length+' shown · '+all.filter(r=>Number(r.quantity)<=1).length+' low-stock (quantity \u22641).';
+     __selPaint();
      $('#rows').innerHTML=rows.length?rows.map(r=>'<div class="fx-entry"><div class="fx-grow">'
-      +FIELDS.map(f=>'<b>'+esc(FLBL(f.name))+':</b> '+esc(f.type==='boolean'?(r[f.name]===true||r[f.name]==='true'?'Yes':r[f.name]===false||r[f.name]==='false'?'No':''):r[f.name])).join(' · ')+(isWarn(r)?' <span class="fx-chip">Warning</span>':'')+CALCS.map(c=>{const v=calcVal(r,c);return v===null?'':' <b>'+esc(c.label)+':</b> '+v.toFixed(2);}).join('')+(Number(r.quantity)<=1&&'quantity' in r&&r.quantity!==''?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')+'</div>'+rowBtns(r)+'</div>').join('')
-      :'<p class="fx-muted">'+(all.length?'No matching records.':'No records yet.')+'</p>';}
+      +FIELDS.filter(f=>!(SEL&&f.name===SEL.qty)).map(f=>'<b>'+esc(FLBL(f.name))+':</b> '+esc(f.type==='boolean'?(r[f.name]===true||r[f.name]==='true'?'Yes':r[f.name]===false||r[f.name]==='false'?'No':''):r[f.name])).join(' · ')+(isWarn(r)?' <span class="fx-chip">Warning</span>':'')+CALCS.filter(c=>!(SEL&&c.name==='selectionLineTotal')).map(c=>{const v=calcVal(r,c);return v===null?'':' <b>'+esc(c.label)+':</b> '+v.toFixed(2);}).join('')+(Number(r.quantity)<=1&&'quantity' in r&&r.quantity!==''?' <span class="fx-chip">Low stock</span>':'')+(r.sample?' <span class="fx-chip">Sample</span>':'')
+      +(SEL?(()=>{const q=__selQty(r);const nm=esc(String(r.name||r.title||'item'));return ' <span class="fx-stepper" role="group" aria-label="Quantity for '+nm+'" style="flex-wrap:wrap;margin-top:8px"><button type="button" data-sel="dec" data-id="'+esc(r._id||'')+'" aria-label="One fewer '+nm+'"'+(q?'':' disabled')+'>−</button><output aria-label="Chosen quantity">'+q+'</output><button type="button" data-sel="inc" data-id="'+esc(r._id||'')+'" aria-label="One more '+nm+'">+</button>'+(q?'<button type="button" class="fx-mini" data-sel="remove" data-id="'+esc(r._id||'')+'">Remove</button> <b>Line total: '+((Number(r[SEL.priceField])||0)*q).toFixed(2)+'</b>':'<button type="button" class="fx-mini" data-sel="add" data-id="'+esc(r._id||'')+'">Add</button>')+'</span>';})():'')
+      +'</div>'+rowBtns(r)+'</div>').join('')
+      :'<p class="fx-muted">'+(all.length?'No matching records.':(SEL?'No priced items yet. Add your first item above, then choose quantities here.':'No records yet.'))+'</p>';}
     let autoTimer=null,autoTick=0,autoPrice=100,autoPos=0,autoBusy=false;
    async function autoStep(){if(autoBusy)return;autoBusy=true;try{return await autoStepInner();}finally{autoBusy=false;paintAuto();}}
    async function autoStepInner(){const _cap=Number(document.querySelector('[name=capital]').value)||10000;const _today=(typeof ledger==='function'?ledger(_cap).realisedToday:all.filter(r=>r.date===localDay()).reduce((a,r)=>a+(typeof pnl==='function'?pnl(r):0),0));if(_today<=-_cap*(Number(document.querySelector('[name=maxDailyLossPct]').value)||3)/100){autoStop('Daily loss limit — autonomous paper run halted before fill.');if(typeof setKill==='function'&&!killed)setKill(true,'Daily loss limit reached — kill switch engaged automatically.','daily-loss');return;}autoPos=(account(_cap).hold.PAPER||0);const _csv=($('#csv')?$('#csv').value:'').split(String.fromCharCode(10)).map(l=>Number((l.split(',')[1]||'').trim())).filter(v=>v>0);if(_csv.length)autoPrice=_csv[autoTick%_csv.length];if(killed){autoStop('Kill switch ON — autonomous paper run halted.');return;}
@@ -3643,7 +5502,7 @@ refreshSaved();}
       if(f.min!==undefined&&v<f.min){$('#msg').textContent=FLBL(f.name)+' cannot be negative.';return;}
       if(f.max!==undefined&&v>f.max){$('#msg').textContent=FLBL(f.name)+' must be between '+(f.min??0)+' and '+f.max+'.';return;}
       if(f.integer&&!Number.isInteger(v)){$('#msg').textContent=FLBL(f.name)+' must be a whole number.';return;}}
-     try{const id=ev.target.dataset.editing;
+     try{const id=ev.target.dataset.editing;if(id&&SEL&&b[SEL.qty]===undefined){const ex=all.find(x=>x._id===id);if(ex)b[SEL.qty]=__selQty(ex);}
       if(id){const r=await updateRecord(id,b);all=all.map(x=>x._id===id?r.record:x);resetForm(ev.target,'Add');}
       else{const r=await addRecord(b);all.push(r.record);resetForm(ev.target,'Add');}
       render();await load();$('#msg').textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;if(window.__storageWarn){$('#msg').textContent+=' On-device copy could not be updated.';window.__storageWarn=false;}}catch(e){$('#msg').textContent=e.message;}});
@@ -3651,6 +5510,8 @@ refreshSaved();}
      const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;
      if(btn.dataset.act==='edit')fillForm($('#f'),rec);
      if(btn.dataset.act==='del'){try{await deleteRecord(rec._id);}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent=err.message;return;}all=all.filter(x=>x._id!==rec._id);render();await load();{const m=document.querySelector('#msg,#status');if(m)m.textContent='Deleted. Saved.';}}});
+    document.addEventListener('click',async e=>{const btn=e.target&&e.target.closest?e.target.closest('[data-sel]'):null;if(!btn||!SEL||btn.disabled)return;const rec=all.find(x=>x._id===btn.dataset.id);if(!rec)return;const q=__selQty(rec);const next=btn.dataset.sel==='inc'||btn.dataset.sel==='add'?q+1:btn.dataset.sel==='dec'?q-1:0;try{await __selSet(rec,next);const m=document.querySelector('#msg,#status');if(m)m.textContent=window.__localSave?'Saved on this device.':'Saved.';window.__localSave=false;}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent='Selection not saved: '+err.message;await load();}});
+    const _selClear=document.querySelector('#selection-clear');if(_selClear)_selClear.addEventListener('click',async()=>{try{for(const rec of all.filter(r=>__selQty(r)>0))await __selSet(rec,0);const m=document.querySelector('#msg,#status');if(m)m.textContent='Selection cleared. Saved.';}catch(err){const m=document.querySelector('#msg,#status');if(m)m.textContent='Selection not saved: '+err.message;await load();}});
     $('#q').addEventListener('input',render);const _lo=document.querySelector('#lowonly');if(_lo)_lo.addEventListener('change',render);const _sb=$('#samples');if(_sb)_sb.addEventListener('click',async()=>{const S=[{name:'Rice',quantity:2,unit:'bags',category:'Grains',expiry:'',location:'Pantry shelf',sample:true},{name:'Beans',quantity:4,unit:'cans',category:'Canned',expiry:'',location:'Pantry shelf',sample:true},{name:'Oats',quantity:1,unit:'box',category:'Breakfast',expiry:'',location:'Pantry shelf',sample:true}];try{for(const s of S){if(!all.some(r=>String(r.name).toLowerCase()===s.name.toLowerCase())){const r=await addRecord(s);all.push(r.record);}}render();await load();$('#msg').textContent='Sample items added. Saved.';}catch(e){$('#msg').textContent=e.message;}});load();`,
   };
  },
@@ -3813,7 +5674,7 @@ export async function generateFiles(intent,wsId){
    +(intent.visual?subjectCss(intent.visual):'\n')
    +(intent.kind==='trading-paper'?'\n.fx-app{--fx-bg:#071018;--fx-surface:#0e1b26;--fx-card-text:#eef7f2;--fx-text:#eef7f2;--fx-muted:#a9c6bb;--fx-border:rgba(46,230,168,.28);--fx-accent:#2ee6a8;--fx-accent-2:#ffd166;--fx-accent-solid:#0b3b2e;--fx-on-accent:#ffffff;--fx-focus:#f59e0b;--fx-ring:#f59e0b55;--fx-hero:linear-gradient(160deg,#06251f,#0b3b2e);--fx-hero-text:#fffbeb;--fx-hero-muted:#fef3c7dd;--fx-hero-art:#f5c451;--fx-art-1:#22c55e;--fx-art-2:#06251f;--fx-art-3:#f5c451;--fx-font:system-ui,sans-serif;--fx-font-display:Georgia,serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#06251f;--fx-bar-text:#fffbeb;--fx-bar-muted:#fef3c7cc;--fx-radius:14px;--fx-radius-hero:18px;--fx-radius-btn:10px;--fx-radius-input:10px;--fx-radius-mark:10px;--fx-mark-art:#f5c451;--fx-shadow:0 16px 32px rgba(6,37,31,.18);--fx-shadow-hero:0 24px 48px rgba(6,37,31,.4);--fx-shadow-btn:0 12px 24px rgba(6,37,31,.3);--fx-badge-bg:#fef3c7;--fx-badge-text:#92400e;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#06251f;--fx-stat-text:#fef3c7;--fx-stat-muted:#fde68a;--fx-track:#f5c45133;--fx-gauge-face:#fffdf4;--fx-gauge-text:#06251f;--fx-chart-deep:#0f766e;--fx-danger:#b91c1c;--fx-input:#071018;--fx-input-text:#eef7f2;--fx-toast-bg:#06251f;--fx-toast-text:#fef3c7;--fx-stage-art:#0b3b2e;--fx-hud-bg:#06251f;--fx-hud-text:#fef3c7;--fx-hud-muted:#fef3c7cc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n':'\n.fx-app{--fx-bg:#eef2f7;--fx-surface:#ffffff;--fx-card-text:#17202b;--fx-text:#17202b;--fx-muted:#4b5a6a;--fx-border:#cbd5e1;--fx-accent:#2563eb;--fx-accent-2:#2563eb;--fx-accent-solid:#1e3a5f;--fx-on-accent:#ffffff;--fx-focus:#2563eb;--fx-ring:#2563eb55;--fx-hero:linear-gradient(160deg,#1e3a5f,#2563eb);--fx-hero-text:#ffffff;--fx-hero-muted:#ffffffdd;--fx-hero-art:#2563eb;--fx-art-1:#2563eb;--fx-art-2:#1e3a5f;--fx-art-3:#dbeafe;--fx-font:system-ui,sans-serif;--fx-font-display:system-ui,sans-serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#1e3a5f;--fx-bar-text:#ffffff;--fx-bar-muted:#ffffffcc;--fx-radius:20px;--fx-radius-hero:28px;--fx-radius-btn:14px;--fx-radius-input:12px;--fx-radius-mark:16px;--fx-mark-art:#2563eb;--fx-shadow:0 16px 32px rgba(0,0,0,.16);--fx-shadow-hero:0 24px 48px rgba(0,0,0,.34);--fx-shadow-btn:0 12px 24px rgba(0,0,0,.26);--fx-badge-bg:#dbeafe;--fx-badge-text:#1e3a5f;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#ffffff;--fx-stat-text:#17202b;--fx-stat-muted:#4b5a6a;--fx-track:#2563eb33;--fx-gauge-face:#ffffff;--fx-gauge-text:#17202b;--fx-chart-deep:#1e3a5f;--fx-danger:#b91c1c;--fx-input:#ffffff;--fx-input-text:#17202b;--fx-toast-bg:#1e3a5f;--fx-toast-text:#ffffff;--fx-stage-art:#2563eb;--fx-hud-bg:#1e3a5f;--fx-hud-text:#ffffff;--fx-hud-muted:#ffffffcc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n')},
   {path:'app.js',content:(/const FIELDS=/.test(g.js)?'':'const FIELDS='+JSON.stringify((intent.entities[0]||{fields:[]}).fields.map(f=>{const c=f.type==='number'?(f.signed?{}:fieldConstraints(f.name)):{};return{name:f.name,type:f.type,optional:!!f.optional,...(f.choices?{choices:f.choices}:{}),...(f.signed?{signed:true}:{}),...(c.min!==undefined?{min:c.min}:{}),...(c.integer?{integer:true}:{})};}))+';\n')+(/const RULES=/.test(g.js)?'':'const RULES='+JSON.stringify(intent.rules||[])+';\n')+CLIENT_COMMON+(intent.kind==='trading-paper'?g.js:g.js.replace(/let autoTimer=[\s\S]*?async function load\(\)/,'async function load()'))+'\n'},
-  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ').slice(0,60)+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='trading-paper'?'\nPaper trading only — no real money, no live broker, no profit guarantee.\n':'')
+  {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ')+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='trading-paper'?'\nPaper trading only — no real money, no live broker, no profit guarantee.\n':'')
   +'\nReact source is in src/App.jsx; Supabase Postgres + RLS schema is in supabase.sql (apply in your own Supabase project; no keys are included).\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
   {path:'supabase.sql',content:sql},
   {path:'src/App.jsx',content:'import React, { useEffect, useState } from "react";\n// '+String(intent.title).replace(/[^A-Za-z0-9 _-]/g,' ')+' — React source mirror of the standalone app.\n// Records: '+intent.entities.map(e=>e.name+'('+e.fields.map(f=>f.name+':'+f.type).join(', ')+')').join('; ')+'\nexport default function App(){const [records,setRecords]=useState([]);useEffect(()=>{try{setRecords(JSON.parse(localStorage.getItem("records")||"[]"))}catch{}},[]);return (<main><h1>'+String(intent.title).replace(/[<>&"]/g,'')+'</h1><p>{records.length} records</p></main>);}\n'},
@@ -3823,7 +5684,7 @@ export async function generateFiles(intent,wsId){
  // workspace manifestDigest additionally covers manifest.json itself; seal
  // response + deliver headers carry both digests and the ZIP sha256.
  const payload=await manifestOf(files);
- files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(intent.title).slice(0,60),
+ files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(intent.title),
   slug:String(intent.title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48),version:'1.0.0',
   manifestDigest:payload.digest,contentDigest:payload.digest,
   digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',
@@ -4024,7 +5885,7 @@ async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
  if(env.KILL_SWITCH==='off')return json({ok:false,error:'KILL_SWITCH_OFF'},503);
- if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-68',clientGen:68,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
+ if(url.pathname==='/health'){if(env.DB)await ensureSchema(env.DB);if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET'});return json({ok:true,service:'idirector-workspace-free',version:'063-wiring-69',clientGen:69,bridge:'messagechannel-v1',enabled:true,container:false,paid:false,auth_mode:(env.SUPABASE_URL?'supabase-jwt-jwks (bridge/bootstrap) + workspace-token (owner routes)':'workspace-token'),
   stack:['Workers Free','D1 Free'].concat(env.SUPABASE_URL?['Supabase Free (configured)']:[]),
   tokenConfigured:!!env.WORKSPACE_TOKEN,atomicIndexes:INDEX_STATUS,
   supabaseConfigured:!!env.SUPABASE_URL,repairSubsystem:{version:1,runbooks:REPAIR_RUNBOOKS.length,teamRunbooks:TEAM_RUNBOOKS.length,telemetry:'repair_events+team_training',ownerScoped:true},

@@ -1202,12 +1202,40 @@
                     if (out && String(out).trim()) { if (attempt > 1) opLog(label + ' intake retry succeeded on attempt ' + attempt + '/3.'); return out; }
                     lastErr = new Error(label + ' returned empty'); }
                   catch (e) { lastErr = e; }
+                  /* 108n auth/config failure is terminal and named: no intake retry */
+                  if (/\b(401|403|404)\b|api key|unauthorized|forbidden|model.*not found/i.test(String(lastErr && lastErr.message || lastErr)) && !/\b(408|425|429|5\d\d)\b/.test(String(lastErr && lastErr.message || lastErr))) { opLog(label + ' intake failed terminally (auth/config): ' + (lastErr && lastErr.message || lastErr) + ' — not retried.'); break; }
                   if (attempt < 3) { opLog(label + ' intake attempt ' + attempt + '/3 failed (' + (lastErr && lastErr.message || lastErr) + ') — retrying automatically with the same order.'); await new Promise(function (r) { setTimeout(r, 800 * attempt); }); } }
                 throw lastErr || new Error(label + ' intake failed'); }
             var __asstBox = { legReceipts: [] }; /* internal receipt only — never in briefs/app/preview */
+            /* 108n deterministic-kind preview on final brain failure:
+               a functional order resolves to a deterministic Worker kind
+               from the plain order alone, so an Assistant/Operator brain
+               outage must not leave the Director with no preview. Build
+               the workspace from the verbatim order, name every seat
+               UNRUN (never fabricate a seat answer), Devon UNRUN, seal
+               locked. A workspace refusal (capability/clarify) builds
+               nothing and the caller reports the hold honestly. */
+            async function __deterministicPreview108n(reason) {
+                if (!__functionalMode) return false;
+                if (!(window.IDirectorWorkspace && window.IDirectorWorkspace.build)) return false;
+                try { if (window.IDirectorWorkspace.mount) window.IDirectorWorkspace.mount(); } catch (e) {}
+                var __res = null;
+                try { __res = await window.IDirectorWorkspace.build(order); } catch (e) { __res = null; }
+                if (!__res || !__res.ok) return false;
+                var __seatsUnrun = ['Assistant', 'Operator', 'Maya', 'Aria', 'Leo', 'Finn', 'Devon'];
+                window.__lastLandingChain = { order: order, mode: 'functional', augmented: '', seats: __seatsUnrun.map(function (s) { return { seat: s, status: 'unrun', verdict: s === 'Devon' ? 'UNRUN' : undefined, reason: String(reason || 'brain failure') }; }), operator: null, assistant: { attempts: __asstBox.legReceipts.slice(), receipt: null }, deterministicPreview: true, manifestDigest: __res.manifestDigest, kind: __res.kind, at: Date.now() };
+                window.__devonVerdict = { verdict: 'UNRUN', workspaceId: __res.workspaceId, manifestDigest: __res.manifestDigest, taskId: null, at: Date.now(), reason: 'Devon UNRUN: seats did not run (' + String(reason || 'brain failure') + '); deterministic preview only, seal/ZIP locked until Devon judges this exact digest.' };
+                try { localStorage.setItem('idirector-devon-verdict', JSON.stringify(window.__devonVerdict)); window.dispatchEvent(new Event('idirector-devon-verdict')); if (window.IDirectorWorkspace.syncDevonGate) window.IDirectorWorkspace.syncDevonGate(); } catch (e) {}
+                var __msg = 'Brain chain failed finally (' + String(reason || 'brain failure') + '), so the deterministic preview was built from your plain order alone: ' + __res.title + ' (' + (__res.kind || 'app') + '), manifest SHA-256 ' + __res.manifestDigest + '. Seats UNRUN: ' + __seatsUnrun.join(', ') + ' — no seat answer was fabricated. Devon UNRUN, seal/ZIP locked. Test the exact preview in the Testing Room; rerun the order when the brain answers for the full team chain.';
+                opLog(__msg); opSetReport(__msg);
+                try { if (window.renderDecisions) renderDecisions(); } catch (e) {}
+                if (window.openTestingRoom) window.openTestingRoom(null);
+                return true;
+            }
             try {
                 augmented = await intakeRetry(function () { return brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __asstBox }); }, 'Assistant');
             } catch (e) {
+                if (await __deterministicPreview108n('Assistant brain failure: ' + (e && e.message || e))) return;
                 opRefuseLoudly(order, 'Assistant augmentation failed: ' + (e && e.message || e) + ' — chain held, nothing dispatched.');
                 opLog('Landing chain held: Assistant failed.'); return;
             }
@@ -1219,6 +1247,7 @@
             } catch (e) { __opAnswer = ''; }
             window.__lastLandingChain.operator = { answer: String(__opAnswer || '').slice(0, 2000), attempts: __opBox.legReceipts.slice(), receipt: __opBox.receipt || null };
             if (!__opBox.legReceipts.length || !String(__opAnswer || '').trim()) {
+                if (await __deterministicPreview108n('Operator brain failure: ' + __opBox.legReceipts.length + ' recorded attempt(s), answer ' + (String(__opAnswer || '').trim() ? 'nonempty' : 'empty'))) return;
                 opRefuseLoudly(order, 'Operator dispatch evidence failure: ' + __opBox.legReceipts.length + ' recorded attempt(s), answer ' + (String(__opAnswer || '').trim() ? 'nonempty' : 'empty') + ' — chain held, no seat dispatched on an unrecorded Operator.');
                 opLog('Landing chain held: Operator attempt evidence missing.'); return;
             }
@@ -1261,9 +1290,9 @@
                     while (Date.now() < __sd && (__sretry.status === 'queued' || __sretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __srr = reviewFor(__sretry);
                     if (__srr && /^\s*VERDICT:\s*FAIL\b/im.test(String(__srr.content || ''))) setReview(__srr, 'rejected', 'Seat returned VERDICT: FAIL again — DENIED, not approved.');
-                    else if (__srr && __srr.status === 'approved') setReview(__srr, 'pending', 'Awaiting Operator ruling — seat approval is not Director approval.');
+                    
                     created[__si] = __sretry;
-                } else if (__sr && __sr.status === 'approved') setReview(__sr, 'pending', 'Awaiting Operator ruling — seat approval is not Director approval.');
+                }
             }
             var seatOutputs = created.map(function (t) {
                 var r = reviewFor(t);

@@ -5486,6 +5486,15 @@
             var tried = [];
             var lastErr = null;
             var __tStart = Date.now();
+            /* 108n transient brain failure: one bounded whole-chain
+               retry when a leg failed transiently (429/5xx/timeout/
+               empty/network), never per-leg hammering and never for
+               an exact pinned slot or a pure auth/config failure.
+               Every attempt records its own leg receipts; the total
+               cap still bounds both attempts together. */
+            var __legErrors108 = [];
+            for (var __chainAttempt = 0; __chainAttempt < 2; __chainAttempt++) {
+            tried = []; __legErrors108 = [];
             for (var i = 0; i < legs.length; i++) {
                 if (maxProviders && tried.length >= maxProviders) break;
                 var legObj = legs[i];
@@ -5542,6 +5551,7 @@
                         finish_reason: keyObj.__finishReason || null,
                         answer_nonempty: (chars || 0) > 0,
                         error: err ? String(err.message || err).slice(0, 300) : null,
+                        attempt: __chainAttempt + 1,
                         latencyMs: Date.now() - __t0, latency_ms: Date.now() - __t0, responseChars: chars || 0,
                         firstTokenMs: __legFirstTokenAt ? (__legFirstTokenAt - __t0) : null,
                         capMs: legTimeoutMs || null, at: new Date().toISOString() };
@@ -5622,8 +5632,24 @@
                     if (typeof __idleTimer !== 'undefined' && __idleTimer) clearTimeout(__idleTimer);
                     window.__brainLastActivityAt = Date.now();
                     __recordLegReceipt(false, err, __legChars);
+                    __legErrors108.push(err);
                     lastErr = err;
                 }
+            }
+            var __transient108 = __legErrors108.some(function (e) {
+                return /\b(408|425|429|5\d\d)\b|timed out|timeout|returned no text|returned empty|empty response|network|fetch failed|failed to fetch|overloaded|rate limit|temporarily|socket|econnreset/i.test(String(e && e.message || e)); /* 108n error class by status family, not enumerated codes */
+            });
+            var __authOnly108 = __legErrors108.length > 0 && __legErrors108.every(function (e) {
+                return /\b(401|403|404)\b|api key|unauthorized|forbidden|model.*not found/i.test(String(e && e.message || e));
+            });
+            if (__chainAttempt === 0 && __transient108 && !__authOnly108
+                && !(brainOverride && brainOverride.exactProvider)
+                && (!totalTimeoutMs || totalTimeoutMs - (Date.now() - __tStart) > 5000)) {
+                try { logActivity('Brain legs failed transiently — one bounded whole-chain retry.', 'info'); } catch (e) {}
+                await new Promise(function (r) { setTimeout(r, 1200); });
+                continue;
+            }
+            break;
             }
             if (!(brainOverride && brainOverride.exactProvider && brainOverride.brainStatusHint === 'none')) lastBrainFallback = null;
             if (window.__recordBrainStatus && !(brainOverride && brainOverride.exactProvider)) __recordBrainStatus('offline', preferred);
@@ -6280,7 +6306,7 @@
             list.innerHTML = '';
             var __pendingCt = appState.reviews.filter(r => (r.status || 'pending') === 'pending').length;
             var __blockedCt = (appState.tasks || []).filter(t => t && !t.archived && t.status === 'blocked').length;
-            if (!idPrefix) { var __rb = document.getElementById('review-badge'); if (__rb) __rb.innerText = __pendingCt; var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __pendingCt + __blockedCt; var __hb = document.getElementById('home-pending-count'); if (__hb) __hb.innerText = __pendingCt + __blockedCt; }
+            if (!idPrefix) { var __rb = document.getElementById('review-badge'); if (__rb) __rb.innerText = __pendingCt; if (window.__decisionCounts) { var __dcx = window.__decisionCounts(); var __db = document.getElementById('decisions-badge'); if (__db) __db.innerText = __dcx.total; var __hb = document.getElementById('home-pending-count'); if (__hb) __hb.innerText = __dcx.total; } }
             var __sum = document.createElement('div');
             __sum.className = 'text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2';
             __sum.innerHTML = appState.reviews.length + ' deliveries · ' + __pendingCt + ' pending · ' + appState.reviews.filter(r => r.status === 'approved').length + ' approved · ' + appState.reviews.filter(r => r.status === 'rejected').length + ' denied. Board Done counts finished dispatches, including denied ones — it is not an approval count. Blocked dispatches (' + __blockedCt + ') wait in Decisions.';

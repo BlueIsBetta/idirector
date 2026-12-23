@@ -324,13 +324,33 @@
     /* __visibleBlocked:start */
     function __taskDigest(t) { return t ? String(t.artifactManifest || t.manifestDigest || t.digest || '') : ''; }
     function __taskTitleKey(t) { return String((t && t.title) || '').replace(/ \(intake retry\)| \(verdict retry\)/g, ''); }
+    /* 108n blocked dedupe/supersede by order identity: one brain
+       outage on one order is one Decision however many seats/titles
+       it blocked; a later success on the same order supersedes its
+       brain-transient blocked seats. A sibling done task alone never
+       hides a genuine non-brain blocker (live59 rule preserved). */
+    function __blockedFailureClass(t) {
+        var e = String((t && t.error) || '').toLowerCase();
+        if (/\b(408|425|429|5\d\d)\b|timed out|timeout|brain call failed|returned no text|returned empty|empty response|network|fetch failed|failed to fetch|overloaded|rate limit|socket|econnreset/.test(e)) return 'brain-transient'; /* 108n status-family class */
+        if (/\b(401|403)\b|api key|unauthorized|forbidden/.test(e)) return 'auth';
+        return e.replace(/[^a-z0-9 ]+/g, ' ').trim().split(/\s+/).slice(0, 4).join(' ');
+    }
+    function __blockedOrderNorm(t) { return String((t && t.originalOrder) || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+    function __blockedOrderKey(t) {
+        var o = __blockedOrderNorm(t); if (!o) return '';
+        return 'order:' + o + '|' + __blockedFailureClass(t); /* 108n exact order identity, no hash-collision merge */
+    }
     function __blockedSuperseded(t, tasks) {
         if (!t || t.status !== 'blocked' || !t.assignee) return false;
         var tid = Number(t.id); if (!isFinite(tid)) return false;
         var title = __taskTitleKey(t), digest = __taskDigest(t);
         return (tasks || []).some(function (d) {
-            if (!d || d.archived || d.status !== 'done' || d.assignee !== t.assignee) return false;
+            if (!d || d.archived || d.status !== 'done') return false;
             var did = Number(d.id); if (!isFinite(did) || did <= tid) return false;
+            var sameOrder = __blockedOrderNorm(t) && __blockedOrderNorm(d) === __blockedOrderNorm(t);
+            if (__blockedFailureClass(t) === 'brain-transient' && sameOrder
+                && (d.assignee === t.assignee || __taskDigest(d))) return true;
+            if (d.assignee !== t.assignee) return false;
             if (title && __taskTitleKey(d) === title) return true;
             var dd = __taskDigest(d); return !!(digest && dd && dd === digest);
         });
@@ -339,7 +359,7 @@
         var blocked = (tasks || []).filter(function (t) { return t && !t.archived && t.status === 'blocked' && !__blockedSuperseded(t, tasks); });
         blocked.sort(function (a, b) { return (Number(b.id) || 0) - (Number(a.id) || 0); });
         var seen = {};
-        return blocked.filter(function (t) { var k = (t.assignee || '') + '|' + String(t.title || ''); if (seen[k]) return false; seen[k] = 1; return true; });
+        return blocked.filter(function (t) { var k = __blockedOrderKey(t) || ((t.assignee || '') + '|' + String(t.title || '')); if (seen[k]) return false; seen[k] = 1; return true; });
     }
     /* __visibleBlocked:end */
     window.__visibleBlocked = __visibleBlocked;
@@ -369,6 +389,32 @@
     window.renderOfficeMap = renderOfficeMap;
 
     // ---------- Decisions ----------
+    /* p0-fixround heading=cards single derivation: the rendered card
+       list is built once (__decisionCards) and heading, badge and
+       blocked count all read that same list, so a heading can never
+       collapse seat-report cards the render still shows (3 vs 6). */
+    /* __decisionCards:start */
+    function __decisionCards(pending, blocked, wsCard) {
+        var cards = [];
+        if (wsCard) cards.push({ kind: 'workspace', status: 'pending' });
+        (blocked || []).forEach(function (t) { cards.push({ kind: 'blocked', status: 'blocked', id: t && t.id }); });
+        (pending || []).forEach(function (r) { cards.push({ kind: 'review', status: 'pending', id: r && r.id }); });
+        return cards;
+    }
+    function __leaseExpiryNote(t) {
+        if (!t) return '';
+        var err = String(t.error || '');
+        var stale = t._recoveredStale || t.recoveredStale || '';
+        var leaseHit = !!stale || /lease[- ]expir|watchdog|stale (working )?dispatch|heartbeat stale|lease deadline/i.test(err)
+            || ((t.watchdogAttempts || 0) > 0 && /stale|lease|timeout|timed out|no terminal/i.test(err));
+        if (!leaseHit) return '';
+        return 'Watchdog lease expired — stale dispatch recovered'
+            + (stale ? ': ' + stale : '.')
+            + ' Redispatch fresh exactly once with your ruling; the stale card is superseded, never two live dispatches for one brief.';
+    }
+    /* __decisionCards:end */
+    window.__decisionCards = __decisionCards;
+    window.__leaseExpiryNote = __leaseExpiryNote;
     /* live57 counts: ONE derivation for badge/Home/Decisions. */
     function __decisionCounts() {
         var pending = (appState.reviews || []).filter(function (r) { return r && !r.archived && (r.status || 'pending') === 'pending'; });
@@ -377,13 +423,33 @@
         var ws = null, dv = null; try { ws = window.IDirectorWorkspace && window.IDirectorWorkspace._state; } catch (e) {} try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
         var wsCard = !!(ws && ws.workspace && !ws.approved && !ws.rejected && ((dv && dv.manifestDigest === ws.manifestDigest && dv.verdict !== 'PASS') || ws.sealed));
         if (wsCard && pending.some(function (r) { return r.artifactManifest === ws.manifestDigest; })) wsCard = false;
-        var appDecision = wsCard || pending.some(function (r) { return r.artifactManifest; });
-        var seatPending = pending.filter(function (r) { return !r.artifactManifest && /^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || ''); });
-        var countPending = appDecision ? pending.filter(function (r) { return r.artifactManifest || !/^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || ''); })
-          : pending.filter(function (r) { return r.artifactManifest || !/^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || ''); }).concat(seatPending.length ? [seatPending[0]] : []);
-        return { pending: pending, blocked: blocked, ws: ws, dv: dv, wsCard: wsCard, total: countPending.length + blocked.length + (wsCard ? 1 : 0) };
+        var cards = __decisionCards(pending, blocked, wsCard);
+        return { pending: pending, blocked: blocked, ws: ws, dv: dv, wsCard: wsCard, cards: cards,
+            blockedCount: cards.filter(function (c) { return c.status === 'blocked'; }).length,
+            total: cards.length };
     }
     window.__decisionCounts = __decisionCounts;
+
+    window.__ruleWorkspaceDecision = function (digest, verdict, feedback) {
+        if (!digest) return 0; var n = 0, now = Date.now();
+        (appState.reviews || []).forEach(function (r) {
+            if (!r || r.archived || (r.status || 'pending') !== 'pending') return;
+            if (r.artifactManifest === digest) {
+                r.status = verdict === 'approved' ? 'approved' : 'rejected'; r.approvalChair = false;
+                r.decidedBy = 'Director'; r.decidedAt = now; r.directorFeedback = feedback; r.feedback = feedback; n++;
+            } else if (!r.artifactManifest && /^(Maya|Aria|Leo|Finn|Devon)$/.test(r.author || '')) {
+                r.status = 'approved'; r.approvalChair = false; r.decidedBy = 'Operator'; r.decidedAt = now;
+                r.directorFeedback = 'Verdict: Seat report ruled with Director decision on exact digest ' + digest + ' / Works: report preserved, not artifact proof / Improve: none recorded';
+                r.feedback = r.directorFeedback; n++;
+            } else if (r.artifactManifest) {
+                r.status = 'rejected'; r.archived = true; r.approvalChair = false; r.decidedBy = 'Operator (superseded)'; r.decidedAt = now;
+                r.directorFeedback = 'Verdict: Superseded by newer exact digest ' + digest + ' / Works: prior evidence preserved, previous-approved ZIP untouched / Improve: rule only the current digest in Testing Room';
+                r.feedback = r.directorFeedback; n++;
+            }
+        });
+        if (n) { try { saveAppState(); } catch (e) {} try { renderDecisions(); } catch (e) {} try { if (window.renderReviews) window.renderReviews(); } catch (e) {} }
+        return n;
+    };
     function __setText(id, v) { var el = document.getElementById(id); if (el && el.innerText !== String(v)) el.innerText = String(v); }
     function renderDecisions() {
         var list = document.getElementById('decisions-list');
@@ -409,7 +475,7 @@
           +'<button onclick="switchTab(\'testing-room\')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold">Open Testing Room</button>';
           /* appended after summary below */ window.__wsDecisionCard=__wi; } else window.__wsDecisionCard=null;
         if (!pending.length && !blocked.length && !__wsCard) { list.innerHTML = '<p class="text-xs text-slate-400">Nothing is waiting on you. When a delivery or a blocker needs your ruling, it will appear here and stay here until you answer it.</p>'; return; }
-        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + __dc.total + ' decision' + (__dc.total === 1 ? '' : 's') + ' awaiting your ruling (' + blocked.length + ' blocked). Seat cards below are reports for the one app decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
+        list.innerHTML = '<p class="text-[11px] text-slate-400 mb-3">' + __dc.cards.length + ' decision' + (__dc.cards.length === 1 ? '' : 's') + ' awaiting your ruling (' + __dc.blockedCount + ' blocked). Seat cards below are reports for the one app decision. Already-decided deliveries live in Reviews history and cannot be re-ruled here.</p>';
         if (window.__wsDecisionCard) list.appendChild(window.__wsDecisionCard);
         blocked.forEach(function (t) {
             var bItem = document.createElement('div');
@@ -417,6 +483,7 @@
             bItem.innerHTML = '<div class="flex flex-wrap items-center justify-between gap-2 mb-2"><span class="text-xs font-bold text-indigo-300">' + __esc237(t.assignee || 'Unknown seat') + '</span><span class="text-[10px] bg-red-500/20 text-red-300 px-2 py-0.5 rounded uppercase font-mono">Blocked dispatch</span></div>'
                 + '<h3 class="text-sm font-bold text-white mb-1 break-words [overflow-wrap:anywhere]">' + __esc237(t.title || 'Untitled dispatch') + '</h3>'
                 + '<p class="text-xs text-red-300 mb-2 bg-red-500/10 p-3 rounded-lg border border-red-500/30">' + __esc237(t.error || 'Blocked with no error recorded.') + '</p>'
+                + (__leaseExpiryNote(t) ? '<p class="text-[11px] text-amber-300 mb-2 bg-amber-500/10 p-3 rounded-lg border border-amber-800">' + __esc237(__leaseExpiryNote(t)) + '</p>' : '')
                 + (t.escalation ? '<p class="text-[11px] text-slate-300 mb-2">' + __esc237(t.escalation) + '</p>' : '')
                 + '<p class="text-[11px] text-slate-500 mb-3">Blocked dispatch — rule on it here: archive it with your ruling, or redispatch the same brief with your ruling attached. Approving a seat delivery never approves an app digest; that happens in the Testing Room.</p>'
                 + '<label class="block text-[11px] font-medium text-slate-400 mb-1">Your ruling</label>'
@@ -1033,7 +1100,7 @@
             + __trBtn('Reload preview', '__trReload()', !!__wsRelease || (!!rev && !denied), false)
             + __trBtn('Reset Testing Room panel only', '__trReset()', true, false)
             + (__wsRelease
-                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? 'Seal exact digest (Devon PASS + preview Saved)' : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest — Ask Devon in Execution Workspace)' : 'Approve exact digest in Execution Workspace', !__wsRelease.sealed && !__wsRelease.approved ? '__trWsSeal()' : '__trWsApprove()', __wsRelease.approved ? false : !__wsRelease.sealed ? (__wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty)) : __wsRelease.devonVerdict === 'PASS' && !(__wsBridge && __wsBridge.dirty), true)
+                ? __trBtn(__wsRelease.approved ? 'Approved exact version' : !__wsRelease.sealed ? (__wsRelease.devonVerdict === 'PASS' ? 'Seal exact digest — ' + (__wsRelease.devonBasis || 'Devon PASS on this digest') + ' (preview Saved required)' : 'Seal exact digest (locked — ' + (__wsRelease.devonBasis || 'Devon: none for this digest — seal locked') + ')') : __wsRelease.devonVerdict !== 'PASS' ? 'Approve (Devon PASS required on this digest — Ask Devon in Execution Workspace)' : 'Approve exact digest in Execution Workspace', !__wsRelease.sealed && !__wsRelease.approved ? '__trWsSeal()' : '__trWsApprove()', __wsRelease.approved ? false : !__wsRelease.sealed ? (__wsRelease.devonVerdict === 'PASS' && !!(__wsBridge && __wsBridge.ready && !__wsBridge.dirty)) : __wsRelease.devonVerdict === 'PASS' && !(__wsBridge && __wsBridge.dirty), true)
                   + __trBtn(__wsRelease.approved && __wsRelease.zipSha256 ? 'Download ZIP' : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 ? 'Download previous approved ZIP' : 'Download ZIP (approve first)'), '__trWsDownload()', !!((__wsRelease.approved && __wsRelease.zipSha256) || (__wsApprovedRelease && __wsApprovedRelease.zipSha256)), false)
                 : __wsApprovedRelease
                 ? __trBtn('Download previous approved ZIP', '__trWsDownload()', !!__wsApprovedRelease.zipSha256, false)

@@ -1,4 +1,4 @@
-/* Execution Workspace client (msg063 honest wiring, test-mode-68).
+/* Execution Workspace client (msg063 honest wiring, test-mode-69).
    Talks to the FREE workspace Worker (Workers Free + D1 Free, no container):
    create workspace from Director order -> stored real files -> stored-bytes preview ->
    seal -> Director approval by exact manifest digest -> ZIP delivery (never rebuilds). Reject locks all.
@@ -144,9 +144,300 @@
     if (opts.order) {
       var ord = String(opts.order), allBytes = (idx || '') + (appJs || '');
       var capLines = [];
+      var _gt = ((/<title>([^<]*)<\/title>/i.exec(idx || '') || [])[1] || '').trim()
+        .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
+      /* live69 packet title line, derived not listed: subject words come from
+         the order's subject noun phrase only; every field name/label,
+         quantity-unit word and capability-clause token is excluded from
+         counting as subject. present only on a subject-head word (plus a
+         non-excluded subject modifier when the head is also a unit word),
+         so field-word / unit-word / novel-capability titles can never mask
+         a wrong subject, whatever vocabulary they use. */
+      function _stem(w) { w = String(w || '').toLowerCase();
+        if (/ies$/.test(w) && w.length > 3) w = w.slice(0, -3) + 'y';
+        else if (/(s|x|z|ch|sh)es$/.test(w)) w = w.slice(0, -2);
+        else if (/s$/.test(w) && !/ss$/.test(w) && w.length > 2) w = w.slice(0, -1);
+        return w; }
+      function _toks(t) { return String(t || '').toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 2 && !/^\d+$/.test(w); }); }
+      function _camelToks(n) { return _toks(String(n || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ')); }
+      var _scaffold = { build:1, create:1, make:1, app:1, tracker:1, inventory:1, stock:1, log:1, list:1, collection:1, ledger:1, planner:1, journal:1, register:1, catalog:1, catalogue:1, box:1, for:1, each:1, my:1, the:1, a:1, an:1, our:1, keep:1, with:1, and:1, of:1, records:1, record:1, item:1, items:1, thing:1, things:1, please:1, me:1, game:1, desk:1, inspections:1, inspection:1, tests:1, rota:1, fields:1, field:1, index:1, indexes:1, indices:1, archive:1, archives:1, diary:1, diaries:1, organizer:1, organiser:1, binder:1, notebook:1, cabinet:1, board:1, database:1, registry:1, directory:1 };
+      /* live69 status-tail grammar mirror of worker statusTailAt: a
+         subject NP's trailing status postmodifier (adjective/participle
+         + infinitive, passive infinitive, participle phrase, status
+         adjective + PP, copula/relative/adverbial tail) is scaffolding,
+         whatever words it uses; the packet head word is the subject
+         head, never the tail. */
+      function _statusTailAt(words) {
+        var PART_IRREG = /^(bound|set|laid|kept|held|left|gone|done|made|put|taken|given|shown|built|sent|sold|bought|brought|caught|taught|written|chosen|frozen|broken|spoken|worn|torn|grown|known|drawn|driven|hidden|beaten|forgotten|begun|run|come|become|paid|met|swept|dealt|meant|spent|lost|found|told|thought|understood|stood|sat|won|read|led|fed)$/;
+        function isPart(w) { return PART_IRREG.test(w) || (w.length >= 5 && /ing$/.test(w) && !/^(king|ring|thing|string|spring|morning|evening|ceiling|building|painting|drawing|clothing|lighting|wedding|meeting|opening|closing)$/.test(w)) || (w.length >= 4 && /(ed|en)$/.test(w) && !/^(red|bed|shed|seed|weed|deed|speed|breed|garden|kitchen|children|wooden|golden|woollen|woolen|linen|oaken|earthen|leaden|silken|waxen|ashen|brazen|flaxen|hempen)$/.test(w)); }
+        var STATUS = /^(ready|due|about|set|bound|fit|free|clear|ripe|good|able|willing|eager|keen|likely|certain|sure|safe|open|shut|full|empty|available|pending|present|absent|complete|up|out|off|away|back|home|ashore|aboard|overseas|upstairs|downstairs|outside|inside|nearby|elsewhere|done|gone|left|held|stored|stocked|remaining)$/;
+        var PREP = /^(for|of|in|on|at|by|under|over|into|onto|upon|from|against|among|between|behind|beside|near|with|without|within|across|through|along|around|before|after)$/;
+        var PARTICLE = /^(out|up|off|away|back|down|over|aside|apart|together|along|through|in|on|forward|forth|home)$/;
+        function ADV(w) { return (/ly$/.test(w) && w.length > 3) || /^(now|still|already|almost|just|yet|soon|today|tomorrow|yesterday|tonight|presently|currently|recently|newly|freshly|finally|nearly|quite|very|well|long|once|twice|again)$/.test(w); }
+        function plural(w) { return /(s|ae|i)$/.test(w) && !/(ss|us|is|os)$/.test(w) && w.length > 2; }
+        var FUNC = /^(a|an|the|my|our|your|this|these|those|each|every|of|for|in|on|at|to|with|and|or|by|from|into|over|under|after|before|is|are|was|were|be|been|being)$/;
+        for (var i = 1; i < words.length; i++) {
+          var w = words[i], prev = words[i - 1], next = words[i + 1];
+          if (/^(that|which|who)$/.test(w) && next) return i;
+          if (/^(is|are|was|were|be|been|being)$/.test(w) && next && (STATUS.test(next) || isPart(next) || ADV(next) || PREP.test(next) || next === 'to')) return i;
+          if (w === 'not' && next && (/^(yet|still)$/.test(next) || isPart(next) || STATUS.test(next))) return i;
+          if (w === 'yet' && next === 'to') return i;
+          if (w === 'still' && next && (isPart(next) || STATUS.test(next) || PREP.test(next)) && (i >= 2 || plural(prev))) return i;
+          if (ADV(w) && !next) return i;
+          if (ADV(w) && next && (isPart(next) || STATUS.test(next) || PREP.test(next)) && (i >= 2 || plural(prev))) return i;
+          if (w === 'to' && next && !FUNC.test(prev) && !/^(what|which|who|whom|whose|when|where|why|how|it|this|that|them|us|me|you|him|her|one|something|anything|nothing|everything)$/.test(prev)) {
+            var b = i;
+            if (STATUS.test(prev) || isPart(prev)) { b = i - 1; if (b >= 2 && ADV(words[b - 1])) b--; }
+            if (b >= 1) return b;
+          }
+          if (isPart(w)) {
+            if (!next) { if (i >= 2) return i; }
+            else if (PREP.test(next) || PARTICLE.test(next)) return i;
+            else if (next === 'and' && words[i + 2] && (STATUS.test(words[i + 2]) || isPart(words[i + 2]))) return i;
+            else if (ADV(next)) return i;
+            else if (/ing$/.test(w) && !FUNC.test(next) && ((i >= 2 && (plural(prev) || i >= 3)) || (i === 1 && plural(prev) && (!plural(next) || /^(awaiting|undergoing|receiving|expecting|needing|wanting|seeking|facing|entering|leaving|joining|reaching|approaching)$/.test(w))))) return i;
+          }
+          if (STATUS.test(w)) {
+            if (!next) { if (i >= 2) return i; }
+            else if (PREP.test(next) || PARTICLE.test(next) || ADV(next)) return i;
+            else if (next === 'and' && words[i + 2] && (STATUS.test(words[i + 2]) || isPart(words[i + 2]))) return i;
+          }
+          if (next === 'and' && words[i + 2] && (STATUS.test(words[i + 2]) || isPart(words[i + 2])) && (i >= 2 || plural(prev)) && !FUNC.test(w) && !isPart(w)) return i;
+          if (/^(in|on|at|by|under|over|behind|beside|near|among|between|from)$/.test(w) && next && (i >= 2 || plural(prev))) {
+            if (!words.slice(i + 1).some(function (x) { return /^(keep|fields?|with|that|which|who|when|will|would|can|could|should|but|then|filter|search)$/.test(x); })) return i;
+          }
+          if (/^(upstairs|downstairs|outside|inside|ashore|aboard|overseas|nearby|elsewhere)$/.test(w) && (!next || PREP.test(next))) return i;
+        }
+        return -1;
+      }
+      function _isStatusTailWord(w) {
+        w = String(w || '').toLowerCase();
+        return /^(ready|due|about|set|bound|fit|free|clear|ripe|good|able|willing|eager|keen|likely|certain|sure|safe|open|shut|full|empty|available|pending|present|absent|complete|up|out|off|away|back|home|ashore|aboard|overseas|upstairs|downstairs|outside|inside|nearby|elsewhere|done|gone|left|held|stored|stocked|remaining|now|still|already|almost|just|yet|soon|today|tomorrow|yesterday|tonight|presently|currently|recently|newly|freshly|finally|nearly)$/.test(w)
+          || /ly$/.test(w)
+          || /^(laid|kept|made|put|taken|given|shown|built|sent|sold|bought|brought|caught|taught|written|chosen|frozen|broken|spoken|worn|torn|grown|known|drawn|driven|hidden|beaten|forgotten|begun|run|come|become|paid|met|swept|dealt|meant|spent|lost|found|told|thought|understood|stood|sat|won|read|led|fed)$/.test(w)
+          || (w.length >= 5 && /ing$/.test(w) && !/^(king|ring|thing|string|spring|morning|evening|ceiling|building|painting|drawing|clothing|lighting|wedding|meeting|opening|closing)$/.test(w))
+          || (w.length >= 4 && /(ed|en)$/.test(w) && !/^(red|bed|shed|seed|weed|deed|speed|breed|garden|kitchen|children|wooden|golden|woollen|woolen|linen|oaken|earthen|leaden|silken|waxen|ashen|brazen|flaxen|hempen)$/.test(w));
+      }
+      function _stripStatusTail(np) {
+        var orig = String(np || '').trim().replace(/\s+/g, ' ').split(' ').filter(Boolean);
+        var flat = [], owner = [];
+        orig.forEach(function (word, oi) { word.toLowerCase().split(/[^a-z']+/).filter(Boolean).forEach(function (part) { flat.push(part.replace(/^'+|'+$/g, '')); owner.push(oi); }); });
+        var b = _statusTailAt(flat);
+        if (b <= 0) return orig.join(' ');
+        return orig.slice(0, owner[b]).join(' ');
+      }
+      function _stripTail(np) { var t = String(np || '').trim().replace(/\s+/g, ' ');
+        for (var i = 0; i < 6; i++) { var before = t;
+          t = _stripStatusTail(t).replace(/\s+(?:and|or)$/i, '');
+          t = t.replace(/\s+(?:currently|presently|now|today)\s+(?:in|on|at)\s+(?:the\s+|a\s+|an\s+)?[a-z][a-z-]*(?:\s+[a-z][a-z-]*)?$/i, '');
+          t = t.replace(/\s+(?:in|on|at|to)\s+(?:the\s+|a\s+|an\s+)?(?:stock|hand|storage|inventory|store|site)$/i, '');
+          t = t.replace(/\s+(?:currently\s+|presently\s+|now\s+)?(?:held|available|remaining|stored|stocked|left)$/i, function (mm) { return t.slice(0, t.length - mm.length).trim().split(/\s+/).length >= 2 ? '' : mm; });
+          t = t.replace(/\s+(?:we|i|you|they)(?:'ve| have| hold| keep| stock| got)+$/i, function (mm) { return t.slice(0, t.length - mm.length).trim().split(/\s+/).length >= 2 ? '' : mm; });
+          var m = /^(.*\S)\s+(?:in|on|at)\s+(?:the\s+|a\s+|an\s+)?[a-z][a-z-]*(?:\s+[a-z][a-z-]*)?$/i.exec(t);
+          if (m && (m[1].trim().split(/\s+/).length >= 2 || (/(?:s|ae|i)$/i.test(m[1].trim().split(/\s+/).pop()) && !/(?:ss|us|is|os)$/i.test(m[1].trim().split(/\s+/).pop())))) t = m[1].trim();
+          if (t === before) break; }
+        return t; }
+      function _callItTitle(s) {
+        var m = /\bcall(?:ed)?\s+it\b/i.exec(s); if (!m) return null;
+        var i = m.index + m[0].length;
+        while (i < s.length && /\s/.test(s[i])) i++;
+        if (s[i] === ':' || s[i] === '=') { i++; while (i < s.length && /\s/.test(s[i])) i++; }
+        var pairs = { '"': '"', "'": "'", '‘': '’', '“': '”', '`': '`' };
+        if (pairs[s[i]]) { var close = pairs[s[i]];
+          for (var j = i + 1; j < s.length; j++) { if (s[j] !== close) continue;
+            var after = s.slice(j + 1);
+            if (!after.trim() || /^\s*[,;.:!?)\]}]/.test(after)) return s.slice(i + 1, j);
+            var wm = /^\s+([A-Za-z]+)\b/.exec(after);
+            if (wm && /^(?:keep|with|and|warning|warn|alert|flag|filter|search|fields?|add|edit|delete|for|then|please|stock|inventory|tracker|log|list|collection|app|records?)$/i.test(wm[1])) return s.slice(i + 1, j); }
+          return null; }
+        /* unquoted colon is subtitle punctuation unless a strong clause
+           introducer follows it (mirror of worker extractCallIt); a
+           colon-plus-comma-list ambiguity returns null, never truncated */
+        var rest0 = s.slice(i);
+        var strong = /^(?:keep\b|fields?\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b|for\s+each|then|please|(?:build|create|make)\s+(?:me\s+)?(?:a|an|the)\b|add\s+(?:a|an|the|records?|items?|entries)\b|edit\b|delete\b)/i;
+        var pos = 0, raw = null, subtitle = false, internalComma = false, internalSemi = false;
+        var commaClause = /^(?:and\s+)?(?:keep\b|with\b|fields?\b|columns?\b|warning\b|warn\b|alert\b|flag\b|filter\b|search\b|add\b|edit\b|delete\b|for\s+each|then|please|build\b|create\b|make\b|track\b|log\b|record\b|no\b|not\b|never\b|without\b|zero\b|paper\s+only\b|simulated\s+only\b)|^[a-z]+(?:-[a-z]+)*-(?:free|less)\b|^(?:broker|forecast|guarantee|trade|trading|margin|signal|prediction|bot|credential|password|leverage|automation|speculation|derivative)less\b|^non-(?:broker|trading|live|forecast|guarantee)\b|^(?:avoid|shun|eschew|forgo|forego|omit|exclude|excluding|skip|abstain|refrain|desist|steer|stay|leave|away\s+from|under\s+no|in\s+no|by\s+no|not\s+in\s+any|on\s+no\s+account|hands\s+off|opt\s+out|far\s+from|anything\s+but|instead\s+of|rather\s+than|this\s+is\s+not|keep\s+(?:brokers?|trading|forecasts?|predictions?|live|margin|speculation|signals?)\s+(?:out|away|clear)|(?:brokers?|trading|forecasts?|predictions?|signals?|margin|leverage|speculation|guaranteed\s+\w+|live\s+\w+)\s+(?:is|are|stays?|remains?)\s+(?:forbidden|banned|prohibited|excluded|barred|off|not)|(?:brokers?|trading|forecasts?|predictions?)\s+(?:forbidden|banned|prohibited|excluded))\b|^(?:broker\w*\s+access|brokerage|live\s+quotes?|trading|forecasts?|brokers?|margin|speculation)\s*:/i;
+        /* semicolon inside an unquoted Director title is title
+           punctuation taken whole to its clause boundary (mirror of
+           worker extractCallIt); a strong clause introducer after
+           it still ends the title, never silently truncated */
+        var semiClause = /^(?:and\s+)?(?:keep\b|fields?\b|columns?\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b|for\s+each|then|please|(?:build|create|make)\s+(?:me\s+)?(?:a|an|the)\b|add\s+(?:a|an|the|records?|items?|entries)\b|edit\b|delete\b|track\b|log\b|record\b|no\b|not\b|never\b|without\b|zero\b|paper\s+only\b|simulated\s+only\b)|^[a-z]+(?:-[a-z]+)*-(?:free|less)\b|^(?:broker|forecast|guarantee|trade|trading|margin|signal|prediction|bot|credential|password|leverage|automation|speculation|derivative)less\b|^non-(?:broker|trading|live|forecast|guarantee)\b|^(?:avoid|shun|eschew|forgo|forego|omit|exclude|excluding|skip|abstain|refrain|desist|steer|stay|leave|away\s+from|under\s+no|in\s+no|by\s+no|not\s+in\s+any|on\s+no\s+account|hands\s+off|opt\s+out|far\s+from|anything\s+but|instead\s+of|rather\s+than|this\s+is\s+not|keep\s+(?:brokers?|trading|forecasts?|predictions?|live|margin|speculation|signals?)\s+(?:out|away|clear)|(?:brokers?|trading|forecasts?|predictions?|signals?|margin|leverage|speculation|guaranteed\s+\w+|live\s+\w+)\s+(?:is|are|stays?|remains?)\s+(?:forbidden|banned|prohibited|excluded|barred|off|not)|(?:brokers?|trading|forecasts?|predictions?)\s+(?:forbidden|banned|prohibited|excluded))\b|^(?:broker\w*\s+access|brokerage|live\s+quotes?|trading|forecasts?|brokers?|margin|speculation)\s*:/i;
+        while (raw === null) {
+          var seg = rest0.slice(pos);
+          var dm = (subtitle
+            ? /[,;.!?\n:]|\s+and\s+(?:keep|with|filter|search|warning|warn|alert|flag|add|edit|delete)\b|\s+(?:keep\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|fields?\b|for\s+each\b|then\b|please\b|with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b)/i
+            : /[,;.!?\n:]|\s+and\s+(?:keep|with|filter|search|warning|warn|alert|flag|add|edit|delete)\b|\s+(?:keep\b|with\b|warning\s+when|warn\s+when|alert\s+when|flag\s+(?:when|if)|filter\s+by|search\s+by|fields?\b|add\b|edit\b|delete\b|for\s+each\b|then\b|please\b)/i).exec(seg);
+          if (!dm) { raw = rest0; break; }
+          var at = pos + dm.index, ch = rest0[at];
+          if (ch === ':') {
+            var afterC = rest0.slice(at + 1).replace(/^\s+/, '');
+            if (!afterC || strong.test(afterC)) { raw = rest0.slice(0, at); break; }
+            subtitle = true; pos = at + 1; continue;
+          }
+          /* terminal punctuation belongs to the title (mirror of
+             worker extractCallIt): ! ? ellipsis and abbreviation/
+             decimal periods never truncate; a lone sentence period
+             after an ordinary word still delimits */
+          if (ch === '!' || ch === '?' || ch === '.') {
+            var runEnd = at; while (runEnd < rest0.length && /[.!?]/.test(rest0[runEnd])) runEnd++;
+            var run = rest0.slice(at, runEnd);
+            var beforeTok = (rest0.slice(0, at).match(/([A-Za-z]+(?:\.[A-Za-z]+)*|\d+)$/) || [])[1] || '';
+            var abbrev = run === '.' && (/^\d+$/.test(beforeTok) && /^\d/.test(rest0[runEnd] || '') || beforeTok.length === 1 || beforeTok.indexOf('.') >= 0 || /^(?:co|st|dr|mr|mrs|ms|miss|messrs|mesdames|inc|ltd|corp|jr|sr|no|vs|etc|approx|appt|dept|est|fig|govt|gov|hon|insp|jun|sen|rep|sgt|capt|lieut|lt|col|gen|prof|rev|vol|pp|ed|al|mt|ft|ave|blvd|rd)$/i.test(beforeTok));
+            var titlePunct = /[!?]/.test(run) || run.length >= 2 || abbrev || /^\s*[,;]/.test(rest0.slice(runEnd));
+            if (titlePunct) {
+              var afterRun = rest0.slice(runEnd).replace(/^[)\]}>»”’']+/, '').replace(/^\s+/, '');
+              if ((!afterRun || /^(?:keep|fields?|columns?|with|warning|warn|alert|flag|filter|search|add|edit|delete|for\s+each|then|please|build|create|make|track|log|record)\b/i.test(afterRun)) && /[!?]/.test(run)) {
+                var e2 = runEnd; while (e2 < rest0.length && /[)\]}>»”’']/.test(rest0[e2])) e2++;
+                raw = rest0.slice(0, e2); break; }
+              pos = runEnd; continue;
+            }
+          }
+          if (ch === ';') {
+            var afterSemi = rest0.slice(at + 1).replace(/^\s+/, '');
+            if (afterSemi && !semiClause.test(afterSemi)) { internalSemi = true; pos = at + 1; continue; }
+          }
+          if (ch === ',') {
+            var afterComma = rest0.slice(at + 1).replace(/^\s+/, '');
+            if (subtitle) {
+              if (afterComma && !commaClause.test(afterComma)) return null;
+            } else if (afterComma && !commaClause.test(afterComma)) {
+              /* comma inside an unquoted Director title is title
+                 punctuation unless a clause introducer follows it
+                 (mirror of worker extractCallIt): exact title whole,
+                 truncated title never present */
+              internalComma = true; pos = at + 1; continue;
+            }
+          }
+          if (internalComma && /^\s/.test(dm[0])) { pos = at + dm[0].length; continue; }
+          if (internalSemi && /^\s+with\b/i.test(dm[0]) && !/^\s+with\s+(?:a\s+|an\s+|the\s+)?(?:total\s+cost|cost|price|warning|warn|alert|flag|filter|search|totals?|average|summary|fields?)\b/i.test(rest0.slice(at))) { pos = at + dm[0].length; continue; }
+          raw = rest0.slice(0, at);
+        }
+        if (internalSemi) {
+          var _semiSegs = raw.split(';');
+          if (_semiSegs.length >= 3 && _semiSegs.slice(1).every(function (x) { return /^\s*[A-Za-z][A-Za-z' -]*$/.test(x) && x.trim().split(/\s+/).length <= 3; })) return null;
+        }
+        var _unq = raw.trim();
+        return _unq ? _unq.replace(/^(\w+)(?:\s+\1)+$/i, '$1') : null; }
+      var _callTitle = _callItTitle(ord);
+      /* live69 denied proposition mirror: a front denied clause
+         (avoid/steer-clear/forecasts-are-forbidden/under-no-
+         circumstances/keep-out/this-is-not-for morphology) is
+         never the ordered subject; subject derivation runs on
+         the remaining ordered app exactly as the worker does */
+      var _ordSubj = ord;
+      for (var _ds = 0; _ds < 3; _ds++) {
+        var _dm = /^\s*([^,;.]{1,80})[,;.]\s*/.exec(_ordSubj);
+        if (!_dm) break;
+        var _seg = _dm[1].trim();
+        if (!/^(?:avoid|shun|eschew|forgo|forego|omit|exclude|excluding|skip|abstain|refrain|desist|steer|stay|leave|away\s+from|under\s+no|in\s+no|by\s+no|not\s+in\s+any|on\s+no\s+account|hands\s+off|opt\s+out|far\s+from|anything\s+but|instead\s+of|rather\s+than|this\s+is\s+not|no|not|never|without|zero|free\s+(?:of|from)|keep\s+(?:brokers?|trading|forecasts?|predictions?|live|margin|speculation|signals?)\s+(?:out|away|clear)|(?:brokers?|trading|forecasts?|predictions?|signals?|margin|leverage|speculation|guaranteed\s+\w+|live\s+\w+)\s+(?:is|are|stays?|remains?)?\s*(?:forbidden|banned|prohibited|excluded|barred|off|not)|(?:broker\w*\s+access|brokerage|live\s+quotes?|trading|forecasts?|brokers?)\s*:)/i.test(_seg)) break;
+        if (!/\b(brokers?|brokerage|trading|forecasts?|predictions?|signals?|margin|leverage|speculation|guaranteed|profits?|live|quotes?|orders?|credentials?|passwords?|bots?|automation|tips?|advice)\b/i.test(_seg)) break;
+        _ordSubj = _ordSubj.slice(_dm[0].length);
+      }
+      var _subjNp = null;
+      var _fe = /\bfor each ([a-z0-9][a-z0-9' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(_ordSubj);
+      if (_fe && !/\bkeep\b/i.test(_ordSubj.slice(0, _fe.index))) _subjNp = _fe[1];
+      if (!_subjNp) { var _hf = /\b(?:tracker|inventory|log|list|collection|register|catalogue|catalog|ledger|planner|journal|archive|diary|organizer|organiser|rota|binder|notebook|cabinet|board|database|registry|directory|index|records?|stock|app)\s+for\s+(?:each\s+|my\s+|the\s+|our\s+)?([a-z][a-z' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(_ordSubj);
+        if (_hf && !/\bkeep\b/i.test(_ordSubj.slice(0, _hf.index))) _subjNp = _hf[1].trim().replace(/\s+(?:stock|inventory)$/i, ''); }
+      if (!_subjNp) { var _km = /\bkeep\b[\s\S]*?\bfor (?:each )?([a-z][a-z' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+with\b)/i.exec(_ordSubj);
+        if (_km && !/^(items?|records?|one|entry|entries|things?)$/i.test(_km[1].trim()) && !/(?:not|never|no|nothing|avoid|excluding|exclude|abstain|refrain|steer|stay|leave|away|under\s+no|in\s+no|by\s+no|this\s+is\s+not|hands\s+off|opt\s+out|far\s+from|anything\s+but|instead\s+of|rather\s+than)\b[^,;]*\bfor\s+(?:each\s+)?$/i.test(_km[0].slice(0, _km[0].length - _km[1].length)) && !/^(?:live\s+|real\s+)?(?:trading|brokers?|brokerage|forecasts?|predictions?|margin|quotes?|speculation|signals?|leverage|guaranteed\s+\w+|broker\s+access)$/i.test(_km[1].trim())) _subjNp = _km[1]; }
+      /* record head + of + subject NP (mirror of worker derivation):
+         the of-NP is the subject, never the bare head alone */
+      if (!_subjNp) { var _ho = /(?:^|[:;]\s*|\b(?:a|an|the|my|our|your|for|each|build|create|make|design|develop)\s+)(?:(?!(?:build|create|make|design|develop|please|me|i|we|need|want|keep|with|for|a|an|the|my|our|your|each)\b)[a-z][a-z-]*\s+){0,3}?(?:inventory|inventories|logs?|registers?|lists?|catalogs?|catalogues?|ledgers?|trackers?|records?|index|indexes|indices|collections?|journals?|planners?|archives?|box|boxes|diary|diaries|organizers?|organisers?|rotas?|binders?|notebooks?|cabinets?|boards?|databases?|registry|registries|directory|directories|stock)\s+of\s+(?:each\s+|my\s+|the\s+|our\s+)?([a-z0-9][a-z0-9' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(_ordSubj);
+        if (_ho) { var _beforeHo = _ordSubj.slice(0, _ho.index);
+          if (!/\bkeep\b/i.test(_beforeHo) || (/\bkeep\s*$/i.test(_beforeHo) && !/[,;]/.test(_beforeHo))) _subjNp = _ho[1].trim().replace(/\s+(?:stock|inventory)$/i, ''); } }
+      /* opening head-of/for any head + subject-first NP (mirror of
+         worker clause-role derivation): the complement / opening NP is
+         the subject; the head phrase tokens are scaffolding for this
+         order, so a bare-head title is GENERIC whatever the head words */
+      if (!_subjNp) { var _ah = /^\s*(?:please\s+)?(?:(?:build|create|make|design|develop)\s+(?:me\s+)?|(?:i|we)\s+(?:need|want)\s+|keep\s+(?:an|a|the|my|our|your)\s+|for\s+)?(?:(?:an|a|the|my|our|your|each)\s+)?((?:(?!(?:build|create|make|design|develop|please|me|i|we|you|need|want|keep|with|and|or|to|in|on|at|by|from|track|log|record|save|manage|organize|plan|help|fields?|columns?|add|edit|delete|a|an|the|my|our|your|each|of|for)\b)[a-z][a-z'-]*\s+){0,3}?(?!(?:build|create|make|design|develop|please|me|i|we|you|need|want|keep|with|and|or|to|in|on|at|by|from|track|log|record|save|manage|organize|plan|help|fields?|columns?|add|edit|delete|a|an|the|my|our|your|each|of|for)\b)[a-z][a-z'-]*)\s+(?:of|for)\s+(?:each\s+|my\s+|the\s+|our\s+|your\s+)?([a-z0-9][a-z0-9' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(_ordSubj);
+        if (_ah && !_isStatusTailWord(_ah[1].trim().split(/\s+/).pop()) && !/\b(?:tracker|stock|inventory|collection|log|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)\s*$/i.test(_ah[2].trim())) {
+          _toks(_ah[1]).forEach(function (w) { _scaffold[w] = 1; });
+          _subjNp = _ah[2].trim().replace(/\s+(?:stock|inventory)$/i, ''); } }
+      if (!_subjNp) { var _sf = /^\s*(?:please\s+)?(?:(?:on\s+hand|in\s+stock|at\s+hand|in\s+storage)\s*[,;:]?\s+)?(?:(?:build|create|make)\s+(?:me\s+)?|(?:i|we)\s+(?:need|want)\s+|for\s+(?:each\s+)?|keep\s+(?:an|a|the|my|our|your)\s+|keep\s+(?=[a-z][a-z' -]*?[,;]\s*(?:keep|fields?)\b)|(?:track|log|record|save|manage)\s+(?:my\s+|the\s+|our\s+)?)?(?:(?:an|a|the|my|our|your|each)\s+)?([a-z][a-z'-]*(?:\s+(?!(?:keep|fields?|columns?|with)\b)[a-z][a-z'-]*){0,14}?)(?=\s*[,;:]\s*(?:keep|fields?|columns?|with)\b|\s*\.\s*(?:keep|fields?|columns?)\b|\s+(?:keep|fields?|columns?|with)\b)/i.exec(_ordSubj);
+        if (_sf && !/^(build|create|make|track|log|record|keep|with|fields?|filter|search|warning|warn|alert|flag|cost|price|add|edit|delete|i|we|you|it|this|that|app)\b/i.test(_sf[1].trim()) && !/\b(?:so|can|could|will|would|i|we|you|track|tracking|log|logging|record|recording|manage|organize|help|want|need)\b/i.test(_sf[1])) _subjNp = _sf[1]; }
+      if (!_subjNp) { var _lead = /^\s*(?:build|create|make)?\s*(?:me\s+)?(?:a\s+|an\s+|the\s+)?([a-z][a-z' -]{1,120}?)\s+(?:inventory|stock|collection|log|tracker|list|ledger|rota|planner|inspections|tests|journal|register|catalogue|catalog|box|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)\b/i.exec(_ordSubj);
+        if (_lead && !/\bapp (to|for)\b/i.test(_lead[1]) && !/^for each\b/i.test(_lead[1])) _subjNp = _lead[1]; }
+      if (!_subjNp) { var _bf = /\b(?:build|create|make)\s+(?:me\s+)?(?:an?\s+|the\s+)?(?:app\s+for\s+(?:my\s+|the\s+|our\s+)?)?([a-z][a-z' -]{1,120}?)(?=\s+(?:app|tracker|log|inventory|stock|collection|list|planner|game)\b|\s*(?:,|;|:|\.|$)|\s+(?:keep|with|fields?)\b)/i.exec(_ordSubj); if (_bf) _subjNp = _bf[1]; }
+      if (!_subjNp) { var _tr = /\b(?:track|log|record|keep track of)\s+(?:my\s+|the\s+|our\s+)?([a-z][a-z' -]{1,120}?)(?=\s*(?:,|;|:|\.|$)|\s+(?:with|keep|fields?)\b)/i.exec(_ordSubj); if (_tr) _subjNp = _tr[1]; }
+      if (!_subjNp) _subjNp = _ordSubj.split(/[,;.:]/)[0];
+      var _preStripNp = String(_subjNp).replace(/^(?:build|create|make)\s+(?:me\s+)?(?:an?\s+|the\s+)?(?:app\s+)?(?:for\s+)?/i, '')
+        .replace(/\s+(?:inventory|stock|collection|log|tracker|list|ledger|planner|journal|register|catalogue|catalog|box|app|records?|game|desk|inspections|tests|rota|archive|diary|organizer|organiser|binder|notebook|cabinet|board|database|registry|directory|index)$/i, '').trim().replace(/\s+/g, ' ');
+      _subjNp = _stripTail(_preStripNp);
+      var _tailToks = [];
+      if (_subjNp && _preStripNp.toLowerCase().indexOf(_subjNp.toLowerCase() + ' ') === 0) {
+        var _tailPhrase = _preStripNp.slice(_subjNp.length).trim();
+        if (_stripTail(_preStripNp) === _subjNp || /^(?:on hand|in stock|at hand|in storage)\b/i.test(_tailPhrase))
+          _tailToks = _toks(_tailPhrase).map(function (w) { return _stem(w); });
+      }
+      var _subjWords = _toks(_subjNp).filter(function (w) { return !_scaffold[w]; });
+      var _headWords = [];
+      if (_subjWords.length) { _headWords.push(_subjWords[_subjWords.length - 1]);
+        if (/\bof\b/i.test(_subjNp) && _subjWords[0] !== _headWords[0]) _headWords.push(_subjWords[0]); }
+      var _excluded = {}; var _fieldExcluded = {};
+      function _exclude(toks) { toks.forEach(function (w) { _excluded[_stem(w)] = 1; }); }
+      function _excludeField(toks) { toks.forEach(function (w) { _excluded[_stem(w)] = 1; _fieldExcluded[_stem(w)] = 1; }); }
+      (fields || []).concat(entityFields || []).forEach(function (f) { _excludeField(_camelToks(f.name)); if (f.unit) _excludeField(_toks(f.unit)); if (f.choices) f.choices.forEach(function (c) { _excludeField(_toks(c)); }); });
+      namedControls.forEach(function (c) { _excludeField(_camelToks(c.name)); });
+      var _unitM; var _unitRe = /\bquantity\s+([a-z]+)/gi;
+      while ((_unitM = _unitRe.exec(ord))) _excludeField([_unitM[1]]);
+      var _capToks = [];
+      (ord.match(/\b(?:warning|warn|alert|flag)\b[^,;.]*|\bfilter by\s+[a-z][a-z ]*|\bsearch by\s+[a-z][a-z ]*|\bwith\s+(?:total\s+)?(?:cost|price)\b|\btotal cost\b/gi) || [])
+        .forEach(function (cl) { _capToks = _capToks.concat(_toks(cl)); });
+      _exclude(_capToks);
+      var _keepAt = ord.search(/\b(?:keep|fields?)\b/i);
+      if (_keepAt >= 0) _toks(ord.slice(_keepAt)).forEach(function (w) {
+        if (_subjWords.indexOf(w) < 0) _excluded[_stem(w)] = 1; });
+      var _tw = _toks(_gt);
+      var _titleStems = {}; _tw.forEach(function (w) { _titleStems[_stem(w)] = 1; });
+      var _titleVerdict;
+      if (!_gt) _titleVerdict = 'MISSING';
+      else if (_callTitle) _titleVerdict = (_gt === _callTitle) ? 'present' : 'MISMATCH';
+      else {
+        var _present = _headWords.some(function (h) {
+          if (!_titleStems[_stem(h)]) return false;
+          if (!_excluded[_stem(h)]) return true;
+          return _subjWords.some(function (w) { return w !== h && _titleStems[_stem(w)] && !_excluded[_stem(w)]; }); });
+        var _titleStemSeq = _tw.map(function (w) { return _stem(w); });
+        var _tailLeak = _tailToks.length > 0 && _titleStemSeq.some(function (w, i) {
+          return _tailToks.every(function (tw, j) { return _titleStemSeq[i + j] === tw; }); });
+        if (_present && (/^(?:for|each)\s+/i.test(_gt) || /\b(?:on\s+hand|in\s+stock|at\s+hand|in\s+storage)\b/i.test(_gt) || _tailLeak)) _titleVerdict = 'MISMATCH';
+        else if (_present) _titleVerdict = 'present';
+        else {
+          var _generic = { total:1, totals:1, alert:1, alerts:1, warning:1, warnings:1, summary:1, dashboard:1, notice:1, notices:1, pricing:1, price:1, cost:1, search:1, searchable:1, filter:1, per:1, by:1, above:1, below:1, average:1, count:1, counts:1, untitled:1 };
+          var _capStem = {}; _capToks.forEach(function (w) { _capStem[_stem(w)] = 1; });
+          var _fieldWord = _tw.some(function (w) { return _fieldExcluded[_stem(w)] && !_generic[w]; });
+          _titleVerdict = (!_fieldWord && _tw.length && _tw.every(function (w) { return _scaffold[w] || _generic[w] || _capStem[_stem(w)]; })) ? 'GENERIC' : 'MISMATCH';
+        } }
+      capLines.push('generated title ' + (_gt ? '"' + _gt + '" ' + _titleVerdict : 'MISSING'));
       if (/\b(cost|price)\b/i.test(ord)) { var _calcs=jsonAfter(appJs,'const CALCS='); var _fn=(fields||[]).map(function(f){return f.name;}); var _valid=Array.isArray(_calcs)&&_calcs.length&&_calcs.every(function(c){return _fn.includes(c.a)&&_fn.includes(c.b);})&&/calcVal/.test(appJs||''); capLines.push('ordered cost calculation ' + (_valid ? 'present CALCS '+JSON.stringify(_calcs) : 'MISSING')); }
       if (/\b(warn|warning|alert|flag)\b/i.test(ord)) capLines.push('ordered warning rule ' + ((Array.isArray(rules) && rules.length) ? 'present RULES ' + JSON.stringify(rules) : 'MISSING (RULES empty)'));
       if (/\bfilter\b/i.test(ord)) { var _fb=/filter by\s+([a-z][a-z ]{0,20})/i.exec(ord); var _ff=_fb?_fb[1].trim().split(/\s+/)[0].toLowerCase():null; var _ok=_ff?new RegExp('id="statusfilter"[^>]*data-field="'+_ff+'"').test(idx||''): /id="(warnfilter|statusfilter)"/.test(idx||''); capLines.push('ordered filter control'+(_ff?' for '+_ff:'')+' ' + (_ok ? 'present' : 'MISSING (search alone does not satisfy filter)')); }
+      /* 108n ordered selection (menu/cart/total) by role, mirror of worker
+         selectionOrdered: negated selection clauses stripped segment by
+         segment, so no-cart/no-checkout never triggers it; present only
+         from stored bytes -- SEL config with price/qty fields in FIELDS,
+         selection-total element, stepper controls, selection writer. A
+         planted generic tracker yields MISSING, never present. */
+      var _selSegNeg=/\b(no|not|never|without|don't|do not|doesn't|does not|exclude|excluding|skip|omit|avoid|remove|drop)\b[^,;.]{0,40}\b(cart|basket|trolley|checkout|menu|order|total|quantit\w*|add|choose|select|pick|browse|prices?|cost)\b|\b(cart|basket|trolley|checkout|menu)\b[^,;.]{0,20}\b(is|are)\s+(not|never|unwanted|excluded|forbidden)\b|\b(cart|basket|trolley|checkout|menu)[- ]?(free|less)\b/i;
+      var _selSrc=ord.split(/[,;.]|\s+and\s+|\s+but\s+/i).filter(function(seg){return !_selSegNeg.test(seg);}).join(', ').toLowerCase();
+      var _selAcc=/\b(add|put|place|choose|select|pick|collect)\b[^.;]{0,50}\b(to|into|in)\s+(a\s+|an\s+|the\s+|my\s+|your\s+)?(cart|basket|trolley|order|checkout|list)\b/.test(_selSrc);
+      var _selStrong=/\b(cart|checkout|trolley)\b/.test(_selSrc), _selWeak=/\b(menu|basket|shopping list|order form|pick list)\b/.test(_selSrc);
+      var _selBrowse=/\b(browse|view|see|show|look through|scroll through)\b[^.;]{0,50}\b(menu|list|catalogue|catalog|prices?|items?)\b/.test(_selSrc)||/\bbrowse\b/.test(_selSrc);
+      var _selChoose=/\b(choose|select|pick)\b/.test(_selSrc);
+      var _selQty=/\b(change|adjust|set|increase|decrease|edit)\s+(the\s+)?quantit\w*\b|\bquantity stepper\b|\bstepper\b|\bhow many of each\b/.test(_selSrc);
+      var _selTotal=/\brunning total\b|\border total\b|\bgrand total\b|\b(selected|chosen|picked) total\b|\btotal of\s+(the\s+)?(chosen|selected|picked|cart|basket|order)\b|\btotal\s+(updates?|changes?)\b|\b(show|see|display)\s+(the\s+|a\s+)?(running\s+)?total\b/.test(_selSrc);
+      var _selGame=/\b(game|playable|score|lives|canvas|catch\w*|falling)\b/.test(_selSrc)&&!/\b(cart|checkout)\b/.test(_selSrc);
+      var _selOrdered=!_selGame&&(_selAcc||(_selStrong&&(_selTotal||_selQty||_selBrowse||_selChoose))||(_selWeak&&((_selTotal&&(_selQty||_selChoose||_selBrowse))||(_selQty&&_selChoose)))||(_selBrowse&&_selTotal&&(_selQty||_selChoose))||(_selQty&&_selTotal&&/\b(chosen|selected|picked|order|cart|basket|menu)\b/.test(_selSrc)));
+      if (_selOrdered) {
+        var _selCfg=null; try{var _selM=/const SEL=(\{[^}]*\})/.exec(appJs||''); if(_selM)_selCfg=JSON.parse(_selM[1]);}catch(e){_selCfg=null;}
+        var _selFn=(fields||[]).map(function(f){return f.name;});
+        var _selCfgOk=!!(_selCfg&&typeof _selCfg==='object'&&!Array.isArray(_selCfg)&&_selCfg.priceField&&_selCfg.qty&&_selFn.includes(_selCfg.priceField)&&_selFn.includes(_selCfg.qty));
+        var _selTotalEl=/id="selection-total"/.test(idx||'');
+        var _selStepper=_selCfgOk&&/data-sel="(add|inc|dec|remove)"/.test(appJs||'')&&/fx-stepper/.test(appJs||'');
+        var _selWriter=_selCfgOk&&/__selSet/.test(appJs||'')&&/updateRecord\(/.test(appJs||'')&&/\[SEL\.qty\]/.test(appJs||'');
+        var _selOk=_selCfgOk&&_selTotalEl&&_selStepper&&_selWriter;
+        capLines.push('ordered selection (menu/cart/total) ' + (_selOk ? 'present SEL '+JSON.stringify(_selCfg)+' stepper controls present, selection-total present, selection writer present' : 'MISSING ('+[!_selCfgOk?'SEL config/price/qty fields':null,!_selTotalEl?'selection-total element':null,!_selStepper?'stepper controls':null,!_selWriter?'selection writer':null].filter(Boolean).join(', ')+' absent from stored bytes)'));
+      }
       if (capLines.length) orderedCaps = ' Ordered capabilities derived from order vs stored bytes: ' + capLines.join('; ') + '.';
     }
     var facts = 'Deterministic bundle facts from stored bytes (hash-verified against manifest ' + digest + '): files ' +
@@ -188,6 +479,26 @@
     });
   }
   var state = { workspace: null, manifestDigest: null, zipSha256: null, sealed: false, approved: false, title: null, kind: null, manifest: null, approvedRelease: null };
+  /*108n seal shown-state: serverDevon is the ONLY enabling verdict source
+    (GET/POST devon-verdict responses). localStorage copy is display-only;
+    a planted local PASS with server none must never enable Seal;
+    keep local PASS display-only and clear it when the server verdict differs.*/
+  var serverDevon = null; /* {workspace, checkedDigest, verdict, manifestDigest, at, reasons} */
+  /*108n-devon-gate-start*/
+  function devonBasisText(sd, ws, digest) {
+      if (!ws || !digest) return 'Devon: no build yet — seal locked';
+      if (!sd || sd.workspace !== ws || sd.checkedDigest !== digest) return 'Devon: checking server verdict for this digest — seal locked';
+      if (sd.manifestDigest === digest && sd.verdict === 'PASS') return 'Devon PASS on digest ' + String(digest) + ' recorded ' /*108o full digest shown, never truncated*/ + (sd.at ? new Date(sd.at).toLocaleString() : 'time not recorded');
+      if (sd.manifestDigest === digest && sd.verdict) return 'Devon ' + sd.verdict + ' on this digest — seal locked';
+      return 'Devon: none for this digest — seal locked';
+    }
+  function devonGateReason(sd, ws, digest) {
+      if (sd && sd.workspace === ws && sd.checkedDigest === digest && sd.manifestDigest === digest && sd.verdict === 'PASS') return null;
+      var basis = devonBasisText(sd, ws, digest);
+      var reasons = (sd && sd.manifestDigest === digest && sd.reasons) ? '. Devon reasons: ' + String(sd.reasons).slice(0, 600) : '';
+      return basis + '. Devon QA PASS required on this exact digest — seal/approve blocked' + reasons + '. Use Ask Devon to judge this exact digest — rebuilding creates a new digest and loses this preview. Devon PASS on this digest unlocks seal, then approve.';
+    }
+  /*108n-devon-gate-end*/
   function identity() {
     try { var sess = JSON.parse(localStorage.getItem('idirector-auth-session-v1') || 'null');
       if(sess&&sess.sub&&sess.access_token){var exp=sess.expires_at;if(!exp){try{exp=JSON.parse(atob(sess.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp;}catch(e){}}if(exp&&exp*1000>Date.now())return sess;if(window.IDirectorAuth&&window.IDirectorAuth.session)window.IDirectorAuth.session();} } catch (e) {}
@@ -224,7 +535,7 @@
           else if(gateShell){ b.disabled=true; b.setAttribute('aria-disabled','true'); b.textContent='Download ZIP'; b.title='Approve the exact sealed digest in Execution Workspace first'; }
         }
       });
-      var __dvSync=null;try{__dvSync=JSON.parse(localStorage.getItem('idirector-devon-verdict')||'null');}catch(e){} var detailObj={devonVerdict:(__dvSync&&__dvSync.manifestDigest===state.manifestDigest&&__dvSync.workspaceId===state.workspace)?__dvSync.verdict:null,workspace:state.workspace,title:state.title,kind:state.kind,manifestDigest:state.manifestDigest,zipSha256:state.zipSha256,sealed:state.sealed,approved:state.approved,approvedRelease:state.approvedRelease||null,cleared:false,bridge:window.__wsBridge||null,manifest:state.manifest||null};
+      var __dvSync=(serverDevon&&serverDevon.workspace===state.workspace&&serverDevon.manifestDigest===state.manifestDigest)?serverDevon:null; var detailObj={devonVerdict:__dvSync?__dvSync.verdict:null,devonAt:__dvSync?(__dvSync.at||null):null,devonBasis:devonBasisText(serverDevon,state.workspace,state.manifestDigest),workspace:state.workspace,title:state.title,kind:state.kind,manifestDigest:state.manifestDigest,zipSha256:state.zipSha256,sealed:state.sealed,approved:state.approved,approvedRelease:state.approvedRelease||null,cleared:false,bridge:window.__wsBridge||null,manifest:state.manifest||null};
       var syncKey=JSON.stringify(detailObj)+'|'+!!document.getElementById('tr-host');
       if(window.__wsSyncKey!==syncKey){ window.__wsSyncKey=syncKey; window.dispatchEvent(new CustomEvent('idirector-workspace-release',{detail:detailObj})); }
     } catch(e) {}
@@ -261,7 +572,7 @@
     var __orderFocused = document.activeElement === __prevOrder; var __selS=__prevOrder?__prevOrder.selectionStart:null,__selE=__prevOrder?__prevOrder.selectionEnd:null; if(!__savedOrder){try{__savedOrder=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}}
     host.innerHTML =
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
-       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-68</span></h3>' +
+       '<h3 class="text-sm font-semibold text-white">Execution Workspace <span id="ws-panel-version" class="text-[10px] text-slate-400">panel test-mode-69</span></h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
@@ -369,7 +680,7 @@
       replaceOrder: function (orderText) { var o = String(orderText || ''); state.order = o; state.pendingOrder = o;
         try { localStorage.setItem('idirector-ws-order-draft:' + ((identity() && identity().sub) || 'anon'), o);
           var wo = host.querySelector('#ws-order'); if (wo) wo.value = o; } catch (e) {}
-        persist(); syncSurfaces(); return o; }, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256, reasons) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256, reasons: reasons ? String(reasons).slice(0,2000) : undefined } }).then(function(r){try{if(r&&r.devonVerdict)localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,reasons:r.devonVerdict.reasons||null,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, devonFacts: function (wsId, digest) { return api('/api/workspaces/' + wsId + '/files').then(function (d) {
+        persist(); syncSurfaces(); return o; }, recordDevonVerdict: function (wsId, digest, verdict, taskId, evidenceSha256, reasons) { return api('/api/workspaces/' + wsId + '/devon-verdict', { method: 'POST', body: { manifestDigest: digest, verdict: verdict, taskId: String(taskId), evidenceSha256: evidenceSha256, reasons: reasons ? String(reasons).slice(0,2000) : undefined } }).then(function(r){try{if(r&&r.devonVerdict){serverDevon={workspace:wsId,checkedDigest:digest,verdict:r.devonVerdict.verdict,manifestDigest:r.devonVerdict.manifestDigest,at:r.devonVerdict.at||null,reasons:r.devonVerdict.reasons||null};localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:r.devonVerdict.verdict,reasons:r.devonVerdict.reasons||null,workspaceId:wsId,manifestDigest:r.devonVerdict.manifestDigest,taskId:r.devonVerdict.taskId,at:r.devonVerdict.at}));}window.dispatchEvent(new Event('idirector-devon-verdict'));}catch(e){}bridgeButtons();syncSurfaces();return r;}); }, devonFacts: function (wsId, digest) { return api('/api/workspaces/' + wsId + '/files').then(function (d) {
       if (!d || d.manifestDigest !== digest) throw new Error('stored bytes digest differs from judged digest');
       var packet = devonPacketFacts(d.files || [], d.manifest || [], digest, { kind: (d.workspace && d.workspace.kind) || d.kind || state.kind, order: state.order || state.pendingOrder || '', previewSaved: !!(window.__wsBridge && window.__wsBridge.ready && !window.__wsBridge.dirty) });
       return { manifestDigest: d.manifestDigest, state: d.state, entries: d.manifest || [], fields: packet.fields, facts: packet.facts };
@@ -392,27 +703,29 @@
       if (bridgePending() > 0) return action + ' blocked: preview Saving… wait for Saved, then ' + action.toLowerCase() + '.';
       return null;
     }
-    function paintBtn(el){ if(!el) return; el.style.opacity=el.disabled?'0.45':'1'; el.style.cursor=el.disabled?'not-allowed':'pointer'; el.style.filter=el.disabled?'grayscale(0.6)':'none'; if(el.disabled) el.setAttribute('aria-disabled','true'); else el.removeAttribute('aria-disabled'); }
+    function paintBtn(el){ if(!el) return; el.style.opacity=el.disabled?'0.45':'1'; el.style.cursor=el.disabled?'not-allowed':'pointer'; el.style.filter=el.disabled?'grayscale(0.6)':'none'; /*108n*/ el.style.border=el.disabled?'1px dashed currentColor':''; el.style.textDecoration=el.disabled?'line-through':''; if(el.disabled) el.setAttribute('aria-disabled','true'); else el.removeAttribute('aria-disabled'); }
     var devonReconcileBusy=false; var autoRepairKeys=window.__wsAutoRepairKeys||(window.__wsAutoRepairKeys={});
-    function reconcileDevon(){ if(devonReconcileBusy||!state.workspace||!identity())return; devonReconcileBusy=true;
-      api('/api/workspaces/'+state.workspace+'/devon-verdict').then(function(d){var dv=d&&d.devonVerdict;
-        if(dv&&dv.manifestDigest===state.manifestDigest){try{localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:dv.verdict,reasons:dv.reasons||null,workspaceId:state.workspace,manifestDigest:dv.manifestDigest,taskId:dv.taskId,at:dv.at}));}catch(e){}}else{/* keep local PASS until server contradicts; deleting caused re-ask loop */}
+    function reconcileDevon(){ if(devonReconcileBusy||!state.workspace||!identity())return; devonReconcileBusy=true; var __ws=state.workspace, __dg=state.manifestDigest;
+      api('/api/workspaces/'+__ws+'/devon-verdict').then(function(d){var dv=d&&d.devonVerdict;
+        /*108n server answer replaces enabling source even when none/other
+          digest; local copy kept display-only (deleting caused re-ask loop)*/
+        serverDevon={workspace:__ws,checkedDigest:__dg,verdict:dv?dv.verdict:null,manifestDigest:dv?dv.manifestDigest:null,at:dv?(dv.at||null):null,reasons:dv?(dv.reasons||null):null};
+        if(dv&&dv.manifestDigest===__dg){try{localStorage.setItem('idirector-devon-verdict',JSON.stringify({verdict:dv.verdict,reasons:dv.reasons||null,workspaceId:__ws,manifestDigest:dv.manifestDigest,taskId:dv.taskId,at:dv.at}));}catch(e){}}
         bridgeButtons();syncSurfaces();}).catch(function(){}).then(function(){devonReconcileBusy=false;}); }
-    function devonGate() { var dv = null; try { dv = JSON.parse(localStorage.getItem('idirector-devon-verdict') || 'null'); } catch (e) {}
-      if (dv && dv.manifestDigest === state.manifestDigest && dv.verdict === 'PASS' && dv.workspaceId === state.workspace) return null;
-      return 'Devon QA PASS required on this exact digest — seal/approve blocked (verdict: ' + (dv && dv.manifestDigest === state.manifestDigest ? dv.verdict : 'none for this digest') + (dv && dv.manifestDigest===state.manifestDigest && dv.reasons ? '. Devon reasons: '+String(dv.reasons).slice(0,600) : '') + '). Use Ask Devon to judge this exact digest — rebuilding creates a new digest and loses this preview. Devon PASS on this digest unlocks seal, then approve.'; }
+    function devonGate() { return devonGateReason(serverDevon, state.workspace, state.manifestDigest); }
     function bridgeButtons() { window.__wsBridge = { workspace: bridge.workspace, ready: bridge.ready, dirty: bridgeDirty(), pending: bridgePending(), error: bridge.error }; if (window.__wsLastBridgeKey !== JSON.stringify(window.__wsBridge)) { window.__wsLastBridgeKey = JSON.stringify(window.__wsBridge); syncSurfaces(); }
       var seal = host.querySelector('#ws-seal'), approve = host.querySelector('#ws-approve');
       var gate = bridgeGate('Seal');
       var __devonBlock = state.sealed || state.approved ? null : devonGate();
       if (seal) { seal.disabled = !state.workspace || !!gate || !!__devonBlock || state.sealed || state.approved || state.rejected; if(__devonBlock && !gate)gate=__devonBlock; seal.title = state.approved ? 'Already approved exact digest' : state.sealed ? 'Already sealed' : (gate || 'Seal the exact previewed release');
-        seal.textContent = state.approved ? '✓ Sealed + approved' : state.sealed ? '✓ Sealed' : gate ? (__devonBlock&&!bridgeGate('Seal')?'Seal release (Devon PASS required)':'Seal release (start preview first)') : 'Seal release'; if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';seal.style.background='#065f46';seal.style.color='#d1fae5';} }
+        var __basis=devonBasisText(serverDevon,state.workspace,state.manifestDigest);
+        seal.textContent = state.approved ? '✓ Sealed + approved — '+__basis : state.sealed ? '✓ Sealed — '+__basis : __devonBlock ? 'Seal release (locked — '+__basis+')' : gate ? 'Seal release (start preview first — '+__basis+')' : 'Seal release — '+__basis; if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';seal.style.background='#065f46';seal.style.color='#d1fae5';} }
       var ag = null;
       if (approve) { ag = (state.approved ? null : devonGate()) || ((bridge.workspace===state.workspace && bridgeDirty()) ? bridgeGate('Approve') : null) || (!state.sealed ? 'Seal this exact digest first, then approve.' : null);
         approve.disabled = !state.workspace || !state.sealed || !!ag || state.approved || state.rejected;
         approve.title = state.approved ? 'Already approved exact digest' : (ag || 'Approve the exact sealed digest'); approve.textContent = state.approved ? '✓ Approved exact digest' : 'Approve exact digest'; if(state.approved){approve.style.opacity='1';approve.style.filter='none';} }
       paintBtn(seal); paintBtn(approve); if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';} if(state.approved){approve.style.opacity='1';approve.style.filter='none';}
-      var gr=host.querySelector('#ws-gate-reason'); if(gr) gr.textContent=state.rejected?'Rejected — this release cannot be sealed, approved or downloaded. Build a new version.':state.approved?'Sealed and approved — Download ZIP returns the exact approved bytes.':state.sealed?(ag||'Sealed — approve the exact digest to unlock Download ZIP.'):(gate||'Preview Saved — you can seal this exact release.');
+      var gr=host.querySelector('#ws-gate-reason'); if(gr) gr.textContent=(state.rejected?'Rejected — this release cannot be sealed, approved or downloaded. Build a new version.':state.approved?'Sealed and approved — Download ZIP returns the exact approved bytes.':state.sealed?(ag||'Sealed — approve the exact digest to unlock Download ZIP.'):(gate||'Preview Saved — you can seal this exact release.'))+' ['+devonBasisText(serverDevon,state.workspace,state.manifestDigest)+']';
       var devonBtn = host.querySelector('#ws-devon'); if (devonBtn) { var showDevon = !!(state.workspace && !state.approved && !state.rejected && devonGate()); devonBtn.style.display = showDevon ? '' : 'none'; devonBtn.disabled = !showDevon || !!bridgeGate('Devon'); devonBtn.title = bridgeGate('Devon') || 'Devon judges the previewed exact digest with bundle facts'; paintBtn(devonBtn); } var reject = host.querySelector('#ws-reject'); if (reject) { reject.disabled = state.approved || state.rejected || !state.workspace; reject.title = state.approved ? 'Approved release cannot be rejected; build a new version' : 'Reject this release'; } var deliver = host.querySelector('#ws-deliver'); if (deliver) { var canDl = !!(state.approved && state.zipSha256) || !!(state.approvedRelease && state.approvedRelease.zipSha256); deliver.disabled = !canDl; deliver.textContent = (!(state.approved && state.zipSha256) && canDl && state.approvedRelease) ? 'Download previous approved ZIP' : 'Download ZIP'; deliver.title = canDl ? ((!state.approved && state.approvedRelease) ? 'Download PREVIOUS approved ZIP only (' + (state.approvedRelease.title||'Workspace app') + ' manifest ' + state.approvedRelease.manifestDigest + ') — current build not approved yet' : 'Download approved exact ZIP') : 'Approve exact digest first'; } paintBtn(reject); paintBtn(deliver);
     }
     window.IDirectorWorkspace.ensurePreviewSaved = function (timeoutMs) { return new Promise(function (resolve) { var t0 = Date.now(); (function poll() { if (!bridgeGate('Devon')) return resolve({ ok: true, at: new Date().toISOString() }); if (bridgeDirty()) return resolve({ ok: false, error: bridgeGate('Devon') }); var b = host.querySelector('#ws-preview'); if (b && bridge.workspace !== state.workspace) b.click(); if (Date.now() - t0 > (timeoutMs || 20000)) return resolve({ ok: false, error: bridgeGate('Devon') || 'preview not Saved in time' }); setTimeout(poll, 400); })(); }); };
@@ -420,9 +733,9 @@
     function bridgeStatus() {
       bridgeButtons();
       if (bridge.error) { status('Preview crash/save Error: ' + bridge.error + ' — execution loop repairing: restarting preview from last saved snapshot automatically (seal blocked until Saved).', false); var rk=(state.workspace||'')+'|'+(state.manifestDigest||'')+'|'+bridge.error; if (!autoRepairKeys[rk]) { autoRepairKeys[rk]=1; setTimeout(function(){ var b=document.querySelector('#ws-preview'); if(b){bridge.restartArmed=true;b.click();} }, 600); } else status('Preview Error persists after one automatic restart: '+bridge.error+' — seal blocked; fix the cause or rebuild. No further auto-restarts for this error.',false); }
-      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-68.', true);
+      else if (!bridge.ready) status('Preview connecting storage bridge… seal/approve blocked until Saved. Panel test-mode-69.', true);
       else if (bridgePending() > 0) status('Preview Saving… (' + bridgePending() + ' pending) — seal/approve blocked until Saved.', true);
-      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-68.', true); }
+      else { status('Preview Saved. Records persist in the workspace (bridge acked). Panel test-mode-69.', true); }
     }
     function bridgeShimSource(nonce, snapshot, expectedKey, extraKeys) {
       var boot = JSON.stringify({ nonce: nonce, kv: snapshot, expectedKey: expectedKey, extraKeys: extraKeys || [] }).replace(/</g, '\\u003c');
@@ -612,25 +925,25 @@
 host.querySelectorAll('.ws-w').forEach(function (b) {
           b.onclick = function () { frame.style.width = b.dataset.w + 'px'; };
         });
-        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-68, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
+        status('Preview running hash-verified stored files' + (legacyGen ? ' (approved generation ' + clientGen + ' bytes previewed exactly as sealed; rebuild only for a new release)' : '') + ', panel test-mode-69, connecting storage bridge (parent holds session, no credential in preview). Test at 390px and 320px.', true);
         bridgeButtons();
       }).catch(function (e) { status('Preview failed honestly: ' + e.message, false); });
     };
     host.querySelector('#ws-seal').onclick = function () {
-      var __dg = devonGate(); if (__dg) { api('/api/workspaces/latest-approved').then(function(d){var r=d&&d.approvedRelease;if(r&&r.manifestDigest===state.manifestDigest){state.zipSha256=r.zipSha256;state.sealed=true;state.approved=true;state.approvedRelease=r;persist();bridgeButtons();status('Server already approved this exact digest — adopted. ZIP SHA-256 '+r.zipSha256+'.',true);}else status(__dg,false);}).catch(function(){status(__dg,false);}); return; }
+      var __dg = devonGate(); if (__dg) { api('/api/workspaces/latest-approved').then(function(d){var r=d&&d.approvedRelease;if(r&&r.manifestDigest===state.manifestDigest){state.zipSha256=r.zipSha256;state.sealed=true;state.approved=true;state.approvedRelease=r;if(window.__ruleWorkspaceDecision)window.__ruleWorkspaceDecision(state.manifestDigest,'approved','Verdict: Approved exact digest '+state.manifestDigest+' (server adopt) / Works: ZIP '+r.zipSha256+' / Improve: none recorded');persist();bridgeButtons();status('Server already approved this exact digest — adopted. ZIP SHA-256 '+r.zipSha256+'.',true);}else status(__dg,false);}).catch(function(){status(__dg,false);}); return; }
       if (!state.workspace) return status('Build a workspace first.', false);
       var gate = bridgeGate('Seal'); if (gate) return status(gate, false);
       api('/api/workspaces/' + state.workspace + '/seal', { method: 'POST', body: { manifestDigest: state.manifestDigest } }).then(function (d) {
         if (d.manifestDigest !== state.manifestDigest) { status('Seal NOT confirmed: server digest differs from previewed digest.', false); return; } state.zipSha256 = d.zipSha256; state.sealed = true; persist(); bridgeButtons();
         status('Sealed. Manifest SHA-256 ' + d.manifestDigest + ' · ZIP SHA-256 ' + String(d.zipSha256 || '') + '. MANIFEST.json inside ZIP carries this same manifest digest. Approve this exact digest to unlock download.', true);
-      }).catch(function (e) { if(/ALREADY_APPROVED|already approved/i.test(e.message||'')){api('/api/workspaces/latest-approved').then(function(d){var r=d&&d.approvedRelease;if(r&&r.manifestDigest===state.manifestDigest){state.zipSha256=r.zipSha256;state.sealed=true;state.approved=true;state.approvedRelease=r;persist();bridgeButtons();status('Server already approved this exact digest — adopted server state with ZIP SHA-256 '+r.zipSha256+'.',true);}else status('Server approved a different digest — not adopted; rebuild or check Decisions.',false);}).catch(function(e2){status('Seal adopt failed: '+e2.message,false);});return;} status('Seal failed: ' + e.message, false); });
+      }).catch(function (e) { if(/ALREADY_APPROVED|already approved/i.test(e.message||'')){api('/api/workspaces/latest-approved').then(function(d){var r=d&&d.approvedRelease;if(r&&r.manifestDigest===state.manifestDigest){state.zipSha256=r.zipSha256;state.sealed=true;state.approved=true;state.approvedRelease=r;if(window.__ruleWorkspaceDecision)window.__ruleWorkspaceDecision(state.manifestDigest,'approved','Verdict: Approved exact digest '+state.manifestDigest+' (server adopt) / Works: ZIP '+r.zipSha256+' / Improve: none recorded');persist();bridgeButtons();status('Server already approved this exact digest — adopted server state with ZIP SHA-256 '+r.zipSha256+'.',true);}else status('Server approved a different digest — not adopted; rebuild or check Decisions.',false);}).catch(function(e2){status('Seal adopt failed: '+e2.message,false);});return;} status('Seal failed: ' + e.message, false); });
     };
     host.querySelector('#ws-approve').onclick = function () {
       var __dg2 = devonGate(); if (__dg2) { status(__dg2, false); return; }
       if (!state.workspace || !state.sealed) return status('Seal a release first.', false);
       var gate = (bridge.workspace===state.workspace && bridgeDirty()) ? bridgeGate('Approve') : null; if (gate) return status(gate, false);
       api('/api/workspaces/' + state.workspace + '/approve', { method: 'POST', body: { manifestDigest: state.manifestDigest, zipSha256: state.zipSha256 } })
-        .then(function (d) { if (!d || d.state !== 'approved' || d.manifestDigest !== state.manifestDigest || d.zipSha256 !== state.zipSha256) { status('Approve NOT confirmed by server echo — not painted approved.', false); return; } state.approved = true; state.approvedRelease = { workspace: state.workspace, manifestDigest: state.manifestDigest, zipSha256: state.zipSha256, sealed: true, approved: true, title: state.title, kind: state.kind, manifest: state.manifest }; persist(); bridgeButtons(); status('Approved exact digest. Manifest SHA-256 ' + state.manifestDigest + ' · ZIP SHA-256 ' + state.zipSha256 + '. Download returns the sealed bytes, never a rebuild.', true); })
+        .then(function (d) { if (!d || d.state !== 'approved' || d.manifestDigest !== state.manifestDigest || d.zipSha256 !== state.zipSha256) { status('Approve NOT confirmed by server echo — not painted approved.', false); return; } state.approved = true; if(window.__ruleWorkspaceDecision)window.__ruleWorkspaceDecision(state.manifestDigest,'approved','Verdict: Approved exact digest '+state.manifestDigest+' / Works: Devon PASS, sealed, ZIP '+state.zipSha256+' / Improve: none recorded'); state.approvedRelease = { workspace: state.workspace, manifestDigest: state.manifestDigest, zipSha256: state.zipSha256, sealed: true, approved: true, title: state.title, kind: state.kind, manifest: state.manifest }; persist(); bridgeButtons(); status('Approved exact digest. Manifest SHA-256 ' + state.manifestDigest + ' · ZIP SHA-256 ' + state.zipSha256 + '. Download returns the sealed bytes, never a rebuild.', true); })
         .catch(function (e) { status('Approve failed: ' + e.message, false); });
     };
     host.querySelector('#ws-devon').onclick = function () {
@@ -647,7 +960,7 @@ host.querySelectorAll('.ws-w').forEach(function (b) {
       if (bridge.workspace === state.workspace && bridgeDirty())
         return status('Reject blocked: preview has unsaved/Error saves. Wait for Saved or restart preview first.', false);
       api('/api/workspaces/' + state.workspace + '/reject', { method: 'POST', body: { manifestDigest: state.manifestDigest, reason: 'Director rejected in Testing Room' } })
-        .then(function () { state.approved = false; state.sealed = false; state.rejected = true; persist(); bridgeButtons(); status('Rejected. Preview, records and download are locked for this release.', false); })
+        .then(function () { state.approved = false; state.sealed = false; state.rejected = true; if(window.__ruleWorkspaceDecision)window.__ruleWorkspaceDecision(state.manifestDigest,'rejected','Verdict: Rejected exact digest '+state.manifestDigest+' in Testing Room / Works: prior approved preserved / Improve: rebuild naming the defect'); persist(); bridgeButtons(); status('Rejected. Preview, records and download are locked for this release.', false); })
         .catch(function (e) { status('Reject failed: ' + e.message, false); });
     };
     host.querySelector('#ws-deliver').onclick = function () {

@@ -1186,9 +1186,17 @@
                     resultText = await __brainWithLease(basePrompt, 'first');
                     }
                 } catch (__firstErr) {
-                    if (__isChecklistOrder && /timed out/i.test(String(__firstErr && __firstErr.message || __firstErr)) && !(window.__cancelledGuard && window.__cancelledGuard(task))) {
+                    /* 108n executor retry by error class: a transient
+                       brain failure (429/5xx/timeout/empty/network)
+                       on the plain seat call gets the same one bounded
+                       retry every seat, not only checklist timeouts.
+                       Chunked/skeleton orders keep their fallback;
+                       auth/config failures stay terminal and named. */
+                    var __transient108 = /\b(408|425|429|5\d\d)\b|timed out|timeout|returned no text|returned empty|empty response|network|fetch failed|failed to fetch|overloaded|rate limit|temporarily|socket|econnreset/i.test(String(__firstErr && __firstErr.message || __firstErr)) && !(/^\D*\b(401|403|404)\b/.test(String(__firstErr && __firstErr.message || __firstErr)) && !/\b(408|425|429|5\d\d)\b/.test(String(__firstErr && __firstErr.message || __firstErr))); /* 108n status-family class; pure auth/config terminal */
+                    var __chunked108 = __landingBuild || __isIDirectorBot || __isIDirectorBuild || __isDirectorCode || __isSelfImprove || __isSelfPatch || __isTriage || __isDistill || __isCanary || __isFlywheel || __isPolicy || __isSavedState || __isBackendCrud;
+                    if (((__isChecklistOrder && /timed out/i.test(String(__firstErr && __firstErr.message || __firstErr))) || (__transient108 && !__chunked108 && !__isSkeleton)) && !(window.__cancelledGuard && window.__cancelledGuard(task))) {
                         task.deadlineAt = Date.now() + __timeoutMs; if (task.lease) task.lease.deadlineAt = task.deadlineAt; __beat();
-                        logActivity('Brain timeout for "' + task.title + '" — one bounded retry with extended lease.', 'info');
+                        logActivity('Transient brain failure for "' + task.title + '" — one bounded retry with extended lease.', 'info');
                         resultText = await __brainWithLease(basePrompt, 'first');
                     } else if (!__isSkeleton || (window.__cancelledGuard && window.__cancelledGuard(task))) throw __firstErr;
                     else resultText = await __chunkedFallback('', [],

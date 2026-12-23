@@ -1,4 +1,4 @@
-/* iDIRECTOR account isolation (msg071, test-mode-68).
+/* iDIRECTOR account isolation (msg071, test-mode-69).
    One Supabase session owns this browser's workspace. Account-owned
    localStorage keys are scoped by auth sub; signed-out reads/writes of
    account data are dropped (empty shell, nothing leaked). Legacy unscoped
@@ -53,8 +53,84 @@
     });
   }
   window.__idirectorGoogleOAuth = googleOAuth;
+
+  /* p0-fixround F5 account recovery: Forgot password sends a Supabase
+     reset email to the entered address; the reply is always the same
+     generic sent message whether or not the account exists (no
+     enumeration leak). A recovery link returns with type=recovery and
+     lands on a set-new-password form; an expired/used link names that
+     state and points back to Forgot password for a fresh link. No
+     password is handled anywhere except the Director typing it into
+     this form and Supabase Auth receiving it over TLS. */
+  /* __passwordRecovery:start */
+  var __genericResetSentMessage = 'If an account exists for that email, a password reset link is on its way. Check your inbox and spam folder; the link expires, so request a fresh one if it stops working.';
+  var __recoveryExpiredMessage = 'That password reset link has expired or was already used. Enter your email and choose Forgot password to get a fresh link.';
+  function __resetEmailRequest(email) {
+    var e = String(email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
+    return { method: 'POST',
+      path: '/auth/v1/recover?redirect_to=' + encodeURIComponent('https://getidirector.com/'),
+      body: { email: e } };
+  }
+  function __recoveryState(hash, search) {
+    var h = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+    var q = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+    var err = h.get('error_description') || q.get('error_description') || '';
+    var code = h.get('error_code') || q.get('error_code') || '';
+    if (/expired|otp_expired/i.test(code + ' ' + err))
+      return { type: 'expired', message: __recoveryExpiredMessage };
+    if (h.get('type') === 'recovery' && h.get('access_token'))
+      return { type: 'recovery', token: h.get('access_token'),
+        refreshToken: h.get('refresh_token') || null };
+    if (err && /recovery|reset|password/i.test(err))
+      return { type: 'error', message: 'Password reset stopped: ' + err + ' Enter your email and choose Forgot password to try again.' };
+    return null;
+  }
+  /* __passwordRecovery:end */
+  function requestPasswordReset(email, msg) {
+    var req = __resetEmailRequest(email);
+    if (!req) return msg('Enter your account email first, then choose Forgot password.');
+    msg('Sending password reset email…');
+    fetch(SUPABASE_URL + req.path, {
+      method: req.method,
+      headers: { 'content-type': 'application/json', apikey: PUBLISHABLE },
+      body: JSON.stringify(req.body)
+    }).then(function (r) {
+      if (r.status === 429) return msg('Too many reset emails just now. Wait a few minutes, then choose Forgot password again.');
+      msg(__genericResetSentMessage);
+    }).catch(function () {
+      msg('Password reset email could not be sent — connection problem. Check your connection and choose Forgot password again.');
+    });
+  }
+  function updateRecoveredPassword(token, password, msg) {
+    if (!password) return msg('Enter a new password first.');
+    msg('Updating password…');
+    fetch(SUPABASE_URL + '/auth/v1/user', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', apikey: PUBLISHABLE,
+        authorization: 'Bearer ' + token },
+      body: JSON.stringify({ password: password })
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (!r.ok) return msg('Password update stopped: ' +
+          ((r.d && (r.d.msg || r.d.message || r.d.error_description)) || 'the reset link may have expired — request a fresh one with Forgot password.'));
+        var dec = decodeSub(token) || {};
+        raw.set(SESSION_KEY, JSON.stringify({ access_token: token,
+          refresh_token: null, sub: (r.d && r.d.id) || dec.sub,
+          email: (r.d && r.d.email) || dec.email, name: dec.name || null,
+          expires_at: dec.exp }));
+        try { sessionStorage.removeItem('idirector-recovery-token'); } catch (e) {}
+        msg('Password updated. Signing you in…');
+        setTimeout(function () { location.reload(); }, 600);
+      }).catch(function () {
+        msg('Password update could not reach the server. Check your connection and try again; if the link expired, request a fresh one with Forgot password.');
+      });
+  }
   (function captureOAuth() {
     try {
+      var __rec=__recoveryState(location.hash,location.search);
+      if(__rec&&__rec.type==='recovery'){try{sessionStorage.setItem('idirector-recovery-token',__rec.token);}catch(e){} history.replaceState(null,'',location.pathname);return;}
+      if(__rec&&(__rec.type==='expired'||__rec.type==='error')){try{sessionStorage.setItem('idirector-recovery-error',__rec.message);}catch(e){} history.replaceState(null,'',location.pathname);return;}
       if(location.hash&&location.hash.indexOf('access_token')!==-1){history.replaceState(null,'',location.pathname+location.search);} var q=new URLSearchParams(location.search||'');
       var err=q.get('error_description')||q.get('error');
       if(err){sessionStorage.setItem('idirector-oauth-error',err);history.replaceState(null,'',location.pathname);return;}
@@ -363,7 +439,7 @@
           try { sessionStorage.setItem('idirector-workspace-endpoint-token', r.d.access_token); } catch (e) {}
           location.reload();
         } else if (r.ok && r.d && r.d.user && Array.isArray(r.d.user.identities) && r.d.user.identities.length === 0)
-          msg('That email is already registered or invited. Sign in, or use forgot-password in Supabase. No new account was created.');
+          msg('That email is already registered or invited. Sign in, or choose Forgot password below to reset it. No new account was created.');
         else if (r.ok) msg('Account created. If email confirmation is required, confirm then sign in.');
         else msg('Auth stopped: ' + ((r.d && (r.d.msg || r.d.message || r.d.error_description)) || 'unknown error'));
       }).catch(function (e) { msg('Auth unreachable: ' + e.message); });
@@ -483,7 +559,7 @@
       else if (!showClaim && resolved && resolved.state === 'declined')
         resolvedNote = '<span id="ida-claim-resolved" style="color:#94a3b8">Earlier workspace hidden for this account (Not mine).</span>';
       bar.innerHTML = '<strong>Account:</strong><span id="ida-email">' + esc(displayName(s)) + '</span>' +
-        '<span style="color:#94a3b8">test-mode-68 · your workspace only</span>' + resolvedNote +
+        '<span style="color:#94a3b8">test-mode-69 · your workspace only</span>' + resolvedNote +
         (showClaim ? '<button id="ida-claim" style="min-height:45px">Claim earlier workspace on this browser</button><button id="ida-notmine" style="min-height:45px">Not mine — hide it</button>' : '') +
         '<button id="ida-vault" style="min-height:36px;display:none">Restore vaulted areas</button><button id="ida-vault-discard" style="min-height:36px;display:none">Discard vaulted</button>' +
         (quarantineKeys(s.sub).length ? '<button id="ida-quar-restore" style="min-height:36px">Restore quarantined (' + quarantineKeys(s.sub).length + ')</button><button id="ida-quar-discard" style="min-height:36px">Discard quarantined</button>' : '') +
@@ -498,11 +574,15 @@
       bar.innerHTML = '<strong>Sign in to your workspace</strong>' +
         '<button id="ida-google" style="min-height:45px;font-weight:700;background:#fff;color:#111;border-radius:999px;padding:0 16px">Continue with Google</button>' +
         '<span style="color:#94a3b8">or email</span><span style="color:#94a3b8">By continuing you agree to <a href="/terms.html" style="color:#7dd3fc">Terms</a> and <a href="/privacy.html" style="color:#7dd3fc">Privacy</a>.</span>' +
-        '<span style="color:#94a3b8">test-mode-68 · signed out: no projects, decisions or records are shown</span>' +
+        '<span style="color:#94a3b8">test-mode-69 · signed out: no projects, decisions or records are shown</span>' +
         '<input id="ida-email-in" type="email" placeholder="Email" aria-label="Email" style="min-height:36px">' +
         '<input id="ida-pass-in" type="password" placeholder="Password" aria-label="Password" style="min-height:36px">' +
         '<button id="ida-signin" style="min-height:36px">Sign in</button>' +
         '<button id="ida-signup" style="min-height:36px">Create account</button>' +
+        '<button id="ida-forgot" style="min-height:45px">Forgot password</button>' +
+        '<span id="ida-recovery" style="display:none;flex-wrap:wrap;gap:8px;align-items:center">' +
+        '<input id="ida-new-pass-in" type="password" placeholder="New password" aria-label="New password" autocomplete="new-password" style="min-height:45px">' +
+        '<button id="ida-set-pass" style="min-height:45px;font-weight:700">Set new password</button></span>' +
         '<span id="ida-msg" role="status"></span>';
     }
     document.body.insertBefore(bar, document.body.firstChild);
@@ -517,6 +597,22 @@
     if (si) si.onclick = function () { var c = creds(); if (!c.email || !c.password) return msg('Enter email and password first.'); auth('token?grant_type=password', c.email, c.password, msg); };
     var su = document.getElementById('ida-signup');
     if (su) su.onclick = function () { var c = creds(); if (!c.email || !c.password) return msg('Enter email and password first.'); auth('signup', c.email, c.password, msg); };
+    var fg = document.getElementById('ida-forgot');
+    if (fg) fg.onclick = function () { requestPasswordReset(document.getElementById('ida-email-in').value, msg); };
+    try {
+      var __recTok = sessionStorage.getItem('idirector-recovery-token');
+      var __recErr = sessionStorage.getItem('idirector-recovery-error');
+      if (__recErr) { sessionStorage.removeItem('idirector-recovery-error'); msg(__recErr); }
+      if (__recTok) {
+        var __recSlot = document.getElementById('ida-recovery');
+        if (__recSlot) __recSlot.style.display = 'inline-flex';
+        msg('Reset link accepted. Enter a new password, then choose Set new password.');
+        var __sp = document.getElementById('ida-set-pass');
+        if (__sp) __sp.onclick = function () {
+          updateRecoveredPassword(__recTok, document.getElementById('ida-new-pass-in').value, msg);
+        };
+      }
+    } catch (e) {}
     var so = document.getElementById('ida-signout');
     if (so) so.onclick = function () {
       raw.remove(SESSION_KEY);
