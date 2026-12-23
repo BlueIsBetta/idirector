@@ -8,7 +8,7 @@
         // behind this one flag while the product is proven live.
         // LICENSE_GATE_ENABLED=false unlocks the full Studio for every
         // visitor (brain key still required), makes no license-server
-        // calls, hides Activate/checkout, and shows the testing banner.
+        // calls, hides Activate/checkout, and shows no banner stamp (Billy Dec 23 2026: yellow stamp removed).
         // Flip this one flag back to true to restore licensing exactly
         // as below — Worker, Stripe link, and legacy records preserved.
         var LICENSE_GATE_ENABLED = false;
@@ -180,28 +180,17 @@
         function licenseWatermarkHtml(content) {
             return '<!-- ' + LICENSE_WATERMARK + ' -->\n' + String(content || '');
         }
-        function ensureTestModeBanner() {
-            if (!TEST_MODE_UNLOCKED || document.getElementById('test-mode-banner')) return;
-            var b = document.createElement('div');
-            b.id = 'test-mode-banner';
-            b.setAttribute('role', 'status');
-            b.style.cssText = 'position:relative;z-index:70;background:#f59e0b;color:#0b1d3a;font:600 12px/1.45 system-ui;padding:7px 12px;text-align:center;flex:none';
-            b.textContent = 'Testing mode 2026-12-23-test-mode-70 \u2014 licensing is off while we prove the product. Open test workspace \u2014 no sign-in needed; direct the team and test live right away. Server brain is the test brain \u2014 no key needed; the brain status at the top shows whether it answered its check. A saved own key is kept and answers after the server brain. Test output is labelled test, not buyer proof.';
-            if (document.body.firstChild) document.body.insertBefore(b, document.body.firstChild);
-            else document.body.appendChild(b);
-        }
         function refreshLicenseUI() {
             try {
                 if (TEST_MODE_UNLOCKED) {
-                    ensureTestModeBanner();
                     ['license-upgrade-btn','license-modal','license-section','license-checkout-link','license-checkout-note'].forEach(function(id){
                         var el = document.getElementById(id); if (el) el.classList.add('hidden');
                     });
                     document.querySelectorAll('.sx-activate').forEach(function(el){ el.classList.add('hidden'); });
                     var pillT = document.getElementById('sx-mode-pill');
-                    if (pillT) pillT.textContent = 'Testing mode \u00b7 Studio unlocked';
+                    if (pillT) pillT.classList.add('hidden');
                     var badgeT = document.getElementById('license-badge');
-                    if (badgeT) { badgeT.classList.remove('hidden'); badgeT.textContent = 'Testing mode'; }
+                    if (badgeT) { badgeT.classList.add('hidden'); badgeT.textContent = ''; }
                     document.querySelectorAll('span').forEach(function(el){
                         if (el.children.length === 0 && /Licensed export is a real/.test(el.textContent || ''))
                             el.textContent = 'Testing mode export is a real .zip with work and deliveries. No secret values.';
@@ -358,7 +347,7 @@
                 : 'Deactivated in this browser. The vault copy could not be cleared just now, but it will not reactivate this browser; your key stays in your license email.';
         }
         function openLicenseModal() {
-            if (TEST_MODE_UNLOCKED) { ensureTestModeBanner(); return; }
+            if (TEST_MODE_UNLOCKED) { return; }
             if (licenseIsActive()) { goToLicenseEntry(); return; }
             var m = document.getElementById('license-modal');
             if (m) m.classList.remove('hidden');
