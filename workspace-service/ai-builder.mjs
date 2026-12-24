@@ -400,6 +400,16 @@ function finnPrompt(order, spec, design, repair) {
     + 'Spec: ' + JSON.stringify(spec) + ' Design: ' + JSON.stringify(design) + ' Order: ' + order;
 }
 
+// Parse a model reply as JSON; on truncated/garbled output ask once more
+// with an explicit reminder instead of failing the whole build.
+async function callJson(call, prompt) {
+  const first = await call(prompt);
+  try { return extractJson(first); } catch (e) {
+    const second = await call(prompt + ' Your previous reply was not complete valid JSON (it may have been cut off). Reply again with ONE complete, valid JSON object only, no markdown fences, and keep the files compact enough to finish.');
+    return extractJson(second);
+  }
+}
+
 export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   const fetchFn = fetchImpl || (env && env.AI_FETCH) || fetch;
   const progress = [];
@@ -444,12 +454,12 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   };
 
   mark('Maya', 'working', 'Planning the product spec');
-  const spec = extractJson(await call(mayaPrompt(order)));
+  const spec = await callJson(call, mayaPrompt(order));
   spec.medium = spec.medium || visualMedium(order);
   mark('Maya', 'done', spec.title || 'Spec ready');
 
   mark('Aria', 'working', 'Designing visual direction');
-  const design = extractJson(await call(designPrompt(order, spec)));
+  const design = await callJson(call, designPrompt(order, spec));
   mark('Aria', 'done', 'Art direction ready');
   mark('Leo', 'done', 'Layout and motion planned');
 
@@ -457,7 +467,7 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   let devon = null;
   for (let round = 0; round <= 2; round++) {
     mark('Finn', 'working', round ? ('Repair round ' + round) : 'Writing app files');
-    const payload = extractJson(await call(finnPrompt(order, spec, design, devon && devon.reasons)));
+    const payload = await callJson(call, finnPrompt(order, spec, design, devon && devon.reasons));
     built = normalizeFiles(payload, order);
     mark('Finn', 'done', 'Files written');
     mark('Devon', 'working', 'Checking function and visual craft');

@@ -344,3 +344,22 @@ test('no key and no relay keeps the offline template path for demos', async () =
   assert.equal(r.res.status, 200, JSON.stringify(r.data));
   assert.ok(r.data.pipeline.some((p) => /Offline template fallback/.test(p.detail)));
 });
+
+test('a truncated JSON reply is retried once instead of failing the build', async () => {
+  const state = { calls: [], truncated: false };
+  const mock = relayMock(state);
+  const relay = { fetch: async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const prompt = String(url).endsWith('/gemini') ? body.prompt : (((body.messages || [])[1] || {}).content || '');
+    if (/You are Finn/.test(prompt) && !state.truncated) {
+      state.truncated = true;
+      const cut = '```json\n{"title":"Tip Calculator","files":[{"path":"index.html","content":"<!doctype html><html><body><svg></svg>';
+      return new Response('data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: cut }] } }] }) + '\n\n', { status: 200 });
+    }
+    return mock.fetch(url, opts);
+  } };
+  const built = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relay, AI_RELAY_PROVIDER: 'gemini' } });
+  assert.equal(built.ok, true);
+  assert.equal(state.truncated, true);
+  assert.ok(built.engine.calls >= 4);
+});
