@@ -622,6 +622,7 @@ function deriveLeadingTitle(s){s=String(s||'');
 function plainGenericIntent(order){
  /* live69 call-it span tokenised and removed before all parsing; the
     Director title is carried verbatim, never title-cased or substituted. */
+ order=typeof order==='string'?normalizeProductHyphens(order):order;
  const _ci=extractCallIt(order);
  if(_ci&&_ci.ambiguous)return{ok:false,error:'CLARIFY_INTENT',detail:_ci.ambiguous};
  const customTitle=_ci?(_ci.quoted?_ci.title:_ci.title.replace(/^(\w+)(?:\s+\1)+$/i,'$1')):null;
@@ -962,6 +963,7 @@ function archetypeFields(s,title){
  return[F('name','text'),F('date','date'),F('notes','text',true)];
 }
 function inferSubjectIntent(order){
+ order=typeof order==='string'?normalizeProductHyphens(order):order;
  const _ci=extractCallIt(order);
  if(_ci&&_ci.ambiguous)return{ok:false,error:'CLARIFY_INTENT',detail:_ci.ambiguous};
  const customTitle=_ci?(_ci.quoted?_ci.title:_ci.title.replace(/^(\w+)(?:\s+\1)+$/i,'$1')):null;
@@ -2968,8 +2970,12 @@ export function clauseAccounting(order){
    that are actually about money markets. Without a finance-domain anchor,
    everyday product words ("instant", "live", "order", "select", "confirmation",
    "price", "market") must never refuse a barber, salon, restaurant, tip
-   calculator or 3D app (live 422 CAPABILITY_FAIL on a barber booking order). */
-export const FINANCE_DOMAIN_RE=/\b(trad(?:e|es|ed|ing|er|ers)|stocks?|stock ?market|shares? (?:of|in)|equit(?:y|ies)|securities|brokers?|brokerage|portfolios?|invest(?:ing|ment|ments|or|ors|s)?|tickers?|crypto\w*|bitcoin|btc|ethereum|eth|altcoins?|memecoins?|coins?|forex|fx|futures|options? (?:chain|contracts?|trading|trades?)|day ?trad\w*|swing ?trad\w*|hedge ?funds?|dividends?|etfs?|nasdaq|nyse|s&p|dow jones|robinhood|schwab|fidelity|webull|ameritrade|e\*?trade|interactive brokers|coinbase|binance|kraken|alpaca|market (?:data|predictions?|signals?|makers?|orders?|prices?|moves?)|buy and sell|buy\/sell|profits?|returns?|gains?|get rich|double (?:my|your|our) money|money every day|passive income|guarantee\w*|signals?|pips?|leverage|margin|short(?:ing)? (?:a|the)? ?stock|wallet|exchange|bull|bear(?:ish)?|bullish|candlesticks?|backtest\w*|autopilot|bots?|algorithm\w*|quotes?)\b/i;
+   calculator or 3D app (live 422 CAPABILITY_FAIL on a barber booking order).
+   Bare "bot"/"bots" is not a finance-domain anchor: multi-bot workspaces,
+   chatbots, FAQ bots and BYOK assistant apps are ordinary software. A bot is
+   classified as trading only when genuine trading/brokerage/live-money
+   context is also present (trades, stocks, broker, crypto, real money, …). */
+export const FINANCE_DOMAIN_RE=/\b(trad(?:e|es|ed|ing|er|ers)|stocks?|stock ?market|shares? (?:of|in)|equit(?:y|ies)|securities|brokers?|brokerage|portfolios?|invest(?:ing|ment|ments|or|ors|s)?|tickers?|crypto\w*|bitcoin|btc|ethereum|eth|altcoins?|memecoins?|coins?|forex|fx|futures|options? (?:chain|contracts?|trading|trades?)|day ?trad\w*|swing ?trad\w*|hedge ?funds?|dividends?|etfs?|nasdaq|nyse|s&p|dow jones|robinhood|schwab|fidelity|webull|ameritrade|e\*?trade|interactive brokers|coinbase|binance|kraken|alpaca|market (?:data|predictions?|signals?|makers?|orders?|prices?|moves?)|buy and sell|buy\/sell|profits?|returns?|gains?|get rich|double (?:my|your|our) money|money every day|passive income|guarantee\w*|signals?|pips?|leverage|margin|short(?:ing)? (?:a|the)? ?stock|wallet|exchange|bull|bear(?:ish)?|bullish|candlesticks?|backtest\w*|autopilot|algorithm\w*|quotes?)\b/i;
 export function financeDomain(order){
  const s=typeof order==='string'?order:(order&&order.orderText?String(order.orderText)+' '+JSON.stringify(order):JSON.stringify(order||''));
  if(FINANCE_DOMAIN_RE.test(s))return true;
@@ -3570,8 +3576,25 @@ function paperNamedFields(text){
    before capability scanning so "bot" alone never routes a harvest
    app into the trading-automation refusal; any remaining live-trading
    capability in the order still refuses through the normal gates. */
+function normalizeProductHyphens(order){
+ /* "multi-bot" must parse like "multi bot". Leave other hyphens alone
+    so orders such as "to-do" keep their existing intent path. */
+ return String(order||'').replace(/\bmulti-bots?\b/gi,m=>m.replace(/-/g,' '));
+}
+function hasAssistantAddonClause(s){
+ return /\b(?:and|plus|with)\s+(?:a\s+|an\s+|the\s+)?(?:(?:teammate|helper|assistant|chat|ai|bot|virtual)\s+)*(?:teammate|assistant|helper|chatbot|bot)\b/i.test(s)
+  || /,\s*(?:a\s+|an\s+|the\s+)?(?:teammate|assistant|helper)\b/i.test(s);
+}
+function isOrderedBotProduct(s){
+ /* The ordered product itself is a bot/chat/AI workspace. That is not a
+    records-app add-on ("with a teammate bot that counts bins"). */
+ if(hasAssistantAddonClause(s))return false;
+ return /\b(?:multi[- ]bots?|chatbots?|faq bots?|(?:ai|custom|customer|study)\s+bots?|bots?)\b/i.test(s)
+  && /\b(?:build|create|make|workspace|chat|app|faq|study|assistant|buddy)\b/i.test(s);
+}
 function stripAssistantClause(order){
  const s=String(order||'');
+ if(isOrderedBotProduct(s))return{text:s,assistant:false};
  const re=/,?\s*(?:(?:and|plus|with)\s+)?(?:a\s+|an\s+|the\s+)?(?:(?:teammate|helper|assistant|chat|ai|bot|virtual)\s+)*(?:bot|teammate|assistant|chatbot|helper(?=\s+(?:that|who|without|never)\b))\b(?:\s+(?:that|who|to|for|without|never)\b[^,;.:]+|\s+[a-z]+ing\b[^,;.:]*)?/i;
  const m=re.exec(s);
  if(!m||(!/\b(bot|teammate|chatbot)\b/i.test(m[0])&&!/\b(assistant|helper)\s+(?:that|who|to|for|without|never|[a-z]+ing)\b/i.test(m[0]))){
@@ -3580,7 +3603,7 @@ function stripAssistantClause(order){
    const __stripped=(s.slice(0,__rf.index)+' '+s.slice(__rf.index+__rf[0].length)).replace(/\s+/g,' ').replace(/,\s*,/g,',').replace(/,\s*([.;]|$)/g,'$1').trim();
    return{text:__stripped,assistant:true,reminder:__rf[1].trim()};}
   return{text:s,assistant:false};}
- if(/^(bot|teammate|assistant|chatbot|helper)\b/i.test(m[0])&&/[a-z]/i.test(s[m.index-1]||''))return{text:s,assistant:false}; /* "robot" is not a bot clause */
+ if(/^(bot|teammate|assistant|chatbot|helper)\b/i.test(m[0])&&/[a-z0-9-]/i.test(s[m.index-1]||''))return{text:s,assistant:false}; /* "robot" / "multi-bot" is not a bot clause */
  /* 122 quince: local in-app reminder to a named role builds the full
     ordered app plus assistant; never external send, never bot-only. */
  {const __rm=/\b(?:bot|teammate|assistant|chatbot|helper)\b\s+(?:that\s+|who\s+|to\s+)?reminds?\s+([a-z][a-z' -]{0,40}?)(?=\s*(?:[,;.]|$))/i.exec(m[0]);
@@ -4733,7 +4756,7 @@ function cleanGroupName(raw){
  return words.map(w=>w[0].toUpperCase()+w.slice(1)).join('');
 }
 function multiEntityIntent(order){
- const rawOrder=String(order||'');
+ const rawOrder=normalizeProductHyphens(String(order||''));
  const {text,assistant,reminder,capabilityFail,detail}=stripAssistantClause(rawOrder);
  if(capabilityFail)return{ok:false,error:'CAPABILITY_FAIL',detail};
  /* Trailing denial segments ("..., no live trading", "..., never with
@@ -4763,7 +4786,13 @@ function multiEntityIntent(order){
    if(firstAt<0)firstAt=m.index;
    groups.push({rawName:m[1],rawFields:m[2]});
   }
-  if(groups.length>=2&&groups.some(g=>/,|\band\b/i.test(g.rawFields)))strategies.push({groups,prefix:sGroups.slice(0,firstAt)});}
+  if(groups.length>=2&&groups.some(g=>/,|\band\b/i.test(g.rawFields))){
+   /* Parenthetical feature lists ("task board (To Do, In Progress, Done)",
+      "Bring Your Own Key (Gemini, Grok, or NVIDIA)") are product prose,
+      not record groups. Only treat them as entities when every name is a
+      short readable group noun. */
+   if(groups.every(g=>cleanGroupName(g.rawName)))strategies.push({groups,prefix:sGroups.slice(0,firstAt)});
+  }}
  // B: colon groups -- bins: number, date; crew: name, role
  if(!strategies.length){
   const heads=[...sGroups.matchAll(/(?<=^|[;:,]\s*|\s)([a-z][a-z' -]{1,40}?)\s*:\s*/gi)]; /* lookbehind: separator not consumed, so the group right after a title colon is still a head */
@@ -4819,6 +4848,7 @@ function parseIntentRaw(order){
  if(typeof order==='string'&&order.trim().startsWith('{')){
   try{order=JSON.parse(order);}catch(e){return{ok:false,error:'CLARIFY_INTENT',detail:'Structured spec JSON invalid: '+e.message};}
  }
+ if(typeof order==='string')order=normalizeProductHyphens(order);
  if(typeof order==='string'){const __asst=stripAssistantClause(order);if(__asst.capabilityFail)return{ok:false,error:'CAPABILITY_FAIL',detail:__asst.detail};}
  if(order&&typeof order==='object'){
   const ALIAS={string:'text',str:'text',integer:'number',int:'number',float:'number',decimal:'number',bool:'boolean',datetime:'date'};
@@ -5099,6 +5129,18 @@ async function shaHex(data){const b=typeof data==='string'?enc.encode(data):data
 const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
 const bytesToB64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type,x-idirector-anon-id,x-license-key,x-user-ai-provider,x-user-ai-key,x-user-ai-tier','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
+function scrubInternalCodes(value){
+ if(typeof value==='string')return value.replace(/CAPABILITY_FAIL(?::[A-Za-z0-9_-]+)?/g,'ORDER_REFUSED').replace(/\s*Refused family:\s*[A-Za-z0-9_-]+\.?/gi,'').trim();
+ if(Array.isArray(value))return value.map(scrubInternalCodes);
+ if(value&&typeof value==='object'){const out={};for(const [k,v] of Object.entries(value))out[k]=scrubInternalCodes(v);return out;}
+ return value;
+}
+function publicIntentRefusal(intent,repair){
+ const payload=scrubInternalCodes({...(intent||{}),repair:repair||undefined});
+ if(payload.error==='CAPABILITY_FAIL'||payload.error==='ORDER_REFUSED')payload.error='ORDER_REFUSED';
+ if(!payload.detail)payload.detail=(repair&&repair.plain)||'That cannot be built as asked; nothing was replaced.';
+ return payload;
+}
 // Preview iframe has no credential and makes no network calls (CSP connect-src
 // 'none'); the parent panel calls this Worker. Only the production origin (and
 // loopback test copies) get CORS echo. Opaque origin is never echoed.
@@ -7742,7 +7784,7 @@ async function handleFetch(req,env){
    if(!probe.ok)return json({ok:false,error:'BYOK_KEY_FAILED',detail:probe.detail||'This key failed. Fix the key or switch to an included build. No included build was spent.',ask:'fix-key-or-included'},422,corsFor(req));
   }
   const resolved=await resolveIntent(env,b.order,me.via==='workspace-token'?null:me.sub);const intent=resolved.intent;
-  if(!intent.ok)return json({...intent,repair:resolved.repair},422);
+  if(!intent.ok)return json(publicIntentRefusal(intent,resolved.repair),422);
   const id=crypto.randomUUID();
   let built;try{built=await filesForBuild(intent,id,b.order,env,auth);}catch(e){
    if(e&&e.code==='GENERATED_INVALID')return json({ok:false,error:'GENERATED_INVALID',detail:String(e.message||e)+' Nothing was built or replaced.'},409,corsFor(req));

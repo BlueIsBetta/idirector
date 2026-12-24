@@ -703,7 +703,7 @@
     }).then(function (r) {
       if (timer) clearTimeout(timer);
       return r.json().catch(function () { return {}; }).then(function (d) {
-        if (!r.ok) { var e = new Error((d.error || ('HTTP ' + r.status)) + (d.detail ? ': ' + d.detail : '')); e.status = r.status; e.code = d.error || null; e.repair = d.repair || null; throw e; }
+        if (!r.ok) { var human = d.detail || (d.repair && d.repair.plain) || d.error || ('HTTP ' + r.status); var e = new Error(String(human).replace(/CAPABILITY_FAIL(?::[A-Za-z0-9_-]+)?/g, '').replace(/ORDER_REFUSED:?\s*/g, '').trim() || 'Build refused'); e.status = r.status; e.code = d.error || null; e.repair = d.repair || null; throw e; }
         return d;
       });
     }).catch(function (e) {
