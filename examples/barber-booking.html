@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fade &amp; Blade — Book a chair · Built with iDIRECTOR</title>
+<meta name="description" content="Neighborhood barber booking: services, barbers, date and time, instant confirmation. Sample app built with iDIRECTOR.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F3ECDD;--card:#FBF7EE;--ink:#1D1A15;--muted:#6D6455;--line:#DFD3BC;--brass:#A9824B;--brass-2:#C9A46A;--forest:#2E4A3B;--forest-2:#3F6650;--danger:#A33B2B;--r:18px;--shadow:0 18px 36px -20px rgba(55,38,14,.45)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"DM Sans","Helvetica Neue",Arial,sans-serif;background:var(--paper);color:var(--ink);-webkit-font-smoothing:antialiased;background-image:radial-gradient(rgba(29,26,21,.05) 1px,transparent 1px);background-size:18px 18px}
+.top{background:var(--forest);color:#F3ECDD}
+.top-in{max-width:1180px;margin:0 auto;padding:18px 20px;display:flex;align-items:center;gap:14px}
+.brand{font-family:Fraunces,Georgia,serif;font-weight:800;font-size:24px;letter-spacing:-.01em}
+.brand small{display:block;font-family:"DM Sans",sans-serif;font-weight:500;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-2)}
+.mine{margin-left:auto;min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(243,236,221,.35);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;transition:background .2s}
+.mine:hover{background:rgba(243,236,221,.12)}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.steps{min-width:0}
+h2{font-family:Fraunces,Georgia,serif;font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+.hint{color:var(--muted);margin:0 0 14px;font-size:14px}
+.stepno{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:13px;font-weight:700;margin-right:8px;vertical-align:2px}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow);min-width:0}
+.services{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.opt{position:relative;text-align:left;min-height:44px;padding:16px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font:inherit;color:inherit;cursor:pointer;transition:transform .15s,border-color .2s,box-shadow .2s;width:100%}
+.opt:hover{transform:translateY(-2px);border-color:var(--brass-2)}
+.opt[aria-pressed=true]{border-color:var(--forest);box-shadow:0 0 0 3px rgba(46,74,59,.18);background:#F5F8F3}
+.opt[aria-pressed=true]:after{content:"✓";position:absolute;top:12px;right:14px;width:24px;height:24px;border-radius:50%;background:var(--forest);color:#fff;display:grid;place-items:center;font-size:13px}
+.opt b{display:block;font-size:16px;margin-bottom:4px;padding-right:28px}
+.opt .meta{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+.price{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:500}
+.barbers{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.barber{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:16px 10px}
+.barber svg{width:64px;height:64px}
+.barber b{padding-right:0}
+.barber .spec{color:var(--muted);font-size:13px}
+.dates{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.date{flex:none;width:64px;min-height:72px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font:inherit;cursor:pointer;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:border-color .2s,background .2s}
+.date small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.date b{font-size:20px;font-variant-numeric:tabular-nums}
+.date:disabled{opacity:.4;cursor:not-allowed;text-decoration:line-through}
+.date[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.date[aria-pressed=true] small{color:var(--brass-2)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:6px}
+.slot{min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font:inherit;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer;transition:background .2s,border-color .2s}
+.slot:hover:not(:disabled){border-color:var(--forest-2)}
+.slot:disabled{background:repeating-linear-gradient(-45deg,#EFE8DA,#EFE8DA 6px,#F7F2E8 6px,#F7F2E8 12px);color:#A79C89;cursor:not-allowed;text-decoration:line-through}
+.slot[aria-pressed=true]{background:var(--forest);border-color:var(--forest);color:#fff}
+.empty{color:var(--muted);font-size:14px;padding:10px 0}
+aside.card{align-self:start}
+.sum-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px dashed var(--line);font-size:15px}
+.sum-row span{color:var(--muted)}
+.sum-row b{text-align:right}
+.sum-total{font-size:20px;font-weight:700;border-bottom:0}
+.field{display:block;margin-top:14px}
+.field span{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.field input{width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);padding:0 14px;font:inherit;background:#fff;transition:border-color .2s,box-shadow .2s}
+.field input:focus{outline:0;border-color:var(--forest);box-shadow:0 0 0 4px rgba(46,74,59,.15)}
+.cta{margin-top:16px;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--brass);color:#fff;font:inherit;font-weight:700;font-size:16px;cursor:pointer;transition:background .2s,transform .15s;box-shadow:0 10px 20px -10px rgba(169,130,75,.9)}
+.cta:hover:not(:disabled){background:#946F3C}.cta:active:not(:disabled){transform:scale(.98)}
+.cta:disabled{background:#C9BCA4;box-shadow:none;cursor:not-allowed}
+.err{color:var(--danger);font-size:13px;min-height:18px;margin-top:8px}
+button:focus-visible{outline:3px solid var(--brass-2);outline-offset:2px}
+dialog{border:0;border-radius:22px;padding:0;max-width:min(440px,calc(100vw - 28px));width:100%;box-shadow:0 30px 80px rgba(0,0,0,.35);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(29,26,21,.55);backdrop-filter:blur(3px)}
+.ticket{padding:26px}
+.ticket .ok{width:56px;height:56px;border-radius:50%;background:var(--forest);display:grid;place-items:center;margin-bottom:12px;animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.code{font-family:"JetBrains Mono",monospace;font-size:22px;letter-spacing:.12em;background:#fff;border:1.5px dashed var(--brass);border-radius:12px;padding:10px;text-align:center;margin:14px 0}
+.ghost{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font:inherit;font-weight:700;cursor:pointer}
+.list{display:grid;gap:10px;margin-top:10px}
+.bk{display:flex;gap:12px;align-items:center;justify-content:space-between;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.bk div{min-width:0}
+.bk b{display:block}
+.bk small{color:var(--muted)}
+.bk .ghost{flex:none;color:var(--danger)}
+@media (min-width:1024px){.wrap{grid-template-columns:minmax(0,1fr) 360px;align-items:start}.steps{display:grid;gap:22px}aside.card{position:sticky;top:20px}}
+@media (max-width:480px){.wrap{padding:16px 12px 40px}.barbers{grid-template-columns:1fr}.barber{flex-direction:row;text-align:left;justify-content:flex-start}.barber svg{width:48px;height:48px}.services{grid-template-columns:1fr}.top-in{padding:14px 12px}.brand{font-size:20px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="13" y="2" width="14" height="36" rx="7" fill="#F3ECDD"/><path d="M13 9l14 6M13 17l14 6M13 25l14 6" stroke="#A33B2B" stroke-width="3"/><path d="M13 13l14 6M13 21l14 6" stroke="#2E4A3B" stroke-width="2"/></svg>
+<div class="brand">Fade &amp; Blade<small>Neighborhood barbers · Since 2009</small></div>
+<button class="mine" id="mineBtn">My bookings (<span id="mineCount">0</span>)</button>
+</div></header>
+<main class="wrap">
+<div class="steps">
+<section class="card"><h2><span class="stepno">1</span>Choose a service</h2><p class="hint">Prices include a hot-towel finish.</p><div class="services" id="services"></div></section>
+<section class="card"><h2><span class="stepno">2</span>Pick your barber</h2><p class="hint">Or choose “First available” for the most open times.</p><div class="barbers" id="barbers"></div></section>
+<section class="card"><h2><span class="stepno">3</span>Date &amp; time</h2><p class="hint" id="hours">Open Tue–Sat · 9:00 AM – 6:00 PM</p><div class="dates" id="dates" role="group" aria-label="Date"></div><div class="slots" id="slots" role="group" aria-label="Time"></div></section>
+</div>
+<aside class="card" aria-label="Booking summary">
+<h2>Your booking</h2>
+<div class="sum-row"><span>Service</span><b id="sService">—</b></div>
+<div class="sum-row"><span>Barber</span><b id="sBarber">—</b></div>
+<div class="sum-row"><span>When</span><b id="sWhen">—</b></div>
+<div class="sum-row"><span>Duration</span><b id="sDur">—</b></div>
+<div class="sum-row sum-total"><span>Total</span><b class="price" id="sTotal">$0.00</b></div>
+<label class="field"><span>Your name</span><input id="name" autocomplete="name" placeholder="e.g. Marlon Price"></label>
+<label class="field"><span>Phone</span><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 014-2290"></label>
+<button class="cta" id="confirm" disabled>Book instantly</button>
+<div class="err" id="err" role="alert"></div>
+</aside>
+</main>
+<dialog id="done"><div class="ticket">
+<div class="ok"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<h2>You're booked!</h2><p class="hint" id="doneText"></p>
+<div class="code" id="doneCode"></div>
+<p class="hint">Show this code at the front desk. You can cancel from “My bookings”.</p>
+<button class="ghost" id="doneClose">Done</button>
+</div></dialog>
+<dialog id="mine"><div class="ticket"><h2>My bookings</h2><div class="list" id="mineList"></div><p class="hint" id="mineEmpty">No bookings yet.</p><button class="ghost" id="mineClose" style="margin-top:12px">Close</button></div></dialog>
+<script>
+(function(){
+var SERVICES=[{id:'cut',name:'Classic Cut',min:30,price:28},{id:'fade',name:'Skin Fade',min:45,price:35},{id:'beard',name:'Beard Sculpt',min:20,price:18},{id:'combo',name:'Cut + Beard',min:60,price:48},{id:'towel',name:'Hot Towel Shave',min:40,price:32},{id:'kids',name:'Kids Cut (12 & under)',min:25,price:20}];
+var BARBERS=[{id:'any',name:'First available',spec:'Most open times',hue:'#A9824B'},{id:'marlon',name:'Marlon',spec:'Fades · tapers',hue:'#2E4A3B'},{id:'jada',name:'Jada',spec:'Shears · textured',hue:'#A33B2B'},{id:'theo',name:'Theo',spec:'Beards · shaves',hue:'#3D5A80'}];
+var KEY='fadeblade-bookings-v1';
+var fmt=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+var $=function(id){return document.getElementById(id)};
+var sel={service:null,barber:'any',date:null,time:null};
+var bookings=[];try{bookings=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(bookings))}catch(e){}}
+function avatar(b){var i=b.id==='any'?'★':b.name[0];return '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="'+b.hue+'"/><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="2"/><text x="32" y="41" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-size="26" font-weight="800" fill="#F3ECDD">'+i+'</text></svg>'}
+function btn(cls,html,pressed,onClick,disabled){var b=document.createElement('button');b.className=cls;b.innerHTML=html;b.setAttribute('aria-pressed',String(!!pressed));if(disabled)b.disabled=true;b.addEventListener('click',onClick);return b}
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+var DAYS=[];(function(){var d=new Date();d.setHours(0,0,0,0);for(var i=0;i<14;i++){var x=new Date(d);x.setDate(d.getDate()+i);DAYS.push(x)}})();
+function open(d){var w=d.getDay();return w>=2&&w<=6}
+function hash(s){var h=2166136261;for(var i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function slotsFor(date,barber){var out=[],now=new Date();for(var m=9*60;m<=17*60+30;m+=30){var t=new Date(date);t.setHours(Math.floor(m/60),m%60,0,0);var label=t.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});var busy=t<now||hash(ymd(date)+barber+m)%4===0;var mine=bookings.some(function(b){return b.date===ymd(date)&&b.time===label&&(barber==='any'||b.barber===barber)});out.push({label:label,busy:busy||mine})}return out}
+function render(){
+var sv=$('services');sv.innerHTML='';SERVICES.forEach(function(s){sv.appendChild(btn('opt','<b>'+s.name+'</b><span class="meta"><span>'+s.min+' min</span><span class="price">'+fmt.format(s.price)+'</span></span>',sel.service===s.id,function(){sel.service=s.id;render()}))});
+var bb=$('barbers');bb.innerHTML='';BARBERS.forEach(function(b){bb.appendChild(btn('opt barber',avatar(b)+'<div><b>'+b.name+'</b><span class="spec">'+b.spec+'</span></div>',sel.barber===b.id,function(){sel.barber=b.id;sel.time=null;render()}))});
+var ds=$('dates');ds.innerHTML='';DAYS.forEach(function(d){var k=ymd(d);ds.appendChild(btn('date','<small>'+d.toLocaleDateString('en-US',{weekday:'short'})+'</small><b>'+d.getDate()+'</b><small>'+d.toLocaleDateString('en-US',{month:'short'})+'</small>',sel.date===k,function(){sel.date=k;sel.time=null;render()},!open(d)))});
+var sl=$('slots');sl.innerHTML='';
+if(!sel.date){sl.innerHTML='<p class="empty">Pick a day to see open times.</p>'}else{var d=DAYS.filter(function(x){return ymd(x)===sel.date})[0];var list=slotsFor(d,sel.barber);var any=false;list.forEach(function(s){if(!s.busy)any=true;sl.appendChild(btn('slot',s.label,sel.time===s.label,function(){sel.time=s.label;render()},s.busy))});if(!any)sl.innerHTML='<p class="empty">Fully booked — try another day or “First available”.</p>'}
+var s=SERVICES.filter(function(x){return x.id===sel.service})[0],b=BARBERS.filter(function(x){return x.id===sel.barber})[0];
+$('sService').textContent=s?s.name:'—';$('sBarber').textContent=b?b.name:'—';
+$('sWhen').textContent=sel.date&&sel.time?new Date(sel.date+'T12:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})+' · '+sel.time:'—';
+$('sDur').textContent=s?s.min+' min':'—';$('sTotal').textContent=fmt.format(s?s.price:0);
+$('confirm').disabled=!(s&&sel.date&&sel.time);
+$('mineCount').textContent=bookings.length;
+}
+$('confirm').addEventListener('click',function(){var name=$('name').value.trim(),phone=$('phone').value.replace(/[^\d]/g,'');
+if(name.length<2){$('err').textContent='Add your name so we know who is in the chair.';$('name').focus();return}
+if(phone.length<10){$('err').textContent='Add a 10-digit phone number for reminders.';$('phone').focus();return}
+$('err').textContent='';var s=SERVICES.filter(function(x){return x.id===sel.service})[0];var barber=sel.barber;
+if(barber==='any'){var free=BARBERS.slice(1).filter(function(b){var d=DAYS.filter(function(x){return ymd(x)===sel.date})[0];return slotsFor(d,b.id).some(function(x){return x.label===sel.time&&!x.busy})});barber=(free[0]||BARBERS[1]).id}
+var bname=BARBERS.filter(function(x){return x.id===barber})[0].name;
+var code='FB-'+(hash(name+sel.date+sel.time+Date.now())%900000+100000);
+bookings.push({code:code,service:s.name,price:s.price,barber:barber,barberName:bname,date:sel.date,time:sel.time,name:name});persist();
+$('doneText').textContent=s.name+' with '+bname+' on '+new Date(sel.date+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+' at '+sel.time+' · '+fmt.format(s.price);
+$('doneCode').textContent=code;sel.time=null;render();$('done').showModal()});
+$('doneClose').addEventListener('click',function(){$('done').close()});
+function renderMine(){var l=$('mineList');l.innerHTML='';$('mineEmpty').hidden=bookings.length>0;bookings.slice().reverse().forEach(function(b){var row=document.createElement('div');row.className='bk';row.innerHTML='<div><b>'+b.service+' · '+b.barberName+'</b><small>'+new Date(b.date+'T12:00').toLocaleDateString('en-US',{month:'short',day:'numeric'})+' · '+b.time+' · '+b.code+'</small></div>';var c=document.createElement('button');c.className='ghost';c.textContent='Cancel';c.addEventListener('click',function(){bookings=bookings.filter(function(x){return x.code!==b.code});persist();renderMine();render()});row.appendChild(c);l.appendChild(row)})}
+$('mineBtn').addEventListener('click',function(){renderMine();$('mine').showModal()});
+$('mineClose').addEventListener('click',function(){$('mine').close()});
+sel.service='fade';var first=DAYS.filter(open)[0];sel.date=first?ymd(first):null;render();
+})();
+</script>
+</body>
+</html>

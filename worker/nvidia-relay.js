@@ -9,7 +9,7 @@
 //     own secret env.NVIDIA_API_KEY (Cloudflare Worker secret, set by
 //     Billy in the dashboard; never in code, client, chat, or logs).
 //     Guardrails: kill switch env.TEST_BRAIN_ENABLED, origin allowlist,
-//     model allowlist (Nemotron primary, Laguna coding; Kimi OUT),
+//     model allowlist (five-seat Nemotron/Laguna lineup, Kimi optional),
 //     per-IP rate limit, max_tokens + body caps, daily server-brain
 //     request cap (best-effort per-isolate + rate-limit binding).
 //     If the secret is not set, server mode answers an honest 503
@@ -27,14 +27,42 @@ const ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:8472',
   'https://localhost', /* Capacitor APK origin (Billy approved Dec 19) */
 ]);
-// Sunny guardrails Dec 19: Nemotron primary, Laguna coding-only, Kimi out.
+// Dec 24 2026 five-seat lineup (live-benchmarked on Billy's key):
+//   Maya + Devon  -> Nemotron 3.5 Lightning 30B
+//   Aria          -> Nemotron 3.5 Super VL 120B
+//   Leo           -> Nemotron 3 Nano Omni 30B
+//   Finn          -> winner of the Finn benchmark (Super VL or Laguna)
+// Kimi K3.1 Pro is allowlisted for optional future use only (it was
+// timing out on NVIDIA's side when benchmarked), never a default seat.
 const ALLOWED_MODELS = new Set([
-  'nvidia/nemotron-3.5-super-vl-120b-a12b',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
   'poolside/laguna-xs-2.1',
+  'moonshotai/kimi-k3.1-pro',
 ]);
+// Nemotron 3.5 / 3 Nano run a long hidden "thinking" pass by default
+// (60s+ of invisible tokens). Builds want the answer, so thinking is off
+// unless the caller explicitly asks for it.
+export function wantsThinkingOff(model) {
+  return /^nvidia\/nemotron-(3\.5-|3-nano)/.test(String(model || ''));
+}
+export function prepareNvidiaPayload(payload) {
+  const p = Object.assign({}, payload);
+  p.max_tokens = Math.min(Math.max(1, p.max_tokens || 1024), MAX_TOKENS_CAP);
+  if (p.reasoning_budget) p.reasoning_budget = Math.max(64, Math.min(p.reasoning_budget, Math.floor(p.max_tokens * 0.4)));
+  if (wantsThinkingOff(p.model)) {
+    const kw = Object.assign({}, p.chat_template_kwargs || {});
+    if (typeof kw.enable_thinking !== 'boolean') kw.enable_thinking = false;
+    p.chat_template_kwargs = kw;
+    if (kw.enable_thinking === false) delete p.reasoning_budget;
+  }
+  delete p.api_key;
+  return p;
+}
+const UPSTREAM_TIMEOUT_MS = 110000; // stay under Cloudflare's 120s+ edge limits
 const MAX_BODY_BYTES = 512 * 1024;
-const MAX_TOKENS_CAP = 8192;
+const MAX_TOKENS_CAP = 16384;
 const SERVER_DAILY_CAP = 2000; // server-brain requests/day, best-effort
 const SERVER_PER_IP_PER_MIN = 30;
 
@@ -103,8 +131,9 @@ export default {
         gUp = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + gModel + ':streamGenerateContent?alt=sse&key=' + encodeURIComponent(env.GEMINI_API_KEY), {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents: [{ parts: [{ text: g.prompt }] }], generationConfig: { maxOutputTokens: Math.min(Math.max(1, g.maxOutputTokens || 8192), MAX_TOKENS_CAP) } }),
+          ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) } : {}),
         });
-      } catch (err) { return json({ error: 'Relay could not reach the Gemini API.' }, 502, cors); }
+      } catch (err) { return json({ error: 'Relay could not reach the Gemini API.', code: 'UPSTREAM_UNREACHABLE' }, 502, cors); }
       const gHeaders = new Headers(cors);
       const gCt = gUp.headers.get('content-type'); if (gCt) gHeaders.set('Content-Type', gCt);
       gHeaders.set('X-iDIRECTOR-Brain-Mode', 'server-gemini');
@@ -120,11 +149,9 @@ export default {
       return json({ error: 'messages array required.' }, 400, cors);
     }
     if (!ALLOWED_MODELS.has(payload.model)) {
-      return json({ error: 'Model not allowed in test mode: ' + String(payload.model || '(none)') + '. Allowed: Nemotron primary, Laguna coding. Kimi is out.' }, 400, cors);
+      return json({ error: 'Model not allowed: ' + String(payload.model || '(none)') + '. Allowed: ' + Array.from(ALLOWED_MODELS).join(', ') + '.' }, 400, cors);
     }
-    payload.max_tokens = Math.min(Math.max(1, payload.max_tokens || 1024), MAX_TOKENS_CAP);
-    if (payload.reasoning_budget) payload.reasoning_budget = Math.max(64, Math.min(payload.reasoning_budget, Math.floor(payload.max_tokens * 0.4))); /* reasoning never eats whole reply */
-    delete payload.api_key;
+    payload = prepareNvidiaPayload(payload); /* thinking off for Nemotron, token caps, no api_key passthrough */
 
     const auth = request.headers.get('Authorization') || '';
     const callerKey = auth.replace(/^Bearer\s+/i, '').trim();
@@ -167,14 +194,17 @@ export default {
     }
 
     let upstream;
+    const upTimeout = Number((env && env.RELAY_UPSTREAM_TIMEOUT_MS) || UPSTREAM_TIMEOUT_MS);
     try {
       upstream = await fetch(NVIDIA_CHAT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + keyToUse },
         body: JSON.stringify(payload),
+        ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(upTimeout) } : {}),
       });
     } catch (err) {
-      return json({ error: 'NVIDIA relay could not reach the NVIDIA API.' }, 502, cors, { 'X-iDIRECTOR-Brain-Mode': mode });
+      const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      return json({ error: timedOut ? 'NVIDIA did not answer within ' + Math.round(upTimeout / 1000) + 's.' : 'NVIDIA relay could not reach the NVIDIA API.', code: timedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNREACHABLE' }, timedOut ? 504 : 502, cors, { 'X-iDIRECTOR-Brain-Mode': mode, 'X-iDIRECTOR-Model': String(payload.model) });
     }
     const headers = new Headers(cors);
     const contentType = upstream.headers.get('content-type');

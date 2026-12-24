@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tally — Tip &amp; Split · Built with iDIRECTOR</title>
+<meta name="description" content="A tactile tip and bill-split calculator. Sample app built with iDIRECTOR.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F4EFE6;--card:#FFFDF8;--ink:#1F1B16;--muted:#6E655A;--line:#E4DACB;--copper:#B9512A;--copper-2:#E0875C;--sage:#47624F;--shadow:0 1px 0 rgba(255,255,255,.8) inset,0 18px 40px -18px rgba(70,45,20,.35);--r:20px}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:Inter,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:radial-gradient(900px 500px at 10% -10%,#FBE3D2 0,transparent 60%),radial-gradient(700px 500px at 110% 10%,#E3EADF 0,transparent 55%),var(--paper);min-height:100vh;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 20px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+header svg{flex:none}
+h1{font-family:Fraunces,Georgia,serif;font-weight:700;font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;margin:0;line-height:1}
+.sub{color:var(--muted);font-size:14px;margin:4px 0 0}
+.grid{display:grid;gap:20px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:var(--shadow)}
+label,.lbl{display:block;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.money{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:16px;padding:6px 14px;background:#fff;transition:border-color .2s,box-shadow .2s}
+.money:focus-within{border-color:var(--copper);box-shadow:0 0 0 4px rgba(185,81,42,.14)}
+.money span{font-family:"JetBrains Mono",monospace;font-size:26px;color:var(--muted)}
+input{font:inherit;color:inherit}
+input[type=number]{appearance:textfield;-moz-appearance:textfield;border:0;outline:0;background:transparent;width:100%;min-height:48px;font-family:"JetBrains Mono",monospace;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.block{margin-top:22px}
+.chips{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.chip{min-height:48px;min-width:44px;border-radius:14px;border:1.5px solid var(--line);background:#fff;font-weight:700;font-size:15px;cursor:pointer;font-variant-numeric:tabular-nums;transition:transform .15s,background .2s,border-color .2s,color .2s;user-select:none}
+.chip:hover{transform:translateY(-1px);border-color:var(--copper-2)}
+.chip:active{transform:translateY(1px) scale(.98)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#FFF6EA;box-shadow:0 8px 18px -8px rgba(31,27,22,.6)}
+.custom{margin-top:10px}
+.custom .money{padding:2px 12px}
+.custom input{font-size:20px;min-height:44px}
+.stepper{display:flex;align-items:center;gap:10px}
+.step{width:52px;height:52px;min-width:44px;min-height:44px;border-radius:16px;border:1.5px solid var(--line);background:#fff;font-size:24px;font-weight:700;cursor:pointer;display:grid;place-items:center;transition:transform .15s,border-color .2s;user-select:none}
+.step:hover{border-color:var(--copper-2)}.step:active{transform:scale(.94)}
+.step:disabled{opacity:.4;cursor:not-allowed}
+.count{flex:1;text-align:center;font-family:"JetBrains Mono",monospace;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.count small{display:block;font-family:Inter,sans-serif;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:#EFE7DA;border-radius:14px;padding:4px;gap:4px}
+.seg button{min-height:44px;border:0;border-radius:11px;background:transparent;font-weight:600;font-size:13px;cursor:pointer;color:var(--muted);transition:background .2s,color .2s;user-select:none}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(60,40,20,.15)}
+.receipt{background:var(--ink);color:#FFF6EA;border-color:#2b251e;position:relative;overflow:hidden}
+.receipt:before{content:"";position:absolute;inset:auto -40px -60px auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(224,135,92,.35),transparent 70%)}
+.receipt .lbl{color:#C9BBA8}
+.per{font-family:"JetBrains Mono",monospace;font-size:clamp(44px,7vw,64px);font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:4px 0 2px;transition:color .3s}
+.per.bump{animation:bump .35s ease}
+@keyframes bump{40%{transform:translateY(-3px);color:var(--copper-2)}}
+.note{color:#C9BBA8;font-size:13px;min-height:18px}
+.rows{margin:20px 0 0;padding:0;list-style:none;border-top:1px dashed rgba(255,246,234,.25)}
+.rows li{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px dashed rgba(255,246,234,.18);font-size:15px}
+.rows b{font-family:"JetBrains Mono",monospace;font-variant-numeric:tabular-nums;font-weight:500}
+.rows .total{font-size:18px;font-weight:700}
+.bar{height:10px;border-radius:99px;background:rgba(255,246,234,.12);overflow:hidden;margin-top:18px;display:flex}
+.bar i{display:block;height:100%;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.bar .b1{background:#FFF6EA}.bar .b2{background:var(--copper-2)}.bar .b3{background:#9DB8A3}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#C9BBA8}
+.legend span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:currentColor}
+.actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.btn{min-height:48px;min-width:44px;padding:0 18px;border-radius:14px;border:1.5px solid rgba(255,246,234,.3);background:transparent;color:#FFF6EA;font-weight:600;cursor:pointer;transition:background .2s,transform .15s}
+.btn:hover{background:rgba(255,246,234,.1)}.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--copper);border-color:var(--copper)}
+.btn.primary:hover{background:#A3461F}
+button:focus-visible,input:focus-visible{outline:3px solid var(--copper-2);outline-offset:2px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);opacity:0;background:var(--ink);color:#FFF6EA;padding:12px 18px;border-radius:12px;font-size:14px;transition:all .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (min-width:1024px){.grid{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:start}.receipt{position:sticky;top:24px}.wrap{padding-top:44px}}
+@media (max-width:480px){.wrap{padding:18px 14px 30px}.panel{padding:18px}.chips{grid-template-columns:repeat(3,1fr)}.per{font-size:46px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="2" y="2" width="40" height="40" rx="12" fill="#1F1B16"/><path d="M13 30l18-16" stroke="#E0875C" stroke-width="3.2" stroke-linecap="round"/><circle cx="15" cy="16" r="3.6" fill="#FFF6EA"/><circle cx="29" cy="28" r="3.6" fill="#FFF6EA"/></svg>
+<div><h1>Tally</h1><p class="sub">Tip, split and round up — in one glance.</p></div>
+</header>
+<main class="grid">
+<section class="panel" aria-label="Bill details">
+<label for="bill">Bill amount</label>
+<div class="money"><span>$</span><input id="bill" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" aria-describedby="billHint"></div>
+<p id="billHint" class="sub">Before tip. Negative amounts are ignored.</p>
+<div class="block"><span class="lbl" id="tipLbl">Tip</span>
+<div class="chips" role="group" aria-labelledby="tipLbl" id="chips"></div>
+<div class="custom"><label for="customTip" style="margin-bottom:6px">Custom tip %</label><div class="money"><input id="customTip" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="e.g. 22"><span style="font-size:18px">%</span></div></div>
+</div>
+<div class="block"><span class="lbl">Split between</span>
+<div class="stepper"><button class="step" id="minus" aria-label="One fewer person">−</button><div class="count" aria-live="polite"><span id="people">1</span><small id="peopleWord">person</small></div><button class="step" id="plus" aria-label="One more person">+</button></div>
+</div>
+<div class="block"><span class="lbl" id="roundLbl">Round up</span>
+<div class="seg" role="group" aria-labelledby="roundLbl" id="round"><button data-r="none">Exact</button><button data-r="person">Each person</button><button data-r="total">Total</button></div>
+</div>
+</section>
+<section class="panel receipt" aria-label="Result" aria-live="polite">
+<span class="lbl">Each person pays</span>
+<div class="per" id="per">$0.00</div>
+<div class="note" id="note">Enter a bill to start.</div>
+<ul class="rows">
+<li><span>Subtotal</span><b id="sub">$0.00</b></li>
+<li><span>Tip (<span id="tipPct">18</span>%)</span><b id="tip">$0.00</b></li>
+<li id="roundRow" hidden><span>Round-up</span><b id="roundAmt">$0.00</b></li>
+<li class="total"><span>Total</span><b id="total">$0.00</b></li>
+</ul>
+<div class="bar" aria-hidden="true"><i class="b1" id="barSub" style="width:100%"></i><i class="b2" id="barTip" style="width:0"></i><i class="b3" id="barRound" style="width:0"></i></div>
+<div class="legend"><span style="color:#FFF6EA">Bill</span><span style="color:#E0875C">Tip</span><span style="color:#9DB8A3">Round-up</span></div>
+<div class="actions"><button class="btn primary" id="copy">Copy summary</button><button class="btn" id="reset">Reset</button></div>
+</section>
+</main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(function(){
+var KEY='tally-tip-v1',PRESETS=[10,15,18,20,25];
+var fmt=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+var $=function(id){return document.getElementById(id)};
+var st={bill:'',tip:18,custom:'',people:1,round:'none'};
+try{Object.assign(st,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+function num(v){var n=parseFloat(v);return isFinite(n)?Math.max(0,n):0}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+var chips=$('chips');
+PRESETS.forEach(function(p){var b=document.createElement('button');b.className='chip';b.textContent=p+'%';b.dataset.p=p;b.addEventListener('click',function(){st.tip=p;st.custom='';$('customTip').value='';render()});chips.appendChild(b)});
+$('bill').addEventListener('input',function(e){if(num(e.target.value)!==parseFloat(e.target.value)&&e.target.value!=='')e.target.value=num(e.target.value);st.bill=e.target.value;render()});
+$('customTip').addEventListener('input',function(e){var v=e.target.value;if(v!==''){var n=Math.min(100,num(v));if(String(n)!==v)e.target.value=n;st.custom=String(n)}else st.custom='';render()});
+$('minus').addEventListener('click',function(){st.people=Math.max(1,st.people-1);render()});
+$('plus').addEventListener('click',function(){st.people=Math.min(50,st.people+1);render()});
+Array.prototype.forEach.call(document.querySelectorAll('#round button'),function(b){b.addEventListener('click',function(){st.round=b.dataset.r;render()})});
+$('reset').addEventListener('click',function(){st={bill:'',tip:18,custom:'',people:1,round:'none'};$('bill').value='';$('customTip').value='';render();toast('Cleared')});
+$('copy').addEventListener('click',function(){var r=calc();var t='Bill '+fmt.format(r.bill)+' + tip '+r.pct+'% ('+fmt.format(r.tip)+')'+(r.round?' + round-up '+fmt.format(r.round):'')+' = '+fmt.format(r.total)+'. Split '+st.people+' ways: '+fmt.format(r.per)+' each.';(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){toast('Summary copied')},function(){toast(t)})});
+function calc(){var bill=num(st.bill),pct=st.custom!==''?num(st.custom):st.tip,tip=Math.round(bill*pct)/100,raw=bill+tip,people=st.people,per=raw/people,total=raw,round=0;
+if(st.round==='person'&&raw>0){per=Math.ceil(per);total=per*people;round=total-raw}else if(st.round==='total'&&raw>0){total=Math.ceil(raw);per=total/people;round=total-raw}
+return{bill:bill,pct:pct,tip:tip,total:total,per:per,round:Math.max(0,round)}}
+var lastPer=null;
+function render(){var r=calc();
+if($('bill').value!==String(st.bill))$('bill').value=st.bill;if($('customTip').value!==String(st.custom))$('customTip').value=st.custom;
+Array.prototype.forEach.call(chips.children,function(c){c.setAttribute('aria-pressed',String(st.custom===''&&+c.dataset.p===st.tip))});
+Array.prototype.forEach.call(document.querySelectorAll('#round button'),function(b){b.setAttribute('aria-pressed',String(b.dataset.r===st.round))});
+$('people').textContent=st.people;$('peopleWord').textContent=st.people===1?'person':'people';$('minus').disabled=st.people<=1;
+var perTxt=fmt.format(r.per);if(perTxt!==lastPer){var el=$('per');el.textContent=perTxt;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');lastPer=perTxt}
+$('sub').textContent=fmt.format(r.bill);$('tip').textContent=fmt.format(r.tip);$('tipPct').textContent=r.pct;$('total').textContent=fmt.format(r.total);
+$('roundRow').hidden=!r.round;$('roundAmt').textContent=fmt.format(r.round);
+var T=r.total||1;$('barSub').style.width=(r.total?r.bill/T*100:100)+'%';$('barTip').style.width=(r.tip/T*100)+'%';$('barRound').style.width=(r.round/T*100)+'%';
+$('note').textContent=r.bill?(st.people>1?'Split '+st.people+' ways'+(r.round?' · rounded up':''):'Just you'+(r.round?' · rounded up':'')):'Enter a bill to start.';
+save()}
+var tt;function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('show')},1800)}
+render();
+})();
+</script>
+</body>
+</html>

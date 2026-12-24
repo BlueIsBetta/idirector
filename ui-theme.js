@@ -16,24 +16,29 @@
       stage.insertBefore(hero,stage.firstChild);
     }
 
+    /* One portrait per orb. Upgrading the existing <img> in place (instead of
+       appending a second image) stops two images sharing the flex orb and
+       rendering as two split half-faces. */
+    function singlePortrait(inner,src,alt){
+      var imgs=inner.querySelectorAll('img');
+      var img=imgs[0]||document.createElement('img');
+      for(var i=1;i<imgs.length;i++)imgs[i].remove();
+      img.className='pixar-avatar'; img.alt=alt; img.removeAttribute('style'); img.style.display='block';
+      if(img.getAttribute('src')!==src)img.src=src;
+      if(!img.parentNode)inner.appendChild(img);
+    }
     [['.sx-orb-director','assets/avatar-director-pixar-v3.jpg?v=20261214-pixar3','Director'],
      ['.sx-orb-operator','assets/avatar-operator-pixar-v3.jpg?v=20261214-pixar3','Operator'],
      ['.sx-orb-assistant','assets/avatar-assistant-pixar-v3.jpg?v=20261214-pixar3','Assistant']].forEach(function(a){
       var orb=document.querySelector(a[0]); if(!orb||orb.querySelector('.pixar-avatar'))return;
-      var img=document.createElement('img'); img.className='pixar-avatar'; img.src=a[1]; img.alt=a[2];
-      var inner=orb.querySelector('.sx-orb-in')||orb;
-      Array.prototype.forEach.call(inner.children,function(c){c.style.display='none';});
-      inner.appendChild(img);
+      singlePortrait(orb.querySelector('.sx-orb-in')||orb,a[1],a[2]);
     });
     [['Maya','assets/avatar-maya-pixar-v3.jpg?v=20261214-pixar3'],['Finn','assets/avatar-finn-pixar-v3.jpg?v=20261214-pixar3'],['Devon','assets/avatar-devon-pixar-v3.jpg?v=20261214-pixar3']].forEach(function(a){
       document.querySelectorAll('.sx-crew').forEach(function(crew){
         var name=crew.querySelector('.sx-crew-name');
         if(!name||name.textContent.trim()!==a[0])return;
         var orb=crew.querySelector('.sx-crew-orb'); if(!orb||orb.querySelector('.pixar-avatar'))return;
-        var img=document.createElement('img'); img.className='pixar-avatar'; img.src=a[1]; img.alt=a[0];
-        var inner=orb.querySelector('.sx-orb-in')||orb;
-        Array.prototype.forEach.call(inner.children,function(c){c.style.display='none';});
-        inner.appendChild(img);
+        singlePortrait(orb.querySelector('.sx-orb-in')||orb,a[1],a[0]);
       });
     });
     var board=document.querySelector('.sx-board-card');

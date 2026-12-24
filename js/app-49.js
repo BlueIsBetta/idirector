@@ -138,7 +138,10 @@
       avatar.setAttribute('data-state', aState);
       avatar.setAttribute('title', 'Living Operator \u2014 ' + aState);
     }
-    var crew = ['Maya', 'Finn', 'Devon'];
+    var crew = ['Maya', 'Finn', 'Devon', 'Aria', 'Leo'];
+    /* The house AI crew runs on the server and needs no key, so while the
+       brain probe is still answering the builders show Ready, not Checking. */
+    var houseReady = brainLive || st.brain === 'checking';
     var online = 0;
     crew.forEach(function (name) {
       var isWorking = st.working.some(function (t) { return t.assignee === name; });
@@ -146,15 +149,14 @@
       var label;
       if (isWorking) label = 'Working';
       else if (isQueued) label = 'Queued';
-      else if (brainLive) label = 'Ready';
-      else if (st.brain === 'checking') label = 'Checking\u2026';
+      else if (houseReady) label = 'Ready';
       else if (st.brain === 'unverified') label = 'Key saved \u2014 not verified';
       else if (st.serverOnly) label = 'Offline';
       else label = 'Offline \u2014 add a brain key';
-      if (isWorking || brainLive) online++;
+      if (isWorking || isQueued || houseReady) online++;
       set('sx-crew-state-' + name.toLowerCase(), label);
     });
-    set('sx-crew-online', st.brain === 'checking' && !st.working.length ? 'CHECKING\u2026' : online + ' HERO CREW ONLINE');
+    set('sx-crew-online', online + ' HERO CREW ONLINE');
     /* Health: no token/latency/success usage is recorded anywhere in
        this browser, so the numbers stay \u2014 until real usage exists.
        The only observed signal named is the last brain answer/failure. */

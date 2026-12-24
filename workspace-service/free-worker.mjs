@@ -2964,7 +2964,27 @@ export function clauseAccounting(order){
  return{family:null,accounted:kept.join('; ')};
 }
 
+/* GB-1 (Dec 24 2026): the live-trading capability gate only applies to orders
+   that are actually about money markets. Without a finance-domain anchor,
+   everyday product words ("instant", "live", "order", "select", "confirmation",
+   "price", "market") must never refuse a barber, salon, restaurant, tip
+   calculator or 3D app (live 422 CAPABILITY_FAIL on a barber booking order). */
+export const FINANCE_DOMAIN_RE=/\b(trad(?:e|es|ed|ing|er|ers)|stocks?|stock ?market|shares? (?:of|in)|equit(?:y|ies)|securities|brokers?|brokerage|portfolios?|invest(?:ing|ment|ments|or|ors|s)?|tickers?|crypto\w*|bitcoin|btc|ethereum|eth|altcoins?|memecoins?|coins?|forex|fx|futures|options? (?:chain|contracts?|trading|trades?)|day ?trad\w*|swing ?trad\w*|hedge ?funds?|dividends?|etfs?|nasdaq|nyse|s&p|dow jones|robinhood|schwab|fidelity|webull|ameritrade|e\*?trade|interactive brokers|coinbase|binance|kraken|alpaca|market (?:data|predictions?|signals?|makers?|orders?|prices?|moves?)|buy and sell|buy\/sell|profits?|returns?|gains?|get rich|double (?:my|your|our) money|money every day|passive income|guarantee\w*|signals?|pips?|leverage|margin|short(?:ing)? (?:a|the)? ?stock|wallet|exchange|bull|bear(?:ish)?|bullish|candlesticks?|backtest\w*|autopilot|bots?|algorithm\w*|quotes?)\b/i;
+export function financeDomain(order){
+ const s=typeof order==='string'?order:(order&&order.orderText?String(order.orderText)+' '+JSON.stringify(order):JSON.stringify(order||''));
+ if(FINANCE_DOMAIN_RE.test(s))return true;
+ return s.split(/[^A-Za-z0-9_]+/).some(w=>w.length>3&&(/[a-z][A-Z]/.test(w)||w.includes('_'))&&credentialFieldName(w));
+}
+export function tradingCapabilityFail(order){
+ if(!financeDomain(order))return false;
+ return tradingCapabilityFailRaw(order);
+}
 export function tradingCapabilityFamily(order){
+ if(!financeDomain(order))return null;
+ return tradingCapabilityFamilyRaw(order);
+}
+
+function tradingCapabilityFamilyRaw(order){
  const _cg=clauseAccounting(order); if(_cg.family)return _cg.family;
  if(String(order||'').split(/[^A-Za-z0-9_]+/).some(w=>w.length>3&&(/[a-z][A-Z]/.test(w)||w.includes('_'))&&credentialFieldName(w)))return 'broker';
  if(/\b(paper|mock|fake|simulat\w*|practice|pretend|demo|virtual)\b/i.test(String(order||''))&&/\b(trad\w*|portfolio|invest\w*|journal|diary|log|app|tracker|share)\b/i.test(String(order||'')))return null;
@@ -3138,7 +3158,7 @@ export function tradingCapabilityFamily(order){
  for(const [fam,hit] of conj)if(hit)return fam;
  return null;
 }
-export function tradingCapabilityFail(order){
+function tradingCapabilityFailRaw(order){
  /* live69 a numeric threshold rule clause (alert/warn/flag when <field>
     below/above <number>) is an inventory warning rule, never a market
     prediction, even beside the word stock. Strip only that clause shape;
