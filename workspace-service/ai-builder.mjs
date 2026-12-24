@@ -176,7 +176,7 @@ export const SEAT_MODELS = {
   Devon: 'nvidia/nemotron-3.5-lightning-30b-a3b',
 };
 export const SEAT_LIMITS = {
-  Maya: { maxTokens: 2048, timeoutMs: 12000 },
+  Maya: { maxTokens: 8192, timeoutMs: 12000 },
   Aria: { maxTokens: 2048, timeoutMs: 18000 },
   Leo: { maxTokens: 2048, timeoutMs: 18000 },
   Finn: { maxTokens: 16384, timeoutMs: 45000 },
@@ -522,17 +522,199 @@ export function looksLikeRawCode(value) {
   return /<!doctype html>|<html[\s>]|<script[\s>]|function\s+\w+\s*\(|<<<FILE/i.test(s) || !!(value && value.files);
 }
 
+export const MAYA_PRD_SECTIONS = [
+  'executiveSummaryAndIcp',
+  'scopeLockTable',
+  'userFlowsAndStateMachine',
+  'functionalRequirements',
+  'dataModelAndPersistence',
+  'apiIntegrationAndAuthContracts',
+  'screenAndControlInventory',
+  'securityPrivacyPlatformCompliance',
+  'qaAndVerificationMatrix',
+  'orderedEngineeringTicketsAndDoD',
+];
+
+export const MAYA_SLOP_PHRASES = [
+  'TBD',
+  'placeholder',
+  'handle errors gracefully',
+  'clean UI',
+];
+
+function mayaFail(reasons) {
+  const list = (reasons || []).map((r) => String(r || '').trim()).filter(Boolean);
+  return { ok: false, reason: list[0] || 'Maya spec failed validation.', reasons: list };
+}
+
+function isEmptyPrdValue(value) {
+  if (value == null) return true;
+  if (typeof value === 'string') return !value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return false;
+  if (Array.isArray(value)) return value.length === 0 || value.every(isEmptyPrdValue);
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+    return keys.length === 0 || keys.every((k) => isEmptyPrdValue(value[k]));
+  }
+  return true;
+}
+
+function collectPrdStrings(value, out = []) {
+  if (typeof value === 'string') out.push(value);
+  else if (Array.isArray(value)) value.forEach((item) => collectPrdStrings(item, out));
+  else if (value && typeof value === 'object') Object.values(value).forEach((item) => collectPrdStrings(item, out));
+  return out;
+}
+
+function stringifyPrd(value) {
+  if (typeof value === 'string') return value;
+  try { return JSON.stringify(value); } catch { return String(value || ''); }
+}
+
+function functionalRequirementItems(section) {
+  if (Array.isArray(section)) return section;
+  if (typeof section === 'string') {
+    const parts = section.split(/(?=\bFR-\d+\b)/i).map((s) => s.trim()).filter(Boolean);
+    return parts.length ? parts : [section];
+  }
+  if (section && typeof section === 'object') {
+    if (Array.isArray(section.items)) return section.items;
+    if (Array.isArray(section.requirements)) return section.requirements;
+    return Object.entries(section).map(([key, val]) => (typeof val === 'string' ? key + ': ' + val : { id: key, ...((val && typeof val === 'object') ? val : { requirement: val }) }));
+  }
+  return [];
+}
+
+function hasBinaryAcceptance(text) {
+  const s = String(text || '');
+  const passFail = /\bpass\b/i.test(s) && /\bfail\b/i.test(s);
+  const gwt = /\bgiven\b/i.test(s) && /\bwhen\b/i.test(s) && /\bthen\b/i.test(s);
+  return passFail || gwt;
+}
+
+function hasConcreteFrIdsAndAcceptance(section) {
+  const items = functionalRequirementItems(section);
+  if (!items.length) return false;
+  return items.every((item) => {
+    const text = stringifyPrd(item);
+    return /\bFR-\d+\b/i.test(text) && hasBinaryAcceptance(text);
+  });
+}
+
+function fieldLooksConcrete(field) {
+  if (typeof field === 'string') {
+    return /[A-Za-z][\w]*\s*[:(\[]\s*[A-Za-z]/.test(field)
+      || (/\b[A-Za-z][\w]{1,}\b/.test(field) && /\b(string|number|integer|boolean|text|date|datetime|uuid|json|float|decimal|array|object)\b/i.test(field));
+  }
+  if (field && typeof field === 'object') {
+    const name = String(field.name || field.field || field.column || '').trim();
+    const type = String(field.type || field.kind || field.dataType || '').trim();
+    return !!(name && type);
+  }
+  return false;
+}
+
+function hasConcreteEntityFields(section) {
+  let found = false;
+  const walk = (value) => {
+    if (found || value == null) return;
+    if (Array.isArray(value)) { value.forEach(walk); return; }
+    if (typeof value === 'object') {
+      const name = String(value.name || value.entity || value.table || value.collection || '').trim();
+      const fields = value.fields || value.columns;
+      if (name && Array.isArray(fields) && fields.some(fieldLooksConcrete)) found = true;
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(section);
+  if (found) return true;
+  const blob = collectPrdStrings(section).join('\n') + '\n' + stringifyPrd(section);
+  const hasEntity = /\b(entity|table|collection)\s+[A-Za-z][\w]+/i.test(blob)
+    || /\b[A-Z][A-Za-z0-9]{2,}\b/.test(blob);
+  const hasFieldType = /\b[A-Za-z][\w]*\s*:\s*(string|number|integer|boolean|text|date|datetime|uuid|json|float|decimal)\b/i.test(blob)
+    || (/\bfields?\b/i.test(blob) && /\b(string|number|integer|boolean|text|date|datetime|uuid|json|float|decimal)\b/i.test(blob));
+  return hasEntity && hasFieldType;
+}
+
+function isConcreteControlName(name) {
+  const s = String(name || '').trim();
+  if (s.length < 3) return false;
+  if (/^(button|input|select|control|action|toggle|field|checkbox|textarea|slider)$/i.test(s)) return false;
+  return /[A-Za-z]/.test(s);
+}
+
+function hasConcreteControlNames(section) {
+  let found = false;
+  const walk = (value) => {
+    if (found || value == null) return;
+    if (Array.isArray(value)) { value.forEach(walk); return; }
+    if (typeof value === 'string') {
+      if (/#[A-Za-z][\w-]{1,}/.test(value)) found = true;
+      else if (/\b[A-Za-z][\w-]{2,}\s+(button|input|select|toggle|checkbox|textarea|slider|control)\b/i.test(value)) found = true;
+      else if (/\b(button|input|select|toggle|checkbox|textarea|slider|control)\s*[:#-]\s*[A-Za-z][\w-]{1,}/i.test(value)) found = true;
+      return;
+    }
+    if (typeof value === 'object') {
+      const named = value.name || value.id || value.control || value.label || value.action;
+      if (named && isConcreteControlName(named) && (value.control || value.action || value.type || value.id || value.name)) {
+        if (isConcreteControlName(named)) found = true;
+      }
+      const controls = value.controls || value.actions || value.buttons || value.fields;
+      if (Array.isArray(controls)) {
+        for (const c of controls) {
+          const n = typeof c === 'string' ? c : (c && (c.name || c.id || c.label || c.control || c.action));
+          if (isConcreteControlName(n)) found = true;
+        }
+      }
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(section);
+  return found;
+}
+
+function validateMayaPrd(spec) {
+  const reasons = [];
+  const prd = spec && spec.prd;
+  if (!prd || typeof prd !== 'object' || Array.isArray(prd)) {
+    reasons.push('PRD object is missing.');
+    return reasons;
+  }
+  for (const section of MAYA_PRD_SECTIONS) {
+    if (!(section in prd) || isEmptyPrdValue(prd[section])) {
+      reasons.push('PRD section missing or empty: ' + section);
+    }
+  }
+  const blob = collectPrdStrings(prd).join('\n');
+  const lower = blob.toLowerCase();
+  for (const phrase of MAYA_SLOP_PHRASES) {
+    if (lower.includes(phrase.toLowerCase())) reasons.push('Forbidden slop phrase in PRD: ' + phrase);
+  }
+  if (!isEmptyPrdValue(prd.functionalRequirements) && !hasConcreteFrIdsAndAcceptance(prd.functionalRequirements)) {
+    reasons.push('functionalRequirements lacks concrete FR- IDs or binary Pass/Fail or Given/When/Then acceptance criteria.');
+  }
+  if (!isEmptyPrdValue(prd.dataModelAndPersistence) && !hasConcreteEntityFields(prd.dataModelAndPersistence)) {
+    reasons.push('dataModelAndPersistence omits concrete entity/field definitions.');
+  }
+  if (!isEmptyPrdValue(prd.screenAndControlInventory) && !hasConcreteControlNames(prd.screenAndControlInventory)) {
+    reasons.push('screenAndControlInventory omits concrete control names.');
+  }
+  return reasons;
+}
+
 export function validateMayaSpec(spec) {
-  if (!spec || typeof spec !== 'object') return { ok: false, reason: 'Maya spec was not a structured checklist.' };
-  if (looksLikeRawCode(spec) || spec.files) return { ok: false, reason: 'Maya returned raw code. Spec must be a structured checklist only.' };
+  if (!spec || typeof spec !== 'object') return mayaFail(['Maya spec was not a structured checklist.']);
+  if (looksLikeRawCode(spec) || spec.files) return mayaFail(['Maya returned raw code. Spec must be a structured checklist only.']);
   const checklist = []
     .concat(Array.isArray(spec.mustWork) ? spec.mustWork : [])
     .concat(Array.isArray(spec.checklist) ? spec.checklist : [])
     .concat(Array.isArray(spec.flows) ? spec.flows : [])
     .map((x) => String(x || '').trim())
     .filter(Boolean);
-  if (!checklist.length) return { ok: false, reason: 'Maya spec had no checklist items.' };
-  return { ok: true, checklist, spec };
+  if (!checklist.length) return mayaFail(['Maya spec had no checklist items.']);
+  const prdReasons = validateMayaPrd(spec);
+  if (prdReasons.length) return mayaFail(prdReasons);
+  return { ok: true, checklist, spec, reasons: [] };
 }
 
 export function scoreMustWork(checklist, files) {
@@ -610,12 +792,45 @@ const MEDIUM_KITS = {
   'ar-webxr': ' AR/WebXR starter kit (no CDN): check navigator.xr && await navigator.xr.isSessionSupported("immersive-ar"); show an "Enter AR" button only when supported and start navigator.xr.requestSession("immersive-ar",{optionalFeatures:["hit-test","dom-overlay"],domOverlay:{root:document.body}}) with a WebGL layer (gl.makeXRCompatible()); otherwise show a clearly labelled 3D WebGL preview of the same object with pointer orbit, so the app is fully usable on desktop and phones without AR.',
 };
 
-function mayaPrompt(order) {
+export function mayaPrompt(order) {
   return 'You are Maya, product planner. Classify and plan this order precisely. Reply JSON only: '
-    + '{"title":"","archetype":"calculator|booking|commerce|tracker|dashboard|game|spatial|content|utility","medium":"2d|canvas|3d-webgl|ar-webxr","screens":[""],"flows":[""],"dataModel":[{"name":"","fields":[""]}],"seedData":[""],"mustWork":[""]}. '
+    + '{"title":"","archetype":"calculator|booking|commerce|tracker|dashboard|game|spatial|content|utility","medium":"2d|canvas|3d-webgl|ar-webxr","screens":[""],"flows":[""],"dataModel":[{"name":"","fields":[""]}],"seedData":[""],"mustWork":[""],'
+    + '"prd":{'
+    + '"executiveSummaryAndIcp":"",'
+    + '"scopeLockTable":{"P0":[""],"P1":[""],"Icebox":[""]},'
+    + '"userFlowsAndStateMachine":{"states":[""],"transitions":[{"from":"","to":"","trigger":""}]},'
+    + '"functionalRequirements":[{"id":"FR-1","requirement":"","acceptance":"Pass: ... Fail: ..."}],'
+    + '"dataModelAndPersistence":{"persistence":"localStorage","entities":[{"name":"","fields":[{"name":"","type":"string|number|integer|boolean|date"}]}]},'
+    + '"apiIntegrationAndAuthContracts":{"authBoundary":"","endpoints":[{"name":"","request":"","response":""}]},'
+    + '"screenAndControlInventory":[{"screen":"","controls":[""]}],'
+    + '"securityPrivacyPlatformCompliance":"",'
+    + '"qaAndVerificationMatrix":[{"id":"QA-1","case":"","expected":""}],'
+    + '"orderedEngineeringTicketsAndDoD":{"tickets":[""],"definitionOfDone":""}'
+    + '}}. '
+    + 'Keep the top-level fields title, archetype, medium, screens, flows, dataModel, seedData and mustWork exactly as specified so downstream seats stay compatible. '
+    + 'prd is a complete 10-section production PRD. Fill every section with concrete, order-specific facts: '
+    + '(1) executiveSummaryAndIcp: product purpose, buyer, and ideal customer profile; '
+    + '(2) scopeLockTable: P0, P1 and Icebox items; '
+    + '(3) userFlowsAndStateMachine: named states, transitions and triggers; '
+    + '(4) functionalRequirements: FR-1..N, each with binary Pass/Fail or Given/When/Then acceptance criteria; '
+    + '(5) dataModelAndPersistence: concrete entity/table names, field names, types, and persistence mechanism; '
+    + '(6) apiIntegrationAndAuthContracts: endpoints or local interfaces, request/response shapes, and the auth boundary; '
+    + '(7) screenAndControlInventory: every screen with concrete named controls and actions; '
+    + '(8) securityPrivacyPlatformCompliance: data handling, privacy and platform constraints; '
+    + '(9) qaAndVerificationMatrix: test cases with concrete expected outcomes; '
+    + '(10) orderedEngineeringTicketsAndDoD: sequenced tickets and a definition of done. '
+    + 'Never use TBD, placeholder, handle errors gracefully, or clean UI. Never leave a PRD section empty. '
     + 'Never call a calculator, booking app, game or 3D tool a generic records/CRUD app; design a domain-native data model and realistic seed data (real service names, prices, times, sample values). '
     + 'mustWork lists the 4-8 concrete interactions Devon will test. Reply with a structured checklist only: no HTML, no CSS, no JavaScript, no files. Medium hint: ' + visualMedium(order) + '. Archetype hint: ' + orderArchetype(order) + '. Order: ' + order;
 }
+
+export function mayaRegenerationPrompt(order, reasons) {
+  const list = (reasons || []).map((r) => String(r || '').trim()).filter(Boolean);
+  return mayaPrompt(order)
+    + ' Your previous JSON failed the deterministic anti-slop validation gate. Repair every listed failure and reply again with ONE complete JSON object that still includes title, archetype, medium, screens, flows, dataModel, seedData, mustWork, and a full prd with all 10 sections. Failures: '
+    + (list.length ? list.join(' | ') : 'PRD failed validation');
+}
+
 function ariaPrompt(order, spec) {
   return 'You are Aria, visual designer for flagship-grade apps. Reply JSON only: '
     + '{"palette":{"bg":"","surface":"","ink":"","muted":"","accent":"","accent2":""},"fonts":{"display":"","body":"","mono":""},"mood":"","surfaces":"","motion":"","icons":"custom inline SVG","signature":""}. '
@@ -812,9 +1027,20 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
   try {
   mark('Maya', 'working', 'Planning the product spec');
   throwIfStopped();
-  const spec = await seatJson('Maya', mayaPrompt(order));
-  const maya = validateMayaSpec(spec);
-  if (!maya.ok) throw Object.assign(new Error(maya.reason), { code: 'MAYA_SPEC_INVALID' });
+  let spec = await seatJson('Maya', mayaPrompt(order));
+  let maya = validateMayaSpec(spec);
+  if (!maya.ok) {
+    const reasons = (maya.reasons && maya.reasons.length) ? maya.reasons : [maya.reason].filter(Boolean);
+    if (remainingMs(deadlineAt) >= 400) {
+      mark('Maya', 'working', 'Regenerating spec after validation failure: ' + reasons.join('; '));
+      spec = await seatJson('Maya', mayaRegenerationPrompt(order, reasons));
+      maya = validateMayaSpec(spec);
+    }
+  }
+  if (!maya.ok) {
+    const reasons = (maya.reasons && maya.reasons.length) ? maya.reasons : [maya.reason].filter(Boolean);
+    throw Object.assign(new Error(reasons.join('; ') || maya.reason), { code: 'MAYA_SPEC_INVALID', reasons });
+  }
   spec.mustWork = maya.checklist;
   const hardMedium = visualMedium(order);
   spec.medium = ['2d', 'canvas', '3d-webgl', 'ar-webxr'].includes(spec.medium) && (spec.medium === hardMedium || hardMedium === '2d') ? spec.medium : hardMedium;
