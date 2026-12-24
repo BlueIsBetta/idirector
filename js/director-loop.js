@@ -31,7 +31,7 @@
     if (!t) return false;
     if (/^(list|research|find|check|review|status|what|who|when|where|why|how)\b/.test(t) && !/\bbuild\b/.test(t)) return false;
     return /\b(rebuild|build|create|make|implement|develop|code|need|want|give me)\b/.test(t)
-      && /\b(app|game|feature|website|web|tool|page|tracker|inventory|journal|booking|dashboard|ledger|software|program)\b/.test(t);
+      && /\b(app|game|feature|website|web|tool|page|tracker|inventory|journal|booking|dashboard|ledger|software|program|calculator|calc|tip|barber|salon|reservation|configurator|webgl|3d|notes?|todo|to-do)\b/.test(t);
   }
 
   function boardCounts(state) {
@@ -57,10 +57,24 @@
   }
 
   function inferSubject(order) {
+    if (typeof root !== 'undefined' && root.OrderControl && root.OrderControl.shortProjectName)
+      return root.OrderControl.shortProjectName(order);
+    if (typeof require === 'function') {
+      try { return require('./order-control.js').shortProjectName(order); } catch (e) {}
+    }
     var t = text(order).replace(/\s+/g, ' ').trim();
     var m = t.match(/\b(?:build|create|make|need|want|give me)\s+(?:me\s+)?(?:a|an|the)?\s*(.+)$/i);
     var subject = (m ? m[1] : t).replace(/[.?!]+$/, '').trim();
-    return subject.slice(0, 140) || 'the app you described';
+    return subject.slice(0, 40) || 'the app you described';
+  }
+
+  function featureChecklist(order) {
+    if (typeof root !== 'undefined' && root.OrderControl && root.OrderControl.featureChecklistFromOrder)
+      return root.OrderControl.featureChecklistFromOrder(order);
+    if (typeof require === 'function') {
+      try { return require('./order-control.js').featureChecklistFromOrder(order); } catch (e) {}
+    }
+    return ['Build the app you described', 'Work on a phone at 390px and 320px'];
   }
 
   /* Domain archetype so the plan talks about the app that was asked for:
@@ -140,7 +154,7 @@
       'Confirm the plan with you. Nothing is built until you say go ahead.',
       'Maya writes the spec for ' + subject + ' from your words only, with unknowns named.',
       'Aria and Leo set the screens, layout, and phone sizes 390 and 320.',
-      (ARCHETYPE_PLAN[orderArchetype(order)] ? ARCHETYPE_PLAN[orderArchetype(order)].build : 'Finn builds the real working app with add, edit, delete, and saved records.'),
+      (ARCHETYPE_PLAN[orderArchetype(order)] ? ARCHETYPE_PLAN[orderArchetype(order)].build : (/\b(add|edit|delete|record|notes?|todo|tracker|inventory|journal|ledger)\b/i.test(text(order)) ? 'Finn builds the real working app with add, edit, delete, and saved records.' : 'Finn builds the real working app for the checklist below.')),
       'Devon checks the exact build. You test that same version in the Testing Room.',
       'You approve that exact version. Download then returns those exact ZIP bytes. APK stays locked until the Android build service returns a matching signed package.'
     ];
@@ -149,9 +163,13 @@
   function assemblePlan(order) {
     var questions = materialQuestions(order);
     var steps = planSteps(order);
-    var summary = 'Here is the plan for ' + inferSubject(order) + '. I will not start building until you say go ahead.';
+    var checklist = featureChecklist(order);
+    var projectName = inferSubject(order);
+    var summary = 'Here is the plan for ' + projectName + '. I will not start building until you say go ahead.';
     var lines = [summary, '', 'Questions:'];
     questions.forEach(function (q, i) { lines.push((i + 1) + '. ' + q); });
+    lines.push('', 'Feature checklist:');
+    checklist.forEach(function (item, i) { lines.push((i + 1) + '. ' + item); });
     lines.push('', 'Plan:');
     steps.forEach(function (s, i) { lines.push((i + 1) + '. ' + s); });
     lines.push('', 'What I can do now: plan, then build, test, and prepare the ZIP after you approve.');
@@ -163,6 +181,8 @@
       summary: summary,
       questions: questions,
       steps: steps,
+      checklist: checklist,
+      projectName: projectName,
       text: lines.join('\n')
     };
   }
@@ -304,6 +324,8 @@
     boardCountLine: boardCountLine,
     statusAnswer: statusAnswer,
     assemblePlan: assemblePlan,
+    inferSubject: inferSubject,
+    featureChecklist: featureChecklist,
     orderArchetype: orderArchetype,
     readableDelivery: readableDelivery,
     deliveryReadableForDecision: deliveryReadableForDecision,

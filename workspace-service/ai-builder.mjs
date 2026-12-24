@@ -410,6 +410,7 @@ export function devonJudge(files, order) {
   const css = files.find((f) => f.path === 'styles.css');
   const js = files.find((f) => f.path === 'app.js');
   if (!idx || !/^<!doctype html>/i.test(idx.content || '')) reasons.push('index.html must start with <!doctype html>');
+  if (!idx || !/<meta\s+name=["']viewport["']/i.test(idx.content || '')) reasons.push('index.html must include <meta name="viewport"> for 390px and 320px phones');
   if (!idx || !/styles\.css/.test(idx.content || '')) reasons.push('index.html must link styles.css');
   if (!idx || !/app\.js/.test(idx.content || '')) reasons.push('index.html must load app.js');
   if (!css || !String(css.content || '').trim()) reasons.push('styles.css missing');
@@ -490,7 +491,86 @@ function normalizeFiles(payload, order) {
   if (!files.some((f) => f.path === 'android/README.md')) {
     files.push({ path: 'android/README.md', content: '# Android wrapper\n\nCapacitor wrap recipe for the approved web files in this ZIP.\n' });
   }
-  return { title: payload.title || 'App', files, medium: payload.medium || visualMedium(order), archetype: orderArchetype(order) };
+  const cleaned = stripBuildLeaks(files, order);
+  const checks = featureCheckReport(cleaned, order, payload.mustWork || payload.checklist || []);
+  const readme = honestReadme(payload.title || 'App', cleaned, checks);
+  const withoutReadme = cleaned.filter((f) => f.path !== 'README.md');
+  withoutReadme.push({ path: 'README.md', content: readme });
+  return { title: payload.title || 'App', files: withoutReadme, medium: payload.medium || visualMedium(order), archetype: orderArchetype(order), checks };
+}
+
+export function looksLikeRawCode(value) {
+  const s = typeof value === 'string' ? value : JSON.stringify(value || {});
+  return /<!doctype html>|<html[\s>]|<script[\s>]|function\s+\w+\s*\(|<<<FILE/i.test(s) || !!(value && value.files);
+}
+
+export function validateMayaSpec(spec) {
+  if (!spec || typeof spec !== 'object') return { ok: false, reason: 'Maya spec was not a structured checklist.' };
+  if (looksLikeRawCode(spec) || spec.files) return { ok: false, reason: 'Maya returned raw code. Spec must be a structured checklist only.' };
+  const checklist = []
+    .concat(Array.isArray(spec.mustWork) ? spec.mustWork : [])
+    .concat(Array.isArray(spec.checklist) ? spec.checklist : [])
+    .concat(Array.isArray(spec.flows) ? spec.flows : [])
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+  if (!checklist.length) return { ok: false, reason: 'Maya spec had no checklist items.' };
+  return { ok: true, checklist, spec };
+}
+
+export function scoreMustWork(checklist, files) {
+  const blob = (files || []).map((f) => String(f.content || '')).join('\n').toLowerCase();
+  const items = (checklist || []).map((name) => {
+    const tokens = String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+    const hit = tokens.length ? tokens.some((w) => blob.includes(w)) : blob.includes(String(name || '').toLowerCase());
+    return { name, result: hit ? 'pass' : 'fail' };
+  });
+  return { items, passed: items.filter((i) => i.result === 'pass').length };
+}
+
+export function featureCheckReport(files, order, checklist) {
+  const html = String(((files || []).find((f) => f.path === 'index.html') || {}).content || '');
+  const css = String(((files || []).find((f) => f.path === 'styles.css') || {}).content || '');
+  const items = scoreMustWork(checklist, files).items.slice();
+  const hasViewport = /<meta\s+name=["']viewport["']/i.test(html);
+  items.push({ name: 'viewport tag', result: hasViewport ? 'pass' : 'fail' });
+  items.push({ name: 'viewport 390', result: hasViewport && (/max-width:\s*(390|4[0-8]\d)px/.test(css) || /width=device-width/.test(html)) ? 'pass' : (hasViewport ? 'not-tested' : 'fail') });
+  items.push({ name: 'viewport 320', result: hasViewport && (/max-width:\s*(320|390|4[0-8]\d)px/.test(css) || /width=device-width/.test(html)) ? 'pass' : (hasViewport ? 'not-tested' : 'fail') });
+  if (orderArchetype(order) === 'calculator') {
+    const js = String(((files || []).find((f) => f.path === 'app.js') || {}).content || '');
+    const whole = /whole number|integer|Number\.isInteger|%\s*1\s*===?\s*0|Math\.floor/.test(js + html);
+    items.push({ name: 'whole-number split people', result: whole ? 'pass' : 'fail' });
+  }
+  return items;
+}
+
+export function honestReadme(title, files, checks) {
+  const names = (files || []).map((f) => f.path).filter((p) => p && p !== 'README.md');
+  const lines = ['# ' + String(title || 'App').replace(/[\r\n#]/g, ' '), '', 'Files in this ZIP:'];
+  names.concat(['README.md']).forEach((n) => lines.push('- ' + n));
+  lines.push('', 'Checks that ran:');
+  (checks || []).forEach((c) => lines.push('- ' + c.name + ': ' + c.result));
+  if (!(checks || []).length) lines.push('- none recorded');
+  return lines.join('\n') + '\n';
+}
+
+export function stripBuildLeaks(files, order) {
+  const ar = visualMedium(order) === 'ar-webxr';
+  return (files || []).map((f) => {
+    let content = String(f.content || '');
+    content = content.replace(/console\.log\(\s*['"]PASS[\s\S]*?['"]\s*\)\s*;?/g, '');
+    content = content.replace(/^\s*PASS bill[^\n]*$/gim, '');
+    if (!ar) content = content.replace(/^.*\b(scene\.js|getHitTestResults|requestHitTestSource|immersive-ar)\b.*\n?/gim, '');
+    return { path: f.path, content };
+  });
+}
+
+export function keepBetterBuild(prev, next, checklist) {
+  if (!prev) return next;
+  if (!next) return prev;
+  const prevScore = scoreMustWork(checklist, prev.files).passed;
+  const nextScore = scoreMustWork(checklist, next.files).passed;
+  if (nextScore < prevScore) return { ...prev, rejectedWorse: true };
+  return { ...next, rejectedWorse: false };
 }
 
 const CRAFT_RULES = 'Craft rules (all required): '
@@ -516,7 +596,7 @@ function mayaPrompt(order) {
   return 'You are Maya, product planner. Classify and plan this order precisely. Reply JSON only: '
     + '{"title":"","archetype":"calculator|booking|commerce|tracker|dashboard|game|spatial|content|utility","medium":"2d|canvas|3d-webgl|ar-webxr","screens":[""],"flows":[""],"dataModel":[{"name":"","fields":[""]}],"seedData":[""],"mustWork":[""]}. '
     + 'Never call a calculator, booking app, game or 3D tool a generic records/CRUD app; design a domain-native data model and realistic seed data (real service names, prices, times, sample values). '
-    + 'mustWork lists the 4-8 concrete interactions Devon will test. Medium hint: ' + visualMedium(order) + '. Archetype hint: ' + orderArchetype(order) + '. Order: ' + order;
+    + 'mustWork lists the 4-8 concrete interactions Devon will test. Reply with a structured checklist only: no HTML, no CSS, no JavaScript, no files. Medium hint: ' + visualMedium(order) + '. Archetype hint: ' + orderArchetype(order) + '. Order: ' + order;
 }
 function ariaPrompt(order, spec) {
   return 'You are Aria, visual designer for flagship-grade apps. Reply JSON only: '
@@ -556,6 +636,7 @@ function finnPrompt(order, spec, design, repair, previousFiles) {
     + CRAFT_RULES + (MEDIUM_KITS[medium] || '') + ' '
     + (repair && repair.length ? 'Devon rejected your previous build. Fix exactly these findings and keep everything that already works: ' + repair.join('; ') + '. ' : '')
     + (previousFiles && previousFiles.length ? 'Your previous files (edit these, do not start over): ' + JSON.stringify(compactFiles(previousFiles)) + ' ' : '')
+    + 'If this is a tip or split calculator, the number of people must be a whole number >= 1; reject 2.5 or 0 with a clear on-screen message. '
     + 'Devon acceptance checklist (every item is required, check each before replying): '
     + '(1) index.html begins with exactly <!doctype html> as its very first characters; '
     + '(2) index.html links styles.css and loads app.js with <script src="app.js"><\/script>; '
@@ -583,7 +664,10 @@ function engineLine(engine) {
     + (engine.seats && Object.keys(engine.seats).length ? ' · seats: ' + seatSummary(engine) : '');
 }
 
-export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
+export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, signal }) {
+  const throwIfStopped = () => {
+    if (signal && signal.aborted) throw Object.assign(new Error('Build stopped'), { code: 'BUILD_STOPPED' });
+  };
   const fetchFn = fetchImpl || (env && env.AI_FETCH) || fetch;
   const progress = [];
   const mark = (seat, status, detail) => {
@@ -670,7 +754,11 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   };
 
   mark('Maya', 'working', 'Planning the product spec');
+  throwIfStopped();
   const spec = await seatJson('Maya', mayaPrompt(order));
+  const maya = validateMayaSpec(spec);
+  if (!maya.ok) throw Object.assign(new Error(maya.reason), { code: 'MAYA_SPEC_INVALID' });
+  spec.mustWork = maya.checklist;
   const hardMedium = visualMedium(order);
   spec.medium = ['2d', 'canvas', '3d-webgl', 'ar-webxr'].includes(spec.medium) && (spec.medium === hardMedium || hardMedium === '2d') ? spec.medium : hardMedium;
   if (!spec.archetype || spec.archetype === 'generic-crud' || (spec.archetype === 'tracker' && orderArchetype(order) !== 'tracker')) spec.archetype = orderArchetype(order);
@@ -690,11 +778,16 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   let built = null;
   let devon = null;
   let fixes = null;
+  let bestBuilt = null;
   for (let round = 0; round <= 2; round++) {
+    throwIfStopped();
     mark('Finn', 'working', round ? ('Repair round ' + round) : 'Writing app files');
     const payload = await seatJson('Finn', finnPrompt(order, spec, design, fixes, round ? built && built.files : null));
-    built = normalizeFiles(payload, order);
-    built.medium = spec.medium || built.medium;
+    payload.mustWork = spec.mustWork;
+    const candidate = normalizeFiles(payload, order);
+    candidate.medium = spec.medium || candidate.medium;
+    built = keepBetterBuild(bestBuilt, candidate, spec.mustWork);
+    if (!built.rejectedWorse) bestBuilt = built;
     mark('Finn', 'done', seatDetail('Finn', 'Files written'));
     mark('Devon', 'working', 'Checking function and visual craft');
     devon = devonJudge(built.files, order);
@@ -713,7 +806,7 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
       devon = { ...devon, ok: true, warnings };
       mark('Devon', 'done', seatDetail('Devon', 'PASS' + (warnings.length ? ' with ' + warnings.length + ' craft note(s)' : '')));
       progress.push({ seat: 'Engine', status: 'done', detail: engineLine(engine) });
-      return { ok: true, title: built.title, files: built.files, medium: built.medium, archetype: spec.archetype, pipeline: progress, repairs: round, devon, engine };
+      return { ok: true, title: built.title, files: built.files, medium: built.medium, archetype: spec.archetype, pipeline: progress, repairs: round, devon, engine, checks: built.checks || [] };
     }
     mark('Devon', 'fail', all.join('; '));
     fixes = all;

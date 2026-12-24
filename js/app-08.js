@@ -422,7 +422,7 @@
             window.iDirector.createDispatch = function (title, brief, assignee, skill) {
                 var task = _licCreateDispatch(title, brief, assignee, skill);
                 if (TEST_MODE_UNLOCKED && task && typeof task === 'object') task.testMode = true;
-                try { licenseRecordDispatch(); } catch (e) {}
+                /* Specs, critiques, patches, retries and refusals are not user builds. */
                 return task;
             };
         }

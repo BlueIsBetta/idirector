@@ -182,6 +182,8 @@
      the cancelled guard in the executors. Nothing is deleted. */
   function stopDispatches(order) {
     window.__directorStopRequested = true;
+    try { if (window.OrderControl) window.OrderControl.stopOrder(null, order); } catch (eStop) {}
+    try { window.__operatorOrderInFlight = null; } catch (eLock) {}
     var words = String(order || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
       .filter(function (w) { return w && ['stop','cancel','halt','building','build','the','a','an','with','idirector','please','now','all','work','dispatch','dispatches','queued','working','trash','remove'].indexOf(w) === -1; });
     var tasks = (typeof appState !== 'undefined' && appState.tasks) || [];

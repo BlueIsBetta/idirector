@@ -65,16 +65,27 @@ check('founding checkout URL is the live $29 Stripe link', () => {
   return true;
 });
 check('Home shows the offer above the fold; license UI stays price-free and links pricing/refunds', () => {
-  /* Billy Dec 24 2026: the homepage must lead with the offer (price, 20 builds,
-     BYOK Gemini/Grok/NVIDIA with provider caveat, 14-day refund) and live examples. */
-  const offerAt = (indexHtml || '').indexOf('id="gb1-offer"');
+  /* Owner Dec 24 2026 visual-first Home: cinema title + 5-builder hero above the fold.
+     Price, 20 builds, BYOK caveat, refund, and CTAs stay on Home in the bottom offer strip. */
+  const html = indexHtml || '';
+  const offerAt = html.indexOf('id="gb1-offer"');
+  const heroAt = html.indexOf('id="gb1-hero-art"');
+  const ctaAt = html.indexOf('id="gb1-offer-cta"');
+  const stageAt = html.indexOf('class="sx-stage-grid"');
   if (offerAt === -1) return 'Home offer strip missing';
-  if (offerAt > (indexHtml || '').indexOf('class="sx-stage-grid"')) return 'Home offer strip is not above the dashboard';
-  const offer = (indexHtml || '').slice(offerAt, offerAt + 6000);
-  for (const need of ['$29', '20 builds', 'Gemini, Grok, or NVIDIA', 'usage limits and charges', '14-day', 'examples/tip-calculator.html', 'examples/barber-booking.html', 'examples/spatial-studio.html'])
-    if (offer.indexOf(need) === -1) return 'Home offer strip missing: ' + need;
-  const priceHits = ((indexHtml || '').match(/\$\s?\d/g) || []).length;
-  const offerHits = (offer.match(/\$\s?\d/g) || []).length;
+  if (heroAt === -1) return 'Home 5-builder hero missing';
+  if (ctaAt === -1) return 'Home bottom offer/CTA strip missing';
+  if (!(offerAt < heroAt && heroAt < stageAt)) return 'Home hero title and studio image are not above the dashboard';
+  if (!(stageAt < ctaAt)) return 'Home offer/CTA strip is not at the bottom of Home';
+  if (html.indexOf('Plain English in. Working app out.') !== -1) return 'Home still shows the removed sub-line';
+  if (html.indexOf('DIRECT THE TEAM.') === -1 || html.indexOf('BUILD THE THING.') === -1) return 'Home cinema title missing';
+  if (html.indexOf('assets/office-team-5.jpg') === -1) return 'Home 5-builder hero image missing';
+  const cta = html.slice(ctaAt, ctaAt + 2500);
+  const home = html.slice(offerAt, ctaAt + 2500);
+  for (const need of ['$29', '20 builds', 'Gemini, Grok, or NVIDIA', 'usage limits and charges', '14-day', 'Try 2 Free Demo Builds', 'See Live Examples', 'Get Studio ($29)', 'examples/tip-calculator.html', 'examples/barber-booking.html', 'examples/spatial-studio.html'])
+    if (home.indexOf(need) === -1) return 'Home offer strip missing: ' + need;
+  const priceHits = (html.match(/\$\s?\d/g) || []).length;
+  const offerHits = ((html.slice(offerAt, stageAt) + cta).match(/\$\s?\d/g) || []).length;
   if (priceHits !== offerHits) return 'price label found outside the Home offer strip';
   if ((app08 || '').indexOf('$14.99') !== -1 || (app08 || '').indexOf('$29') !== -1)
     return 'price string found in Studio license UI';

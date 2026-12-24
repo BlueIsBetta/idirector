@@ -16,6 +16,16 @@ test('build orders present a plan with questions and steps', () => {
   assert.match(plan.text, /Testing Room/);
 });
 
+test('simple calculator orders are build-like and always present a plan first', () => {
+  const order = 'Build a tip calculator';
+  assert.equal(Loop.isBuildLike(order), true);
+  assert.equal(Loop.shouldPresentPlan(order, null), true);
+  const plan = Loop.assemblePlan(order);
+  assert.ok(plan.checklist && plan.checklist.length >= 2);
+  assert.match(plan.projectName, /tip calculator/i);
+  assert.ok(plan.projectName.length < order.length + 5);
+});
+
 test('calculator, booking and 3D orders get domain plans, never generic records/CRUD', () => {
   const cases = [
     ['Build a sleek tactile tip calculator with bill split and round up', /tip presets|round-up/i],
