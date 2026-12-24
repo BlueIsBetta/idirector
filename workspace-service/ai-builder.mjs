@@ -393,7 +393,7 @@ function finnPrompt(order, spec, design, repair) {
     + '(1) index.html begins with exactly <!doctype html> as its very first characters; '
     + '(2) index.html links styles.css and loads app.js with <script src="app.js"></script>; '
     + '(3) index.html contains at least one inline custom <svg> (for example a logo, icon or illustration drawn with <svg> elements) or a <canvas>; '
-    + '(4) styles.css defines CSS custom properties such as --bg and --accent in :root, includes at least one @media rule for small screens, and includes hover/focus or transition/animation states; '
+    + '(4) styles.css defines CSS custom properties such as --bg and --accent in :root, includes at least one @media rule for small screens, and includes hover/focus or transition/animation states (the CSS text must literally contain :hover, :focus, transition, animation or @keyframes); '
     + '(5) no external URLs at all: no Google Fonts, no cdn/unpkg/cdnjs links, use system font stacks; '
     + '(6) app.js is plain browser JavaScript with balanced braces, and implements the real features of the order. '
     + 'Make it visually stunning: strong typography scale, layered surfaces, depth and shadows, tasteful gradients, clear hierarchy, polished tactile controls. '
