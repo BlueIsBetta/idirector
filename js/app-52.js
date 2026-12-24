@@ -693,6 +693,7 @@
     var c = cfg();
     if (!endpointOk(c.endpoint)) return Promise.reject(new Error('endpoint host is not allowlisted; token not sent. Use the free workspace endpoint.'));
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    try { if (ctl && window.OrderControl && OrderControl.currentOrder()) OrderControl.registerAbort(null, OrderControl.currentOrder().orderId, ctl); } catch (eAb) {}
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 15000) : null;
     return fetch(c.endpoint.replace(/\/$/, '') + path, {
       method: opts.method || 'GET',
@@ -842,7 +843,9 @@
       return { ok: false, error: String(reason || 'Build refused'), approvedRelease: prev };
     }
     function buildWorkspace(orderInput) {
+      if (window.OrderControl && OrderControl.currentOrder() && OrderControl.currentOrder().cancelled) { status('Stopped. Nothing new was started.', false); return Promise.resolve({ ok: false, error: 'Stopped' }); }
       if (buildInFlight) { status('Build already running — wait for it to finish.', false); return Promise.resolve({ ok: false, error: 'Build already running' }); }
+      if (typeof licenseCanDispatch === 'function' && !licenseCanDispatch()) { status('Build limit reached. No remaining demo or included builds.', false); return Promise.resolve({ ok: false, error: 'Build limit reached' }); }
       if (bridgeDirty()) { var msg='Build paused: preview has unsaved/Error saves, so your previous release is preserved unchanged. Wait for Saved or restart preview to discard to the last saved snapshot.'; status(msg,false); return Promise.resolve({ ok:false, error:msg, approvedRelease: approvedSnapshot() }); }
       var order = (typeof orderInput === 'string') ? orderInput.trim() : orderInput;
       if (!order || (typeof order === 'string' && !order.trim())) { status('Describe the app first.', false); return Promise.resolve({ ok:false, error:'Describe the app first.' }); }
@@ -874,6 +877,9 @@
           else if (typeof d.demoRemaining === 'number') meter.textContent = 'Free demo builds remaining: ' + d.demoRemaining + ' of ' + (d.demoTotal || 2) + '.';
         }
         publishDemoState(d);
+        try { if (window.__orderControlRefresh) window.__orderControlRefresh(); } catch (ePrev) {}
+        var readyBtn = document.getElementById('home-preview-ready');
+        if (readyBtn) { readyBtn.style.display = 'inline-flex'; readyBtn.textContent = 'Preview ready'; }
         var pv=host.querySelector('#ws-preview'); if(pv) setTimeout(function(){pv.click();},50);
         status((prev&&prev.manifestDigest===d.manifestDigest?'Rebuilt identical bytes — manifest unchanged (same digest, not a new version). ':'')+'Built ' + d.workspace.title + ' as stored files. ' + (d.workspace.derived==='plain-words-fields'?'Fields you named: ':'Fields chosen for you: ') + ((d.workspace.entities&&d.workspace.entities[0]&&d.workspace.entities[0].fields||[]).map(function(f){return humanField(f.name);}).join(', ')) + '. Manifest SHA-256 ' + d.manifestDigest + '. Start the preview to test the hash-verified files.' + (d.repair ? ' ' + (d.repair.plain || 'I fixed a build snag automatically and continued.') + (d.repair.appliedMemory ? ' A previous repair helped this build.' : '') : '') + (prev && prev.manifestDigest !== d.manifestDigest ? ' Previous approved release remains preserved and downloadable until you approve this exact new digest.' : ''), true);
         host.querySelector('#ws-files').innerHTML = '<strong class="text-slate-200">Files</strong><br>' +

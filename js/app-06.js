@@ -26,6 +26,13 @@
             if (role !== 'visitor') bubble.style.whiteSpace = 'pre-wrap';
             thread.appendChild(bubble);
             thread.scrollTop = thread.scrollHeight;
+            try {
+                if (window.OrderControl) {
+                    var hist = OrderControl.loadChat();
+                    hist.push({ role: role, text: String(text || '') });
+                    OrderControl.saveChat(null, hist.slice(-200));
+                }
+            } catch (eChat) {}
         }
         function surfaceShowNoKey() {
             var thread = document.getElementById('surface-thread');

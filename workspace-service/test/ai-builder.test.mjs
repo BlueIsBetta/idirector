@@ -45,25 +45,25 @@ function craftFiles(kind) {
   const specs = {
     tip: {
       title: 'Tip Calculator',
-      html: '<!doctype html><html><head><title>Tip Calculator</title><link rel="stylesheet" href="styles.css"></head><body><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg><h1>Tip Calculator</h1><label>Bill <input id="bill" type="number"></label><label>Tip % <input id="tip" type="number" value="18"></label><label>Tax % <input id="tax" type="number" value="8"></label><label>Split <input id="split" type="number" value="2"></label><p id="out"></p><script src="app.js"></script></body></html>',
+      html: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tip Calculator</title><link rel="stylesheet" href="styles.css"></head><body><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg><h1>Tip Calculator</h1><label>Bill <input id="bill" type="number"></label><label>Tip % <input id="tip" type="number" value="18"></label><label>Tax % <input id="tax" type="number" value="8"></label><label>Split <input id="split" type="number" value="2"></label><p id="out"></p><p id="splitHint"></p><script src="app.js"></script></body></html>',
       css: ':root{--bg:#140b08;--accent:#f59e0b}body{background:var(--bg);color:#fff}button:hover{transform:translateY(-1px)}@media(max-width:430px){body{padding:12px}}',
-      js: 'const bill=()=>Number(document.getElementById("bill").value||0);function calc(){const tip=bill()*Number(document.getElementById("tip").value||0)/100;const tax=bill()*Number(document.getElementById("tax").value||0)/100;const split=Math.max(1,Number(document.getElementById("split").value||1));document.getElementById("out").textContent=((bill()+tip+tax)/split).toFixed(2)}document.getElementById("bill").addEventListener("input",calc);',
+      js: 'const bill=()=>Number(document.getElementById("bill").value||0);function calc(){const tip=bill()*Number(document.getElementById("tip").value||0)/100;const tax=bill()*Number(document.getElementById("tax").value||0)/100;const raw=Number(document.getElementById("split").value||1);if(!Number.isInteger(raw)||raw<1){document.getElementById("splitHint").textContent="Enter a whole number of people, 1 or more.";return}const split=raw;document.getElementById("out").textContent=((bill()+tip+tax)/split).toFixed(2)}document.getElementById("bill").addEventListener("input",calc);',
     },
     barber: {
       title: 'Barber Booking',
-      html: '<!doctype html><html><head><title>Barber Booking</title><link rel="stylesheet" href="styles.css"></head><body><svg viewBox="0 0 24 24"><rect width="24" height="24" rx="6"/></svg><h1>Barber Booking</h1><select id="service"><option>Cut</option></select><select id="stylist"><option>Sam</option></select><button id="slot">10:00</button><p id="booked"></p><script src="app.js"></script></body></html>',
+      html: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Barber Booking</title><link rel="stylesheet" href="styles.css"></head><body><svg viewBox="0 0 24 24"><rect width="24" height="24" rx="6"/></svg><h1>Barber Booking</h1><select id="service"><option>Cut</option></select><select id="stylist"><option>Sam</option></select><button id="slot">10:00</button><p id="booked"></p><script src="app.js"></script></body></html>',
       css: ':root{--bg:#1a1014;--accent:#e8a0b0}body{background:var(--bg);color:#fff}button:focus{outline:2px solid var(--accent)}@media(max-width:430px){body{padding:12px}}',
       js: 'document.getElementById("slot").addEventListener("click",()=>{localStorage.setItem("booking",JSON.stringify({service:document.getElementById("service").value,stylist:document.getElementById("stylist").value,time:"10:00"}));document.getElementById("booked").textContent="Booked"})',
     },
     webgl: {
       title: 'Orbit Scene',
-      html: '<!doctype html><html><head><title>Orbit Scene</title><link rel="stylesheet" href="styles.css"></head><body><canvas id="gl" width="390" height="390"></canvas><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><script src="app.js"></script></body></html>',
+      html: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orbit Scene</title><link rel="stylesheet" href="styles.css"></head><body><canvas id="gl" width="390" height="390"></canvas><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg><script src="app.js"></script></body></html>',
       css: ':root{--bg:#070814;--accent:#67e8f9}body{margin:0;background:var(--bg)}canvas{display:block;width:100%}@media(max-width:430px){canvas{height:70vh}}@keyframes spin{to{transform:rotate(360deg)}}',
       js: 'const c=document.getElementById("gl");const gl=c.getContext("webgl");if(gl){gl.clearColor(0.05,0.07,0.14,1);gl.clear(gl.COLOR_BUFFER_BIT)}',
     },
     generic: {
       title: 'Generic CRUD',
-      html: '<!doctype html><html><head><title>Generic CRUD</title><link rel="stylesheet" href="styles.css"></head><body><h1>Records</h1><script src="app.js"></script></body></html>',
+      html: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Generic CRUD</title><link rel="stylesheet" href="styles.css"></head><body><h1>Records</h1><script src="app.js"></script></body></html>',
       css: 'body{margin:0}',
       js: 'console.log("records")',
     },
@@ -105,7 +105,7 @@ function aiMock(state) {
       ? (((body.messages || [])[1] || {}).content || '')
       : (((((body.contents || [])[0] || {}).parts || [])[0] || {}).text || '');
     if (/Reply with JSON only: \{"ok":true/.test(prompt)) return geminiOk('{"ok":true,"ping":"idirector"}');
-    if (/You are Maya/.test(prompt)) return geminiOk(JSON.stringify({ title: state.kind, medium: state.kind === 'webgl' ? '3d-webgl' : '2d', flows: ['use'], data: ['item'], mustWork: ['persist'] }));
+    if (/You are Maya/.test(prompt)) return geminiOk(JSON.stringify({ title: state.kind, medium: state.kind === 'webgl' ? '3d-webgl' : '2d', flows: ['use'], data: ['item'], mustWork: ['bill', 'tip', 'split'] }));
     if (/You are Aria/.test(prompt)) return geminiOk(JSON.stringify({ palette: ['#070814', '#f4f7ff', '#f59e0b'], type: 'system-ui', layout: 'stack', motion: 'hover', icons: 'svg' }));
     if (/You are Finn/.test(prompt)) {
       if (state.devonFailOnce && !state.repaired) {
@@ -342,7 +342,7 @@ test('direct house Gemini key still wins over the relay; BYOK NVIDIA goes direct
     nv.push({ url: String(url), auth: opts.headers.authorization, model: JSON.parse(opts.body).model });
     const prompt = ((JSON.parse(opts.body).messages || [])[1] || {}).content || '';
     let text = '{"ok":true,"ping":"idirector"}';
-    if (/You are Maya/.test(prompt)) text = JSON.stringify({ title: 'Tip Calculator', medium: '2d' });
+    if (/You are Maya/.test(prompt)) text = JSON.stringify({ title: 'Tip Calculator', medium: '2d', mustWork: ['bill', 'tip', 'split'] });
     else if (/You are Aria/.test(prompt)) text = JSON.stringify({ palette: ['#000'] });
     else if (/You are Finn/.test(prompt)) text = JSON.stringify(craftFiles('tip'));
     return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
@@ -432,7 +432,7 @@ test('BYOK never silently falls back to the house relay', async () => {
 
 test('Devon craft gate catches dark-slate defaults, spinners, negatives, body user-select and missing desktop layout', () => {
   const bad = [
-    { path: 'index.html', content: '<!doctype html><html><head><link rel="stylesheet" href="styles.css"></head><body><svg></svg><h1>Tip</h1><input id="bill" type="number"><button id="go">Go</button><button id="dead">Dead</button><footer>Tactile precision engineering</footer><script src="app.js"></script></body></html>' },
+    { path: 'index.html', content: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="styles.css"></head><body><svg></svg><h1>Tip</h1><input id="bill" type="number"><button id="go">Go</button><button id="dead">Dead</button><footer>Tactile precision engineering</footer><script src="app.js"></script></body></html>' },
     { path: 'styles.css', content: ':root{--bg:#0f172a;--card:#1e293b;--accent:#3b82f6}body{font-family:system-ui,Arial,sans-serif;user-select:none}button:hover{opacity:.9}@media(max-width:430px){body{padding:8px}}' },
     { path: 'app.js', content: 'document.getElementById("go").onclick=()=>{const v=Number(document.getElementById("bill").value);document.title="$"+v.toFixed(2)};' },
   ];

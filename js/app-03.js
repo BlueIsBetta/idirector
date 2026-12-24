@@ -5527,6 +5527,8 @@
                     legTimeoutMs = Math.max(10000, Math.min(legTimeoutMs || __remainingTotal, __remainingTotal - __reserve));
                 }
                 var __ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                try { if (__ac && window.OrderControl && OrderControl.currentOrder()) OrderControl.registerAbort(null, OrderControl.currentOrder().orderId, __ac); } catch (eAb) {}
+                if (window.OrderControl && OrderControl.currentOrder() && OrderControl.currentOrder().cancelled) { if (__ac) try { __ac.abort(); } catch (eAb2) {} throw new Error('Order stopped'); }
                 var __legChars = 0, __legFirstTokenAt = 0, __legLastProgressAt = Date.now();
                 var keyObj = { key: legObj.key, model: legObj.model, provider: prov,
                     signal: __ac ? __ac.signal : undefined,
@@ -6199,10 +6201,10 @@
                             <span class="text-[10px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded font-mono border border-indigo-500/30">${task.assignee}</span>
                             <span class="text-[10px] text-slate-500 font-mono">#${task.id}</span>
                         </div>
-                        <p class="text-xs font-medium text-slate-200 mb-2">${esc(task.title || '')}</p>
+                        <p class="text-xs font-medium text-slate-200 mb-2">${esc((window.OrderControl && OrderControl.boardCardSummary) ? OrderControl.boardCardSummary(task) : (task.title || ''))}</p>
                         ${__revChip}
                         ${status === 'working' && task.progressLabel ? `<p class="text-[10px] font-mono text-sky-300 bg-sky-950/40 p-1.5 rounded border border-sky-900/50 mb-2">${esc(task.progressLabel)}</p>` : ''}
-                        ${task.brief ? `<p class="text-[11px] text-slate-400 mb-2">${esc(task.brief)}</p>` : ''}
+                        <p class="text-[11px] text-slate-400 mb-2">${esc((window.OrderControl && OrderControl.unifiedStatus) ? OrderControl.unifiedStatus({ building: status === 'working' || status === 'queued', checking: !!(__rev && __rev.status === 'pending' && status === 'done' && !__rev.devonDone), pendingReview: !!(__rev && (__rev.status === 'pending' || __rev.status === 'approved') && __rev.decidedBy !== 'Director'), userApproved: !!(__rev && __rev.status === 'approved' && __rev.decidedBy === 'Director'), rejected: !!(__rev && (__rev.status === 'rejected' || __rev.status === 'denied')), stopped: !!(task.cancelled || task.buyerStatus === 'Stopped') }) : (task.buyerStatus || status))}</p>
                     ${task.error ? `<p class="text-[10px] text-red-400 bg-red-950/40 p-1.5 rounded border border-red-900/50 mb-2">${esc(task.error)}</p>` : ''}
                         <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-900">
                             <span>${esc(typeof plainBrainLabel === 'function' ? plainBrainLabel(task.model) : 'Team brain')}</span>

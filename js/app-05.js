@@ -194,27 +194,12 @@
                 var saved = JSON.parse(raw);
                 if (!saved || !Array.isArray(saved.tasks) || !Array.isArray(saved.teammates)) return false;
                 saved.tasks.forEach(function (t) {
-                    if (t.status !== 'working') return;
-                    if (t.error && /no valid file changes/i.test(t.error) && (t.watchdogAttempts||0) >= 1) { t.status='blocked'; t.lease=null; return; }
-                    t.status = 'queued';
-                    /* Stale-working recovery: an expired lease or stale
-                       heartbeat at reload is watchdog evidence — flag it
-                       so the watchdog rules it (requeue/block + structured
-                       review) instead of silently demoting it. A fresh
-                       lease simply resumes through the pump. */
-                    var __wd = (window.DispatchWatchdog ? DispatchWatchdog.config() : { timeoutMs: 150000, heartbeatStaleMs: 45000 });
-                    var __now = Date.now();
-                    var __deadline = (t.lease && t.lease.deadlineAt) || t.deadlineAt || null;
-                    var __persisted = null;
-                    try { var __hbm = JSON.parse(localStorage.getItem('idirector-heartbeats-v1') || '{}');
-                        var __hbe = __hbm[String(t.id)];
-                        if (__hbe && __hbe.at && (!t.lease || __hbe.leaseId === t.lease.id)) __persisted = __hbe.at;
-                    } catch (e) {}
-                    var __beat = Math.max((t.lease && t.lease.heartbeatAt) || 0, t.heartbeatAt || 0, __persisted || 0) || null;
-                    var __started = (t.lease && t.lease.startedAt) || t.startedAt || t.id || __now;
-                    if (__deadline && __now > __deadline) t._recoveredStale = 'Stale working dispatch recovered on reload: lease deadline passed ' + Math.round((__now - __deadline) / 1000) + 's ago (seat ' + t.assignee + ', no terminal delivery).';
-                    else if (!__deadline && __beat && (__now - __beat) > Math.max(__wd.heartbeatStaleMs, __wd.timeoutMs)) t._recoveredStale = 'Stale working dispatch recovered on reload: heartbeat stale for ' + Math.round((__now - __beat) / 1000) + 's (seat ' + t.assignee + ', no terminal delivery).';
-                    else if (!t.lease && !__beat && (__now - __started) > __wd.timeoutMs) t._recoveredStale = 'Stale working dispatch recovered on reload: working with no lease/heartbeat for ' + Math.round((__now - __started) / 1000) + 's (seat ' + t.assignee + ').';
+                    if (t.status !== 'working' && t.status !== 'queued') return;
+                    t.status = 'blocked';
+                    t.cancelled = true;
+                    t.lease = null;
+                    t.error = 'Stopped after refresh. Leftover queued/working jobs were reset so nothing stays running.';
+                    t.buyerStatus = 'Stopped';
                 });
                 appState.tasks = saved.tasks;
                 appState.teammates = saved.teammates;
@@ -947,6 +932,9 @@
         }
         async function opRunLandingChainInner(order, surface, mode) {
             var __functionalMode = mode === 'functional' || opIsFunctionalAppOrder(order);
+            function __orderStopped() {
+                return !!(window.__directorStopRequested || (window.OrderControl && OrderControl.currentOrder() && OrderControl.currentOrder().cancelled));
+            }
             /* Teammate-label law (Dec 19): a seat name in the order as
                process (Maya spec / Finn builds / Devon QA PASS /
                everyone answers) is NOT app content. A teammate label
@@ -1271,7 +1259,7 @@
             });
             var deadline = Date.now() + 1800000;
             while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
-                if (window.__directorStopRequested) { window.__directorStopRequested = false; opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; }
+                if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; }
                 try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {}
                 await new Promise(function (r) { setTimeout(r, 500); });
             }
@@ -1284,7 +1272,7 @@
                     var __retry = window.iDirector.createDispatch(__rt.title + ' (intake retry)', 'Your delivery was refused at intake with exact errors: ' + __errs.join('; ') + '. Fix exactly those and redeliver.\n\nDirector order (verbatim): ' + order, __rt.assignee, 'Intake retry');
                     __retry.assignee = __rt.assignee; __retry.planRole = 'landing-seat'; __retry.landingChain = true; __retry.originalOrder = String(order || '');
                     var __rd = Date.now() + 600000;
-                    while (Date.now() < __rd && (__retry.status === 'queued' || __retry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __rd && (__retry.status === 'queued' || __retry.status === 'working')) { if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; } try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     created[__ri] = __retry; } }
             for (var __si = 0; __si < created.length; __si++) { var __st = created[__si]; var __sr = reviewFor(__st); var __stext = String(__sr ? __sr.content || '' : '');
                 if (/^\s*VERDICT:\s*FAIL\b/im.test(__stext) || __st.status === 'failed' || __st.status === 'blocked') {
@@ -1293,7 +1281,7 @@
                     var __sretry = window.iDirector.createDispatch(__st.title + ' (verdict retry)', 'Your delivery said VERDICT: FAIL. You are not the QA seat; do not emit VERDICT. Deliver your spec/design/architecture for this order, naming missing ordered features as requirements to build, not as a verdict.\n\nDirector order (verbatim): ' + order, __st.assignee, 'Verdict retry');
                     __sretry.assignee = __st.assignee; __sretry.planRole = 'landing-seat'; __sretry.landingChain = true; __sretry.originalOrder = String(order || '');
                     var __sd = Date.now() + 600000;
-                    while (Date.now() < __sd && (__sretry.status === 'queued' || __sretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __sd && (__sretry.status === 'queued' || __sretry.status === 'working')) { if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; } try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __srr = reviewFor(__sretry);
                     if (__srr && /^\s*VERDICT:\s*FAIL\b/im.test(String(__srr.content || ''))) setReview(__srr, 'rejected', 'Seat returned VERDICT: FAIL again — DENIED, not approved.');
                     
@@ -1312,6 +1300,11 @@
             if (__functionalMode) {
                 var __specMatch = /SPEC_JSON:\s*(\{[^\n]+\})/.exec(seatOutputs);
                 var __wsOrder = null, __wsRoute = '';
+                var __mayaParsed = window.OrderControl ? OrderControl.parseMayaSpec(__specMatch ? __specMatch[1] : seatOutputs) : { ok: false };
+                if (window.OrderControl && /<!doctype html>|<html[\s>]|function\s+\w+\s*\(|<<<FILE/i.test(String(seatOutputs || '')) && !__mayaParsed.ok) {
+                    opRefuseLoudly(order, 'Maya returned raw code instead of a structured checklist. Nothing was built.');
+                    return;
+                }
                 var __tradingOrder = /\b(trading|paper broker|backtest|kill switch)\b/i.test(order); if (__specMatch && !__tradingOrder) { try { __wsOrder = JSON.parse(__specMatch[1]); __wsOrder.orderText = order; __wsRoute = 'Maya SPEC_JSON'; } catch (e) { __wsOrder = null; } } if (__tradingOrder) { __wsOrder = order; __wsRoute = 'trading fidelity: original order to workspace trading-paper (Maya spec advisory only)'; }
                 if (!__wsOrder) { __wsOrder = order; __wsRoute = 'plain-words workspace intent'; }
                 if (window.IDirectorWorkspace && window.IDirectorWorkspace.mount) { try { window.IDirectorWorkspace.mount(); } catch (e) {} }
@@ -1319,7 +1312,7 @@
                     var __finnTask = window.iDirector.createDispatch('Finn build: ' + String(order).slice(0, 55), 'You are Finn, build seat. Artifact contract: approval requires the exact workspace artifact manifest; prose alone is never approved. First line exactly CONFIRMED if the subject/files are buildable self-contained, else FAIL with reason. Reply under 500 characters.\n\nDirector order (verbatim): ' + order + '\n\nTeam inputs:\n' + seatOutputs.slice(0, 2400), 'Finn', 'Build the app bundle');
                     __finnTask.assignee = 'Finn'; __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report'; __finnTask.requireBundle = false; __finnTask.approvalChair = false; __finnTask.artifactContractAt = Date.now(); __finnTask.planRole = 'landing-seat'; __finnTask.landingChain = true; __finnTask.functionalApp = true; __finnTask.originalOrder = String(order || ''); __finnTask.handoffFrom = 'Operator'; __finnTask.handoffTo = 'Devon';
                     var __fd = Date.now() + 600000;
-                    while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __fd && (__finnTask.status === 'queued' || __finnTask.status === 'working')) { if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; } try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __finnReview = reviewFor(__finnTask);
                     if (__finnReview && __finnReview.status === 'approved') { setReview(__finnReview,'pending','Finn held: no artifact yet — approval requires the exact workspace manifest.'); opLog('Finn prose held pending: approval requires the exact artifact manifest, prose alone is never approved.'); }
                     __finnTask.artifactRequired = true; __finnTask.deliveryKind = 'report';
@@ -1342,7 +1335,7 @@
                         var __devonTask = window.iDirector.createDispatch('Plan QA: ' + String(order).slice(0, 55), __devonBrief(__wsRes.kind, __wsRes.title, __wsRes.manifestDigest, __validityFacts, order), 'Devon', 'Test a build and list failures');
                         __devonTask.assignee = 'Devon'; __devonTask.deliveryKind = 'report'; __devonTask.requireBundle = false; __devonTask.approvalChair = false; __devonTask.planRole = 'qa'; __devonTask.landingChain = true; __devonTask.functionalApp = true; __devonTask.handoffFrom = 'Finn'; __devonTask.handoffTo = 'Director';
                         var __dd = Date.now() + 600000;
-                        while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                        while (Date.now() < __dd && (__devonTask.status === 'queued' || __devonTask.status === 'working')) { if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; } try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                         var __devonReview = reviewFor(__devonTask);
                         var __devonText = String(__devonReview ? __devonReview.content || '' : '');
                         var __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || '';
@@ -1354,7 +1347,7 @@
                             var __dretry = window.iDirector.createDispatch('Plan QA verdict only: ' + String(order).slice(0, 45), __devonBrief(__wsRes.kind, __wsRes.title, __wsRes.manifestDigest, __validityFacts, order, true), 'Devon', 'Test a build and list failures');
                             __dretry.assignee = 'Devon'; __dretry.deliveryKind = 'report'; __dretry.requireBundle = false; __dretry.approvalChair = false; __dretry.planRole = 'qa'; __dretry.landingChain = true; __dretry.functionalApp = true; 
                             var __drd = Date.now() + 600000;
-                            while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                            while (Date.now() < __drd && (__dretry.status === 'queued' || __dretry.status === 'working')) { if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; } try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                             __devonTask = __dretry; __devonReview = reviewFor(__devonTask); __devonText = String(__devonReview ? __devonReview.content || '' : '');
                             __firstLine = __devonText.split('\n').filter(function(l){return l.trim();})[0] || ''; var __v56r=__devonVerdictOf(__devonText); __vm=__v56r?['VERDICT: '+__v56r,__v56r]:null;
                             __devonVerdict = (__devonTask.status !== 'done' || !__vm) ? 'UNRUN' : __vm[1];
@@ -1376,7 +1369,7 @@
                     var __devonFailTask = window.iDirector.createDispatch('Plan QA (build refused): ' + String(order).slice(0, 55), 'You are Devon, QA seat. The workspace build was refused: ' + ((__wsRes && __wsRes.error) || 'unknown') + '. Judge the refusal only: was it honest, was any substitute built, what exact restatement unblocks it? State FAIL for the build with reasons. Reply under 500 characters.\n\nDirector order (verbatim): ' + order, 'Devon', 'Test a build and list failures');
                     __devonFailTask.assignee = 'Devon'; __devonFailTask.planRole = 'landing-seat'; __devonFailTask.landingChain = true; __devonFailTask.functionalApp = true; __devonFailTask.originalOrder = String(order || ''); __devonFailTask.handoffFrom = 'Finn'; __devonFailTask.handoffTo = 'Director'; __devonFailTask.deliveryKind = 'report'; __devonFailTask.requireBundle = false; __devonFailTask.approvalChair = false;
                     var __dfd = Date.now() + 600000;
-                    while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
+                    while (Date.now() < __dfd && (__devonFailTask.status === 'queued' || __devonFailTask.status === 'working')) { if (__orderStopped()) { opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; } try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {} await new Promise(function (r) { setTimeout(r, 500); }); }
                     var __devonFailReview = reviewFor(__devonFailTask);
                     var __refText = String(__devonFailReview ? __devonFailReview.content || '' : '');
                     var __refVerdict = __devonFailTask.status !== 'done' ? 'UNRUN' : (/refusal (was )?(wrong|incorrect)|should have built/i.test(__refText) ? 'REFUSAL_WRONG' : 'REFUSAL_CORRECT');
@@ -2653,6 +2646,14 @@
             var buildTask = null, buildReview = null, qaNote = '', critiqueText = '';
             var MAX_BUILD_ROUNDS = __directSkeleton ? 1 : 3;
             for (var round = 1; round <= MAX_BUILD_ROUNDS; round++) {
+                if (window.__directorStopRequested || (window.OrderControl && OrderControl.currentOrder() && OrderControl.currentOrder().cancelled)) {
+                    opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.');
+                    return;
+                }
+                if (round > 1 && window.OrderControl && !OrderControl.canStartPatch({ status: (buildReview && (buildReview.status === 'pending' || buildReview.status === 'approved') && buildReview.decidedBy !== 'Director') ? 'Needs your review' : '', userAskedForChanges: !!(buildReview && (buildReview.status === 'rejected' || buildReview.status === 'denied')) })) {
+                    opSetReport('This version is waiting for your review. Tell me what to change if you want a patch.');
+                    break;
+                }
                 var isPatch = round > 1;
                 buildTask = window.iDirector.createDispatch(
                     isPatch ? 'Patch round ' + round + ': ' + String(order).slice(0, 60) : String(order).slice(0, 80),
@@ -2909,6 +2910,8 @@
             }
             if (window.__stopDispatches && /^\s*(stop|cancel|halt)\b/i.test(order)) {
                 window.__directorStopRequested = true;
+                try { if (window.OrderControl) OrderControl.stopOrder(null, order); } catch (eStop) {}
+                try { window.__operatorOrderInFlight = null; } catch (eLock) {}
                 var __stop = window.__stopDispatches(order);
                 opLog(__stop.report); opSetReport(__stop.report);
                 renderOperatorTab(); renderReviews(); renderDispatchBoard();
@@ -2926,8 +2929,15 @@
                 order = appState.pendingPlan.order || order;
                 window.__pendingOriginalOrder = order;
                 window.__directorStopRequested = false; /* an earlier Stop must not cancel this newly approved build */
+                try { if (window.OrderControl) OrderControl.beginOrder(null, order); } catch (eOrd) {}
                 opLog('Go-ahead received. Starting the approved plan.');
-            } else if (window.DirectorLoop && DirectorLoop.shouldPresentPlan(order, appState.pendingPlan) && !(appState.pendingPlan && appState.pendingPlan.plan && !DirectorLoop.isBuildLike(order) && !DirectorLoop.wantsPlanFirst(order))) {
+            } else if (window.DirectorLoop && (DirectorLoop.shouldPresentPlan(order, appState.pendingPlan) || DirectorLoop.isBuildLike(order) || opIsFunctionalAppOrder(order) || opIsBuildOrder(order) || opIsLandingPageOrder(order)) && !(appState.pendingPlan && appState.pendingPlan.plan && DirectorLoop.isGoAhead(order))) {
+                try { if (window.__wsRefreshDemoState) await window.__wsRefreshDemoState(); } catch (eLim) {}
+                if (typeof licenseCanDispatch === 'function' && !licenseCanDispatch()) {
+                    opRefuseLoudly(order, 'Free demo limit reached — 2 demo builds per browser/IP. Studio & Command includes 20 builds; add your own AI key after that.');
+                    opLog('Build limit reached before planning — no plan shown, nothing built.');
+                    return;
+                }
                 var __builtPlan = DirectorLoop.assemblePlan(order);
                 appState.pendingPlan = { order: order, plan: __builtPlan.text, raw: __builtPlan, ts: Date.now() };
                 if (window.__storePendingPlan) __storePendingPlan();
@@ -3001,7 +3011,20 @@
                (spec/unknowns -> architecture -> Maya/Aria/Leo -> Finn
                chunked -> Devon gate) BEFORE all-seat fan-out: naming
                teammates as assignees/content is not a solo dispatch. */
-            if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && (opIsFunctionalAppOrder(order) || opIsLandingPageOrder(order))) {
+            if (!window.__approvedPlanHold && !(appState.pendingPlan && appState.pendingPlan.plan) && (opIsFunctionalAppOrder(order) || opIsLandingPageOrder(order) || (window.DirectorLoop && DirectorLoop.isBuildLike(order)))) {
+                if (typeof licenseCanDispatch === 'function' && !licenseCanDispatch()) {
+                    opRefuseLoudly(order, 'Free demo limit reached — 2 demo builds per browser/IP. Studio & Command includes 20 builds; add your own AI key after that.');
+                    return;
+                }
+                var __latePlan = window.DirectorLoop ? DirectorLoop.assemblePlan(order) : { text: 'Plan for ' + order, ok: true };
+                appState.pendingPlan = { order: order, plan: __latePlan.text, raw: __latePlan, ts: Date.now() };
+                if (window.__storePendingPlan) __storePendingPlan();
+                if (window.logFeed) logFeed('plan', 'Operator', 'Plan - not started yet. Your decision is needed. The team is waiting for your go-ahead.\n\n' + __latePlan.text, null, null);
+                if (typeof surfaceAppend === 'function') surfaceAppend('operator', __latePlan.text);
+                opSetReport('Your decision is needed. Plan presented — the team has NOT started. Reply go ahead to start, or tell me what to change.');
+                renderOperatorTab(); renderReviews(); return;
+            }
+            if (window.__approvedPlanHold && (opIsFunctionalAppOrder(order) || opIsLandingPageOrder(order))) {
                 try { await opRunLandingChain(order, surface, opIsFunctionalAppOrder(order) ? 'functional' : 'landing', __slot); window.__approvedPlanHold = null; }
                 catch (err) { if (window.__approvedPlanHold) { appState.pendingPlan = window.__approvedPlanHold; if (window.__storePendingPlan) __storePendingPlan(); } opSetReport('The team could not start yet. Your plan is still waiting. Try go ahead again when the brain is ready.'); opLog('Team chain failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
@@ -3011,7 +3034,7 @@
                 catch (err) { opSetReport('Something went wrong while I ran that: ' + (err.message || String(err))); opLog('All-seat dispatch failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
             }
-            if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && opIsBuildOrder(order)) {
+            if (window.__approvedPlanHold && opIsBuildOrder(order)) {
                 try {
                     /* Routing fix: Operator backend first, crew second.
                        A nano failure refuses loudly — never a silent

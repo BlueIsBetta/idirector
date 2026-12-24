@@ -90,7 +90,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--copper-2);outli
 <div class="custom"><label for="customTip" style="margin-bottom:6px">Custom tip %</label><div class="money"><input id="customTip" type="number" inputmode="decimal" min="0" max="100" step="0.5" placeholder="e.g. 22"><span style="font-size:18px">%</span></div></div>
 </div>
 <div class="block"><span class="lbl">Split between</span>
-<div class="stepper"><button class="step" id="minus" aria-label="One fewer person">−</button><div class="count" aria-live="polite"><span id="people">1</span><small id="peopleWord">person</small></div><button class="step" id="plus" aria-label="One more person">+</button></div>
+<div class="stepper"><button class="step" id="minus" aria-label="One fewer person">−</button><div class="count" aria-live="polite"><label class="lbl" for="peopleInput" style="margin:0">People</label><input id="peopleInput" type="number" inputmode="numeric" min="1" step="1" value="1" aria-describedby="peopleHint" style="width:88px;text-align:center;font-size:24px"><small id="peopleWord">person</small></div><button class="step" id="plus" aria-label="One more person">+</button></div>
+<p id="peopleHint" class="sub">Whole number, 1 or more. Fractions such as 2.5 are not allowed.</p>
 </div>
 <div class="block"><span class="lbl" id="roundLbl">Round up</span>
 <div class="seg" role="group" aria-labelledby="roundLbl" id="round"><button data-r="none">Exact</button><button data-r="person">Each person</button><button data-r="total">Total</button></div>
@@ -125,7 +126,10 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
 var chips=$('chips');
 PRESETS.forEach(function(p){var b=document.createElement('button');b.className='chip';b.textContent=p+'%';b.dataset.p=p;b.addEventListener('click',function(){st.tip=p;st.custom='';$('customTip').value='';render()});chips.appendChild(b)});
 $('bill').addEventListener('input',function(e){if(num(e.target.value)!==parseFloat(e.target.value)&&e.target.value!=='')e.target.value=num(e.target.value);st.bill=e.target.value;render()});
+$('peopleInput').addEventListener('change',function(){render()});
 $('customTip').addEventListener('input',function(e){var v=e.target.value;if(v!==''){var n=Math.min(100,num(v));if(String(n)!==v)e.target.value=n;st.custom=String(n)}else st.custom='';render()});
+function wholePeople(v){var n=Number(v);return isFinite(n)&&Math.floor(n)===n&&n>=1?n:null}
+$('peopleInput').addEventListener('input',function(e){var n=wholePeople(e.target.value);if(n==null){$('peopleHint').textContent='Enter a whole number of people, 1 or more. Fractions such as 2.5 are not allowed.';$('note').textContent=$('peopleHint').textContent;$('per').textContent='—';lastPer=null;return} $('peopleHint').textContent='Whole number, 1 or more. Fractions such as 2.5 are not allowed.';st.people=Math.min(50,n);render()});
 $('minus').addEventListener('click',function(){st.people=Math.max(1,st.people-1);render()});
 $('plus').addEventListener('click',function(){st.people=Math.min(50,st.people+1);render()});
 Array.prototype.forEach.call(document.querySelectorAll('#round button'),function(b){b.addEventListener('click',function(){st.round=b.dataset.r;render()})});
@@ -135,11 +139,11 @@ function calc(){var bill=num(st.bill),pct=st.custom!==''?num(st.custom):st.tip,t
 if(st.round==='person'&&raw>0){per=Math.ceil(per);total=per*people;round=total-raw}else if(st.round==='total'&&raw>0){total=Math.ceil(raw);per=total/people;round=total-raw}
 return{bill:bill,pct:pct,tip:tip,total:total,per:per,round:Math.max(0,round)}}
 var lastPer=null;
-function render(){var r=calc();
+function render(){var typed=$('peopleInput')?$('peopleInput').value:'';var typedOk=typed===''||wholePeople(typed)!=null;if(!typedOk){$('peopleHint').textContent='Enter a whole number of people, 1 or more. Fractions such as 2.5 are not allowed.';$('note').textContent=$('peopleHint').textContent;$('per').textContent='—';lastPer=null;return}var r=calc();
 if($('bill').value!==String(st.bill))$('bill').value=st.bill;if($('customTip').value!==String(st.custom))$('customTip').value=st.custom;
 Array.prototype.forEach.call(chips.children,function(c){c.setAttribute('aria-pressed',String(st.custom===''&&+c.dataset.p===st.tip))});
 Array.prototype.forEach.call(document.querySelectorAll('#round button'),function(b){b.setAttribute('aria-pressed',String(b.dataset.r===st.round))});
-$('people').textContent=st.people;$('peopleWord').textContent=st.people===1?'person':'people';$('minus').disabled=st.people<=1;
+if($('peopleInput').value!==String(st.people))$('peopleInput').value=st.people;$('peopleWord').textContent=st.people===1?'person':'people';$('minus').disabled=st.people<=1;
 var perTxt=fmt.format(r.per);if(perTxt!==lastPer){var el=$('per');el.textContent=perTxt;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');lastPer=perTxt}
 $('sub').textContent=fmt.format(r.bill);$('tip').textContent=fmt.format(r.tip);$('tipPct').textContent=r.pct;$('total').textContent=fmt.format(r.total);
 $('roundRow').hidden=!r.round;$('roundAmt').textContent=fmt.format(r.round);
