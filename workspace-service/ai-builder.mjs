@@ -264,6 +264,59 @@ function looksGenericCrud(files, order) {
   return null;
 }
 
+// Fallback syntax check for runtimes that block new Function: bracket
+// balance outside strings, template literals, comments and regex literals.
+export function syntaxProblem(src) {
+  const s = String(src || '');
+  const stack = [];
+  const pairs = { ')': '(', ']': '[', '}': '{' };
+  let i = 0;
+  let prev = '';
+  const isRegexStart = (p) => p === '' || '(,=:[!&|?{};+-*%<>~^'.includes(p);
+  while (i < s.length) {
+    const c = s[i];
+    const d = s[i + 1];
+    if (c === '/' && d === '/') { while (i < s.length && s[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { const e = s.indexOf('*/', i + 2); if (e < 0) return 'unterminated comment'; i = e + 2; continue; }
+    if (c === "'" || c === '"') {
+      i++;
+      while (i < s.length && s[i] !== c) { if (s[i] === '\\') i++; else if (s[i] === '\n') return 'unterminated string'; i++; }
+      if (i >= s.length) return 'unterminated string';
+      i++; prev = 'x'; continue;
+    }
+    if (c === '`') {
+      i++;
+      let depth = 0;
+      while (i < s.length) {
+        if (s[i] === '\\') { i += 2; continue; }
+        if (s[i] === '$' && s[i + 1] === '{') { depth++; i += 2; continue; }
+        if (s[i] === '}' && depth > 0) { depth--; i++; continue; }
+        if (s[i] === '`' && depth === 0) break;
+        i++;
+      }
+      if (i >= s.length) return 'unterminated template literal';
+      i++; prev = 'x'; continue;
+    }
+    if (c === '/' && isRegexStart(prev)) {
+      let j = i + 1; let cls = false; let closed = false;
+      while (j < s.length && s[j] !== '\n') {
+        if (s[j] === '\\') { j += 2; continue; }
+        if (s[j] === '[') cls = true;
+        else if (s[j] === ']') cls = false;
+        else if (s[j] === '/' && !cls) { closed = true; break; }
+        j++;
+      }
+      if (closed) { i = j + 1; while (/[a-z]/i.test(s[i] || ' ')) i++; prev = 'x'; continue; }
+    }
+    if (c === '(' || c === '[' || c === '{') stack.push(c);
+    else if (pairs[c]) { if (stack.pop() !== pairs[c]) return 'unexpected ' + c; }
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  if (stack.length) return 'unclosed ' + stack[stack.length - 1];
+  return null;
+}
+
 export function devonJudge(files, order) {
   const reasons = [];
   const idx = files.find((f) => f.path === 'index.html');
@@ -283,7 +336,18 @@ export function devonJudge(files, order) {
   if (idx && !/<svg[\s>]/i.test(idx.content) && !/<canvas[\s>]/i.test(idx.content)) reasons.push('custom SVG or canvas visual missing');
   const generic = looksGenericCrud(files, order);
   if (generic) reasons.push(generic);
-  try { if (js) new Function(js.content); } catch (e) { reasons.push('app.js does not parse: ' + e.message); }
+  if (js) {
+    try { new Function(js.content); } catch (e) {
+      // Cloudflare Workers forbids new Function ('Code generation from strings
+      // disallowed for this context'); that is not a syntax error in app.js.
+      if (/disallowed|Code generation/i.test(String(e && e.message))) {
+        const bad = syntaxProblem(js.content);
+        if (bad) reasons.push('app.js does not parse: ' + bad);
+      } else {
+        reasons.push('app.js does not parse: ' + e.message);
+      }
+    }
+  }
   return { ok: reasons.length === 0, reasons };
 }
 
@@ -398,6 +462,7 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
     mark('Devon', 'fail', devon.reasons.join('; '));
     if (round === 2) break;
   }
+  progress.push({ seat: 'Engine', status: 'done', detail: engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls' + (engine.used ? '; ' + Object.entries(engine.used).map(([k, v]) => k + '=' + v).join(', ') : '') + (engine.fallbacks.length ? '; fallbacks ' + engine.fallbacks.join(', ') : '') + ')' });
   const err = Object.assign(new Error('Devon rejected the build: ' + devon.reasons.join('; ')), { code: 'DEVON_REJECTED', reasons: devon.reasons, pipeline: progress });
   throw err;
 }
