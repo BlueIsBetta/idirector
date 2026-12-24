@@ -66,6 +66,39 @@ body.pixar-theme .pixar-3d{position:absolute;inset:0;width:100%!important;height
 
 @media(prefers-reduced-motion:reduce){body.pixar-theme .pixar-avatar{animation:none!important}}
 
+/* Home living crew: all 5 builder portraits breathe, float, and glow. */
+@keyframes crewLiveFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(0,-4px,0) scale(1.035)}}
+@keyframes crewLiveGlow{0%,100%{box-shadow:0 0 0 2px rgba(141,180,255,.4),0 8px 18px rgba(0,0,0,.28);transform:translate3d(0,0,0)}50%{box-shadow:0 0 0 4px rgba(245,181,68,.62),0 0 18px rgba(141,180,255,.5);transform:translate3d(0,-4px,0)}}
+body.pixar-theme #tab-surface .sx-crew .pixar-avatar,
+body.pixar-theme #tab-surface .sx-crew .sx-orb-in>img{
+  animation:crewLiveFloat 4.8s ease-in-out infinite!important;
+  transform-origin:center center;
+  object-position:center 22%!important;
+  will-change:transform;
+  backface-visibility:hidden
+}
+body.pixar-theme #tab-surface .sx-crew-orb{animation:crewLiveGlow 4.8s ease-in-out infinite!important;will-change:transform,box-shadow}
+body.pixar-theme #tab-surface .sx-crew:nth-child(1) .pixar-avatar,
+body.pixar-theme #tab-surface .sx-crew:nth-child(1) .sx-orb-in>img,
+body.pixar-theme #tab-surface .sx-crew:nth-child(1) .sx-crew-orb{animation-delay:0s!important}
+body.pixar-theme #tab-surface .sx-crew:nth-child(2) .pixar-avatar,
+body.pixar-theme #tab-surface .sx-crew:nth-child(2) .sx-orb-in>img,
+body.pixar-theme #tab-surface .sx-crew:nth-child(2) .sx-crew-orb{animation-delay:-.7s!important}
+body.pixar-theme #tab-surface .sx-crew:nth-child(3) .pixar-avatar,
+body.pixar-theme #tab-surface .sx-crew:nth-child(3) .sx-orb-in>img,
+body.pixar-theme #tab-surface .sx-crew:nth-child(3) .sx-crew-orb{animation-delay:-1.4s!important}
+body.pixar-theme #tab-surface .sx-crew:nth-child(4) .pixar-avatar,
+body.pixar-theme #tab-surface .sx-crew:nth-child(4) .sx-orb-in>img,
+body.pixar-theme #tab-surface .sx-crew:nth-child(4) .sx-crew-orb{animation-delay:-2.1s!important}
+body.pixar-theme #tab-surface .sx-crew:nth-child(5) .pixar-avatar,
+body.pixar-theme #tab-surface .sx-crew:nth-child(5) .sx-orb-in>img,
+body.pixar-theme #tab-surface .sx-crew:nth-child(5) .sx-crew-orb{animation-delay:-2.8s!important}
+@media(prefers-reduced-motion:reduce){
+  body.pixar-theme #tab-surface .sx-crew .pixar-avatar,
+  body.pixar-theme #tab-surface .sx-crew .sx-orb-in>img,
+  body.pixar-theme #tab-surface .sx-crew-orb{animation:none!important;transform:none!important}
+}
+
 /* Consistent Pixar cast: portraits fill orbs, gentle alive motion, no toy overlay */
 body.pixar-theme .pixar-avatar{object-position:center 18%}
 /* Exactly one centered face per portrait orb (never two half-faces). */

@@ -31,7 +31,7 @@
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css?v=20261219-garage1c">
-    <link rel="stylesheet" href="ui-theme.css?v=20261224-gb1">
+    <link rel="stylesheet" href="ui-theme.css?v=20261224-gb1b">
     <link rel="stylesheet" href="css/rift-components.css?v=20261218-rift1c">
     <!-- 108n Decisions nav clip: pinned override after external sheets (nav CSS
          is not in the candidate tree). Narrow widths: header wraps, nav takes
@@ -58,7 +58,8 @@
 #tab-surface .sx-orb{width:112px!important;height:112px!important;overflow:hidden!important}
 #tab-surface .sx-orb-center{width:128px!important;height:128px!important}
 #tab-surface .sx-orb-in{width:100%!important;height:100%!important;overflow:hidden!important;border-radius:9999px!important;background:#16316F!important}
-#tab-surface .sx-trio img,#tab-surface .sx-crew img{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:cover!important;transform:none!important;animation:none!important}
+#tab-surface .sx-trio img,#tab-surface .sx-crew img{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center 22%!important}
+#tab-surface .sx-trio img{transform:none!important;animation:none!important}
 #tab-surface .pixar-3d,#living-avatar-canvas{display:none!important}
 #tab-surface .sx-crew-grid{display:grid!important;grid-template-columns:repeat(5,1fr)!important;gap:10px!important}
 @media(max-width:640px){#tab-surface .sx-orb{width:84px!important;height:84px!important}#tab-surface .sx-orb-center{width:96px!important;height:96px!important}#tab-surface .sx-crew-grid{grid-template-columns:repeat(5,1fr)!important;gap:6px!important}}
@@ -67,39 +68,42 @@
 .id126-team-strip{display:flex!important;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 12px;background:#16316F;border-radius:16px}
 .id126-person{display:flex!important;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:11px;font-weight:700}
 .id126-person img{width:52px!important;height:52px!important;border-radius:9999px!important;object-fit:cover!important;display:block!important;visibility:visible!important;opacity:1!important;transform:none!important;animation:none!important}
-img[src*="avatar-"]{visibility:visible!important;opacity:1!important;transform:none!important}
+img[src*="avatar-"]{visibility:visible!important;opacity:1!important}
+#tab-surface .sx-trio img[src*="avatar-"]{transform:none!important}
 .pixar-3d,#living-avatar-canvas,#living-operator-avatar{display:none!important}
 #sx-mode-pill,#sx-tab-state{display:none!important}
 @media(max-width:640px){.id126-person img{width:40px!important;height:40px!important}.id126-team-strip{gap:6px}}
 </style>
 <style id="gb1-offer-css">
-.gb1-offer{max-width:1440px;margin:0 auto;padding:28px 20px 8px;display:grid;gap:22px;grid-template-columns:minmax(0,1fr);color:#F4EFE6;font-family:"Plus Jakarta Sans","Inter",system-ui,sans-serif}
-.gb1-eyebrow{margin:0 0 10px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#F9B44C;font-weight:700}
-.gb1-offer h1{margin:0;font-size:clamp(28px,4.2vw,50px);line-height:1.05;letter-spacing:-.025em;font-weight:800;color:#fff}
+.gb1-offer{max-width:1440px;margin:0 auto;padding:16px 20px 20px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:#F4EFE6;font-family:"Plus Jakarta Sans","Inter",system-ui,sans-serif}
+.gb1-eyebrow{margin:0 0 6px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#F9B44C;font-weight:700}
+.gb1-offer h1{margin:0;font-size:clamp(26px,3.6vw,44px);line-height:1.02;letter-spacing:.02em;font-weight:900;color:#fff;text-transform:uppercase}
 .gb1-offer h1 span{display:block;background:linear-gradient(90deg,#FFC46B,#F99D1B 40%,#CCBEFF);-webkit-background-clip:text;background-clip:text;color:transparent}
-.gb1-lede{margin:14px 0 0;max-width:60ch;color:#C9D3DC;font-size:16px;line-height:1.55}
-.gb1-chips{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.gb1-chips li{padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);font-size:14px;color:#E7EDF2}
+.gb1-lede{margin:8px 0 0;max-width:42ch;color:#C9D3DC;font-size:15px;line-height:1.4}
+.gb1-chips{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.gb1-chips li{padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);font-size:13px;color:#E7EDF2}
 .gb1-chips b{color:#FFC46B;font-variant-numeric:tabular-nums}
-.gb1-ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
-.gb1-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:44px;padding:0 20px;border-radius:14px;font-weight:800;font-size:15px;text-decoration:none;cursor:pointer;border:1.5px solid transparent;transition:transform .15s,background .2s,border-color .2s,box-shadow .2s}
+.gb1-ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.gb1-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:44px;padding:0 16px;border-radius:14px;font-weight:800;font-size:14px;text-decoration:none;cursor:pointer;border:1.5px solid transparent;white-space:nowrap;transition:transform .15s,background .2s,border-color .2s,box-shadow .2s}
 .gb1-btn:hover{transform:translateY(-1px)}.gb1-btn:active{transform:translateY(1px)}
 .gb1-btn:focus-visible{outline:3px solid #FFC46B;outline-offset:2px}
 .gb1-primary{background:#5B4CE0;color:#fff;box-shadow:0 12px 28px -12px rgba(91,76,224,.9)}.gb1-primary:hover{background:#6C5EF0}
 .gb1-gold{background:#F99D1B;color:#1A1208;box-shadow:0 12px 28px -12px rgba(249,157,27,.9)}.gb1-gold:hover{background:#FFB040}
 .gb1-ghost{background:transparent;color:#F4EFE6;border-color:rgba(255,255,255,.28)}.gb1-ghost:hover{background:rgba(255,255,255,.08)}
 .gb1-sm{min-height:44px;padding:0 14px;font-size:13px}
-.gb1-fine{margin:12px 0 0;color:#8FA3B3;font-size:12px;line-height:1.5;max-width:70ch}
-.gb1-examples{background:rgba(12,30,36,.72);border:1px solid rgba(204,190,255,.18);border-radius:24px;padding:18px;min-width:0}
-.gb1-examples h2{margin:0;font-size:17px;font-weight:800;color:#fff}
-.gb1-ex-sub{margin:4px 0 12px;color:#9FB2C1;font-size:13px}
+.gb1-fine{margin:8px 0 0;color:#8FA3B3;font-size:12px;line-height:1.4;max-width:62ch}
+.gb1-hero-art{margin:0;border-radius:22px;overflow:hidden;border:1px solid rgba(204,190,255,.2);box-shadow:0 18px 40px rgba(0,0,0,.35);background:#0C1E24;min-width:0;aspect-ratio:16/9}
+.gb1-hero-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 18%}
+.gb1-examples{grid-column:1/-1;background:rgba(12,30,36,.72);border:1px solid rgba(204,190,255,.18);border-radius:24px;padding:10px 12px;min-width:0}
+.gb1-examples h2{margin:0;font-size:16px;font-weight:800;color:#fff}
+.gb1-ex-sub{margin:2px 0 10px;color:#9FB2C1;font-size:13px}
 .gb1-ex-grid{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
-.gb1-ex{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:10px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;text-align:left;cursor:pointer;font:inherit;transition:border-color .2s,transform .15s,background .2s}
+.gb1-ex{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:6px 8px;border-radius:16px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;text-align:left;cursor:pointer;font:inherit;transition:border-color .2s,transform .15s,background .2s}
 .gb1-ex:hover{border-color:#CCBEFF;background:rgba(255,255,255,.07);transform:translateY(-2px)}
 .gb1-ex:focus-visible{outline:3px solid #FFC46B;outline-offset:2px}
-.gb1-thumb{flex:none;width:112px;height:64px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;padding:0 10px;overflow:hidden}
-.gb1-thumb i{font-style:normal;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
-.gb1-thumb em{font-style:normal;font-size:10px;opacity:.75}
+.gb1-thumb{flex:none;width:88px;height:48px;border-radius:12px;display:flex;flex-direction:column;justify-content:center;padding:0 8px;overflow:hidden}
+.gb1-thumb i{font-style:normal;font-weight:800;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gb1-thumb em{font-style:normal;font-size:10px;opacity:.75;white-space:nowrap}
 .gb1-thumb-tip{background:#F4EFE6;color:#1F1B16}.gb1-thumb-tip i{font-family:"JetBrains Mono",monospace;font-size:18px;color:#B9512A}
 .gb1-thumb-barber{background:#2E4A3B;color:#F3ECDD}.gb1-thumb-barber i{font-size:13px}
 .gb1-thumb-3d{background:radial-gradient(circle at 60% 40%,#2A1F3A,#0D0B10);align-items:center;padding:0}.gb1-thumb-3d svg{width:100%;height:100%}
@@ -110,14 +114,32 @@ img[src*="avatar-"]{visibility:visible!important;opacity:1!important;transform:n
 .gb1-modal-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.1);color:#fff}
 .gb1-modal-bar strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gb1-modal-card iframe{flex:1;width:100%;border:0;background:#fff}
-@media (min-width:1024px){.gb1-offer{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:center;padding-top:36px}}
-@media (max-width:480px){.gb1-offer{padding:18px 14px 4px}.gb1-btn{flex:1 1 100%}.gb1-thumb{width:84px}.gb1-chips li{font-size:13px}.gb1-modal{padding:0}.gb1-modal-card{border-radius:0;height:100%}}
+main.flex-1{min-height:0}
+#tab-surface{padding-bottom:12px;box-sizing:border-box}
+@media (min-width:1024px){
+.gb1-offer{grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);align-items:center;padding-top:10px;gap:12px 18px}
+.gb1-ctas{flex-wrap:wrap}
+.gb1-ex-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (max-width:480px){.gb1-offer{padding:12px 14px 16px}.gb1-btn{flex:1 1 100%}.gb1-thumb{width:84px}.gb1-chips li{font-size:13px}.gb1-modal{padding:0}.gb1-modal-card{border-radius:0;height:100%}}
 @media (prefers-reduced-motion:reduce){.gb1-btn,.gb1-ex{transition:none}}
 </style>
 <style id="idirector-gb1-portraits">
 /* One centered face per portrait: a second image in the same orb never renders. */
 #tab-surface .sx-trio .sx-orb-in>img~img,#tab-surface .sx-crew .sx-orb-in>img~img,.sx-orb-in>img~img{display:none!important}
 #tab-surface .sx-trio .sx-orb-in>img,#tab-surface .sx-crew .sx-orb-in>img{object-position:center 22%!important;flex:none!important}
+@keyframes crewLiveFloat{0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(0,-4px,0) scale(1.035)}}
+@keyframes crewLiveGlow{0%,100%{box-shadow:0 0 0 2px rgba(141,180,255,.4),0 8px 18px rgba(0,0,0,.28);transform:translate3d(0,0,0)}50%{box-shadow:0 0 0 4px rgba(245,181,68,.62),0 0 18px rgba(141,180,255,.5);transform:translate3d(0,-4px,0)}}
+#tab-surface .sx-crew .sx-orb-in>img{animation:crewLiveFloat 4.8s ease-in-out infinite!important;transform-origin:center center;will-change:transform;backface-visibility:hidden}
+#tab-surface .sx-crew-orb{animation:crewLiveGlow 4.8s ease-in-out infinite!important;will-change:transform,box-shadow}
+#tab-surface .sx-crew:nth-child(1) .sx-orb-in>img,#tab-surface .sx-crew:nth-child(1) .sx-crew-orb{animation-delay:0s!important}
+#tab-surface .sx-crew:nth-child(2) .sx-orb-in>img,#tab-surface .sx-crew:nth-child(2) .sx-crew-orb{animation-delay:-.7s!important}
+#tab-surface .sx-crew:nth-child(3) .sx-orb-in>img,#tab-surface .sx-crew:nth-child(3) .sx-crew-orb{animation-delay:-1.4s!important}
+#tab-surface .sx-crew:nth-child(4) .sx-orb-in>img,#tab-surface .sx-crew:nth-child(4) .sx-crew-orb{animation-delay:-2.1s!important}
+#tab-surface .sx-crew:nth-child(5) .sx-orb-in>img,#tab-surface .sx-crew:nth-child(5) .sx-crew-orb{animation-delay:-2.8s!important}
+@media (prefers-reduced-motion:reduce){
+#tab-surface .sx-crew .sx-orb-in>img,#tab-surface .sx-crew-orb{animation:none!important;transform:none!important}
+}
 </style></head>
 <body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
 
@@ -818,36 +840,39 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
             <div id="gb1-offer" class="gb1-offer" aria-labelledby="gb1-offer-title">
                 <div class="gb1-copy">
                     <p class="gb1-eyebrow">iDIRECTOR · Studio &amp; Command</p>
-                    <h1 id="gb1-offer-title">Describe an app in plain English. <span>A five-seat AI crew builds the real thing.</span></h1>
-                    <p class="gb1-lede">Maya plans it, Aria and Leo design it, Finn codes it, Devon checks it. You test the working app right here, then download the exact approved ZIP or Android APK.</p>
+                    <h1 id="gb1-offer-title">DIRECT THE TEAM. <span>BUILD THE THING.</span></h1>
+                    <p class="gb1-lede">Plain English in. Working app out.</p>
                     <ul class="gb1-chips" aria-label="What you get">
                         <li><b>$29</b> one-time</li>
-                        <li><b>20 builds</b> included — no API key needed</li>
-                        <li>Bring your own key (<b>Gemini, Grok, or NVIDIA</b>) for unlimited builds*</li>
-                        <li><b>14-day</b> full refund, no questions asked</li>
+                        <li><b>20 builds</b> included</li>
+                        <li>BYOK <b>Gemini, Grok, or NVIDIA</b>*</li>
+                        <li><b>14-day</b> full refund</li>
                     </ul>
                     <div class="gb1-ctas">
                         <button type="button" class="gb1-btn gb1-primary" id="gb1-try">Try 2 Free Demo Builds</button>
                         <a class="gb1-btn gb1-ghost" href="#gb1-examples" id="gb1-see">See Live Examples</a>
                         <a class="gb1-btn gb1-gold" href="/pricing.html">Get Studio ($29)</a>
                     </div>
-                    <p class="gb1-fine">*Unlimited builds on your own key are subject to your AI provider's own usage limits and charges. Your first 20 builds run on iDIRECTOR's house AI crew (NVIDIA models, with Gemini as automatic backup).</p>
+                    <p class="gb1-fine">*Unlimited builds on your own key are subject to your AI provider's own usage limits and charges.</p>
                 </div>
+                <figure class="gb1-hero-art" id="gb1-hero-art">
+                    <img src="assets/office-team-5.jpg?v=20261224-gb1b" alt="Maya, Aria, Finn, Leo, and Devon building together in the iDIRECTOR studio" width="1280" height="720">
+                </figure>
                 <div class="gb1-examples" id="gb1-examples" aria-labelledby="gb1-ex-title">
-                    <h2 id="gb1-ex-title">Built with iDIRECTOR — try live examples</h2>
-                    <p class="gb1-ex-sub">Real, clickable apps. Open one and use it.</p>
+                    <h2 id="gb1-ex-title">Live examples</h2>
+                    <p class="gb1-ex-sub">Open one and use it.</p>
                     <div class="gb1-ex-grid">
                         <button type="button" class="gb1-ex" data-src="examples/tip-calculator.html" data-title="Tally — tip &amp; split calculator">
                             <span class="gb1-thumb gb1-thumb-tip" aria-hidden="true"><i>$24.15</i><em>each · 4 people</em></span>
-                            <span class="gb1-ex-meta"><b>Tally</b><small>2D tactile utility · tip, split, round-up</small></span>
+                            <span class="gb1-ex-meta"><b>Tally</b><small>Tip, split, round-up</small></span>
                         </button>
                         <button type="button" class="gb1-ex" data-src="examples/barber-booking.html" data-title="Fade &amp; Blade — barber booking">
                             <span class="gb1-thumb gb1-thumb-barber" aria-hidden="true"><i>Skin Fade · 2:30 PM</i><em>Booked · FB-482913</em></span>
-                            <span class="gb1-ex-meta"><b>Fade &amp; Blade</b><small>Service booking · barbers, slots, confirmation</small></span>
+                            <span class="gb1-ex-meta"><b>Fade &amp; Blade</b><small>Book a chair</small></span>
                         </button>
                         <button type="button" class="gb1-ex" data-src="examples/spatial-studio.html" data-title="Orbit — 3D object studio">
                             <span class="gb1-thumb gb1-thumb-3d" aria-hidden="true"><svg viewBox="0 0 120 60"><ellipse cx="60" cy="30" rx="26" ry="14" fill="none" stroke="#7FF2C6" stroke-width="7"/><ellipse cx="60" cy="30" rx="46" ry="12" fill="none" stroke="#F2EDE4" stroke-opacity=".5" stroke-width="1.5" transform="rotate(-14 60 30)"/></svg></span>
-                            <span class="gb1-ex-meta"><b>Orbit Studio</b><small>Real-time 3D (WebGL) · orbit, zoom, restyle</small></span>
+                            <span class="gb1-ex-meta"><b>Orbit Studio</b><small>Real-time 3D</small></span>
                         </button>
                     </div>
                 </div>
@@ -866,6 +891,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
               document.getElementById('gb1-modal-close').addEventListener('click',close);
               modal.addEventListener('click',function(e){if(e.target===modal)close();});
               document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!modal.hidden)close();});
+              window.addEventListener('message',function(e){if(e&&e.data==='idirector:close-example'&&!modal.hidden)close();});
               document.getElementById('gb1-see').addEventListener('click',function(e){e.preventDefault();document.getElementById('gb1-examples').scrollIntoView({behavior:'smooth',block:'start'});});
               document.getElementById('gb1-try').addEventListener('click',function(){var i=document.getElementById('surface-director-input');if(!i)return;i.scrollIntoView({behavior:'smooth',block:'center'});if(!i.value)i.value='Build a sleek tip calculator with bill split and round-up';setTimeout(function(){i.focus();},350);});
             })();
@@ -1406,7 +1432,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 <script src="js/app-51.js?v=20261218-plansched1c"></script>
 <script src="js/app-52.js?v=20261224-gb1"></script>
 <script src="js/director-loop.js?v=20261224-gb1"></script>
-    <script src="ui-theme.js?v=20261224-gb1" defer></script>
+    <script src="ui-theme.js?v=20261224-gb1b" defer></script
     <script src="js/rift-components.js?v=20261218-rift1c" defer></script>
     <script src="oss-enhance.js?v=04b195bdbd" defer></script>
     <script src="long-memory.js?v=20261218-agentfs1" defer></script>
