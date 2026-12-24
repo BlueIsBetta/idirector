@@ -181,9 +181,51 @@
   function apkLockReason(opts) {
     opts = opts || {};
     if (!opts.approved) return 'APK stays locked until you approve this exact version.';
-    if (!opts.zipSha256) return 'APK stays locked until the approved ZIP hash is recorded.';
-    if (!opts.apkSha256) return 'APK is not available yet. The Android build service has not returned a signed package for this approved ZIP. ZIP download is separate and can still work.';
+    if (opts.devonPass === false) return 'APK stays locked until Devon PASS on this exact version.';
+    if (!opts.zipSha256 && opts.zipSha256 !== undefined) return 'APK stays locked until the approved ZIP hash is recorded.';
     return '';
+  }
+
+  function apkHumanError(code, detail) {
+    var map = {
+      APK_BUILD_DISABLED: 'Signed Android APK builds are turned off right now. ZIP download still works.',
+      APK_BUILD_NOT_WIRED: 'The Android build service is not connected yet. ZIP download still works.',
+      DEVON_PASS_REQUIRED: 'Devon must PASS this exact version before an APK can be built.',
+      MANIFEST_DRIFT: 'The stored files no longer match the approved version. Rebuild and approve again.',
+      DIGEST_REQUIRED: 'APK download must name the approved version.',
+      RATE_LIMITED: 'Too many Android APK builds today. Try again later. ZIP download still works.',
+      OWNER_AUTH_REQUIRED: 'Sign in to this workspace before downloading the APK.',
+      APK_NOT_RELEASE: 'Only a release-signed Android APK can be downloaded.',
+      APK_HASH_MISMATCH: 'The APK bytes did not match the verified build. Nothing was saved.',
+      APK_BUILD_FAILED: 'The signed Android build did not finish. ZIP download still works.',
+      APK_NOT_READY: 'The signed Android APK is still building.',
+      SECRET_SCAN_FAILED: 'This version did not pass the secret scan, so no APK was built.'
+    };
+    if (code && map[code]) return map[code];
+    if (detail) return String(detail);
+    if (code) return 'APK locked: ' + code;
+    return 'APK could not be downloaded. ZIP download still works.';
+  }
+
+  function apkProgressCopy(status) {
+    if (status === 'ready') return 'Signed Android APK is ready.';
+    if (status === 'failed') return 'The signed Android build failed.';
+    return 'Building signed Android APK…';
+  }
+
+  function apkButtonState(opts) {
+    opts = opts || {};
+    var reason = apkLockReason({
+      approved: !!opts.approved,
+      devonPass: opts.devonPass,
+      zipSha256: opts.zipSha256
+    });
+    if (opts.building) {
+      return { disabled: true, label: 'Building APK…', reason: apkProgressCopy(opts.status || 'building'), phase: 'building' };
+    }
+    if (reason) return { disabled: true, label: 'Download APK', reason: reason, phase: 'locked' };
+    if (opts.ready) return { disabled: false, label: 'Download APK', reason: 'Signed Android APK ready for this approved version.', phase: 'ready' };
+    return { disabled: false, label: 'Download APK', reason: 'Build a signed Android APK from this exact approved version.', phase: 'idle' };
   }
 
   function shouldPresentPlan(order, pendingPlan) {
@@ -212,6 +254,9 @@
     licenseTodayLocal: licenseTodayLocal,
     staleLicenseState: staleLicenseState,
     apkLockReason: apkLockReason,
+    apkHumanError: apkHumanError,
+    apkProgressCopy: apkProgressCopy,
+    apkButtonState: apkButtonState,
     shouldPresentPlan: shouldPresentPlan,
     shouldExecuteApprovedPlan: shouldExecuteApprovedPlan
   };

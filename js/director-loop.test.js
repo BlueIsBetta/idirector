@@ -76,6 +76,28 @@ test('stale license records name a reset path', () => {
 
 test('APK lock reason stays honest until a matching package exists', () => {
   assert.match(Loop.apkLockReason({ approved: false }), /approve/);
-  assert.match(Loop.apkLockReason({ approved: true, zipSha256: 'abc' }), /not available yet/);
-  assert.equal(Loop.apkLockReason({ approved: true, zipSha256: 'abc', apkSha256: 'def' }), '');
+  assert.match(Loop.apkLockReason({ approved: true, devonPass: false, zipSha256: 'abc' }), /Devon PASS/);
+  assert.equal(Loop.apkLockReason({ approved: true, devonPass: true, zipSha256: 'abc' }), '');
+});
+
+test('APK button state machine locks, builds, and maps human errors', () => {
+  const locked = Loop.apkButtonState({ approved: false });
+  assert.equal(locked.disabled, true);
+  assert.equal(locked.phase, 'locked');
+  const devon = Loop.apkButtonState({ approved: true, devonPass: false, zipSha256: 'abc' });
+  assert.equal(devon.disabled, true);
+  assert.match(devon.reason, /Devon PASS/);
+  const idle = Loop.apkButtonState({ approved: true, devonPass: true, zipSha256: 'abc' });
+  assert.equal(idle.disabled, false);
+  assert.equal(idle.phase, 'idle');
+  const building = Loop.apkButtonState({ approved: true, devonPass: true, zipSha256: 'abc', building: true });
+  assert.equal(building.disabled, true);
+  assert.equal(building.reason, 'Building signed Android APK…');
+  assert.equal(Loop.apkProgressCopy('queued'), 'Building signed Android APK…');
+  assert.match(Loop.apkHumanError('APK_BUILD_DISABLED'), /turned off/);
+  assert.match(Loop.apkHumanError('APK_BUILD_NOT_WIRED'), /not connected/);
+  assert.match(Loop.apkHumanError('DEVON_PASS_REQUIRED'), /Devon must PASS/);
+  assert.match(Loop.apkHumanError('MANIFEST_DRIFT'), /no longer match/);
+  assert.match(Loop.apkHumanError('RATE_LIMITED'), /Too many/);
+  assert.doesNotMatch(Loop.apkHumanError('APK_BUILD_DISABLED'), /without a lock reason/);
 });
