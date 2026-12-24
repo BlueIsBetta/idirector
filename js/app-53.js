@@ -14,10 +14,19 @@
   var SESSION_KEY = 'idirector-auth-session-v1';
   var CLAIM_KEY = 'idirector-legacy-claim-v1';
   var ANON_KEY = 'idirector-anon-id-v1';
+  var _origGet = (typeof Storage !== 'undefined' && Storage.prototype && Storage.prototype.getItem)
+    ? Storage.prototype.getItem
+    : localStorage.getItem;
+  var _origSet = (typeof Storage !== 'undefined' && Storage.prototype && Storage.prototype.setItem)
+    ? Storage.prototype.setItem
+    : localStorage.setItem;
+  var _origRemove = (typeof Storage !== 'undefined' && Storage.prototype && Storage.prototype.removeItem)
+    ? Storage.prototype.removeItem
+    : localStorage.removeItem;
   var raw = {
-    get: function (k) { return localStorage.getItem(k); },
-    set: function (k, v) { localStorage.setItem(k, v); },
-    remove: function (k) { localStorage.removeItem(k); }
+    get: function (k) { return _origGet.call(localStorage, k); },
+    set: function (k, v) { _origSet.call(localStorage, k, v); },
+    remove: function (k) { _origRemove.call(localStorage, k); }
   };
   var ephemeralAnonId = null;
   function newAnonId() {

@@ -938,6 +938,10 @@
         async function opRunLandingChain(order, surface, mode, __slot) {
             var __ownSlot = __slot || opAcquireOrderSlot(order);
             if (!__ownSlot) return opHoldDuplicateOrder(order);
+            /* New team run starts: clear any Stop left over from a previous run that
+               ended before its wait loop consumed the flag (otherwise the next approved
+               build is cancelled partway through). A Stop during THIS run is set later. */
+            window.__directorStopRequested = false;
             try { return await opRunLandingChainInner(order, surface, mode); }
             finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
         }
@@ -2921,6 +2925,7 @@
                 window.__approvedPlanHold = appState.pendingPlan;
                 order = appState.pendingPlan.order || order;
                 window.__pendingOriginalOrder = order;
+                window.__directorStopRequested = false; /* an earlier Stop must not cancel this newly approved build */
                 opLog('Go-ahead received. Starting the approved plan.');
             } else if (window.DirectorLoop && DirectorLoop.shouldPresentPlan(order, appState.pendingPlan) && !(appState.pendingPlan && appState.pendingPlan.plan && !DirectorLoop.isBuildLike(order) && !DirectorLoop.wantsPlanFirst(order))) {
                 var __builtPlan = DirectorLoop.assemblePlan(order);
