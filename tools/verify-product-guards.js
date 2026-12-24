@@ -618,10 +618,20 @@ check('release P11: IDs carry task/review/supersedes lineage', () => {
     if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
   return true;
 });
-check('release fingerprint test-mode-21, licensing OFF', () => {
-  if ((indexHtml || '').indexOf('2026-12-20-test-mode-21') === -1) return 'index fingerprint not test-mode-21';
-  if ((indexHtml || '').indexOf('test-mode-15') !== -1) return 'stale test-mode-15 in index';
+check('release fingerprint current, licensing OFF', () => {
+  if ((indexHtml || '').indexOf('director-loop.js') === -1) return 'director-loop.js not loaded';
+  if ((indexHtml || '').indexOf('home-hero-promise') === -1) return 'Home hero promise missing';
+  if ((indexHtml || '').indexOf('home-stop-btn') === -1) return 'Home stop control missing';
   if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
+  if (/\$\s?\d/.test(indexHtml || '')) return 'price label found on Studio screen';
+  return true;
+});
+check('P0 plan-before-build and live board counts wired', () => {
+  const loop = require('fs').readFileSync(require('path').join(root, 'js/director-loop.js'), 'utf8');
+  if (loop.indexOf('shouldPresentPlan') === -1) return 'plan-before-build helper missing';
+  if ((app05 || '').indexOf('DirectorLoop.shouldPresentPlan') === -1) return 'Operator does not present a plan before build';
+  if ((app05 || '').indexOf('DirectorLoop.isStatusQuestion') === -1) return 'status answers are not bound to live board counts';
+  if ((app07 || '').indexOf('deliveryReadableForDecision') === -1) return 'Decisions cannot read pending deliveries';
   return true;
 });
 check('release P1: Decisions approve refuses plain without room', () =>

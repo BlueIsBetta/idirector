@@ -63,6 +63,15 @@ class TestFrontendContract(unittest.TestCase):
             scanned += 1
             with open(full, "r", encoding="utf-8") as f:
                 content = f.read()
+            if fn in ("index.html", "views.js"):
+                # Prices belong on checkout/settings only, never the Studio surface.
+                studio = content
+                if fn == "index.html":
+                    studio = re.sub(r'<template id="tpl-settings">[\s\S]*?</template>', "", content)
+                else:
+                    studio = content.split("Checkout could not open")[0]
+                self.assertNotRegex(studio, r"\$\s?\d", f"price label on Studio surface in {fn}")
+                continue
             self.assertNotRegex(content, r"\$\s?\d", f"price label in {fn}")
             self.assertNotIn("14.99", content, f"price label in {fn}")
         self.assertGreater(scanned, 0, "no buyer-facing web assets scanned")

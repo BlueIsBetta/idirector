@@ -199,17 +199,14 @@
             if (e.taskId) feedTaskKinds[e.taskId + ':' + e.kind] = 1;
             if (e.reviewId) feedReviewIds[e.reviewId] = 1;
         });
-        (appState.tasks || []).forEach(function (t) {
-            if (!feedTaskKinds[t.id + ':task']) {
-                events.push({ ts: t.id, kind: 'task', actor: 'Operator', taskId: t.id, reviewId: null, text: 'Dispatch: "' + t.title + '" → ' + t.assignee + ' · ' + t.status + (t.error ? ' · ' + t.error : '') + (t.originalOrder ? '\nDirector\'s order (verbatim): "' + t.originalOrder + '"' : '') });
-            }
-        });
         (appState.reviews || []).forEach(function (r) {
             if (!feedReviewIds[r.id]) {
-                events.push({ ts: r.id, kind: 'delivery', actor: r.author, taskId: null, reviewId: r.id, text: 'Delivery: "' + r.title + '" — ' + r.status + (r.status === 'pending' ? ' · awaiting your review' : '') + (r.verified === true ? ' · ran clean' : (r.verified === false ? ' · has errors' : '')) + (r.feedback ? '\nDirector\'s feedback: ' + r.feedback : '') });
+                var readable = (window.DirectorLoop && DirectorLoop.readableDelivery) ? DirectorLoop.readableDelivery(r.content) : String(r.summary || r.title || '');
+                events.push({ ts: r.id, kind: 'delivery', actor: r.author, taskId: null, reviewId: r.id, text: 'Delivery: "' + r.title + '" — ' + r.status + (r.status === 'pending' ? ' · your decision is needed' : '') + (readable ? '\n\n' + readable.slice(0, 4000) : '') + (r.feedback ? '\nDirector\'s feedback: ' + r.feedback : '') });
             }
         });
         events.sort(function (a, b) { return a.ts - b.ts; });
+        if (window.DirectorLoop && DirectorLoop.buyerFeedEvents) return DirectorLoop.buyerFeedEvents(events);
         return events;
     }
 
@@ -277,6 +274,7 @@
     }
     function __deliveryText(content) {
         var s = String(content || '');
+        if (window.DirectorLoop && DirectorLoop.readableDelivery) return DirectorLoop.readableDelivery(s);
         if (s.indexOf('<<<FILE ') === -1) return __htmlToText(s);
         var chunks = s.split(/<<<FILE ([^>]+)>>>/);
         var out = [];
@@ -291,9 +289,9 @@
        full text only for gate-passing bundles or non-rejected prose. */
     function __fullDeliveryAllowed(rev) {
         if (!rev || !rev.content) return false;
-        if (rev.bundle || rev.deliveryKind === 'bundle' || /<<<FILE/.test(rev.content))
-            return typeof window.releaseGateOk === 'function' ? window.releaseGateOk(rev, 'download')
-                : (typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev));
+        /* Reading a delivery is required to make a decision. Download stays gated. */
+        if (window.DirectorLoop && DirectorLoop.deliveryReadableForDecision)
+            return DirectorLoop.deliveryReadableForDecision(rev);
         return rev.status !== 'rejected';
     }
     window.toggleDelivery = function (id) {
@@ -698,8 +696,11 @@
             && bundles.slice(1).some(function (r) { return window.releaseGateOk(r, 'preview'); })) {
             zipReason += ' An earlier approved build remains downloadable below, labelled previous — it is not presented as the current result.';
         }
-        var apkReason = 'APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
-            + (downloadOk ? ' When it is ready, it will be built from this approved ZIP source.' : '');
+        var apkReason = (window.DirectorLoop && DirectorLoop.apkLockReason)
+            ? (DirectorLoop.apkLockReason({ approved: downloadOk, zipSha256: downloadOk ? 'recorded' : '', apkSha256: (rev && rev.release && rev.release.apk && rev.release.apk.apkSha256) || '' })
+                || 'Approved APK ready.')
+            : ('APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
+            + (downloadOk ? ' When it is ready, it will be built from this approved ZIP source.' : ''));
         var btnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
         var btnOff = 'bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed';
         hosts.forEach(function (host) {

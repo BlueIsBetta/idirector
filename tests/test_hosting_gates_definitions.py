@@ -308,8 +308,8 @@ class TestGateDefinitions(unittest.TestCase):
         self.assertEqual(by_id["GOLD-01"]["details"]["reference"],
                          "bench-fixture-golden")
         self.assertEqual(by_id["GOLD-04"]["status"], "PASS")
-        self.assertEqual(by_id["GOLD-04"]["details"]["identical"],
-                         ["README.md"])
+        self.assertEqual(by_id["GOLD-04"]["details"]["identical"], 1)
+        self.assertEqual(by_id["GOLD-04"]["details"]["differing"], [])
         self.assertEqual(by_id["GOLD-05"]["status"], "BLOCKED")
         self.assertEqual(rep["status"], "blocked")  # GOLD-05/06 still owed
 

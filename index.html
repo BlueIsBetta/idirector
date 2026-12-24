@@ -819,8 +819,10 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                     <p class="sx-sub" style="text-align:center">Director &rarr; Assistant &rarr; Operator &rarr; 5 builders &middot; 7 team seats</p>
                     <div class="sx-stage-copy">
                         <h2 class="sx-h2">What would you like to build?</h2>
+                        <p class="sx-sub" id="home-hero-promise">Describe the app in ordinary words. I will ask only what matters, show a plan, and wait for your go-ahead. You test the real app here, then download the exact approved ZIP.</p>
                         <p class="sx-sub">Decisions waiting: <span id="home-pending-count" style="color:#FFB868;font-weight:700">—</span> <button onclick="switchTab('decisions')">Review them</button> · Board: <span id="home-board-counts">—</span> · Last update: <span id="home-last-update">—</span></p>
                         <p class="sx-sub">Say what you want built &rarr; the team plans it and builds it &rarr; the result waits for your OK in Decisions.<span id="home-next-decision"></span></p>
+                        <div id="home-decision-banner" role="status" style="display:none;margin:10px 0;padding:10px 12px;border-radius:12px;background:#3b2a0a;color:#FFB868;font-size:13px;font-weight:700"></div>
                         <div id="home-delivery-controls" class="mt-3"></div>
                         <div id="surface-thread">
                             <div class="surface-op-msg">Hi, I am the Operator — I run this team. Tell me what you want done in plain English and I will get the team on it.</div>
@@ -839,8 +841,9 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                     <div class="sx-composer-row">
                         <textarea id="surface-director-input" rows="3" placeholder="What would you like to build?" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();submitSurfaceOrder();}"></textarea>
                         <button id="surface-send" onclick="submitSurfaceOrder()"><span>&#10148;</span><span>Send</span></button>
+                        <button id="home-stop-btn" type="button" title="Stop queued and running work" style="display:none;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:#b91c1c;color:#fff;font-weight:700;cursor:pointer" onclick="var i=document.getElementById('surface-director-input'); if(i){i.value='stop all';} submitSurfaceOrder();">Stop</button>
                     </div>
-                    <p class="sx-composer-hint">Type an order in plain English — the Operator translates it and dispatches it to the team.</p>
+                        <p class="sx-composer-hint">Type an order in plain English — the Operator shows a plan first and waits for your go-ahead.</p>
                 </div>
                 <!-- Living Crew on Set -->
                 <div class="sx-card sx-crew-card">
@@ -1300,6 +1303,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 <script src="js/app-49.js?v=20261219-testmode12c"></script>
 <script src="js/app-51.js?v=20261218-plansched1c"></script>
 <script src="js/app-52.js?v=20261223c"></script>
+<script src="js/director-loop.js?v=20261224-p0b"></script>
     <script src="ui-theme.js?v=20261218-buyerclean1" defer></script>
     <script src="js/rift-components.js?v=20261218-rift1c" defer></script>
     <script src="oss-enhance.js?v=04b195bdbd" defer></script>

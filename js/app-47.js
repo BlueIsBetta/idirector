@@ -181,6 +181,7 @@
      a ruled structured review; late brain replies are discarded by
      the cancelled guard in the executors. Nothing is deleted. */
   function stopDispatches(order) {
+    window.__directorStopRequested = true;
     var words = String(order || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
       .filter(function (w) { return w && ['stop','cancel','halt','building','build','the','a','an','with','idirector','please','now','all','work','dispatch','dispatches','queued','working','trash','remove'].indexOf(w) === -1; });
     var tasks = (typeof appState !== 'undefined' && appState.tasks) || [];
