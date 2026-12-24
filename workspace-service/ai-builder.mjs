@@ -351,11 +351,38 @@ export function devonJudge(files, order) {
   return { ok: reasons.length === 0, reasons };
 }
 
+export function normalizeIndexHtml(html) {
+  let h = String(html || '').replace(/^\uFEFF/, '').trim();
+  if (!/^<!doctype html>/i.test(h)) h = '<!doctype html>\n' + h.replace(/^<!doctype[^>]*>\s*/i, '');
+  if (!h.includes('<link rel="stylesheet" href="styles.css">')) {
+    const linkRe = /<link\b[^>]*href=["'](?:\.\/)?styles\.css["'][^>]*>/i;
+    if (linkRe.test(h)) h = h.replace(linkRe, '<link rel="stylesheet" href="styles.css">');
+    else if (/<\/head>/i.test(h)) h = h.replace(/<\/head>/i, '<link rel="stylesheet" href="styles.css">\n</head>');
+    else h = '<link rel="stylesheet" href="styles.css">\n' + h;
+  }
+  if (!h.includes('<script src="app.js"></script>')) {
+    const scriptRe = /<script\b[^>]*src=["'](?:\.\/)?app\.js["'][^>]*>\s*<\/script>/i;
+    if (scriptRe.test(h)) h = h.replace(scriptRe, '<script src="app.js"></script>');
+    else if (/<\/body>/i.test(h)) h = h.replace(/<\/body>/i, '<script src="app.js"></script>\n</body>');
+    else h += '\n<script src="app.js"></script>';
+  }
+  if (!/<\/body>\s*<\/html>\s*$/i.test(h)) {
+    h = h.replace(/\s*<\/html>\s*$/i, '').replace(/\s*<\/body>\s*$/i, '');
+    if (!/<\/body>/i.test(h)) h += '\n</body>';
+    if (!/<\/html>\s*$/i.test(h)) h += '\n</html>';
+  }
+  return h.trim() + '\n';
+}
+
 function normalizeFiles(payload, order) {
   const filesIn = Array.isArray(payload.files) ? payload.files : [];
   const files = filesIn
     .filter((f) => f && typeof f.path === 'string' && typeof f.content === 'string')
     .map((f) => ({ path: f.path.replace(/^\/+/, ''), content: f.content }));
+  // Structural normalization only (no design/logic changes): the workspace
+  // validator requires the exact stylesheet/script tags and closing tags.
+  const idxFile = files.find((f) => f.path === 'index.html');
+  if (idxFile) idxFile.content = normalizeIndexHtml(idxFile.content);
   const need = ['index.html', 'styles.css', 'app.js'];
   for (const p of need) {
     if (!files.some((f) => f.path === p && f.content.trim())) {
