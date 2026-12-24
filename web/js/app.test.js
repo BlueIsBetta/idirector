@@ -58,11 +58,13 @@ test("checkout disclosure carries perpetual terms; Studio screen has no price la
   for (const f of files) {
     let content = fs.readFileSync(f, "utf8");
     if (content.includes(disclosure) || content.includes("Perpetual license: no expiry, no subscription")) disclosures += 1;
+    content = content.split("$29 one time, perpetual founding license, no subscription").join("");
     content = content.split("$14.99 one time, perpetual license, no subscription").join("");
     content = content.split("$14.99 — one time.</strong> Perpetual license: no expiry, no subscription").join("");
     if (f.endsWith("views.js")) continue; // checkout fallback may name the Stripe amount
     assert.ok(!/\$\s?\d/.test(content), `price label outside checkout disclosure in ${f}`);
     assert.ok(!content.includes("14.99"), `price label outside checkout disclosure in ${f}`);
+    assert.ok(!content.includes("$29"), `price label outside checkout disclosure in ${f}`);
   }
   assert.ok(disclosures >= 1, "web-shell checkout perpetual disclosure missing");
   const views = read("js/views.js");

@@ -294,6 +294,7 @@ class TestDemoAndViews(unittest.TestCase):
                     visible = visible.split("Checkout could not open")[0]
                 self.assertNotRegex(visible, r"\$\s?\d", fn)
                 self.assertNotIn("14.99", visible, fn)
+                self.assertNotIn("$29", visible, fn)
 
 
 if __name__ == "__main__":

@@ -55,8 +55,38 @@ check('read app-08', () => { app08 = readRequired('js/app-08.js'); return true; 
 check('read index.html', () => { indexHtml = readRequired('index.html'); return true; });
 check('read skeleton', () => { skeletonRaw = readRequired('assets/functional-skeleton.json'); return true; });
 
-check('licensing OFF in test mode', () =>
-  /LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '') || 'LICENSE_GATE_ENABLED=false not found');
+check('licensing ON for founding launch', () =>
+  /LICENSE_GATE_ENABLED\s*=\s*true/.test(app08 || '') || 'LICENSE_GATE_ENABLED=true not found');
+check('founding checkout URL is the live $29 Stripe link', () => {
+  const url = 'https://buy.stripe.com/cNifZjba03P81D12kkgfu00';
+  if ((app08 || '').indexOf(url) === -1) return 'LICENSE_CHECKOUT_URL is not the live $29 Stripe link';
+  const views = readRequired('web/js/views.js');
+  if (views.indexOf(url) === -1) return 'CHECKOUT_FALLBACK_URL is not the live $29 Stripe link';
+  return true;
+});
+check('Studio screen stays price-free and links pricing/refunds', () => {
+  if (/\$\s?\d/.test(indexHtml || '')) return 'price label found on Studio screen';
+  if ((app08 || '').indexOf('$14.99') !== -1 || (app08 || '').indexOf('$29') !== -1)
+    return 'price string found in Studio license UI';
+  if ((app08 || '').indexOf('/pricing.html') === -1) return 'Studio license UI missing /pricing.html';
+  if ((app08 || '').indexOf('/refund.html') === -1) return 'Studio license UI missing /refund.html';
+  return true;
+});
+check('trust pages show $29 founding launch and 14-day refund', () => {
+  const pricing = readRequired('pricing.html');
+  const refund = readRequired('refund.html');
+  const terms = readRequired('terms.html');
+  if (pricing.indexOf('$29') === -1) return 'pricing.html missing $29';
+  if (pricing.indexOf('20 builds included') === -1) return 'pricing.html missing 20 included builds';
+  if (pricing.indexOf('Add your own AI key') === -1) return 'pricing.html missing BYOK copy';
+  if (/\$29–\$49|\$14\.99|not on sale|Selling paused/i.test(pricing)) return 'pricing.html still has paused/planned copy';
+  if (pricing.indexOf('/refund.html') === -1) return 'pricing.html missing refund link';
+  if (refund.indexOf('14') === -1 || refund.indexOf('licenses@getidirector.com') === -1)
+    return 'refund.html missing 14-day refund terms';
+  if (/Nothing charged|Nothing to refund|\$14\.99/.test(refund)) return 'refund.html still has placeholder copy';
+  if (terms.indexOf('/refund.html') === -1) return 'terms.html missing refund link';
+  return true;
+});
 check('no Publish button/feature', () =>
   !/>Publish</i.test(indexHtml || '') && !/id="[^"]*publish/i.test(indexHtml || '') || 'Publish control found in index.html');
 check('skeleton JSON parses with exact-3 files', () => {
@@ -618,12 +648,21 @@ check('release P11: IDs carry task/review/supersedes lineage', () => {
     if (src.indexOf(needle) === -1) return 'lineage missing from release IDs: ' + needle;
   return true;
 });
-check('release fingerprint current, licensing OFF', () => {
+check('release fingerprint current, licensing ON', () => {
   if ((indexHtml || '').indexOf('director-loop.js') === -1) return 'director-loop.js not loaded';
   if ((indexHtml || '').indexOf('home-hero-promise') === -1) return 'Home hero promise missing';
   if ((indexHtml || '').indexOf('home-stop-btn') === -1) return 'Home stop control missing';
-  if (!/LICENSE_GATE_ENABLED\s*=\s*false/.test(app08 || '')) return 'licensing not OFF';
+  if (!/LICENSE_GATE_ENABLED\s*=\s*true/.test(app08 || '')) return 'licensing not ON';
   if (/\$\s?\d/.test(indexHtml || '')) return 'price label found on Studio screen';
+  return true;
+});
+check('generated apps ship cinematic spatial CSS', () => {
+  const worker = readRequired('workspace-service/free-worker.mjs');
+  if (worker.indexOf('CINEMATIC_SPATIAL_CSS') === -1) return 'CINEMATIC_SPATIAL_CSS missing from free-worker';
+  if (worker.indexOf('backdrop-filter') === -1) return 'generated CSS missing frosted glass';
+  if (worker.indexOf('priceUsd:29') === -1) return 'entitlement priceUsd is not 29';
+  if (worker.indexOf('sellingPaused:false') === -1) return 'entitlement sellingPaused is not false';
+  if (worker.indexOf('licenceGate:true') === -1) return 'entitlement licenceGate is not true';
   return true;
 });
 check('P0 plan-before-build and live board counts wired', () => {

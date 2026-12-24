@@ -74,6 +74,7 @@ class TestFrontendContract(unittest.TestCase):
                 continue
             self.assertNotRegex(content, r"\$\s?\d", f"price label in {fn}")
             self.assertNotIn("14.99", content, f"price label in {fn}")
+            self.assertNotIn("$29", content, f"price label in {fn}")
         self.assertGreater(scanned, 0, "no buyer-facing web assets scanned")
 
     def test_no_secret_values_rendered_in_js(self):
@@ -125,6 +126,12 @@ class TestFrontendContract(unittest.TestCase):
         self.assertIn('onclick="goToLicenseEntry()"', app)
         self.assertIn("window.goToLicenseEntry = goToLicenseEntry", app)
         self.assertIn("coLink.classList.toggle('hidden', active)", app)
+        self.assertIn("LICENSE_GATE_ENABLED = true", app)
+        self.assertIn("https://buy.stripe.com/cNifZjba03P81D12kkgfu00", app)
+        self.assertNotIn("$14.99", app)
+        self.assertNotIn("$29", app)
+        self.assertIn("/pricing.html", app)
+        self.assertIn("/refund.html", app)
 
     def test_nav_deeplink_scroll_board_decisions(self):
         css = read("css/app.css")

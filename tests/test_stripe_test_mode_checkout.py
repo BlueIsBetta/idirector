@@ -42,7 +42,7 @@ def ok_transport(calls, payload=None, status=200):
             "id": "cs_test_fixture123", "object": "checkout.session",
             "url": "https://checkout.stripe.com/c/pay/cs_test_fixture123",
             "status": "open", "payment_status": "unpaid", "livemode": False,
-            "amount_total": 1499, "currency": "usd"}
+            "amount_total": 2900, "currency": "usd"}
         return {"status": status,
                 "body": data if isinstance(data, str) else json.dumps(data)}
     return transport
@@ -143,7 +143,7 @@ class TestCreateSessionBenchTransport(EnvIsolated):
             "url": "https://checkout.stripe.com/c/pay/cs_test_fixture123",
             "status": "open", "payment_status": "unpaid",
             "provider": "stripe", "livemode": False,
-            "amount_total": 1499, "currency": "usd",
+            "amount_total": 2900, "currency": "usd",
             "email": "b@example.com", "idempotent_replay": False})
         self.assertEqual(len(calls), 1)
         call = calls[0]
@@ -217,7 +217,7 @@ class TestCreateSessionBenchTransport(EnvIsolated):
         base = {"id": "cs_test_fixture123",
                 "url": "https://checkout.stripe.com/c/pay/x",
                 "status": "open", "payment_status": "unpaid",
-                "livemode": False, "amount_total": 1499, "currency": "usd"}
+                "livemode": False, "amount_total": 2900, "currency": "usd"}
         cases = [(dict(base, livemode=True), "not_test_mode"),
                  (dict(base, id="cs_live_fixture"), "not_test_mode"),
                  ({k: v for k, v in base.items() if k != "livemode"},
@@ -245,7 +245,7 @@ class TestWebhookAndSwap(EnvIsolated):
                 "id": "evt_fixture", "type": "checkout.session.completed",
                 "data": {"object": {"id": "cs_test_fixture123",
                                     "payment_status": "paid",
-                                    "amount_total": 1499, "currency": "usd",
+                                    "amount_total": 2900, "currency": "usd",
                                     "customer_email": "b@example.com"}}}).encode()
             sig = sign_webhook_payload(FIXTURE["webhook_secret"], raw)
             out1 = svc.handle_webhook(raw, sig)
@@ -362,8 +362,8 @@ if __name__ == "__main__":
 class TestPriceAssertionAndLicenseEmail(EnvIsolated):
     def test_wrong_amount_or_currency_session_refused(self):
         for payload in ({"amount_total": 100, "currency": "usd"},
-                        {"amount_total": 1499, "currency": "eur"},
-                        {"currency": "usd"}, {"amount_total": 1499}):
+                        {"amount_total": 2900, "currency": "eur"},
+                        {"currency": "usd"}, {"amount_total": 2900}):
             data = {"id": "cs_test_fixture123",
                     "url": "https://checkout.stripe.com/c/pay/x",
                     "status": "open", "payment_status": "unpaid",
@@ -416,7 +416,7 @@ class TestPriceAssertionAndLicenseEmail(EnvIsolated):
                 "id": "evt_mail", "type": "checkout.session.completed",
                 "data": {"object": {"id": "cs_test_fixture123",
                                     "payment_status": "paid",
-                                    "amount_total": 1499, "currency": "usd",
+                                    "amount_total": 2900, "currency": "usd",
                                     "customer_email": "b@example.com"}}}).encode()
             sig = sign_webhook_payload(FIXTURE["webhook_secret"], raw)
             out1 = svc.handle_webhook(raw, sig)
