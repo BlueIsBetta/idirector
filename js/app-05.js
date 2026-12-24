@@ -938,6 +938,10 @@
         async function opRunLandingChain(order, surface, mode, __slot) {
             var __ownSlot = __slot || opAcquireOrderSlot(order);
             if (!__ownSlot) return opHoldDuplicateOrder(order);
+            /* New team run starts: clear any Stop left over from a previous run that
+               ended before its wait loop consumed the flag (otherwise the next approved
+               build is cancelled partway through). A Stop during THIS run is set later. */
+            window.__directorStopRequested = false;
             try { return await opRunLandingChainInner(order, surface, mode); }
             finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
         }
