@@ -7729,6 +7729,7 @@ async function handleFetch(req,env){
    if(e&&e.code==='GENERATED_INVALID')return json({ok:false,error:'GENERATED_INVALID',detail:String(e.message||e)+' Nothing was built or replaced.'},409,corsFor(req));
    if(e&&(e.code==='BYOK_KEY_FAILED'||e.code==='AI_PROVIDER_FAILED'))return json({ok:false,error:'BYOK_KEY_FAILED',detail:(e.detail||e.message||'This key failed.')+' Fix the key or switch to an included build. No included build was spent.',ask:'fix-key-or-included'},422,corsFor(req));
    if(e&&e.code==='DEVON_REJECTED')return json({ok:false,error:'DEVON_REJECTED',detail:String(e.message||e),pipeline:e.pipeline||[]},409,corsFor(req));
+   if(e&&e.code==='AI_PROVIDER_FAILED')return json({ok:false,error:'AI_PROVIDER_FAILED',detail:String(e.message||e),pipeline:e.pipeline||[]},502,corsFor(req));
    throw e;
   }
   const files=built.files;
