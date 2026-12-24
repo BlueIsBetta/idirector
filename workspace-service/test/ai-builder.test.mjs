@@ -249,3 +249,81 @@ test('Grok BYOK test-key uses xAI chat completions', async () => {
   assert.equal(data.detail, 'This key works.');
   assert.ok(calls.some((u) => u.includes('https://api.x.ai/v1/chat/completions')));
 });
+
+function relayMock(state) {
+  return {
+    fetch: async (url, opts) => {
+      const u = String(url);
+      const body = JSON.parse(opts.body);
+      const headers = opts.headers || {};
+      state.calls.push({ url: u, origin: headers.origin, auth: headers.authorization, model: body.model });
+      const prompt = u.endsWith('/gemini') ? body.prompt : (((body.messages || [])[1] || {}).content || '');
+      if (state.nvidiaDown && !u.endsWith('/gemini')) return new Response(JSON.stringify({ error: 'NVIDIA down' }), { status: 502 });
+      let text = '{"ok":true}';
+      if (/You are Maya/.test(prompt)) text = JSON.stringify({ title: 'Tip Calculator', medium: '2d', flows: ['calc'], data: ['bill'], mustWork: ['split'] });
+      else if (/You are Aria/.test(prompt)) text = JSON.stringify({ palette: ['#140b08', '#fff', '#f59e0b'], type: 'system-ui', layout: 'stack', motion: 'hover', icons: 'svg' });
+      else if (/You are Finn/.test(prompt)) text = JSON.stringify(craftFiles('tip'));
+      else if (/idirector/.test(prompt)) text = '{"ok":true,"ping":"idirector"}';
+      if (u.endsWith('/gemini')) {
+        const half = Math.ceil(text.length / 2);
+        const sse = [text.slice(0, half), text.slice(half)].map((t) => 'data: ' + JSON.stringify({ candidates: [{ content: { parts: [{ text: t }] } }] }) + '\r\n\r\n').join('');
+        return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
+    },
+  };
+}
+
+test('house builds go through the private AI_RELAY binding (Nemotron first) when no direct Gemini key', async () => {
+  const state = { calls: [] };
+  const env = envFor({ AI_RELAY: relayMock(state) });
+  await worker.fetch(new Request('https://workspace.test/health'), env);
+  const r = await create(env, 'Build a sleek, tactile tip calculator with bill split and custom percentages', anonHeaders('anon-relay-demo-01'));
+  assert.equal(r.res.status, 200, JSON.stringify(r.data));
+  assert.ok(!r.data.pipeline.some((p) => /Offline template fallback/.test(p.detail)), JSON.stringify(r.data.pipeline));
+  assert.ok(r.data.pipeline.some((p) => p.seat === 'Engine' && /relay:nvidia nvidia\/nemotron-3.5-super-vl-120b-a12b/.test(p.detail)), JSON.stringify(r.data.pipeline));
+  assert.ok(state.calls.length >= 3);
+  assert.ok(state.calls.every((c) => c.origin === 'https://getidirector.com' && !c.auth));
+  assert.ok(state.calls.every((c) => c.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b'));
+  const files = await env.DB.prepare('SELECT path, content FROM files WHERE ws=?').bind(r.data.workspace.id).all();
+  const html = files.results.find((f) => f.path === 'index.html').content;
+  assert.match(html, /Tip Calculator/);
+});
+
+test('relay falls back to /gemini SSE when Nemotron fails', async () => {
+  const state = { calls: [], nvidiaDown: true };
+  const built = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relayMock(state) } });
+  assert.equal(built.ok, true);
+  assert.equal(built.engine.provider, 'relay:gemini');
+  assert.equal(state.calls.filter((c) => !c.url.endsWith('/gemini')).length, 1, 'sticks to Gemini after Nemotron fails');
+  assert.ok(state.calls.filter((c) => c.url.endsWith('/gemini')).every((c) => c.model === 'gemini-3.5-flash-lite'));
+});
+
+test('direct house Gemini key still wins over the relay; BYOK NVIDIA goes direct', async () => {
+  const relayState = { calls: [] };
+  const direct = { calls: [], kind: 'tip' };
+  const built = await runAiBuild({ order: 'build a tip calculator', env: { GEMINI_API_KEY: 'house', AI_RELAY: relayMock(relayState) }, fetchImpl: aiMock(direct) });
+  assert.equal(built.engine.provider, 'gemini');
+  assert.equal(relayState.calls.length, 0);
+  const nv = [];
+  const nvFetch = async (url, opts) => {
+    nv.push({ url: String(url), auth: opts.headers.authorization, model: JSON.parse(opts.body).model });
+    const prompt = ((JSON.parse(opts.body).messages || [])[1] || {}).content || '';
+    let text = '{"ok":true,"ping":"idirector"}';
+    if (/You are Maya/.test(prompt)) text = JSON.stringify({ title: 'Tip Calculator', medium: '2d' });
+    else if (/You are Aria/.test(prompt)) text = JSON.stringify({ palette: ['#000'] });
+    else if (/You are Finn/.test(prompt)) text = JSON.stringify(craftFiles('tip'));
+    return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
+  };
+  const b2 = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relayMock({ calls: [] }) }, byok: { provider: 'nvidia', key: 'nvapi-buyer-key-123', tier: 'better' }, fetchImpl: nvFetch });
+  assert.equal(b2.engine.provider, 'byok:nvidia');
+  assert.ok(nv.every((c) => c.url === 'https://integrate.api.nvidia.com/v1/chat/completions' && c.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b'));
+});
+
+test('no key and no relay keeps the offline template path for demos', async () => {
+  const env = envFor({});
+  await worker.fetch(new Request('https://workspace.test/health'), env);
+  const r = await create(env, 'build a tip calculator', anonHeaders('anon-nokey-demo-01'));
+  assert.equal(r.res.status, 200, JSON.stringify(r.data));
+  assert.ok(r.data.pipeline.some((p) => /Offline template fallback/.test(p.detail)));
+});

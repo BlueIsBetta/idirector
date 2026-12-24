@@ -7457,7 +7457,7 @@ function readByok(req){
  const key=String(req.headers.get('x-user-ai-key')||'');
  const tier=String(req.headers.get('x-user-ai-tier')||'better').toLowerCase();
  if(!key)return null;
- if(!['gemini','grok'].includes(provider))return{error:'BYOK_KEY_FAILED',detail:'Choose Gemini or Grok before sending a key.'};
+ if(!['gemini','grok','nvidia'].includes(provider))return{error:'BYOK_KEY_FAILED',detail:'Choose Gemini, Grok, or NVIDIA before sending a key.'};
  if(!resolveModel(provider,tier))return{error:'BYOK_KEY_FAILED',detail:'Choose Fast, Better, or Best for that provider.'};
  return{provider,key,tier};
 }
@@ -7586,7 +7586,7 @@ async function handleFetch(req,env){
   const provider=String(req.headers.get('x-user-ai-provider')||'').toLowerCase();
   const key=String(req.headers.get('x-user-ai-key')||'');
   const tier=String(req.headers.get('x-user-ai-tier')||'fast').toLowerCase();
-  if(!['gemini','grok'].includes(provider)||!key)return json({ok:false,error:'BYOK_KEY_FAILED',detail:'Choose Gemini or Grok and paste a key before testing.'},422,corsFor(req));
+  if(!['gemini','grok','nvidia'].includes(provider)||!key)return json({ok:false,error:'BYOK_KEY_FAILED',detail:'Choose Gemini, Grok, or NVIDIA and paste a key before testing.'},422,corsFor(req));
   const verdict=await testAiKey({fetchImpl:env.AI_FETCH||fetch,provider,key,tier});
   return json(verdict,verdict.ok?200:422,corsFor(req));
  }

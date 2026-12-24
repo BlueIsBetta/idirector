@@ -14,7 +14,25 @@ export const AI_MODELS = {
     better: 'grok-3',
     best: 'grok-4',
   },
+  nvidia: {
+    fast: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+    better: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+    best: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  },
 };
+
+// Private service binding env.AI_RELAY -> idirector-nvidia-relay. The relay
+// holds the house NVIDIA + Gemini keys; it requires an allowlisted Origin
+// and only serves gemini-3.5-flash-lite on /gemini (SSE) and the allowlisted
+// NVIDIA chat models on any other POST path (OpenAI-style JSON).
+export const RELAY_ORIGIN = 'https://getidirector.com';
+export const RELAY_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+export const RELAY_NVIDIA_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+const NVIDIA_CHAT_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
+
+export function relayBound(env) {
+  return !!(env && env.AI_RELAY && typeof env.AI_RELAY.fetch === 'function');
+}
 
 export const INCLUDED_BUILDS = 20;
 export const DEMO_BUILDS = 2;
@@ -72,6 +90,96 @@ async function callGemini(fetchImpl, key, model, prompt) {
   return parts.map((p) => p.text || '').join('\n');
 }
 
+function chatContent(data) {
+  const c = (((data.choices || [])[0] || {}).message || {}).content;
+  if (Array.isArray(c)) return c.map((p) => (typeof p === 'string' ? p : (p && p.text) || '')).join('\n');
+  return c || '';
+}
+
+async function callNvidiaDirect(fetchImpl, key, model, prompt) {
+  const res = await fetchImpl(NVIDIA_CHAT_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      max_tokens: 8192,
+      messages: [
+        { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
+        { role: 'user', content: prompt },
+      ],
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (data && (data.error && (data.error.message || data.error))) || (data && data.detail) || ('NVIDIA HTTP ' + res.status);
+    throw Object.assign(new Error(String(msg)), { code: 'AI_PROVIDER_FAILED', status: res.status });
+  }
+  return chatContent(data);
+}
+
+function parseGeminiSse(text) {
+  const raw = String(text || '');
+  if (!/^\s*data:/m.test(raw)) {
+    // Non-stream JSON (array or object) fallback.
+    try {
+      const j = JSON.parse(raw);
+      const chunks = Array.isArray(j) ? j : [j];
+      return chunks.map((d) => ((((d.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('')).join('');
+    } catch { return ''; }
+  }
+  let out = '';
+  for (const line of raw.split(/\r?\n/)) {
+    const m = line.match(/^data:\s?(.*)$/);
+    if (!m || !m[1] || m[1] === '[DONE]') continue;
+    try {
+      const d = JSON.parse(m[1]);
+      out += ((((d.candidates || [])[0] || {}).content || {}).parts || []).map((p) => p.text || '').join('');
+    } catch {}
+  }
+  return out;
+}
+
+async function relayError(res, label) {
+  const text = await res.text().catch(() => '');
+  let msg = label + ' HTTP ' + res.status;
+  try { const j = JSON.parse(text); if (j && (j.error || j.detail)) msg = String(j.error && j.error.message || j.error || j.detail); } catch {}
+  return Object.assign(new Error(msg), { code: 'AI_PROVIDER_FAILED', status: res.status });
+}
+
+async function callRelayNvidia(relay, model, prompt) {
+  const res = await relay.fetch('https://ai-relay.idirector/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      max_tokens: 8192,
+      messages: [
+        { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
+        { role: 'user', content: prompt },
+      ],
+    }),
+  });
+  if (!res.ok) throw await relayError(res, 'AI relay (NVIDIA)');
+  const data = await res.json().catch(() => ({}));
+  const text = chatContent(data);
+  if (!text.trim()) throw Object.assign(new Error('AI relay (NVIDIA) returned an empty reply'), { code: 'AI_PROVIDER_FAILED', status: 502 });
+  return text;
+}
+
+async function callRelayGemini(relay, prompt) {
+  const res = await relay.fetch('https://ai-relay.idirector/gemini', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
+    body: JSON.stringify({ prompt, model: RELAY_GEMINI_MODEL, maxOutputTokens: 8192 }),
+  });
+  if (!res.ok) throw await relayError(res, 'AI relay (Gemini)');
+  const text = parseGeminiSse(await res.text());
+  if (!text.trim()) throw Object.assign(new Error('AI relay (Gemini) returned an empty reply'), { code: 'AI_PROVIDER_FAILED', status: 502 });
+  return text;
+}
+
 async function callGrok(fetchImpl, key, model, prompt) {
   const res = await fetchImpl('https://api.x.ai/v1/chat/completions', {
     method: 'POST',
@@ -90,13 +198,13 @@ async function callGrok(fetchImpl, key, model, prompt) {
     const msg = (data && (data.error && (data.error.message || data.error))) || ('Grok HTTP ' + res.status);
     throw Object.assign(new Error(String(msg)), { code: 'AI_PROVIDER_FAILED', status: res.status });
   }
-  return (((data.choices || [])[0] || {}).message || {}).content || '';
+  return chatContent(data);
 }
 
 export async function callModel({ fetchImpl, provider, key, tier, prompt, secrets }) {
   const model = resolveModel(provider, tier);
   if (!model) throw Object.assign(new Error('Unknown AI provider'), { code: 'AI_PROVIDER_UNKNOWN' });
-  const run = provider === 'grok' ? callGrok : callGemini;
+  const run = provider === 'grok' ? callGrok : provider === 'nvidia' ? callNvidiaDirect : callGemini;
   try {
     return await run(fetchImpl, key, model, prompt);
   } catch (e) {
@@ -222,9 +330,32 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   const provider = byok && byok.key ? byok.provider : 'gemini';
   const key = byok && byok.key ? byok.key : (env && env.GEMINI_API_KEY);
   const tier = byok && byok.key ? (byok.tier || 'better') : HOUSE_TIER;
-  if (!key) throw Object.assign(new Error('No AI key configured for this build'), { code: 'AI_KEY_MISSING' });
+  const useRelay = !(byok && byok.key) && !key && relayBound(env);
+  if (!key && !useRelay) throw Object.assign(new Error('No AI key configured for this build'), { code: 'AI_KEY_MISSING' });
   const secrets = [key, env && env.GEMINI_API_KEY].filter(Boolean);
-  const call = (prompt) => callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets });
+  // House engine through the private relay: NVIDIA Nemotron 3.5 Super VL first
+  // (env.AI_RELAY_PROVIDER='gemini' flips the order), Gemini relay as backup.
+  const relayOrder = String((env && env.AI_RELAY_PROVIDER) || 'nvidia').toLowerCase() === 'gemini' ? ['gemini', 'nvidia'] : ['nvidia', 'gemini'];
+  let relaySticky = null; // once one relay engine fails, stay on the one that answered
+  const engine = { provider: useRelay ? 'relay:' + relayOrder[0] : (byok && byok.key ? 'byok:' + provider : 'gemini'), model: useRelay ? (relayOrder[0] === 'nvidia' ? RELAY_NVIDIA_MODEL : RELAY_GEMINI_MODEL) : resolveModel(provider, tier), calls: 0, fallbacks: [] };
+  const call = async (prompt) => {
+    engine.calls++;
+    if (!useRelay) return callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets });
+    let lastErr = null;
+    for (const which of (relaySticky ? [relaySticky] : relayOrder)) {
+      try {
+        const text = which === 'nvidia' ? await callRelayNvidia(env.AI_RELAY, RELAY_NVIDIA_MODEL, prompt) : await callRelayGemini(env.AI_RELAY, prompt);
+        engine.provider = 'relay:' + which;
+        engine.model = which === 'nvidia' ? RELAY_NVIDIA_MODEL : RELAY_GEMINI_MODEL;
+        relaySticky = which;
+        return text;
+      } catch (e) {
+        lastErr = e;
+        engine.fallbacks.push(which + ':' + (e.status || e.code || 'error'));
+      }
+    }
+    throw lastErr;
+  };
 
   mark('Maya', 'working', 'Planning the product spec');
   const spec = extractJson(await call(mayaPrompt(order)));
@@ -247,7 +378,8 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
     devon = devonJudge(built.files, order);
     if (devon.ok) {
       mark('Devon', 'done', 'PASS');
-      return { ok: true, title: built.title, files: built.files, medium: built.medium, pipeline: progress, repairs: round, devon };
+      progress.push({ seat: 'Engine', status: 'done', detail: engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls)' });
+      return { ok: true, title: built.title, files: built.files, medium: built.medium, pipeline: progress, repairs: round, devon, engine };
     }
     mark('Devon', 'fail', devon.reasons.join('; '));
     if (round === 2) break;
@@ -259,5 +391,5 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
 export function aiBuildEnabled(env) {
   if (!env) return false;
   if (String(env.AI_BUILDER_OFFLINE_FALLBACK || '').toLowerCase() === 'true') return false;
-  return !!env.GEMINI_API_KEY;
+  return !!env.GEMINI_API_KEY || relayBound(env);
 }
