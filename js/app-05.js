@@ -618,7 +618,7 @@
             opSetReport(text);
             window.__lastRefusal = { order: String(orderText || ''), reason: String(text || ''), at: Date.now() };
             try {
-                appState.tasks.push({ id: Date.now(), title: 'REFUSED ORDER: ' + String(orderText || '').slice(0, 80), brief: String(orderText || ''), assignee: 'Operator', status: 'blocked', error: text });
+                appState.tasks.push({ id: Date.now(), title: 'Could not start: ' + String(orderText || '').slice(0, 80), brief: String(orderText || ''), assignee: 'Operator', status: 'blocked', error: text });
                 renderDispatchBoard();
             } catch (e) {}
             try { logActivity('Operator refused an order: ' + text, 'error'); } catch (e) {}
@@ -1236,7 +1236,8 @@
                 augmented = await intakeRetry(function () { return brainGenerate('You are the Director\'s Assistant in iDIRECTOR. Augment this plain order for the Operator: restate the goal, list every unknown by name (never invent name/address/phone/hours/prices/testimonials), name the architecture (browser-local data first; Cloudflare Worker + D1 only if real accounts are required — never claim unproven auth), and state the acceptance bar: ' + (__functionalMode ? 'FULLY FUNCTIONAL APP from plain words — real logic, persistence after refresh, validation with pending/error/success states, empty/loading/error states, filter/status wiring, Rift/Pixar premium visuals, no dead controls, no fake data' : 'PIXAR-QUALITY premium landing page — illustrated pictures of what the business makes, interaction, animations/micro-animations/transitions, never a stale background') + ' — mobile 390 and 320, honest CTA, grading/Open/Download evidence, APK/ZIP delivery only. Under 700 characters.\n\nDirector order (verbatim): ' + order, { seat: 'Assistant', maxTokens: 640, timeoutMs: 45000, totalTimeoutMs: 75000, receiptBox: __asstBox }); }, 'Assistant');
             } catch (e) {
                 if (await __deterministicPreview108n('Assistant brain failure: ' + (e && e.message || e))) return;
-                opRefuseLoudly(order, 'Assistant augmentation failed: ' + (e && e.message || e) + ' — chain held, nothing dispatched.');
+                if (window.__approvedPlanHold) { appState.pendingPlan = window.__approvedPlanHold; if (window.__storePendingPlan) __storePendingPlan(); }
+                opRefuseLoudly(order, 'I could not reach the brain, so nothing was built. Your order is saved. Try go ahead again when the brain is ready.');
                 opLog('Landing chain held: Assistant failed.'); return;
             }
             if (window.logFeed) logFeed('plan-executing', 'Assistant', 'Augmented order for Operator:\n' + String(augmented).slice(0, 800), null, null);
@@ -1266,6 +1267,7 @@
             });
             var deadline = Date.now() + 1800000;
             while (Date.now() < deadline && created.some(function (t) { return t.status === 'queued' || t.status === 'working'; })) {
+                if (window.__directorStopRequested) { window.__directorStopRequested = false; opSetReport('Stopped. Queued and running work was cancelled. Nothing new was started.'); return; }
                 try { if (window.pumpQueuedDispatches) pumpQueuedDispatches(); if(window.renderOfficeMap)renderOfficeMap(); if(window.renderDispatchBoard)renderDispatchBoard(); } catch (e) {}
                 await new Promise(function (r) { setTimeout(r, 500); });
             }
@@ -2902,10 +2904,35 @@
                 return;
             }
             if (window.__stopDispatches && /^\s*(stop|cancel|halt)\b/i.test(order)) {
+                window.__directorStopRequested = true;
                 var __stop = window.__stopDispatches(order);
                 opLog(__stop.report); opSetReport(__stop.report);
                 renderOperatorTab(); renderReviews(); renderDispatchBoard();
                 return;
+            }
+            if (window.DirectorLoop && DirectorLoop.isStatusQuestion(order)) {
+                var __live = DirectorLoop.statusAnswer(window.iDirector && window.iDirector.getState ? window.iDirector.getState() : appState);
+                opLog(__live); opSetReport(__live);
+                if (window.logFeed) logFeed('report', 'Operator', __live, null, null);
+                renderOperatorTab(); renderReviews(); return;
+            }
+            if (window.__loadPendingPlan) __loadPendingPlan();
+            if (window.DirectorLoop && DirectorLoop.shouldExecuteApprovedPlan(order, appState.pendingPlan)) {
+                window.__approvedPlanHold = appState.pendingPlan;
+                order = appState.pendingPlan.order || order;
+                window.__pendingOriginalOrder = order;
+                opLog('Go-ahead received. Starting the approved plan.');
+            } else if (window.DirectorLoop && DirectorLoop.shouldPresentPlan(order, appState.pendingPlan) && !(appState.pendingPlan && appState.pendingPlan.plan && !DirectorLoop.isBuildLike(order) && !DirectorLoop.wantsPlanFirst(order))) {
+                var __builtPlan = DirectorLoop.assemblePlan(order);
+                appState.pendingPlan = { order: order, plan: __builtPlan.text, raw: __builtPlan, ts: Date.now() };
+                if (window.__storePendingPlan) __storePendingPlan();
+                if (window.__removeFeedPlans) __removeFeedPlans();
+                if (window.logFeed) logFeed('plan', 'Operator', 'Plan - not started yet. Your decision is needed. The team is waiting for your go-ahead.\n\n' + __builtPlan.text, null, null);
+                if (typeof surfaceAppend === 'function') surfaceAppend('operator', __builtPlan.text);
+                window.__planJustPosted = order;
+                opSetReport('Your decision is needed. Plan presented — the team has NOT started. Reply go ahead to start, or tell me what to change.');
+                opLog('Plan presented - waiting on the Director.');
+                renderOperatorTab(); renderReviews(); return;
             }
             if (/^\s*\{/.test(order) && /"(entities|fields)"/.test(order)) {
                 if (window.IDirectorWorkspace && window.IDirectorWorkspace.build) {
@@ -2946,9 +2973,13 @@
             }
             var brainKey = activeBrainKey();
             if (!(window.NanoOperator && NanoOperator.enabled()) && !brainKey.key && !hasAnyBrainKey()) {
-                opRefuseLoudly(order, 'I need a key saved in the Brain tab first — save one there, then give the order again.');
+                if (window.__approvedPlanHold) { appState.pendingPlan = window.__approvedPlanHold; if (window.__storePendingPlan) __storePendingPlan(); }
+                opRefuseLoudly(order, 'I need a working brain before the team can start. Your plan is still waiting. Save a key in Brain, then say go ahead again.');
                 opLog('No brain key — waiting on the Director.');
                 return;
+            }
+            if (window.__approvedPlanHold) {
+                appState.pendingPlan = null; if (window.__storePendingPlan) __storePendingPlan();
             }
             if (window.__loadPendingPlan) __loadPendingPlan();
             /* New build order replaces stale pending plan + workspace order
@@ -2966,8 +2997,8 @@
                chunked -> Devon gate) BEFORE all-seat fan-out: naming
                teammates as assignees/content is not a solo dispatch. */
             if (!(appState.pendingPlan && appState.pendingPlan.plan) && !opWantsPlanFirst(order) && (opIsFunctionalAppOrder(order) || opIsLandingPageOrder(order))) {
-                try { await opRunLandingChain(order, surface, opIsFunctionalAppOrder(order) ? 'functional' : 'landing', __slot); }
-                catch (err) { opSetReport('Team chain failed: ' + (err.message || String(err))); opLog('Team chain failed: ' + (err.message || String(err))); }
+                try { await opRunLandingChain(order, surface, opIsFunctionalAppOrder(order) ? 'functional' : 'landing', __slot); window.__approvedPlanHold = null; }
+                catch (err) { if (window.__approvedPlanHold) { appState.pendingPlan = window.__approvedPlanHold; if (window.__storePendingPlan) __storePendingPlan(); } opSetReport('The team could not start yet. Your plan is still waiting. Try go ahead again when the brain is ready.'); opLog('Team chain failed: ' + (err.message || String(err))); }
                 renderOperatorTab(); renderReviews(); return;
             }
             if (opIsAllSeatOrder(order)) {

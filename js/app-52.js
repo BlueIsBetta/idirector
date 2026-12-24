@@ -484,7 +484,97 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  var state = { workspace: null, manifestDigest: null, zipSha256: null, sealed: false, approved: false, title: null, kind: null, manifest: null, approvedRelease: null };
+  var state = { workspace: null, manifestDigest: null, zipSha256: null, sealed: false, approved: false, title: null, kind: null, manifest: null, approvedRelease: null, apkBuilding: false, apkSha256: null };
+  var apkBusy = false;
+  function apkHuman(code, detail) {
+    if (window.DirectorLoop && DirectorLoop.apkHumanError) return DirectorLoop.apkHumanError(code, detail);
+    return detail || code || 'APK could not be downloaded. ZIP download still works.';
+  }
+  function setWsStatus(msg, ok) {
+    var el = document.querySelector('#ws-status');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'text-[11px] mt-2 ' + (ok ? 'text-emerald-300' : 'text-amber-300');
+  }
+  function devonPassNow() {
+    return !!(serverDevon && serverDevon.workspace === state.workspace && serverDevon.manifestDigest === state.manifestDigest && serverDevon.verdict === 'PASS');
+  }
+  function apkRequest(path, opts) {
+    opts = opts || {};
+    var c = cfg();
+    if (!endpointOk(c.endpoint)) return Promise.reject(new Error('Endpoint host is not allowlisted; token not sent.'));
+    return fetch(c.endpoint.replace(/\/$/, '') + path, {
+      method: opts.method || 'GET',
+      headers: authHeaders(),
+      body: opts.body ? JSON.stringify(opts.body) : undefined
+    }).then(function (r) {
+      if (opts.blob) {
+        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) {
+          var e = new Error(apkHuman(d.error, d.detail));
+          e.code = d.error || null;
+          throw e;
+        });
+        return r.arrayBuffer().then(function (buf) {
+          var name = (r.headers.get('content-disposition') || '').match(/filename="([^"]+)"/);
+          return { buf: buf, name: name ? name[1] : 'app.apk', sha: r.headers.get('x-apk-sha256') };
+        });
+      }
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        if (!r.ok && r.status !== 202) {
+          var e = new Error(apkHuman(d.error, d.detail));
+          e.code = d.error || null;
+          e.status = r.status;
+          throw e;
+        }
+        return d;
+      });
+    });
+  }
+  function downloadApk() {
+    if (apkBusy) return Promise.resolve();
+    var ui = (window.DirectorLoop && DirectorLoop.apkButtonState)
+      ? DirectorLoop.apkButtonState({ approved: !!state.approved, devonPass: devonPassNow(), zipSha256: state.zipSha256, building: false })
+      : { disabled: !(state.approved && devonPassNow()), reason: 'Approve this exact version and wait for Devon PASS first.' };
+    if (ui.disabled) { setWsStatus(ui.reason, false); return Promise.resolve(); }
+    apkBusy = true;
+    state.apkBuilding = true;
+    setWsStatus((window.DirectorLoop && DirectorLoop.apkProgressCopy) ? DirectorLoop.apkProgressCopy('building') : 'Building signed Android APK…', true);
+    var digest = state.manifestDigest;
+    var ws = state.workspace;
+    function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+    var pollStarted = Date.now();
+    function poll(started) {
+      if (started && started.status === 'ready') return started;
+      if (Date.now() - pollStarted > 30 * 60 * 1000) throw new Error('The signed Android build is taking longer than 30 minutes. Try Download APK again.');
+      return apkRequest('/api/workspaces/' + ws + '/apk/status?buildId=' + encodeURIComponent(started.buildId) + '&manifestDigest=' + encodeURIComponent(digest)).then(function (st) {
+        if (st.status === 'ready') return st;
+        if (st.status === 'failed' || st.ok === false) {
+          var e = new Error(apkHuman(st.error, st.detail));
+          e.code = st.error || null;
+          throw e;
+        }
+        setWsStatus('Building signed Android APK…', true);
+        return wait(5000).then(function () { return poll(started); });
+      });
+    }
+    return apkRequest('/api/workspaces/' + ws + '/apk?manifestDigest=' + encodeURIComponent(digest), { method: 'POST', body: { manifestDigest: digest } })
+      .then(poll)
+      .then(function (ready) {
+        return apkRequest('/api/workspaces/' + ws + '/apk/download?buildId=' + encodeURIComponent(ready.buildId) + '&manifestDigest=' + encodeURIComponent(digest), { blob: true }).then(function (file) {
+          return sha256Hex(file.buf).then(function (h) {
+            if (file.sha && h !== file.sha) throw new Error(apkHuman('APK_HASH_MISMATCH'));
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([file.buf], { type: 'application/vnd.android.package-archive' }));
+            a.download = file.name || ((state.title || 'app') + '.apk');
+            a.click();
+            state.apkSha256 = h;
+            setWsStatus('Signed Android APK downloaded.', true);
+          });
+        });
+      })
+      .catch(function (e) { setWsStatus((e && e.message) || apkHuman(e && e.code), false); })
+      .then(function () { apkBusy = false; state.apkBuilding = false; });
+  }
   /*108n seal shown-state: serverDevon is the ONLY enabling verdict source
     (GET/POST devon-verdict responses). localStorage copy is display-only;
     a planted local PASS with server none must never enable Seal;
@@ -702,7 +792,7 @@
         .then(function (r) { buildInFlight = false; var b2=host.querySelector('#ws-create'); if(b2) b2.disabled = false; return r; });
     }
     host.querySelector('#ws-create').onclick = function () { var o=host.querySelector('#ws-order').value; try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),o);}catch(e){} buildWorkspace(o); }; var __wo=host.querySelector('#ws-order'); if(__wo){ if(!__wo.value){try{__wo.value=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}} __wo.addEventListener('input',function(){try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),__wo.value);}catch(e){}}); }
-    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces,
+    window.IDirectorWorkspace = { mount: mount, _state: state, build: buildWorkspace, sync: syncSurfaces, downloadApk: downloadApk,
       replaceOrder: function (orderText) { var o = String(orderText || ''); state.order = o; state.pendingOrder = o;
         try { localStorage.setItem('idirector-ws-order-draft:' + ((identity() && identity().sub) || 'anon'), o);
           var wo = host.querySelector('#ws-order'); if (wo) wo.value = o; } catch (e) {}
@@ -753,6 +843,8 @@
       paintBtn(seal); paintBtn(approve); if(state.sealed||state.approved){seal.style.opacity='1';seal.style.filter='none';} if(state.approved){approve.style.opacity='1';approve.style.filter='none';}
       var gr=host.querySelector('#ws-gate-reason'); if(gr) gr.textContent=(state.rejected?'Rejected — this release cannot be sealed, approved or downloaded. Build a new version.':state.approved?'Sealed and approved — Download ZIP returns the exact approved bytes.':state.sealed?(ag||'Sealed — approve the exact digest to unlock Download ZIP.'):(gate||'Preview Saved — you can seal this exact release.'))+' ['+devonBasisText(serverDevon,state.workspace,state.manifestDigest)+']';
       var devonBtn = host.querySelector('#ws-devon'); if (devonBtn) { var showDevon = !!(state.workspace && !state.approved && !state.rejected && devonGate()); devonBtn.style.display = showDevon ? '' : 'none'; devonBtn.disabled = !showDevon || !!bridgeGate('Devon'); devonBtn.title = bridgeGate('Devon') || 'Devon judges the previewed exact digest with bundle facts'; paintBtn(devonBtn); } var reject = host.querySelector('#ws-reject'); if (reject) { reject.disabled = state.approved || state.rejected || !state.workspace; reject.title = state.approved ? 'Approved release cannot be rejected; build a new version' : 'Reject this release'; } var deliver = host.querySelector('#ws-deliver'); if (deliver) { var canDl = !!(state.approved && state.zipSha256) || !!(state.approvedRelease && state.approvedRelease.zipSha256); deliver.disabled = !canDl; deliver.textContent = (!(state.approved && state.zipSha256) && canDl && state.approvedRelease) ? 'Download previous approved ZIP' : 'Download ZIP'; deliver.title = canDl ? ((!state.approved && state.approvedRelease) ? 'Download PREVIOUS approved ZIP only (' + (state.approvedRelease.title||'Workspace app') + ' manifest ' + state.approvedRelease.manifestDigest + ') — current build not approved yet' : 'Download approved exact ZIP') : 'Approve exact digest first'; } paintBtn(reject); paintBtn(deliver);
+      var apkBtn = host.querySelector('#ws-apk'); if (!apkBtn && deliver && deliver.parentNode) { apkBtn = document.createElement('button'); apkBtn.id = 'ws-apk'; apkBtn.className = deliver.className; apkBtn.type = 'button'; deliver.parentNode.appendChild(apkBtn); }
+      if (apkBtn) { var apkUi = (window.DirectorLoop && DirectorLoop.apkButtonState) ? DirectorLoop.apkButtonState({ approved: !!state.approved, devonPass: devonPassNow(), zipSha256: state.zipSha256, building: !!state.apkBuilding, ready: !!state.apkSha256 }) : { disabled: !(state.approved && devonPassNow()), label: 'Download APK', reason: state.approved ? 'Devon PASS required' : 'Approve exact digest first' }; apkBtn.disabled = !!apkUi.disabled; apkBtn.textContent = apkUi.label || 'Download APK'; apkBtn.title = apkUi.reason || 'Download APK'; if (apkUi.disabled) apkBtn.setAttribute('aria-disabled', 'true'); else apkBtn.removeAttribute('aria-disabled'); apkBtn.onclick = function () { downloadApk(); }; paintBtn(apkBtn); }
     }
     window.IDirectorWorkspace.ensurePreviewSaved = function (timeoutMs) { return new Promise(function (resolve) { var t0 = Date.now(); (function poll() { if (!bridgeGate('Devon')) return resolve({ ok: true, at: new Date().toISOString() }); if (bridgeDirty()) return resolve({ ok: false, error: bridgeGate('Devon') }); var b = host.querySelector('#ws-preview'); if (b && bridge.workspace !== state.workspace) b.click(); if (Date.now() - t0 > (timeoutMs || 20000)) return resolve({ ok: false, error: bridgeGate('Devon') || 'preview not Saved in time' }); setTimeout(poll, 400); })(); }); };
     window.IDirectorWorkspace.reloadPreview = function () { var b = host.querySelector('#ws-preview'); if (!b || !state.workspace || state.rejected) return false; b.click(); return true; };
@@ -1037,5 +1129,5 @@ host.querySelectorAll('.ws-w').forEach(function (b) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
-  window.IDirectorWorkspace = Object.assign(window.IDirectorWorkspace||{},{ mount: mount, _state: state, sync: syncSurfaces });
+  window.IDirectorWorkspace = Object.assign(window.IDirectorWorkspace||{},{ mount: mount, _state: state, sync: syncSurfaces, downloadApk: downloadApk });
 })();

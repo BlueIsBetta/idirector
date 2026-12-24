@@ -139,7 +139,8 @@ class TestStripeTestModeShape(unittest.TestCase):
             return {"status": 200, "body": json.dumps({
                 "id": "cs_test_legb123", "livemode": False, "status": "open",
                 "payment_status": "unpaid",
-                "url": "https://checkout.stripe.com/c/pay/cs_test_legb123"})}
+                "url": "https://checkout.stripe.com/c/pay/cs_test_legb123",
+                "amount_total": 1499, "currency": "usd"})}
 
         adapter = StripeTestModeAdapter(
             webhook_secret="whsec_fixture", secret_key="sk_test_fixture",

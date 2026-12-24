@@ -289,7 +289,9 @@ class TestApiWiring(EnvIsolated):
             "license_secret_env": "IDIRECTOR_LICENSE_SECRET",
             "secret_key_env": "IDIRECTOR_STRIPE_SECRET_KEY",
             "price_id_env": "IDIRECTOR_STRIPE_PRICE_ID",
-            "success_url": None, "cancel_url": None})
+            "success_url": None, "cancel_url": None,
+            "resend_api_key_env": "IDIRECTOR_RESEND_API_KEY",
+            "license_email_from": "iDIRECTOR <licenses@getidirector.com>"})
 
     def test_no_env_blocked_all_labels_no_transport(self):
         calls = []

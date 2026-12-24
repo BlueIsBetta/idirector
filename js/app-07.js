@@ -199,17 +199,14 @@
             if (e.taskId) feedTaskKinds[e.taskId + ':' + e.kind] = 1;
             if (e.reviewId) feedReviewIds[e.reviewId] = 1;
         });
-        (appState.tasks || []).forEach(function (t) {
-            if (!feedTaskKinds[t.id + ':task']) {
-                events.push({ ts: t.id, kind: 'task', actor: 'Operator', taskId: t.id, reviewId: null, text: 'Dispatch: "' + t.title + '" → ' + t.assignee + ' · ' + t.status + (t.error ? ' · ' + t.error : '') + (t.originalOrder ? '\nDirector\'s order (verbatim): "' + t.originalOrder + '"' : '') });
-            }
-        });
         (appState.reviews || []).forEach(function (r) {
             if (!feedReviewIds[r.id]) {
-                events.push({ ts: r.id, kind: 'delivery', actor: r.author, taskId: null, reviewId: r.id, text: 'Delivery: "' + r.title + '" — ' + r.status + (r.status === 'pending' ? ' · awaiting your review' : '') + (r.verified === true ? ' · ran clean' : (r.verified === false ? ' · has errors' : '')) + (r.feedback ? '\nDirector\'s feedback: ' + r.feedback : '') });
+                var readable = (window.DirectorLoop && DirectorLoop.readableDelivery) ? DirectorLoop.readableDelivery(r.content) : String(r.summary || r.title || '');
+                events.push({ ts: r.id, kind: 'delivery', actor: r.author, taskId: null, reviewId: r.id, text: 'Delivery: "' + r.title + '" — ' + r.status + (r.status === 'pending' ? ' · your decision is needed' : '') + (readable ? '\n\n' + readable.slice(0, 4000) : '') + (r.feedback ? '\nDirector\'s feedback: ' + r.feedback : '') });
             }
         });
         events.sort(function (a, b) { return a.ts - b.ts; });
+        if (window.DirectorLoop && DirectorLoop.buyerFeedEvents) return DirectorLoop.buyerFeedEvents(events);
         return events;
     }
 
@@ -277,6 +274,7 @@
     }
     function __deliveryText(content) {
         var s = String(content || '');
+        if (window.DirectorLoop && DirectorLoop.readableDelivery) return DirectorLoop.readableDelivery(s);
         if (s.indexOf('<<<FILE ') === -1) return __htmlToText(s);
         var chunks = s.split(/<<<FILE ([^>]+)>>>/);
         var out = [];
@@ -291,9 +289,9 @@
        full text only for gate-passing bundles or non-rejected prose. */
     function __fullDeliveryAllowed(rev) {
         if (!rev || !rev.content) return false;
-        if (rev.bundle || rev.deliveryKind === 'bundle' || /<<<FILE/.test(rev.content))
-            return typeof window.releaseGateOk === 'function' ? window.releaseGateOk(rev, 'download')
-                : (typeof window.artifactDownloadOk === 'function' && window.artifactDownloadOk(rev));
+        /* Reading a delivery is required to make a decision. Download stays gated. */
+        if (window.DirectorLoop && DirectorLoop.deliveryReadableForDecision)
+            return DirectorLoop.deliveryReadableForDecision(rev);
         return rev.status !== 'rejected';
     }
     window.toggleDelivery = function (id) {
@@ -640,7 +638,7 @@
                      document.getElementById('project-delivery-controls')]
             .filter(function (h) { return !!h; });
         if (!hosts.length) return;
-        var __dcSig = String((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.manifestDigest)||'')+'|'+String((typeof __wsApprovedRelease!=='undefined'&&__wsApprovedRelease&&__wsApprovedRelease.manifestDigest)||'')+'|'+String((typeof __wsRelease!=='undefined'&&__wsRelease&&(__wsRelease.state||''))+':'+((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.zipSha256)||''))+'|'+hosts.map(function(h){return h.id;}).join(',');
+        var __dcSig = String((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.manifestDigest)||'')+'|'+String((typeof __wsApprovedRelease!=='undefined'&&__wsApprovedRelease&&__wsApprovedRelease.manifestDigest)||'')+'|'+String((typeof __wsRelease!=='undefined'&&__wsRelease&&(__wsRelease.state||''))+':'+((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.zipSha256)||'')+':'+((typeof __wsRelease!=='undefined'&&__wsRelease&&__wsRelease.devonVerdict)||''))+'|'+hosts.map(function(h){return h.id;}).join(',');
         if (window.__deliverySig === __dcSig && hosts[0].children.length) return;
         window.__deliverySig = __dcSig;
         if (typeof __wsRelease !== 'undefined' && (__wsRelease || __wsApprovedRelease)) {
@@ -656,13 +654,13 @@
                               ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download ZIP</button>'
                               : (__wsApprovedRelease && __wsApprovedRelease.zipSha256 && __wsApprovedRelease ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>' : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download ZIP</button>'))
                           + '<button onclick="openTestingRoom(null)" class="' + wsBtnOn + '">Testing Room</button>'
-                          + '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download APK</button></div>'
+                          + (function () { var apkUi = (window.DirectorLoop && DirectorLoop.apkButtonState) ? DirectorLoop.apkButtonState({ approved: !!(__wsRelease && __wsRelease.approved), devonPass: !!(__wsRelease && __wsRelease.devonVerdict === 'PASS'), zipSha256: __wsRelease && __wsRelease.zipSha256 }) : { disabled: true, reason: 'APK stays locked until you approve this exact version.' }; return apkUi.disabled ? '<button disabled aria-disabled="true" title="' + __esc237(apkUi.reason) + '" class="' + wsBtnOff + '">Download APK</button>' : '<button onclick="__trWsApk()" title="' + __esc237(apkUi.reason) + '" class="' + wsBtnOn + '">Download APK</button>'; })() + '</div>'
                           + (!__wsRelease.approved && __wsApprovedRelease && __wsApprovedRelease.manifestDigest !== __wsRelease.manifestDigest ? '<p class="text-[11px] text-amber-300 mt-2">' + __esc237('Previous approved release (what the previous ZIP contains): ' + (__wsApprovedRelease.title || 'Workspace app') + ' · manifest SHA-256 ' + __wsApprovedRelease.manifestDigest + ' · ZIP SHA-256 ' + (__wsApprovedRelease.zipSha256 || '') + ' — not the current build above.') + '</p>' : '')
                           + '<p class="text-[11px] ' + (__wsRelease.approved ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(__wsRelease.approved ? 'Approved exact digest \u2014 this ZIP is the exact sealed workspace bytes.' : __wsRelease.sealed ? 'Sealed \u2014 approve the exact digest in Execution Workspace and Download ZIP unlocks.' : 'Built \u2014 preview, seal and approve in Execution Workspace and Download ZIP unlocks.') + '</p>'
                         : '<p class="text-[11px] text-slate-400 mb-3">Previous approved release preserved: ' + __esc237((__wsApprovedRelease.title || 'Workspace app') + ' \u00b7 manifest SHA-256 ' + __wsApprovedRelease.manifestDigest + ' \u00b7 ZIP SHA-256 ' + (__wsApprovedRelease.zipSha256 || '')) + '</p>'
                           + '<div class="flex flex-wrap gap-2">' + (__wsApprovedRelease.zipSha256 ? '<button onclick="__trWsDownload()" class="' + wsBtnOn + '">Download previous approved ZIP</button>' : '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download previous approved ZIP</button>')
                           + '<button onclick="openTestingRoom(null)" class="' + wsBtnOn + '">Testing Room</button>'
-                          + '<button disabled aria-disabled="true" class="' + wsBtnOff + '">Download APK</button></div>'
+                          + '<button disabled aria-disabled="true" title="APK stays locked until you approve this exact version." class="' + wsBtnOff + '">Download APK</button></div>'
                           + '<p class="text-[11px] text-slate-400 mt-2">A refused build never replaces your approved release.</p>')
                     + '</div>';
             });
@@ -698,8 +696,10 @@
             && bundles.slice(1).some(function (r) { return window.releaseGateOk(r, 'preview'); })) {
             zipReason += ' An earlier approved build remains downloadable below, labelled previous — it is not presented as the current result.';
         }
-        var apkReason = 'APK is in progress — the Android build service is not proven yet, so there is no installable Android app to download today.'
-            + (downloadOk ? ' When it is ready, it will be built from this approved ZIP source.' : '');
+        var apkUi = (window.DirectorLoop && DirectorLoop.apkButtonState)
+            ? DirectorLoop.apkButtonState({ approved: !!(typeof __wsRelease !== 'undefined' && __wsRelease && __wsRelease.approved), devonPass: !!(typeof __wsRelease !== 'undefined' && __wsRelease && __wsRelease.devonVerdict === 'PASS'), zipSha256: (typeof __wsRelease !== 'undefined' && __wsRelease && __wsRelease.zipSha256) || '' })
+            : { disabled: true, reason: 'APK stays locked until you approve this exact version.', label: 'Download APK' };
+        var apkReason = apkUi.reason;
         var btnOn = 'bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold';
         var btnOff = 'bg-slate-800 text-slate-500 px-3 py-1.5 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed';
         hosts.forEach(function (host) {
@@ -721,7 +721,9 @@
                     : (function(){ var prev = bundles.slice(1).filter(function(r){ return typeof r.id === 'number' && window.releaseGateOk && window.releaseGateOk(r, 'download'); })[0];
                         return prev ? '<button onclick="downloadDelivery(' + Number(prev.id) + ')" class="' + btnOn + '">Download previous approved ZIP</button>'
                                     : '<button disabled aria-disabled="true" aria-describedby="' + p + '" class="' + btnOff + '">' + zipLabel + '</button>'; })())
-                + '<button disabled aria-disabled="true" aria-describedby="' + p + '-apk" class="' + btnOff + '">Download APK</button>'
+                + (apkUi.disabled
+                    ? '<button disabled aria-disabled="true" aria-describedby="' + p + '-apk" class="' + btnOff + '">Download APK</button>'
+                    : '<button onclick="__trWsApk()" aria-describedby="' + p + '-apk" class="' + btnOn + '">Download APK</button>')
                 + '</div>'
                 + '<p id="' + p + '" class="text-[11px] ' + (downloadOk ? 'text-slate-400' : 'text-amber-300') + ' mt-2">' + __esc237(zipReason) + '</p>'
                 + '<p id="' + p + '-apk" class="text-[11px] text-slate-400 mt-1">' + __esc237(apkReason) + '</p>'
@@ -740,6 +742,11 @@
     window.__trWsSeal = function () { var b = document.querySelector('#ws-seal'); if (!b) return; if (b.disabled) { var g = document.querySelector('#ws-gate-reason'); if (g) g.scrollIntoView({block:'center'}); return; } b.click(); };
     window.__trWsApprove = function () { var b = document.querySelector('#ws-approve'); if (!b) return; if (b.disabled) { var g = document.querySelector('#ws-gate-reason'); if (g) g.scrollIntoView({block:'center'}); return; } b.click(); };
     window.__trWsDownload = function () { var b = document.querySelector('#ws-deliver'); if (b && !b.disabled) b.click(); };
+    window.__trWsApk = function () {
+        if (window.IDirectorWorkspace && typeof window.IDirectorWorkspace.downloadApk === 'function') return window.IDirectorWorkspace.downloadApk();
+        var b = document.querySelector('#ws-apk');
+        if (b && !b.disabled) b.click();
+    };
     var __lastWsKey=''; window.addEventListener('idirector-workspace-release', function (e) {
         var __k=JSON.stringify(e&&e.detail||null); if(__k===__lastWsKey&&document.getElementById('tr-host'))return; __lastWsKey=__k;
         var __noteEl = document.getElementById('tr-note'); if (__noteEl) __trState.note = __noteEl.value;

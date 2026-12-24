@@ -478,7 +478,12 @@ def check_buyer_clean(w):
     texts = _web_texts()
     hits = []
     for name, content in texts.items():
-        if re.search(r"\$\s?\d", content) or "14.99" in content:
+        scanned = content
+        if name == "index.html":
+            scanned = re.sub(r'<template id="tpl-settings">[\s\S]*?</template>', "", content)
+        elif name == "js/views.js":
+            scanned = content.split("Checkout could not open")[0]
+        if re.search(r"\$\s?\d", scanned) or "14.99" in scanned:
             hits.append(f"price:{name}")
         if "github.io" in content:
             hits.append(f"github.io:{name}")

@@ -133,7 +133,12 @@
             if (TEST_MODE_UNLOCKED) return true;
             return !!licenseLoad();
         }
-        function licenseToday() { return new Date().toISOString().slice(0, 10); }
+        function licenseToday() {
+            if (window.DirectorLoop && DirectorLoop.licenseTodayLocal) return DirectorLoop.licenseTodayLocal();
+            var d = new Date();
+            var m = d.getMonth() + 1, day = d.getDate();
+            return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+        }
         function licenseUsage() {
             try {
                 var raw = localStorage.getItem(LICENSE_USAGE_LS_KEY);

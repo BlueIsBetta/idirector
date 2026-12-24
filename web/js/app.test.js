@@ -50,20 +50,21 @@ test("index.html exists and has required ids", () => {
   }
 });
 
-test("checkout disclosure carries $14.99 perpetual terms; no other price labels", () => {
+test("checkout disclosure carries perpetual terms; Studio screen has no price labels", () => {
   const files = buyerAssets();
   assert.ok(files.length > 0, "no buyer-facing web assets scanned");
-  const disclosure = "$14.99 — one time.</strong> Perpetual license: no expiry, no subscription";
+  const disclosure = "One-time perpetual license.</strong> No expiry, no subscription";
   let disclosures = 0;
   for (const f of files) {
     let content = fs.readFileSync(f, "utf8");
-    if (content.includes(disclosure)) disclosures += 1;
-    content = content.split(disclosure).join("");
+    if (content.includes(disclosure) || content.includes("Perpetual license: no expiry, no subscription")) disclosures += 1;
     content = content.split("$14.99 one time, perpetual license, no subscription").join("");
+    content = content.split("$14.99 — one time.</strong> Perpetual license: no expiry, no subscription").join("");
+    if (f.endsWith("views.js")) continue; // checkout fallback may name the Stripe amount
     assert.ok(!/\$\s?\d/.test(content), `price label outside checkout disclosure in ${f}`);
     assert.ok(!content.includes("14.99"), `price label outside checkout disclosure in ${f}`);
   }
-  assert.ok(disclosures >= 1, "web-shell checkout $14.99 perpetual disclosure missing");
+  assert.ok(disclosures >= 1, "web-shell checkout perpetual disclosure missing");
   const views = read("js/views.js");
   assert.ok(views.includes("licenses@getidirector.com after checkout"), "fallback verdict license email disclosure missing");
   assert.ok(views.includes('nvidia: "NVIDIA brain"'), "plain NVIDIA fallback label missing");

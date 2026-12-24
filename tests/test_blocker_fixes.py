@@ -198,8 +198,8 @@ class TestGoldenDenominator(unittest.TestCase):
             self.assertEqual(len(rep["checks"]), 6)
             self.assertNotIn("GOLD-DIFF", [c["id"] for c in rep["checks"]])
             gold04 = [c for c in rep["checks"] if c["id"] == "GOLD-04"][0]
-            self.assertEqual(gold04["status"], "FAIL")  # differing README.md
-            self.assertEqual(gold04["details"]["differing"], ["README.md"])
+            self.assertEqual(gold04["status"], "BLOCKED")  # unbound trees cannot invent a FAIL/PASS
+            self.assertEqual(gold04["details"]["binding_status"], "unbound")
             db.close()
 
 

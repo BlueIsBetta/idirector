@@ -1,3 +1,10 @@
+import {
+  formatApkSourceBundle, resolveSlugForWorkspace, nextVersionCode, packagingGate,
+  canDownloadApk, apkPublicJob, apkBuildEnabled, ensureBuildBranch, commitSourceZip,
+  dispatchReleaseBuild, findWorkflowRun, listOutputBranches, readOutputBranch,
+  fetchApkBlob, rateLimitedDay, sha256Hex as apkSha256Hex, APK_IP_DAY_LIMIT, APK_DAY_LIMIT,
+  DEFAULT_VERSION_NAME,
+} from './apk-pipeline.mjs';
 // iDIRECTOR free execution workspace Worker v2 (msg063 honest wiring).
 // NO container, NO paid plan, NO R2. Pages panel -> Worker Free -> D1 Free.
 // Supabase Free is the generated-app Postgres/Auth target; this Worker verifies
@@ -7014,12 +7021,14 @@ export async function generateFiles(intent,wsId){
    +'\n.fx-layout--catalog .fx-wrap{max-width:760px}.fx-layout--appointment .fx-wrap{max-width:520px}.fx-layout--stage canvas{width:100%;height:auto}.fx-layout--dashboard .fx-wrap{max-width:760px}button,input,select,textarea{min-height:45px}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:10px;border-radius:12px}\n'
    +(KIND_TAIL[intent.kind]||KIND_TAIL['generic-crud'])
    +(intent.visual?subjectCss(intent.visual):'\n')
-   +(intent.kind==='trading-paper'?'\n.fx-app{--fx-bg:#071018;--fx-surface:#0e1b26;--fx-card-text:#eef7f2;--fx-text:#eef7f2;--fx-muted:#a9c6bb;--fx-border:rgba(46,230,168,.28);--fx-accent:#2ee6a8;--fx-accent-2:#ffd166;--fx-accent-solid:#0b3b2e;--fx-on-accent:#ffffff;--fx-focus:#f59e0b;--fx-ring:#f59e0b55;--fx-hero:linear-gradient(160deg,#06251f,#0b3b2e);--fx-hero-text:#fffbeb;--fx-hero-muted:#fef3c7dd;--fx-hero-art:#f5c451;--fx-art-1:#22c55e;--fx-art-2:#06251f;--fx-art-3:#f5c451;--fx-font:system-ui,sans-serif;--fx-font-display:Georgia,serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#06251f;--fx-bar-text:#fffbeb;--fx-bar-muted:#fef3c7cc;--fx-radius:14px;--fx-radius-hero:18px;--fx-radius-btn:10px;--fx-radius-input:10px;--fx-radius-mark:10px;--fx-mark-art:#f5c451;--fx-shadow:0 16px 32px rgba(6,37,31,.18);--fx-shadow-hero:0 24px 48px rgba(6,37,31,.4);--fx-shadow-btn:0 12px 24px rgba(6,37,31,.3);--fx-badge-bg:#fef3c7;--fx-badge-text:#92400e;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#06251f;--fx-stat-text:#fef3c7;--fx-stat-muted:#fde68a;--fx-track:#f5c45133;--fx-gauge-face:#fffdf4;--fx-gauge-text:#06251f;--fx-chart-deep:#0f766e;--fx-danger:#b91c1c;--fx-input:#071018;--fx-input-text:#eef7f2;--fx-toast-bg:#06251f;--fx-toast-text:#fef3c7;--fx-stage-art:#0b3b2e;--fx-hud-bg:#06251f;--fx-hud-text:#fef3c7;--fx-hud-muted:#fef3c7cc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n':'\n.fx-app{--fx-bg:#eef2f7;--fx-surface:#ffffff;--fx-card-text:#17202b;--fx-text:#17202b;--fx-muted:#4b5a6a;--fx-border:#cbd5e1;--fx-accent:#2563eb;--fx-accent-2:#2563eb;--fx-accent-solid:#1e3a5f;--fx-on-accent:#ffffff;--fx-focus:#2563eb;--fx-ring:#2563eb55;--fx-hero:linear-gradient(160deg,#1e3a5f,#2563eb);--fx-hero-text:#ffffff;--fx-hero-muted:#ffffffdd;--fx-hero-art:#2563eb;--fx-art-1:#2563eb;--fx-art-2:#1e3a5f;--fx-art-3:#dbeafe;--fx-font:system-ui,sans-serif;--fx-font-display:system-ui,sans-serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#1e3a5f;--fx-bar-text:#ffffff;--fx-bar-muted:#ffffffcc;--fx-radius:20px;--fx-radius-hero:28px;--fx-radius-btn:14px;--fx-radius-input:12px;--fx-radius-mark:16px;--fx-mark-art:#2563eb;--fx-shadow:0 16px 32px rgba(0,0,0,.16);--fx-shadow-hero:0 24px 48px rgba(0,0,0,.34);--fx-shadow-btn:0 12px 24px rgba(0,0,0,.26);--fx-badge-bg:#dbeafe;--fx-badge-text:#1e3a5f;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#ffffff;--fx-stat-text:#17202b;--fx-stat-muted:#4b5a6a;--fx-track:#2563eb33;--fx-gauge-face:#ffffff;--fx-gauge-text:#17202b;--fx-chart-deep:#1e3a5f;--fx-danger:#b91c1c;--fx-input:#ffffff;--fx-input-text:#17202b;--fx-toast-bg:#1e3a5f;--fx-toast-text:#ffffff;--fx-stage-art:#2563eb;--fx-hud-bg:#1e3a5f;--fx-hud-text:#ffffff;--fx-hud-muted:#ffffffcc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n')},
+   +(intent.kind==='trading-paper'?'\n.fx-app{--fx-bg:#071018;--fx-surface:#0e1b26;--fx-card-text:#eef7f2;--fx-text:#eef7f2;--fx-muted:#a9c6bb;--fx-border:rgba(46,230,168,.28);--fx-accent:#2ee6a8;--fx-accent-2:#ffd166;--fx-accent-solid:#0b3b2e;--fx-on-accent:#ffffff;--fx-focus:#f59e0b;--fx-ring:#f59e0b55;--fx-hero:linear-gradient(160deg,#06251f,#0b3b2e);--fx-hero-text:#fffbeb;--fx-hero-muted:#fef3c7dd;--fx-hero-art:#f5c451;--fx-art-1:#22c55e;--fx-art-2:#06251f;--fx-art-3:#f5c451;--fx-font:system-ui,sans-serif;--fx-font-display:Georgia,serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#06251f;--fx-bar-text:#fffbeb;--fx-bar-muted:#fef3c7cc;--fx-radius:14px;--fx-radius-hero:18px;--fx-radius-btn:10px;--fx-radius-input:10px;--fx-radius-mark:10px;--fx-mark-art:#f5c451;--fx-shadow:0 16px 32px rgba(6,37,31,.18);--fx-shadow-hero:0 24px 48px rgba(6,37,31,.4);--fx-shadow-btn:0 12px 24px rgba(6,37,31,.3);--fx-badge-bg:#fef3c7;--fx-badge-text:#92400e;--fx-badge-out-bg:#fee2e2;--fx-badge-out-text:#991b1b;--fx-badge-ok-bg:#dcfce7;--fx-badge-ok-text:#166534;--fx-stat-bg:#06251f;--fx-stat-text:#fef3c7;--fx-stat-muted:#fde68a;--fx-track:#f5c45133;--fx-gauge-face:#fffdf4;--fx-gauge-text:#06251f;--fx-chart-deep:#0f766e;--fx-danger:#b91c1c;--fx-input:#071018;--fx-input-text:#eef7f2;--fx-toast-bg:#06251f;--fx-toast-text:#fef3c7;--fx-stage-art:#0b3b2e;--fx-hud-bg:#06251f;--fx-hud-text:#fef3c7;--fx-hud-muted:#fef3c7cc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#15803d}\n':'\n.fx-app{--fx-bg:#0b1220;--fx-surface:#121a2b;--fx-card-text:#eef3ff;--fx-text:#eef3ff;--fx-muted:#b7c3d9;--fx-border:rgba(141,180,255,.28);--fx-accent:#f5b544;--fx-accent-2:#8db4ff;--fx-accent-solid:#1d4ed8;--fx-on-accent:#0b1220;--fx-focus:#f5b544;--fx-ring:#f5b54455;--fx-hero:linear-gradient(160deg,#13203a,#1d4ed8);--fx-hero-text:#ffffff;--fx-hero-muted:#dbe7ff;--fx-hero-art:#f5b544;--fx-art-1:#8db4ff;--fx-art-2:#13203a;--fx-art-3:#f5b544;--fx-font:system-ui,sans-serif;--fx-font-display:Georgia,serif;--fx-font-num:ui-monospace,monospace;--fx-bar:#13203a;--fx-bar-text:#ffffff;--fx-bar-muted:#dbe7ffcc;--fx-radius:20px;--fx-radius-hero:28px;--fx-radius-btn:14px;--fx-radius-input:12px;--fx-radius-mark:16px;--fx-mark-art:#f5b544;--fx-shadow:0 16px 32px rgba(0,0,0,.28);--fx-shadow-hero:0 24px 48px rgba(0,0,0,.4);--fx-shadow-btn:0 12px 24px rgba(0,0,0,.3);--fx-badge-bg:#1e3a5f;--fx-badge-text:#dbeafe;--fx-badge-out-bg:#7f1d1d;--fx-badge-out-text:#fecaca;--fx-badge-ok-bg:#14532d;--fx-badge-ok-text:#bbf7d0;--fx-stat-bg:#121a2b;--fx-stat-text:#eef3ff;--fx-stat-muted:#b7c3d9;--fx-track:#8db4ff33;--fx-gauge-face:#121a2b;--fx-gauge-text:#eef3ff;--fx-chart-deep:#1d4ed8;--fx-danger:#f87171;--fx-input:#0b1220;--fx-input-text:#eef3ff;--fx-toast-bg:#13203a;--fx-toast-text:#ffffff;--fx-stage-art:#1d4ed8;--fx-hud-bg:#13203a;--fx-hud-text:#ffffff;--fx-hud-muted:#dbe7ffcc;--fx-overlay:rgba(0,0,0,.45);--fx-positive:#34d399}\nbody{background:radial-gradient(900px 500px at 12% -10%,#1d4ed855,transparent),radial-gradient(800px 480px at 110% 0%,#f5b54433,transparent),#0b1220}\n')},
   {path:'app.js',content:(/const FIELDS=/.test(g.js)?'':'const FIELDS='+JSON.stringify((intent.entities[0]||{fields:[]}).fields.map(f=>{const c=f.type==='number'?(f.signed?{}:fieldConstraints(f.name)):{};return{name:f.name,type:f.type,optional:!!f.optional,...(f.choices?{choices:f.choices}:{}),...(f.signed?{signed:true}:{}),...(c.min!==undefined?{min:c.min}:{}),...(c.integer?{integer:true}:{})};}))+';\n')+(/const RULES=/.test(g.js)?'':'const RULES='+JSON.stringify(intent.rules||[])+';\n')+CLIENT_COMMON+(intent.kind==='trading-paper'?g.js:g.js.replace(/let autoTimer=[\s\S]*?async function load\(\)/,'async function load()'))+'\n'},
   {path:'README.md',content:'# '+String(intent.title).replace(/[\r\n#]/g,' ')+'\n\nYour app, owned by you. Open index.html in a browser — it works standalone: records save on this device (browser storage) with create, edit and delete. Records save on this device only in this standalone copy; clear browser storage for this file to erase them.\n'+(intent.kind==='trading-paper'?'\nPaper trading only — no real money, no live broker, no profit guarantee.\n':'')
   +'\nReact source is in src/App.jsx; Supabase Postgres + RLS schema is in supabase.sql (apply in your own Supabase project; no keys are included).\nMANIFEST.json lists every shipped file with its SHA-256 and the manifest digest of the exact approved build; rehash the files to verify this ZIP.\n'},
   {path:'supabase.sql',content:sql},
-  {path:'src/App.jsx',content:'import React, { useEffect, useState } from "react";\n// '+String(intent.title).replace(/[^A-Za-z0-9 _-]/g,' ')+' — React source mirror of the standalone app.\n// Records: '+intent.entities.map(e=>e.name+'('+e.fields.map(f=>f.name+':'+f.type).join(', ')+')').join('; ')+'\nexport default function App(){const [records,setRecords]=useState([]);useEffect(()=>{try{setRecords(JSON.parse(localStorage.getItem("records")||"[]"))}catch{}},[]);return (<main><h1>'+String(intent.title).replace(/[<>&"]/g,'')+'</h1><p>{records.length} records</p></main>);}\n'},
+  {path:'src/App.jsx',content:(function(){const title=String(intent.title).replace(/[<>&"]/g,'');const fields=((intent.entities[0]||{fields:[]}).fields||[]);const fieldList=fields.map(f=>f.name+':'+f.type).join(', ');return 'import { useEffect, useState } from "react";\n// '+title+' — source mirror of the standalone app. Runnable buyer app is index.html.\n// Records: '+intent.entities.map(e=>e.name+'('+e.fields.map(f=>f.name+':'+f.type).join(', ')+')').join('; ')+'\nconst FIELDS='+JSON.stringify(fields)+';\nconst KEY="records";\nfunction load(){try{return JSON.parse(localStorage.getItem(KEY)||"[]")}catch{return []}}\nexport default function App(){\n  const [records,setRecords]=useState([]);\n  const [draft,setDraft]=useState({});\n  useEffect(()=>{setRecords(load())},[]);\n  function save(next){localStorage.setItem(KEY,JSON.stringify(next));setRecords(next)}\n  function add(ev){ev.preventDefault();const rec={_id:String(Date.now()),...draft};save([rec,...records]);setDraft({})}\n  function remove(id){save(records.filter(r=>r._id!==id))}\n  return (<main><h1>'+title+'</h1><p>'+fieldList+'</p><form onSubmit={add}>{FIELDS.map(f=>(<label key={f.name}>{f.name}<input value={draft[f.name]||""} onChange={e=>setDraft({...draft,[f.name]:e.target.value})} /></label>))}<button type="submit">Add</button></form><ul>{records.map(r=>(<li key={r._id}>{FIELDS.map(f=>String(r[f.name]??"")).join(" · ")} <button type="button" onClick={()=>remove(r._id)}>Delete</button></li>))}</ul></main>);\n}\n';})()},
+  {path:'android/README.md',content:'# Android package for '+String(intent.title).replace(/[\r\n#]/g,' ')+'\n\nThis folder is the Capacitor wrap recipe for the exact approved web files in this ZIP.\nThe signed APK is produced only by the private Android build service from these same bytes.\nDo not rebuild from a later workspace copy.\n\n1. Keep this ZIP as the approved source.\n2. Point Capacitor webDir at the web files in this ZIP.\n3. Build and sign only after the release digest matches MANIFEST.json.\n'},
+  {path:'capacitor.config.json',content:JSON.stringify({appId:'com.getidirector.'+String(intent.title).toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,24)||'app',appName:String(intent.title).slice(0,40),webDir:'.',bundledWebRuntime:false},null,2)+'\n'},
  ];
  // Seal identity inside the ZIP: manifest.json lists the payload files (itself
  // excluded to avoid self-reference) + contentDigest over those entries. The
@@ -7211,6 +7220,8 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS team_training(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,run_id TEXT,seat TEXT,runbook_version INTEGER,stage TEXT,outcome TEXT,workspace TEXT,manifest TEXT,created INTEGER)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS exec_jobs(id TEXT PRIMARY KEY,owner TEXT,workspace TEXT,kind TEXT,manifest TEXT,status TEXT,lease_until INTEGER,node TEXT,result TEXT,attempts INTEGER,created INTEGER,updated INTEGER)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS repair_events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,signature TEXT,stage TEXT,outcome TEXT,strategy TEXT,runbook TEXT,attempt INTEGER,workspace TEXT,manifest TEXT,run_id TEXT,created INTEGER)`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS apk_apps(slug TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,app_name TEXT,last_version_code INTEGER,created INTEGER,updated INTEGER)`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS apk_builds(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,manifest_digest TEXT NOT NULL,bundle_digest TEXT,slug TEXT,version_name TEXT,version_code INTEGER,status TEXT,github_run_id TEXT,build_branch TEXT,output_branch TEXT,apk_filename TEXT,apk_sha256 TEXT,build_record_json TEXT,error_code TEXT,error_detail TEXT,created INTEGER,updated INTEGER,UNIQUE(workspace_id,manifest_digest))`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
  for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER','spec_json TEXT','devon_verdict TEXT']){
@@ -7228,6 +7239,148 @@ async function ensureSchema(db){
 async function migrateRepair(db){try{await db.prepare('ALTER TABLE repair_memory ADD COLUMN owner TEXT').run();}catch{}try{await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS repair_memory_sig_owner ON repair_memory(signature,owner)').run();}catch{}}
 const CONTENT_TYPES={html:'text/html; charset=utf-8',css:'text/css; charset=utf-8',js:'text/javascript; charset=utf-8',md:'text/markdown; charset=utf-8',sql:'text/plain; charset=utf-8',json:'application/json'};
 export default{async fetch(req,env){try{const __r=await handleFetch(req,env);const __o=req.headers.get('origin');if(__o&&(__o==='https://getidirector.com'||__o==='https://www.getidirector.com'||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(__o))){const __h=new Headers(__r.headers);__h.set('access-control-allow-origin',__o);return new Response(__r.body,{status:__r.status,headers:__h});}return __r;}catch(e){return json({ok:false,error:'WORKER_ERROR',detail:String(e&&e.message||e).slice(0,200)},500,corsFor(req));}}}
+function devonBoundPass(row){
+ let dv=null;try{dv=JSON.parse(row.devon_verdict||'null');}catch{}
+ return !!(dv&&dv.manifestDigest===row.manifest&&dv.verdict==='PASS');
+}
+async function apkGate(req,env,row,url,bodyDigest){
+ if(row.state!=='approved')return json({ok:false,error:'APK locked until approval of exact manifest digest (state='+row.state+')'},403,corsFor(req));
+ if(!devonBoundPass(row))return json({ok:false,error:'DEVON_PASS_REQUIRED',detail:'Devon QA PASS on this exact digest is required before a signed APK.'},409,corsFor(req));
+ const digest=url.searchParams.get('manifestDigest')||bodyDigest||'';
+ if(!digest||!timingSafeEq(digest,row.manifest))return json({ok:false,error:'DIGEST_REQUIRED',detail:'APK delivery must name the approved manifestDigest.'},409,corsFor(req));
+ const f=await env.DB.prepare('SELECT path,content FROM files WHERE ws=?').bind(row.id).all();
+ const manifest=await manifestOf(f.results);
+ if(manifest.digest!==row.manifest)return json({ok:false,error:'MANIFEST_DRIFT',detail:'Stored bytes drifted after approval; APK refused, never rebuilt.'},409,corsFor(req));
+ return {files:f.results};
+}
+async function refreshApkJob(env,job){
+ if(!job||job.status==='ready'||job.status==='failed')return job;
+ if(!env.APK_GITHUB_TOKEN)return job;
+ const now=Date.now();
+ let runId=job.github_run_id;
+ if(!runId&&job.build_branch){
+  const run=await findWorkflowRun(env,job.build_branch);
+  if(run){
+   runId=String(run.id);
+   await env.DB.prepare('UPDATE apk_builds SET github_run_id=?,updated=? WHERE id=?').bind(runId,now,job.id).run();
+   job.github_run_id=runId;
+   if(run.status==='completed'&&run.conclusion&&run.conclusion!=='success'){
+    await env.DB.prepare("UPDATE apk_builds SET status='failed',error_code=?,error_detail=?,updated=? WHERE id=?").bind('APK_BUILD_FAILED','The signed Android build did not finish successfully.',now,job.id).run();
+    return await env.DB.prepare('SELECT * FROM apk_builds WHERE id=?').bind(job.id).first();
+   }
+  }
+ }
+ const branches=await listOutputBranches(env,job.bundle_digest);
+ const preferred=runId?branches.find(b=>b.endsWith('-'+runId)):null;
+ const ordered=preferred?[preferred,...branches.filter(b=>b!==preferred)]:branches;
+ for(const branch of ordered){
+  const output=await readOutputBranch(env,branch);
+  if(!output||!output.record)continue;
+  const gate=packagingGate(job.bundle_digest);
+  const verdict=canDownloadApk(gate,output.record);
+  if(!verdict.ok){
+   const code=output.record.signingMode&&output.record.signingMode!=='release'?'APK_NOT_RELEASE':(output.record.sourceBundleDigest!==job.bundle_digest?'APK_DIGEST_MISMATCH':'APK_VERIFY_FAILED');
+   await env.DB.prepare("UPDATE apk_builds SET status='failed',error_code=?,error_detail=?,build_record_json=?,output_branch=?,updated=? WHERE id=?").bind(code,verdict.reasons.join('; ').slice(0,400),JSON.stringify(output.record),branch,now,job.id).run();
+   return await env.DB.prepare('SELECT * FROM apk_builds WHERE id=?').bind(job.id).first();
+  }
+  if(!output.apkFilename){
+   await env.DB.prepare("UPDATE apk_builds SET status='failed',error_code=?,error_detail=?,updated=? WHERE id=?").bind('APK_FILE_MISSING','The build record arrived without an APK file.',now,job.id).run();
+   return await env.DB.prepare('SELECT * FROM apk_builds WHERE id=?').bind(job.id).first();
+  }
+  await env.DB.prepare("UPDATE apk_builds SET status='ready',output_branch=?,apk_filename=?,apk_sha256=?,build_record_json=?,github_run_id=COALESCE(github_run_id,?),error_code=NULL,error_detail=NULL,updated=? WHERE id=?").bind(branch,output.apkFilename,output.record.apkSha256,JSON.stringify(output.record),runId||null,now,job.id).run();
+  return await env.DB.prepare('SELECT * FROM apk_builds WHERE id=?').bind(job.id).first();
+ }
+ if(job.status==='queued'){
+  await env.DB.prepare("UPDATE apk_builds SET status='building',updated=? WHERE id=?").bind(now,job.id).run();
+  job.status='building';
+ }
+ return job;
+}
+async function loadApkJob(env,workspaceId,url){
+ const buildId=url.searchParams.get('buildId');
+ const digest=url.searchParams.get('manifestDigest');
+ if(buildId)return await env.DB.prepare('SELECT * FROM apk_builds WHERE id=? AND workspace_id=?').bind(buildId,workspaceId).first();
+ if(digest)return await env.DB.prepare('SELECT * FROM apk_builds WHERE workspace_id=? AND manifest_digest=?').bind(workspaceId,digest).first();
+ return null;
+}
+async function handleApkRoute(req,env,url,id,leaf,me,ip){
+ const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
+ if(!row)return json({ok:false,error:'not found'},404,corsFor(req));
+ const isOwner=me&&(me.sub===row.owner||me.via==='workspace-token');
+ if(!isOwner)return json({ok:false,error:'OWNER_AUTH_REQUIRED',detail:'Bearer WORKSPACE_TOKEN or owning Supabase JWT required.'},401,corsFor(req));
+ let bodyDigest='';
+ if(req.method==='POST'){
+  const raw=await req.text();
+  if(raw.length>4096)return json({ok:false,error:'body too large'},413,corsFor(req));
+  if(raw){try{const b=JSON.parse(raw);bodyDigest=String(b.manifestDigest||'');}catch{return json({ok:false,error:'MALFORMED_JSON'},400,corsFor(req));}}
+ }
+ if(leaf==='apk'&&req.method!=='POST'&&req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET,POST',...corsFor(req)});
+ if((leaf==='status'||leaf==='download')&&req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,{allow:'GET',...corsFor(req)});
+ const gated=await apkGate(req,env,row,url,bodyDigest);
+ if(gated instanceof Response)return gated;
+ if(leaf==='download'){
+  const job=await refreshApkJob(env,await loadApkJob(env,id,url));
+  if(!job)return json({ok:false,error:'APK_BUILD_NOT_FOUND',detail:'No signed APK build exists for this approved digest yet.'},404,corsFor(req));
+  if(job.manifest_digest!==row.manifest)return json({ok:false,error:'DIGEST_REQUIRED'},409,corsFor(req));
+  if(job.status!=='ready')return json({ok:false,error:job.error_code||'APK_NOT_READY',detail:job.error_detail||'The signed Android APK is still building.',status:job.status},409,corsFor(req));
+  let record=null;try{record=JSON.parse(job.build_record_json||'null');}catch{}
+  const verdict=canDownloadApk(packagingGate(job.bundle_digest),record);
+  if(!verdict.ok||record?.signingMode!=='release')return json({ok:false,error:'APK_NOT_RELEASE',detail:verdict.reasons.join('; ')},409,corsFor(req));
+  if(!env.APK_GITHUB_TOKEN)return json({ok:false,error:'APK_BUILD_NOT_WIRED',detail:'The Android build service is not connected, so the signed APK cannot be fetched.'},503,corsFor(req));
+  const bytes=await fetchApkBlob(env,job.output_branch,job.apk_filename);
+  const hash=await apkSha256Hex(bytes);
+  if(hash!==job.apk_sha256||hash!==record.apkSha256)return json({ok:false,error:'APK_HASH_MISMATCH',detail:'Downloaded APK bytes do not match the verified build record.'},409,corsFor(req));
+  const filename=`${job.slug}-${job.version_name||DEFAULT_VERSION_NAME}.apk`;
+  return new Response(bytes,{headers:{'content-type':'application/vnd.android.package-archive','content-disposition':'attachment; filename="'+filename+'"','cache-control':'no-store','x-apk-sha256':hash,'x-manifest-digest':row.manifest,'x-content-type-options':'nosniff',...corsFor(req),'access-control-expose-headers':'x-apk-sha256,x-manifest-digest,content-disposition'}});
+ }
+ if(leaf==='status'||(leaf==='apk'&&req.method==='GET')){
+  const job=await refreshApkJob(env,await loadApkJob(env,id,url));
+  if(!job)return json({ok:false,error:'APK_BUILD_NOT_FOUND',detail:'No APK build has been started for this approved digest.'},404,corsFor(req));
+  const pub=apkPublicJob(job);
+  return json({ok:job.status!=='failed',...pub,ready:job.status==='ready'},job.status==='failed'?409:200,corsFor(req));
+ }
+ // POST start or reuse
+ const existing=await env.DB.prepare('SELECT * FROM apk_builds WHERE workspace_id=? AND manifest_digest=?').bind(id,row.manifest).first();
+ if(existing&&existing.status==='ready'){
+  const ready=await refreshApkJob(env,existing);
+  if(ready.status==='ready')return json({ok:true,...apkPublicJob(ready),status:'ready'},200,corsFor(req));
+ }
+ if(existing&&(existing.status==='queued'||existing.status==='building')){
+  const job=await refreshApkJob(env,existing);
+  return json({ok:job.status!=='failed',...apkPublicJob(job)},job.status==='ready'?200:202,corsFor(req));
+ }
+ if(!apkBuildEnabled(env))return json({ok:false,error:'APK_BUILD_DISABLED',detail:'Signed Android APK builds are turned off. ZIP delivery of these exact approved bytes is unchanged.'},503,corsFor(req));
+ if(!env.APK_GITHUB_TOKEN)return json({ok:false,error:'APK_BUILD_NOT_WIRED',detail:'Signed APK delivery needs APK_GITHUB_TOKEN for the private idirector-apk-builds repo. ZIP delivery is unchanged.'},503,corsFor(req));
+ if(await rateLimitedDay(env.DB,ip,'apk-ip-day',APK_IP_DAY_LIMIT)||await rateLimitedDay(env.DB,'global','apk-day',APK_DAY_LIMIT))
+  return json({ok:false,error:'RATE_LIMITED',detail:'Too many Android APK builds today. Try again tomorrow. ZIP download is unchanged.'},429,{...corsFor(req),'retry-after':'3600'});
+ let bundle;
+ try{bundle=await formatApkSourceBundle(gated.files);}
+ catch(e){return json({ok:false,error:e.code||'APK_SOURCE_INVALID',detail:String(e.message||e).slice(0,240)},422,corsFor(req));}
+ const apps=(await env.DB.prepare('SELECT slug,workspace_id,last_version_code FROM apk_apps').all()).results||[];
+ const registry={};
+ for(const a of apps)registry[a.slug]={workspaceId:a.workspace_id,lastVersionCode:a.last_version_code};
+ const slug=resolveSlugForWorkspace(registry,id,row.title||row.kind||'app');
+ const versionCode=nextVersionCode(registry[slug]?.lastVersionCode??null);
+ const versionName=DEFAULT_VERSION_NAME;
+ const now=Date.now();
+ const buildId=existing?.id||crypto.randomUUID();
+ const branch=`build/${bundle.bundleDigest}`;
+ try{
+  await ensureBuildBranch(env,bundle.bundleDigest);
+  await commitSourceZip(env,branch,bundle.bundleDigest,bundle.zip);
+  await dispatchReleaseBuild(env,{branch,appName:row.title||row.kind||'App',slug,versionName,versionCode,bundleDigest:bundle.bundleDigest});
+ }catch(e){
+  return json({ok:false,error:e.code||'APK_DISPATCH_FAILED',detail:String(e.message||e).slice(0,240)},e.status||502,corsFor(req));
+ }
+ await env.DB.prepare('INSERT INTO apk_apps(slug,workspace_id,app_name,last_version_code,created,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(slug) DO UPDATE SET last_version_code=excluded.last_version_code,updated=excluded.updated,app_name=excluded.app_name').bind(slug,id,row.title||'',versionCode,now,now).run();
+ if(existing){
+  await env.DB.prepare("UPDATE apk_builds SET bundle_digest=?,slug=?,version_name=?,version_code=?,status='queued',github_run_id=NULL,build_branch=?,output_branch=NULL,apk_filename=NULL,apk_sha256=NULL,build_record_json=NULL,error_code=NULL,error_detail=NULL,updated=? WHERE id=?").bind(bundle.bundleDigest,slug,versionName,versionCode,branch,now,buildId).run();
+ }else{
+  await env.DB.prepare('INSERT INTO apk_builds(id,workspace_id,manifest_digest,bundle_digest,slug,version_name,version_code,status,build_branch,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(buildId,id,row.manifest,bundle.bundleDigest,slug,versionName,versionCode,'queued',branch,now,now).run();
+ }
+ await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,now,'apk queued build='+buildId+' digest='+row.manifest).run();
+ return json({ok:true,buildId,status:'queued',manifestDigest:row.manifest,bundleDigest:bundle.bundleDigest,slug,versionCode,versionName},202,corsFor(req));
+}
 async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
@@ -7419,6 +7572,9 @@ async function handleFetch(req,env){
    'content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors https://getidirector.com",
    'cache-control':'no-store'};
   return new Response(f.content,{headers});
+ }
+ if(m=url.pathname.match(/^\/api\/workspaces\/([\w-]+)\/apk(?:\/(status|download))?$/)){
+  return handleApkRoute(req,env,url,m[1],m[2]||'apk',me,ip);
  }
  if(m=url.pathname.match(/^\/api\/workspaces\/([\w-]+)\/(records|logs|seal|approve|reject|deliver|manifest|preview-token|files|bootstrap|bridge|devon-verdict)$/)){
   const[,id,action]=m;

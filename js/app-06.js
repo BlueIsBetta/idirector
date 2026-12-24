@@ -23,6 +23,7 @@
             if (role === 'visitor') bubble.className = 'surface-visitor-msg bg-indigo-600 text-white rounded-xl px-3 py-2 text-xs max-w-[92%] ml-auto';
             else bubble.className = 'surface-op-msg bg-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 max-w-[92%]';
             bubble.textContent = text;
+            if (role !== 'visitor') bubble.style.whiteSpace = 'pre-wrap';
             thread.appendChild(bubble);
             thread.scrollTop = thread.scrollHeight;
         }
@@ -76,7 +77,8 @@
             if (window.__planJustPosted === order) { window.__planJustPosted = null; return; }
             if (!after || after === 'No report yet.') return;
             if (after.indexOf('need a key') !== -1) { surfaceShowNoKey(); return; }
-            surfaceAppend('operator', firstSentence(after));
+            if (/decision is needed|Plan presented|Live board:|Stopped\./i.test(after)) surfaceAppend('operator', after);
+            else surfaceAppend('operator', firstSentence(after));
         }
         // v2.38: the app always opens on Home — the front door — whatever
         // view was open last time. A first-time visitor and the Director
