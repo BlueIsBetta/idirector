@@ -437,8 +437,16 @@
     window.CalendarRunner = { parseSchedule: parseSchedule, lastOccurrence: lastOccurrence, tick: calendarTick };
 
     // ---------- API tool gate panel (daemon adapters) ----------
+    function pageAllowsLocalBridge() {
+        try {
+            var h = String(location.hostname || '').toLowerCase();
+            return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h === '';
+        } catch (e) { return false; }
+    }
     function daemonBase() {
         // Loopback only: the pairing token never leaves this computer.
+        // Public origins never probe a local helper.
+        if (!pageAllowsLocalBridge()) return null;
         try {
             var stored = (localStorage.getItem('idirector-daemon-url') || 'http://127.0.0.1:7331').replace(/\/+$/, '');
             var p = new URL(stored);

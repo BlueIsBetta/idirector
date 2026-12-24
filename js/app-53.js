@@ -639,7 +639,7 @@
     var s = session();
     var bar = document.createElement('div');
     bar.id = 'idirector-account-bar';
-    bar.setAttribute('style', 'position:sticky;top:0;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:#0b1220;color:#e2e8f0;font:12px system-ui;border-bottom:1px solid #1e293b');
+    bar.setAttribute('style', 'position:static;z-index:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0;background:transparent;color:#e2e8f0;font:12px system-ui;border:0');
     if (s && s.sub) {
       var resolved = claimResolved(s);
       var showClaim = legacyPresent() && !(resolved && resolved.state === 'declined');
@@ -682,7 +682,9 @@
         '<button id="ida-set-pass" style="min-height:45px;font-weight:700">Set new password</button></span></span>' +
         '<span id="ida-msg" role="status"></span>';
     }
-    document.body.insertBefore(bar, document.body.firstChild);
+    var slot = document.getElementById('sx-account-slot');
+    if (slot) slot.appendChild(bar);
+    else document.body.insertBefore(bar, document.body.firstChild);
     markOpenAccess();
     var msg = function (t) { var el = document.getElementById('ida-msg'); if (el) el.textContent = t; };
     var creds = function () {

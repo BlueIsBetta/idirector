@@ -404,8 +404,8 @@
         }
         (function licenseInjectUI() {
             if (TEST_MODE_UNLOCKED) { refreshLicenseUI(); return; }
-            var btn = document.querySelector('button[onclick="openNewTaskModal()"]');
-            if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all">&#9889; iDIRECTOR Studio</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
+            var btn = document.getElementById('sx-studio-slot') || document.querySelector('button[onclick="openNewTaskModal()"]');
+            if (btn) btn.insertAdjacentHTML('beforebegin', '<button id="license-upgrade-btn" onclick="openLicenseModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-semibold shadow-md transition-all"><svg class="sx-bolt" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="#2b1700" d="M9.2 1.1 3.4 8.6c-.2.3 0 .7.4.7h3.3l-1.1 5.4c-.1.5.5.8.8.4l6.1-7.6c.2-.3 0-.7-.4-.7H9.1l1.2-5.3c.1-.5-.6-.8-.9-.4z"/></svg> iDIRECTOR Studio</button><span id="license-badge" class="hidden text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-full border border-amber-500/40">★ Studio &amp; Command</span>');
             document.body.insertAdjacentHTML('beforeend', LICENSE_MODAL_HTML);
             licenseEnsureSection();
             refreshLicenseUI();
