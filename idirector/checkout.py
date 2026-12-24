@@ -33,11 +33,11 @@ STRIPE_WEBHOOK_SECRET_ENV = "IDIRECTOR_STRIPE_WEBHOOK_SECRET"
 LICENSE_SECRET_ENV = "IDIRECTOR_LICENSE_SECRET"
 STRIPE_API_BASE = "https://api.stripe.com"
 STRIPE_CHECKOUT_SESSIONS_URL = STRIPE_API_BASE + "/v1/checkout/sessions"
-# The one buyer price: $14.99 one time. The price_id is opaque, so its
+# The one buyer price: $29 one time founding license. The price_id is opaque, so its
 # amount/currency are asserted on every session Stripe returns and on
 # every paid webhook before a license is issued; mode="payment" (below)
 # is what makes a recurring price unusable for this checkout.
-EXPECTED_AMOUNT_CENTS = 1499
+EXPECTED_AMOUNT_CENTS = 2900
 EXPECTED_CURRENCY = "usd"
 
 class CheckoutAdapter(Protocol):
@@ -562,7 +562,7 @@ class CheckoutService:
                                {"field": "data.object"})
         if paid and (ev.get("amount_total") != EXPECTED_AMOUNT_CENTS
                      or ev.get("currency") != EXPECTED_CURRENCY):
-            # Paid, but not the $14.99 one-time price (wrong price_id,
+            # Paid, but not the $29 one-time price (wrong price_id,
             # discount to another total, or missing fields): no license.
             # Not recorded as seen, so a corrected event can still issue.
             raise InvalidError(

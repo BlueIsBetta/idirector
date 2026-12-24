@@ -22,7 +22,7 @@
     "timeout_seconds": 30,
     "parameters": {
       "path": "{candidate_path}/web/index.html",
-      "needle": "14.99"
+      "needle": "$29"
     }
   },
   {

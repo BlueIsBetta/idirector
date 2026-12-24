@@ -156,7 +156,7 @@ class TestCheckoutPersistence(unittest.TestCase):
                 return json.dumps({"id": eid, "type": "checkout.session.completed",
                                    "data": {"object": {
                                        "id": sid, "payment_status": "paid",
-                                       "amount_total": 1499, "currency": "usd",
+                                       "amount_total": 2900, "currency": "usd",
                                        "customer_email": "b@example.com"}}}).encode()
 
             svc = CheckoutService(StripeShapedAdapter(secret), lic,

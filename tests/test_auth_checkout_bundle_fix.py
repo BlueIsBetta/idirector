@@ -88,7 +88,7 @@ class TestAuthLicense(FixBase):
 class TestCheckout(FixBase):
     def event(self, eid="evt_1", paid="paid", sid="cs_test_1"):
         return json.dumps({"id":eid,"type":"checkout.session.completed",
-            "data":{"object":{"id":sid,"payment_status":paid,"amount_total":1499,"currency":"usd","customer_email":"b@example.com"}}}).encode()
+            "data":{"object":{"id":sid,"payment_status":paid,"amount_total":2900,"currency":"usd","customer_email":"b@example.com"}}}).encode()
     def test_checkout_session_idempotent(self):
         s1,b1 = self.j("POST","/api/checkout/sessions",{"email":"b@example.com","idempotency_key":"k1"})
         s2,b2 = self.j("POST","/api/checkout/sessions",{"email":"b@example.com","idempotency_key":"k1"})

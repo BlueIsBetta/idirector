@@ -169,7 +169,7 @@ class TestCheckoutSocket(EnvIsolated):
     @staticmethod
     def event(eid="evt_1", sid="cs_test_1", paid="paid", email="b@example.com"):
         obj = {"id": sid, "payment_status": paid,
-               "amount_total": 1499, "currency": "usd"}
+               "amount_total": 2900, "currency": "usd"}
         if email:
             obj["customer_email"] = email
         return json.dumps({"id": eid, "type": "checkout.session.completed",

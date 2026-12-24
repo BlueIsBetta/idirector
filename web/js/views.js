@@ -9,8 +9,8 @@
   // the license key is emailed automatically after checkout. Used only
   // when backend checkout is unavailable, after the backend was tried
   // first — a working backend session always stays primary.
-  const CHECKOUT_FALLBACK_URL = "https://buy.stripe.com/00w3cx0vm3P84Pdgbagfu01";
-  const CHECKOUT_FALLBACK_VERDICT = "Checkout could not open inside this page, so nothing was charged here. Continue on Stripe's secure page instead — $14.99 one time, perpetual license, no subscription. Use the same email there, and your license key is emailed automatically from licenses@getidirector.com after checkout.";
+  const CHECKOUT_FALLBACK_URL = "https://buy.stripe.com/cNifZjba03P81D12kkgfu00";
+  const CHECKOUT_FALLBACK_VERDICT = "Checkout could not open inside this page, so nothing was charged here. Continue on Stripe's secure page instead — $29 one time, perpetual founding license, no subscription. Use the same email there, and your license key is emailed automatically from licenses@getidirector.com after checkout.";
   // Backend checkout unavailable: static hosting answers the POST with
   // its own non-envelope page, the backend is unreachable, or checkout
   // is not configured inside iDIRECTOR yet. Validation and generic
