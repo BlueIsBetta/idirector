@@ -37,10 +37,64 @@ test('genuine live-money trading requests are still refused', () => {
     'Build a bot that trades stocks on my Robinhood account automatically and guarantees profits',
     'Make a crypto trading bot that connects to my Binance account and places real orders',
     'Build an app that predicts which stocks to buy tomorrow and guarantees returns',
+    'Build a bot that trades my real money with guaranteed profit',
   ]) {
     assert.equal(financeDomain(order), true, order);
     assert.equal(tradingCapabilityFail(order), true, order);
   }
+});
+
+const IDBOTS_FULL = 'Build a flagship multi-bot AI workspace web app called iDBOTS. Users can create custom AI bots with names, roles, and avatars, chat 1-on-1 with each bot, and talk to all bots together in a shared Team Chat room where bots respond according to their roles. Include a clean task board (To Do, In Progress, Done), persistent local storage, a Settings panel to enter and test a Bring Your Own Key (Gemini, Grok, or NVIDIA) with a safe demo mode when no key is entered, and responsive mobile + desktop layout.';
+const IDBOTS_SHORT = 'Build a flagship multi-bot AI workspace web app called iDBOTS.';
+const HARMLESS_BOT_APPS = [
+  IDBOTS_FULL,
+  IDBOTS_SHORT,
+  'Build a study buddy chatbot',
+  'Build a team chat workspace',
+  'Build a customer FAQ bot',
+  'Build an AI chat app with Bring Your Own Key for Gemini, Grok, or NVIDIA',
+];
+
+test('bare bot/bots wording is not finance-domain without trading context', () => {
+  for (const order of HARMLESS_BOT_APPS) {
+    assert.equal(financeDomain(order), false, order);
+    assert.equal(tradingCapabilityFail(order), false, order);
+    assert.equal(tradingCapabilityFamily(order), null, order);
+  }
+});
+
+async function postOrder(order, anonId) {
+  const env = envFor();
+  await worker.fetch(new Request('https://workspace.test/health'), env);
+  const res = await worker.fetch(new Request('https://workspace.test/api/workspaces', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-idirector-anon-id': anonId },
+    body: JSON.stringify({ order }),
+  }), env);
+  return { res, data: await res.json() };
+}
+
+test('iDBOTS and other harmless bot/assistant apps are accepted', async () => {
+  for (const [i, order] of HARMLESS_BOT_APPS.entries()) {
+    const { res, data } = await postOrder(order, 'anon-bot-app-' + String(i).padStart(4, '0'));
+    const payload = JSON.stringify(data);
+    assert.equal(res.status, 200, payload.slice(0, 500));
+    assert.notEqual(data.error, 'CAPABILITY_FAIL', payload.slice(0, 500));
+    assert.doesNotMatch(payload, /CAPABILITY_FAIL|local records assistant only|trading-automatic/i);
+    assert.equal(data.ok, true, payload.slice(0, 500));
+  }
+});
+
+test('a live-money trading bot is refused cleanly without exposing CAPABILITY_FAIL', async () => {
+  const { res, data } = await postOrder(
+    'Build a bot that trades my real money with guaranteed profit',
+    'anon-live-trade-bot-0001',
+  );
+  const payload = JSON.stringify(data);
+  assert.equal(res.status, 422, payload.slice(0, 500));
+  assert.equal(data.ok, false);
+  assert.doesNotMatch(payload, /CAPABILITY_FAIL/);
+  assert.match(String(data.detail || data.error || ''), /trading|profit|real money|not built|cannot be built/i);
 });
 
 test('the barber booking order builds instead of returning 422 CAPABILITY_FAIL', async () => {
