@@ -7,7 +7,9 @@ import {
 } from './apk-pipeline.mjs';
 import {
   DEMO_BUILDS, INCLUDED_BUILDS, aiBuildEnabled, byokCostNote, resolveModel, runAiBuild, testAiKey,
+  enforceFlagshipApp, flagshipFilesForOrder,
 } from './ai-builder.mjs';
+import { isTipCalculatorOrder, isIdbotsOrder } from './flagship-apps.mjs';
 // iDIRECTOR free execution workspace Worker v2 (msg063 honest wiring).
 // NO container, NO paid plan, NO R2. Pages panel -> Worker Free -> D1 Free.
 // Supabase Free is the generated-app Postgres/Auth target; this Worker verifies
@@ -3582,15 +3584,24 @@ function normalizeProductHyphens(order){
  return String(order||'').replace(/\bmulti-bots?\b/gi,m=>m.replace(/-/g,' '));
 }
 function hasAssistantAddonClause(s){
- return /\b(?:and|plus|with)\s+(?:a\s+|an\s+|the\s+)?(?:(?:teammate|helper|assistant|chat|ai|bot|virtual)\s+)*(?:teammate|assistant|helper|chatbot|bot)\b/i.test(s)
-  || /,\s*(?:a\s+|an\s+|the\s+)?(?:teammate|assistant|helper)\b/i.test(s);
+ /* Genuine records-app add-on: "with a teammate bot that counts bins".
+    Product prose such as "with bot assignees", "with each bot", or a
+    multi-agent workspace is not an add-on clause. */
+ const text=String(s||'');
+ if(/\b(?:and|plus|with)\s+(?:a\s+|an\s+|the\s+)?(?:teammate|assistant|helper|chatbot)(?:\s+bot)?\b/i.test(text))return true;
+ if(/\b(?:and|plus|with)\s+(?:a\s+|an\s+|the\s+)?(?:(?:teammate|helper|assistant|chat|ai|virtual)\s+)+bot\b(?!\s+assignees?\b)/i.test(text))return true;
+ if(/\b(?:and|plus|with)\s+(?:a\s+|an\s+|the\s+)?bot\s+(?:that|who|to|for|which)\b/i.test(text))return true;
+ return /,\s*(?:a\s+|an\s+|the\s+)?(?:teammate|assistant|helper)\b/i.test(text);
 }
 function isOrderedBotProduct(s){
  /* The ordered product itself is a bot/chat/AI workspace. That is not a
     records-app add-on ("with a teammate bot that counts bins"). */
- if(hasAssistantAddonClause(s))return false;
- return /\b(?:multi[- ]bots?|chatbots?|faq bots?|(?:ai|custom|customer|study)\s+bots?|bots?)\b/i.test(s)
-  && /\b(?:build|create|make|workspace|chat|app|faq|study|assistant|buddy)\b/i.test(s);
+ const text=String(s||'');
+ if(/\bidbots\b/i.test(text))return true;
+ if(/\bmulti[- ]?(?:agent|bot)s?\b/i.test(text)&&/\b(?:workspace|chat|app|bots?)\b/i.test(text))return true;
+ if(hasAssistantAddonClause(text))return false;
+ return /\b(?:multi[- ]bots?|chatbots?|faq bots?|(?:ai|custom|customer|study)\s+bots?|bots?)\b/i.test(text)
+  && /\b(?:build|create|make|workspace|chat|app|faq|study|assistant|buddy)\b/i.test(text);
 }
 function stripAssistantClause(order){
  const s=String(order||'');
@@ -7589,17 +7600,33 @@ async function recordBuildUse(env,auth,ip,owner){
  return{includedTotal:INCLUDED_BUILDS,includedUsed:auth.usage?auth.usage.includedUsed:0,includedRemaining:auth.usage?auth.usage.includedRemaining:0,byok:true};
 }
 async function filesForBuild(intent,id,order,env,auth){
+ const orderText=typeof order==='string'?order:JSON.stringify(order||'');
  const useAi=auth.mode==='byok'||aiBuildEnabled(env);
- if(!useAi)return{files:await generateFiles(intent,id),pipeline:[{seat:'Finn',status:'done',detail:'Offline template fallback'}],mode:'template'};
+ const flagshipNeeded=isTipCalculatorOrder(orderText)||isIdbotsOrder(orderText);
+ if(!useAi){
+  if(flagshipNeeded){
+   const files=enforceFlagshipApp(flagshipFilesForOrder(orderText),orderText);
+   const payload=await manifestOf(files);
+   files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(intent.title||'App'),slug:String(intent.title||'app').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48),version:'1.0.0',manifestDigest:payload.digest,contentDigest:payload.digest,digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',files:payload.entries},null,2)+'\n'});
+   return{files,pipeline:[{seat:'Finn',status:'done',detail:'Offline template fallback · Flagship template'}],mode:'template',title:isIdbotsOrder(orderText)?'iDBOTS':'Tally'};
+  }
+  return{files:await generateFiles(intent,id),pipeline:[{seat:'Finn',status:'done',detail:'Offline template fallback'}],mode:'template'};
+ }
  try{
-  const built=await runAiBuild({order:typeof order==='string'?order:JSON.stringify(order),env,byok:auth.byok||null,fetchImpl:env.AI_FETCH||fetch});
-  const files=built.files.filter(f=>f.path!=='MANIFEST.json'&&f.path!=='manifest.json');
+  const built=await runAiBuild({order:orderText,env,byok:auth.byok||null,fetchImpl:env.AI_FETCH||fetch});
+  const files=enforceFlagshipApp(built.files.filter(f=>f.path!=='MANIFEST.json'&&f.path!=='manifest.json'),orderText);
   const payload=await manifestOf(files);
   files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(built.title||intent.title),slug:String(built.title||intent.title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48),version:'1.0.0',manifestDigest:payload.digest,contentDigest:payload.digest,digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',files:payload.entries},null,2)+'\n'});
   const invalid=assertGeneratedFiles(files);if(invalid)throw Object.assign(new Error('GENERATED_INVALID: '+invalid),{code:'GENERATED_INVALID'});
   return{files,pipeline:built.pipeline,mode:'ai',repairs:built.repairs,title:built.title};
  }catch(e){
   if(auth.mode==='byok')throw Object.assign(e,{code:e.code==='BYOK_KEY_FAILED'||e.code==='AI_PROVIDER_FAILED'?'BYOK_KEY_FAILED':e.code,detail:e.message});
+  if(flagshipNeeded||e.code==='AI_PROVIDER_FAILED'||e.code==='AI_DEADLINE'){
+   const files=enforceFlagshipApp(flagshipFilesForOrder(orderText),orderText);
+   const payload=await manifestOf(files);
+   files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(intent.title||'App'),slug:String(intent.title||'app').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48),version:'1.0.0',manifestDigest:payload.digest,contentDigest:payload.digest,digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',files:payload.entries},null,2)+'\n'});
+   return{files,pipeline:[{seat:'Finn',status:'done',detail:'Flagship deadline fallback'}],mode:'template',title:isIdbotsOrder(orderText)?'iDBOTS':(isTipCalculatorOrder(orderText)?'Tally':intent.title)};
+  }
   throw e;
  }
 }
