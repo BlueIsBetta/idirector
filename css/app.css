@@ -201,8 +201,8 @@
             border:1px solid rgba(72,69,80,.9); color:#D3E5EE; font-size:14px; padding:13px 16px; resize:none;
             font-family:'Sora',sans-serif; }
         #surface-director-input::placeholder { color:#938F9B; }
-        #surface-send { display:inline-flex; align-items:center; gap:8px; padding:0 22px; border-radius:16px;
-            background:#5B4CE0; color:#fff; font-size:14px; font-weight:600; flex-shrink:0; }
+        #surface-send { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:0 22px; border-radius:14px;
+            background:#5B4CE0; color:#fff; font-size:14px; font-weight:600; flex-shrink:0; align-self:stretch; }
         #surface-send:hover { background:#4F4086; }
         .sx-composer-hint { font-size:12px; color:#938F9B; }
         /* crew */

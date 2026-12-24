@@ -18,6 +18,12 @@
     var syncing = false;
 
     var DEFAULT_DAEMON_URL = 'http://127.0.0.1:7331';
+    function pageAllowsLocalBridge() {
+        try {
+            var h = String(location.hostname || '').toLowerCase();
+            return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h === '';
+        } catch (e) { return false; }
+    }
     function isLoopbackUrl(u) {
         try {
             var p = new URL(u);
@@ -52,7 +58,7 @@
         return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
     }
     async function api(method, path, body) {
-        if (!baseUrl()) {
+        if (!pageAllowsLocalBridge() || !baseUrl()) {
             throw new Error('That helper address is not on this computer, so nothing was sent there.');
         }
         var headers = { 'Content-Type': 'application/json' };
@@ -288,6 +294,12 @@
     };
     function boot() {
         wrapAgentFs();
+        if (!pageAllowsLocalBridge()) {
+            state.status = 'offline';
+            state.detail = localCopyDetail();
+            renderPanel();
+            return;
+        }
         probe().then(function (ok) { if (ok && token()) syncNow(); });
     }
     if (document.readyState === 'complete') boot();

@@ -18,7 +18,14 @@
     catch (e) { return { label: 'Operator', backend_engine: 'nanomuse_service', enabled: false, threadId: 'main' }; }
   }
   function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {} }
+  function pageAllowsLocalBridge() {
+    try {
+      var h = String(location.hostname || '').toLowerCase();
+      return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || h === '';
+    } catch (e) { return false; }
+  }
   function daemonBase() {
+    if (!pageAllowsLocalBridge()) return '';
     try { return (localStorage.getItem('idirector-daemon-url') || 'http://127.0.0.1:7331').replace(/\/+$/, ''); }
     catch (e) { return 'http://127.0.0.1:7331'; }
   }
@@ -29,6 +36,7 @@
     return e;
   }
   async function api(method, path, body) {
+    if (!pageAllowsLocalBridge() || !daemonBase()) throw notConnectedError();
     var headers = { 'Content-Type': 'application/json' };
     if (daemonToken()) headers.Authorization = 'Bearer ' + daemonToken();
     var r;

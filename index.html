@@ -30,25 +30,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261219-garage1c">
-    <link rel="stylesheet" href="ui-theme.css?v=20261224-gb1b">
+<link rel="stylesheet" href="css/app.css?v=20261224-polish1">
+    <link rel="stylesheet" href="ui-theme.css?v=20261224-polish1">
     <link rel="stylesheet" href="css/rift-components.css?v=20261218-rift1c">
-    <!-- 108n Decisions nav clip: pinned override after external sheets (nav CSS
-         is not in the candidate tree). Narrow widths: header wraps, nav takes
-         its own full row and wraps, labels stay whole (nowrap), badge never
-         shrinks, padding shrinks before text, edition/model hide first. -->
     <style id="idirector-108n-nav">
-    @media (max-width:768px){
-      #sx-header{height:auto!important;max-height:none!important;overflow:visible!important}
-      #sx-header .sx-header-in{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 8px!important;height:auto!important;max-height:none!important;overflow:visible!important;min-width:0!important}
-      #sx-header .sx-brand{flex:1 1 auto!important;min-width:0!important}
-      #sx-header .sx-edition,#sx-header .sx-model{display:none!important}
-      #sx-header .sx-head-right{flex:0 1 auto!important;min-width:0!important}
-      #sx-header nav{order:3!important;flex:1 1 100%!important;display:flex!important;flex-wrap:wrap!important;gap:4px!important;min-width:0!important;overflow:visible!important}
-      #sx-header nav button{flex:0 1 auto!important;min-width:0!important;min-height:44px!important;padding:8px 10px!important;white-space:nowrap!important;display:inline-flex!important;align-items:center!important;gap:6px!important}
-      #sx-header nav button span{white-space:nowrap!important}
-      #decisions-badge{flex:none!important;white-space:nowrap!important}
-    }
     #tab-surface .sx-trio img,#tab-surface .sx-crew img{display:block!important;visibility:visible!important;opacity:1!important}
     </style>
 <style id="idirector-125-firstscreen">
@@ -145,23 +130,95 @@ main.flex-1{min-height:0}
 @media (prefers-reduced-motion:reduce){
 #tab-surface .sx-crew .sx-orb-in>img,#tab-surface .sx-crew-orb{animation:none!important;transform:none!important}
 }
+</style>
+<style id="idirector-polish-20261224">
+html,body{height:auto!important;min-height:100%;overflow-x:hidden!important;overflow-y:auto!important}
+body{display:flex;flex-direction:column;min-height:100dvh}
+main{flex:1 0 auto;overflow:visible!important;min-height:0}
+#tab-surface{height:auto!important;overflow:visible!important}
+.tab-content{min-height:0}
+#sx-footer,.sx-footer{position:static!important;flex:0 0 auto;margin-top:auto;width:100%}
+#sx-header{padding:8px 16px!important;flex-shrink:0}
+#sx-header .sx-header-in{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:space-between;gap:12px;height:52px;max-height:52px}
+#sx-header .sx-brand{display:flex;align-items:center;gap:10px;min-width:0}
+#sx-header .sx-logo{width:36px!important;height:36px!important;border-radius:10px}
+#sx-header .sx-title{font-size:18px!important;letter-spacing:.08em;margin:0}
+#sx-header .sx-nav-desktop{display:flex;align-items:center;gap:6px;padding:4px;border-radius:14px;background:rgba(255,255,255,.08);border:1px solid rgba(141,180,255,.28)}
+#sx-header .sx-nav-desktop button{padding:8px 14px!important;min-height:36px;border-radius:10px!important;font-size:13px;white-space:nowrap}
+#sx-header .sx-head-right{display:flex;align-items:center;gap:8px}
+#sx-header .sx-head-mobile{display:none;align-items:center;gap:8px;margin-left:auto}
+.sx-mobile-primary{min-height:40px;padding:0 14px;border-radius:12px;background:#2F6BFF;color:#fff;font-weight:800;font-size:13px}
+.sx-menu-btn{width:42px;height:42px;border-radius:12px;border:1px solid rgba(141,180,255,.4);background:rgba(255,255,255,.08);display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.sx-menu-btn span{display:block;width:18px;height:2px;background:#fff;border-radius:2px}
+.sx-nav-drawer{display:none;flex-direction:column;gap:8px;padding:10px 16px 14px;border-top:1px solid rgba(141,180,255,.25);background:#0B1F4B}
+.sx-nav-drawer[hidden]{display:none!important}
+.sx-nav-drawer button{width:100%;min-height:44px;padding:10px 14px;border-radius:12px;text-align:left;background:rgba(255,255,255,.08);color:#fff;font-weight:700}
+.sx-nav-drawer button[hidden],#sx-drawer-signin[hidden]{display:none!important}
+.sx-account-slot{display:flex;align-items:center}
+#idirector-account-bar{position:static!important;z-index:auto!important;display:flex!important;flex-wrap:wrap;gap:8px;align-items:center;padding:0!important;background:transparent!important;border:0!important;color:#EAF0FF;font:13px Inter,system-ui,sans-serif}
+#idirector-account-bar>strong{display:none}
+#idirector-account-bar #ida-signin-toggle,.sx-drawer-signin{min-height:40px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font-weight:800;border:1px solid rgba(141,180,255,.35)}
+#ida-signin-panel{position:absolute;right:16px;top:56px;z-index:80;background:#0B1F4B;border:1px solid rgba(141,180,255,.35);border-radius:16px;padding:12px;box-shadow:0 18px 40px rgba(0,0,0,.4);max-width:min(420px,calc(100vw - 24px))}
+.sx-workspace-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;max-width:1440px;margin:0 auto;padding:10px 16px}
+.sx-workspace-bar[hidden]{display:none!important}
+.sx-workspace-bar .sx-newtask{margin-left:auto}
+.gb1-offer > .sx-builder-strip,.sx-builder-strip{width:min(100%,calc((100dvh - 300px) * 16 / 9))!important;max-width:1180px;margin:4px auto 8px;padding:10px 8px 6px;box-sizing:border-box;justify-self:center}
+@media (min-width:1024px){.gb1-offer > .sx-builder-strip,.sx-builder-strip{width:min(100%,calc((100dvh - 430px) * 16 / 9))!important}}
+@media (max-width:480px){.gb1-offer > .sx-builder-strip,.sx-builder-strip{width:100%!important}}
+.sx-builder-strip .sx-online{display:block;text-align:center;margin-top:8px;font-size:11px}
+#tab-surface .sx-builder-strip .sx-crew-grid{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important;width:100%!important}
+#tab-surface .sx-builder-strip .sx-crew{padding:12px 8px!important;min-width:0;width:100%}
+#tab-surface .sx-builder-strip .sx-crew-orb{width:72px!important;height:72px!important;margin:0 auto 6px}
+#tab-surface .sx-builder-strip .sx-crew-name{font-size:13px}
+#tab-surface .sx-builder-strip .sx-crew-job{font-size:11px}
+#tab-surface .sx-builder-strip .sx-crew-state{display:inline-flex;align-items:center;justify-content:center;margin-top:4px;padding:2px 8px;border-radius:999px;background:rgba(61,220,151,.16);border:1px solid rgba(61,220,151,.45);color:#9FF0C8!important;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.sx-stage-grid{align-items:stretch!important;min-height:0!important;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)!important;grid-template-areas:"stage board" "composer board"!important}
+.sx-stage-card,.sx-composer-card{align-self:start;height:auto!important}
+.sx-board-card{align-self:stretch;height:auto!important;min-height:100%}
+.sx-stage-card{min-height:0!important}
+.gb1-thumb{width:auto!important;min-width:132px;max-width:48%;overflow:visible!important;padding:6px 8px}
+.gb1-thumb i,.gb1-thumb em{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25}
+#license-upgrade-btn{display:inline-flex;align-items:center;gap:7px}
+#license-upgrade-btn .sx-bolt{width:14px;height:14px;flex:none;display:block}
+#surface-send{border-radius:14px!important;width:auto!important;min-width:76px;height:auto!important;align-self:stretch;padding:0 18px!important;aspect-ratio:auto!important}
+.sx-composer-row{align-items:stretch}
+@media (max-width:900px){
+  #sx-header .sx-header-in{height:56px;max-height:56px;padding:0}
+  #sx-header .sx-nav-desktop{display:none!important}
+  #sx-header .sx-head-right{display:none!important}
+  #sx-header .sx-head-mobile{display:flex}
+  .sx-nav-drawer:not([hidden]){display:flex}
+  #sx-header{position:sticky;top:0;z-index:40}
+  #ida-signin-panel{position:static;max-width:100%;box-shadow:none;margin-top:4px}
+  .sx-stage-grid{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"stage" "composer" "board"!important}
+}
+@media (max-width:480px){
+  #tab-surface .sx-builder-strip .sx-crew-grid{gap:6px!important}
+  #tab-surface .sx-builder-strip .sx-crew-orb{width:48px!important;height:48px!important}
+  #tab-surface .sx-builder-strip .sx-crew-name{font-size:11px}
+  #tab-surface .sx-builder-strip .sx-crew-job{font-size:10px}
+  #tab-surface .sx-builder-strip .sx-crew-state{padding:2px 5px;font-size:9px}
+  .gb1-ex{align-items:stretch}
+  .gb1-thumb{min-width:148px;max-width:52%}
+  .gb1-thumb-barber i,.gb1-thumb-barber em,.gb1-thumb-tip em{font-size:11px}
+  #surface-send{min-width:72px;border-radius:14px!important;padding:0 14px!important}
+  .sx-composer-row{gap:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  #tab-surface .sx-builder-strip .sx-crew .sx-orb-in>img,
+  #tab-surface .sx-builder-strip .sx-crew-orb{animation:none!important;transform:none!important}
+}
 </style></head>
-<body class="bg-slate-950 text-slate-100 h-screen w-screen overflow-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
+<body class="bg-slate-950 text-slate-100 min-h-screen w-full overflow-x-hidden flex flex-col selection:bg-indigo-500 selection:text-white">
 
-    <!-- Top Navigation Header — Stitch Command Stage -->
+    <!-- Slim public top bar -->
     <header id="sx-header">
         <div class="sx-header-in">
             <div class="sx-brand">
-                <div class="sx-logo" style="overflow:hidden;padding:0"><img src="assets/favicon-192.png?v=20261214-pixar3" alt="iDIRECTOR" width="52" height="52" style="display:block;width:100%;height:100%;object-fit:cover"></div>
-                <div>
-                    <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">
-                        <h1 class="sx-title">iDIRECTOR</h1>
-                        <span class="sx-edition">Studio &amp; Command Edition</span>
-                    </div>
-                    <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
-                </div>
+                <div class="sx-logo" style="overflow:hidden;padding:0"><img src="assets/favicon-192.png?v=20261214-pixar3" alt="" width="36" height="36" style="display:block;width:100%;height:100%;object-fit:cover"></div>
+                <h1 class="sx-title">iDIRECTOR</h1>
             </div>
-            <nav>
+            <nav class="sx-nav-desktop" aria-label="Primary">
                 <button onclick="switchTab('surface')" id="nav-surface" class="bg-indigo-600 text-white"><span>Home</span></button>
                 <button onclick="switchTab('project')" id="nav-project"><span>Project</span></button>
                 <button onclick="openTestingRoom(null)" id="nav-testing-room"><span>Testing Room</span></button>
@@ -169,14 +226,33 @@ main.flex-1{min-height:0}
                 <button onclick="switchTab('settings')" id="nav-settings"><span>Settings</span></button>
             </nav>
             <div class="sx-head-right">
-                <div class="sx-model"><span class="sx-dot is-checking" id="header-brain-dot" role="img" aria-label="Brain checking" title="Brain checking"></span><span id="header-model-display">Team brain</span></div>
-                <button onclick="openNewTaskModal()" class="sx-newtask"><span style="font-weight:700">+</span><span>New Task</span></button>
+                <div id="sx-account-slot" class="sx-account-slot"></div>
+                <span id="sx-studio-slot" hidden></span>
+            </div>
+            <div class="sx-head-mobile">
+                <button type="button" class="sx-mobile-primary" id="sx-mobile-primary">Try free</button>
+                <button type="button" class="sx-menu-btn" id="sx-menu-btn" aria-expanded="false" aria-controls="sx-menu-drawer" aria-label="Open menu">
+                    <span></span><span></span><span></span>
+                </button>
             </div>
         </div>
+        <nav class="sx-nav-drawer" id="sx-menu-drawer" hidden aria-label="Menu">
+            <button type="button" data-nav-tab="surface" onclick="switchTab('surface')"><span>Home</span></button>
+            <button type="button" data-nav-tab="project" onclick="switchTab('project')"><span>Project</span></button>
+            <button type="button" data-nav-tab="testing-room" onclick="openTestingRoom(null)"><span>Testing Room</span></button>
+            <button type="button" data-nav-tab="decisions" onclick="switchTab('decisions')"><span>Decisions</span></button>
+            <button type="button" data-nav-tab="settings" onclick="switchTab('settings')"><span>Settings</span></button>
+            <button type="button" id="sx-drawer-signin" class="sx-drawer-signin" hidden>Sign in</button>
+        </nav>
     </header>
 
     <!-- Main Content Area -->
-    <main class="flex-1 overflow-hidden relative bg-slate-950">
+    <main class="flex-1 relative bg-slate-950">
+        <div id="sx-workspace-bar" class="sx-workspace-bar" hidden>
+            <p id="brain-status-badge" class="text-[11px] font-medium text-slate-300"><span class="inline-block w-2 h-2 rounded-full bg-slate-400"></span> Brain — Checking…</p>
+            <div class="sx-model"><span class="sx-dot is-checking" id="header-brain-dot" role="img" aria-label="Brain checking" title="Brain checking"></span><span id="header-model-display">Team brain</span></div>
+            <button onclick="openNewTaskModal()" class="sx-newtask"><span style="font-weight:700">+</span><span>New Task</span></button>
+        </div>
 
         <!-- TAB 1: COMMAND CENTER OFFICE MAP -->
         <section id="tab-office" class="tab-content h-full w-full p-6 hidden overflow-auto flex flex-col items-center justify-center"><div class="id126-team-strip" aria-label="iDIRECTOR team"><span class="id126-person"><img src="assets/avatar-director-pixar-v3.jpg" alt="Director"><span>Director</span></span><span class="id126-person"><img src="assets/avatar-assistant-pixar-v3.jpg" alt="Assistant"><span>Assistant</span></span><span class="id126-person"><img src="assets/avatar-operator-pixar-v3.jpg" alt="Operator"><span>Operator</span></span><span class="id126-person"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya"><span>Maya</span></span><span class="id126-person"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria"><span>Aria</span></span><span class="id126-person"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo"><span>Leo</span></span><span class="id126-person"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn"><span>Finn</span></span><span class="id126-person"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon"><span>Devon</span></span></div>
@@ -850,6 +926,42 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                 <figure class="gb1-hero-art" id="gb1-hero-art">
                     <img src="assets/office-team-5.jpg?v=20261224-gb1b" alt="Maya, Aria, Finn, Leo, and Devon building together in the iDIRECTOR studio" width="1280" height="720">
                 </figure>
+                <div id="sx-builder-strip" class="sx-builder-strip" aria-label="Five builders">
+                    <div class="sx-crew-grid">
+                        <div class="sx-crew" onclick="openDevice('Maya')" title="Open Maya's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#5B4CE0,#CCBEFF)"><div class="sx-orb-in"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya" /></div></div>
+                            <div class="sx-crew-name">Maya</div>
+                            <div class="sx-crew-job">Spec</div>
+                            <div class="sx-crew-state" id="sx-crew-state-maya">Ready</div>
+                        </div>
+                        <div class="sx-crew" onclick="openDevice('Aria')" title="Open Aria's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#34D399,#38BDF8)"><div class="sx-orb-in"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria" /></div></div>
+                            <div class="sx-crew-name">Aria</div>
+                            <div class="sx-crew-job">Visuals</div>
+                            <div class="sx-crew-state" id="sx-crew-state-aria">Ready</div>
+                        </div>
+                        <div class="sx-crew" onclick="openDevice('Leo')" title="Open Leo's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#5B4CE0)"><div class="sx-orb-in"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo" /></div></div>
+                            <div class="sx-crew-name">Leo</div>
+                            <div class="sx-crew-job">Frontend</div>
+                            <div class="sx-crew-state" id="sx-crew-state-leo">Ready</div>
+                        </div>
+                        <div class="sx-crew" onclick="openDevice('Finn')" title="Open Finn's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#38BDF8,#5B4CE0)"><div class="sx-orb-in"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn" /></div></div>
+                            <div class="sx-crew-name">Finn</div>
+                            <div class="sx-crew-job">Engineer</div>
+                            <div class="sx-crew-state" id="sx-crew-state-finn">Ready</div>
+                        </div>
+                        <div class="sx-crew" onclick="openDevice('Devon')" title="Open Devon's workstation">
+                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#34D399)"><div class="sx-orb-in"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon" /></div></div>
+                            <div class="sx-crew-name">Devon</div>
+                            <div class="sx-crew-job">QA</div>
+                            <div class="sx-crew-state" id="sx-crew-state-devon">Ready</div>
+                        </div>
+                    </div>
+                    <span class="sx-online" id="sx-crew-online">5 HERO CREW ONLINE</span>
+                </div>
+                <div id="sx-workspace-home-slot"></div>
                 <div class="gb1-examples" id="gb1-examples" aria-labelledby="gb1-ex-title">
                     <h2 id="gb1-ex-title">Live examples</h2>
                     <p class="gb1-ex-sub">Open one and use it.</p>
@@ -963,45 +1075,6 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                         <button id="home-stop-btn" type="button" title="Stop queued and running work" style="display:none;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:#b91c1c;color:#fff;font-weight:700;cursor:pointer" onclick="var i=document.getElementById('surface-director-input'); if(i){i.value='stop all';} submitSurfaceOrder();">Stop</button>
                     </div>
                         <p class="sx-composer-hint">Type an order in plain English — the Operator shows a plan first and waits for your go-ahead.</p>
-                </div>
-                <!-- Living Crew on Set -->
-                <div class="sx-card sx-crew-card">
-                    <div class="sx-card-head">
-                        <h2 class="sx-card-title">Living Crew on Set — all 5 builders</h2>
-                        <span class="sx-online" id="sx-crew-online">5 HERO CREW ONLINE</span>
-                    </div>
-                    <div class="sx-crew-grid">
-                        <div class="sx-crew" onclick="openDevice('Maya')" title="Open Maya's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#5B4CE0,#CCBEFF)"><div class="sx-orb-in"><img src="assets/avatar-maya-pixar-v3.jpg" alt="Maya" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
-                            <div class="sx-crew-name">Maya</div>
-                            <div class="sx-crew-job" style="color:#C1B1FF">Spec</div>
-                            <div class="sx-crew-state" id="sx-crew-state-maya">Ready</div>
-                        </div>
-                        <div class="sx-crew" onclick="openDevice('Finn')" title="Open Finn's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#38BDF8,#5B4CE0)"><div class="sx-crew-in sx-orb-in"><img src="assets/avatar-finn-pixar-v3.jpg" alt="Finn" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
-                            <div class="sx-crew-name">Finn</div>
-                            <div class="sx-crew-job sx-blue">Engineer</div>
-                            <div class="sx-crew-state" id="sx-crew-state-finn">Ready</div>
-                        </div>
-                        <div class="sx-crew" onclick="openDevice('Devon')" title="Open Devon's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#34D399)"><div class="sx-orb-in"><img src="assets/avatar-devon-pixar-v3.jpg" alt="Devon" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
-                            <div class="sx-crew-name">Devon</div>
-                            <div class="sx-crew-job sx-gold">QA</div>
-                            <div class="sx-crew-state" id="sx-crew-state-devon">Ready</div>
-                        </div>
-                        <div class="sx-crew" onclick="openDevice('Aria')" title="Open Aria's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#34D399,#38BDF8)"><div class="sx-orb-in"><img src="assets/avatar-aria-pixar-v4.jpg?v=20261218-pixar4" alt="Aria" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
-                            <div class="sx-crew-name">Aria</div>
-                            <div class="sx-crew-job" style="color:#6EE7B7">Visuals</div>
-                            <div class="sx-crew-state" id="sx-crew-state-aria">Ready</div>
-                        </div>
-                        <div class="sx-crew" onclick="openDevice('Leo')" title="Open Leo's workstation">
-                            <div class="sx-crew-orb" style="background:linear-gradient(45deg,#F99D1B,#5B4CE0)"><div class="sx-orb-in"><img src="assets/avatar-leo-pixar-v4.jpg?v=20261218-pixar4" alt="Leo" style="width:100%;height:100%;object-fit:cover;border-radius:9999px" /></div></div>
-                            <div class="sx-crew-name">Leo</div>
-                            <div class="sx-crew-job sx-gold">Frontend</div>
-                            <div class="sx-crew-state" id="sx-crew-state-leo">Ready</div>
-                        </div>
-                    </div>
                 </div>
                 <!-- Live Board HUD -->
                 <div class="sx-card sx-board-card">
@@ -1310,7 +1383,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
     </div>
 
     <!-- JAVASCRIPT APPLICATION CORE -->
-<script src="js/app-53.js?v=20261224-launch2"></script>
+<script src="js/app-53.js?v=20261224-polish1"></script>
 <script src="js/app-03.js?v=20261224-audit1" onerror="if(!window.__app03Retry){window.__app03Retry=1;document.write('<scr'+'ipt src=&quot;js/app-03.js?v=20261224-audit1&quot;><\/scr'+'ipt>')}"></script>
 
     <!-- OPERATOR CONTROL API — appended Dec 1, 2026 for the Operator surface (operator.html).
@@ -1336,13 +1409,13 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 
 <script src="js/app-07.js?v=20261224-audit1"></script>
 
-<script src="js/app-08.js?v=20261224-audit1"></script>
+<script src="js/app-08.js?v=20261224-polish1"></script>
 <script src="js/app-09.js?v=6c15f979fac"></script>
 
 <script src="js/app-10.js?v=68b2186ecac"></script>
 <script src="js/app-11.js?v=20261219-testmode16c"></script>
-<script src="js/app-12.js?v=20261218-agentfs1c"></script>
-<script src="js/app-13.js?v=20261218-keymig1c"></script>
+<script src="js/app-12.js?v=20261224-polish1"></script>
+<script src="js/app-13.js?v=20261224-polish1"></script>
 <script src="js/app-14.js?v=20261219-finnlease1c"></script>
 
 <script src="js/app-15.js?v=395add1731c"></script>
@@ -1436,7 +1509,7 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 
 
 <script src="js/app-47.js?v=20261224-audit1"></script>
-<script src="js/app-48.js?v=d35c8b2623c"></script>
+<script src="js/app-48.js?v=20261224-polish1"></script>
 
 
 <script src="js/app-49.js?v=20261224-gb1"></script>
@@ -1444,11 +1517,12 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
 <script src="js/app-52.js?v=20261224-audit1"></script>
 <script src="js/order-control.js?v=20261224-audit1"></script>
 <script src="js/director-loop.js?v=20261224-audit1"></script>
-    <script src="ui-theme.js?v=20261224-gb1b" defer></script
+    <script src="ui-theme.js?v=20261224-polish1" defer></script>
+    <script src="js/ui-polish.js?v=20261224-polish1" defer></script>
     <script src="js/rift-components.js?v=20261218-rift1c" defer></script>
     <script src="oss-enhance.js?v=04b195bdbd" defer></script>
     <script src="long-memory.js?v=20261218-agentfs1" defer></script>
     <script src="l40-gate.js?v=5a753bb05a" defer></script>
-<footer style="text-align:center;padding:18px 16px 24px;font:13px Inter,system-ui,sans-serif;color:#9FB6E8;background:#0B1F4B;border-top:1px solid rgba(141,180,255,.3)"><nav aria-label="Footer" style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px"><a href="/" style="color:#8DB4FF;text-decoration:none;font-weight:700">Home</a> · <a href="/pricing.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Pricing</a> · <a href="/faq.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">FAQ</a> · <a href="/about.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">About</a> · <a href="/status.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Status</a> · <a href="/terms.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Terms</a> · <a href="/privacy.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Privacy</a> · <a href="/refund.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Refunds</a></nav><p style="margin:10px 0 0"><a href="mailto:support@getidirector.com" style="color:#F5B544;text-decoration:none;font-weight:700">support@getidirector.com</a> · iDIRECTOR by Billy Fouts</p></footer></body>
+<footer id="sx-footer" class="sx-footer" style="text-align:center;padding:18px 16px 24px;font:13px Inter,system-ui,sans-serif;color:#9FB6E8;background:#0B1F4B;border-top:1px solid rgba(141,180,255,.3)"><nav aria-label="Footer" style="display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px"><a href="/" style="color:#8DB4FF;text-decoration:none;font-weight:700">Home</a> · <a href="/pricing.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Pricing</a> · <a href="/faq.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">FAQ</a> · <a href="/about.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">About</a> · <a href="/status.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Status</a> · <a href="/terms.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Terms</a> · <a href="/privacy.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Privacy</a> · <a href="/refund.html" style="color:#8DB4FF;text-decoration:none;font-weight:700">Refunds</a></nav><p style="margin:10px 0 0"><a href="mailto:support@getidirector.com" style="color:#F5B544;text-decoration:none;font-weight:700">support@getidirector.com</a> · iDIRECTOR by Billy Fouts</p></footer></body>
 </html>
 
