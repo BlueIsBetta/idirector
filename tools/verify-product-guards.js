@@ -77,6 +77,8 @@ check('trust pages show $29 founding launch and 14-day refund', () => {
   const refund = readRequired('refund.html');
   const terms = readRequired('terms.html');
   if (pricing.indexOf('$29') === -1) return 'pricing.html missing $29';
+  if (pricing.indexOf('20 builds included') === -1) return 'pricing.html missing 20 included builds';
+  if (pricing.indexOf('Add your own AI key') === -1) return 'pricing.html missing BYOK copy';
   if (/\$29–\$49|\$14\.99|not on sale|Selling paused/i.test(pricing)) return 'pricing.html still has paused/planned copy';
   if (pricing.indexOf('/refund.html') === -1) return 'pricing.html missing refund link';
   if (refund.indexOf('14') === -1 || refund.indexOf('licenses@getidirector.com') === -1)

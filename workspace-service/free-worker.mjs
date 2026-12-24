@@ -5,6 +5,9 @@ import {
   fetchApkBlob, rateLimitedDay, sha256Hex as apkSha256Hex, APK_IP_DAY_LIMIT, APK_DAY_LIMIT,
   DEFAULT_VERSION_NAME,
 } from './apk-pipeline.mjs';
+import {
+  DEMO_BUILDS, INCLUDED_BUILDS, aiBuildEnabled, byokCostNote, resolveModel, runAiBuild, testAiKey,
+} from './ai-builder.mjs';
 // iDIRECTOR free execution workspace Worker v2 (msg063 honest wiring).
 // NO container, NO paid plan, NO R2. Pages panel -> Worker Free -> D1 Free.
 // Supabase Free is the generated-app Postgres/Auth target; this Worker verifies
@@ -5075,7 +5078,7 @@ const enc=new TextEncoder();
 async function shaHex(data){const b=typeof data==='string'?enc.encode(data):data;const d=await crypto.subtle.digest('SHA-256',b);return[...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const b64uToBytes=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const bin=atob(s);return Uint8Array.from(bin,c=>c.charCodeAt(0));};
 const bytesToB64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type,x-idirector-anon-id','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
+const json=(o,s=200,extra={})=>new Response(JSON.stringify(o),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':'https://getidirector.com','access-control-allow-headers':'authorization,content-type,x-idirector-anon-id,x-license-key,x-user-ai-provider,x-user-ai-key,x-user-ai-tier','access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS','access-control-expose-headers':'x-zip-sha256,x-manifest-digest,x-content-sha256','vary':'origin','x-content-type-options':'nosniff',...extra}});
 // Preview iframe has no credential and makes no network calls (CSP connect-src
 // 'none'); the parent panel calls this Worker. Only the production origin (and
 // loopback test copies) get CORS echo. Opaque origin is never echoed.
@@ -7282,6 +7285,8 @@ async function ensureSchema(db){
   db.prepare(`CREATE TABLE IF NOT EXISTS repair_events(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,signature TEXT,stage TEXT,outcome TEXT,strategy TEXT,runbook TEXT,attempt INTEGER,workspace TEXT,manifest TEXT,run_id TEXT,created INTEGER)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS apk_apps(slug TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,app_name TEXT,last_version_code INTEGER,created INTEGER,updated INTEGER)`),
   db.prepare(`CREATE TABLE IF NOT EXISTS apk_builds(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,manifest_digest TEXT NOT NULL,bundle_digest TEXT,slug TEXT,version_name TEXT,version_code INTEGER,status TEXT,github_run_id TEXT,build_branch TEXT,output_branch TEXT,apk_filename TEXT,apk_sha256 TEXT,build_record_json TEXT,error_code TEXT,error_detail TEXT,created INTEGER,updated INTEGER,UNIQUE(workspace_id,manifest_digest))`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS license_usage(key_hash TEXT PRIMARY KEY,included_used INTEGER NOT NULL DEFAULT 0,updated INTEGER)`),
+  db.prepare(`CREATE TABLE IF NOT EXISTS demo_builds(bucket TEXT PRIMARY KEY,used INTEGER NOT NULL DEFAULT 0,updated INTEGER)`),
  ]);
  // msg062 tables may exist without new columns; add if missing (idempotent-ish).
  for(const col of ['manifest_json TEXT','owner TEXT','approved_at INTEGER','spec_json TEXT','devon_verdict TEXT']){
@@ -7364,6 +7369,12 @@ async function loadApkJob(env,workspaceId,url){
  return null;
 }
 async function handleApkRoute(req,env,url,id,leaf,me,ip){
+ if(me&&me.via!=='workspace-token'){
+  const licenseKey=String(req.headers.get('x-license-key')||'').trim();
+  if(!licenseKey)return json({ok:false,error:'LICENSE_REQUIRED',detail:'Signed APK export needs the $29 Studio & Command license.'},403,corsFor(req));
+  const live=await verifyLicenseLive(env,licenseKey);
+  if(!live.ok)return json({ok:false,error:live.error,detail:live.detail},403,corsFor(req));
+ }
  const row=await env.DB.prepare('SELECT * FROM workspaces WHERE id=?').bind(id).first();
  if(!row)return json({ok:false,error:'not found'},404,corsFor(req));
  const isOwner=me&&(me.sub===row.owner||me.via==='workspace-token');
@@ -7441,6 +7452,96 @@ async function handleApkRoute(req,env,url,id,leaf,me,ip){
  await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,now,'apk queued build='+buildId+' digest='+row.manifest).run();
  return json({ok:true,buildId,status:'queued',manifestDigest:row.manifest,bundleDigest:bundle.bundleDigest,slug,versionCode,versionName},202,corsFor(req));
 }
+function readByok(req){
+ const provider=String(req.headers.get('x-user-ai-provider')||'').toLowerCase();
+ const key=String(req.headers.get('x-user-ai-key')||'');
+ const tier=String(req.headers.get('x-user-ai-tier')||'better').toLowerCase();
+ if(!key)return null;
+ if(!['gemini','grok'].includes(provider))return{error:'BYOK_KEY_FAILED',detail:'Choose Gemini or Grok before sending a key.'};
+ if(!resolveModel(provider,tier))return{error:'BYOK_KEY_FAILED',detail:'Choose Fast, Better, or Best for that provider.'};
+ return{provider,key,tier};
+}
+async function licenseUsageState(env,licenseKey){
+ if(!licenseKey)return{licensed:false,includedUsed:0,includedRemaining:0,keyHash:null};
+ const keyHash=await shaHex(licenseKey);
+ const row=await env.DB.prepare('SELECT included_used FROM license_usage WHERE key_hash=?').bind(keyHash).first();
+ const used=row?Number(row.included_used||0):0;
+ return{licensed:true,includedUsed:used,includedRemaining:Math.max(0,INCLUDED_BUILDS-used),keyHash};
+}
+async function demoUsageState(env,ip,owner){
+ const buckets=['ip:'+ip,'owner:'+owner];
+ let used=0;
+ for(const b of buckets){
+  const row=await env.DB.prepare('SELECT used FROM demo_builds WHERE bucket=?').bind(b).first();
+  used=Math.max(used,row?Number(row.used||0):0);
+ }
+ return{used,remaining:Math.max(0,DEMO_BUILDS-used)};
+}
+async function verifyLicenseLive(env,key){
+ const fetchFn=env.LICENSE_FETCH||fetch;
+ const url=env.LICENSE_VERIFY_URL||'https://licenses.getidirector.com/verify';
+ let res,data;
+ try{
+  res=await fetchFn(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key})});
+  data=await res.json().catch(()=>null);
+ }catch{
+  return{ok:false,error:'LICENSE_UNREACHABLE',detail:'The license server could not be reached, so this paid build was not started.'};
+ }
+ if(data&&data.ok&&data.valid!==false&&data.edition==='studio-command'&&data.term==='perpetual')return{ok:true};
+ const code=(data&&(data.error||data.code))||'INVALID_KEY';
+ if(code==='LICENSE_REVOKED'||code==='revoked')return{ok:false,error:'LICENSE_REVOKED',detail:'This license key was refunded or revoked, so paid builds and exports are locked.'};
+ return{ok:false,error:'INVALID_KEY',detail:'This license key is not valid. Activate a current Studio & Command key.'};
+}
+async function authorizeBuild(req,env,me,ip){
+ const byok=readByok(req);
+ if(byok&&byok.error)return{ok:false,status:422,error:byok.error,detail:byok.detail};
+ const licenseKey=String(req.headers.get('x-license-key')||'').trim();
+ if(licenseKey){
+  const live=await verifyLicenseLive(env,licenseKey);
+  if(!live.ok)return{ok:false,status:403,...live};
+  const usage=await licenseUsageState(env,licenseKey);
+  if(byok)return{ok:true,mode:'byok',byok,licenseKey,usage,costNote:byokCostNote(byok.provider,byok.tier)};
+  if(usage.includedRemaining<=0)return{ok:false,status:402,error:'INCLUDED_BUILDS_EXHAUSTED',detail:'Your 20 included builds are used. Add your own Gemini or Grok key for more builds.',usage};
+  return{ok:true,mode:'included',licenseKey,usage};
+ }
+ if(byok)return{ok:false,status:403,error:'LICENSE_REQUIRED',detail:'BYOK builds need an active Studio & Command license. The free demo uses the 2 included demo builds.'};
+ const demo=await demoUsageState(env,ip,me.sub);
+ if(demo.remaining<=0)return{ok:false,status:402,error:'DEMO_LIMIT',detail:'Free demo limit reached — 2 demo builds per browser/IP. Buy the $29 Studio & Command license for 20 included builds, or add your own AI key after licensing.',demo};
+ return{ok:true,mode:'demo',demo};
+}
+async function recordBuildUse(env,auth,ip,owner){
+ const now=Date.now();
+ if(auth.mode==='included'){
+  const used=(auth.usage.includedUsed||0)+1;
+  await env.DB.prepare('INSERT INTO license_usage(key_hash,included_used,updated) VALUES(?,?,?) ON CONFLICT(key_hash) DO UPDATE SET included_used=excluded.included_used,updated=excluded.updated').bind(auth.usage.keyHash,used,now).run();
+  return{includedTotal:INCLUDED_BUILDS,includedUsed:used,includedRemaining:Math.max(0,INCLUDED_BUILDS-used)};
+ }
+ if(auth.mode==='demo'){
+  for(const b of ['ip:'+ip,'owner:'+owner]){
+   const row=await env.DB.prepare('SELECT used FROM demo_builds WHERE bucket=?').bind(b).first();
+   const used=(row?Number(row.used||0):0)+1;
+   await env.DB.prepare('INSERT INTO demo_builds(bucket,used,updated) VALUES(?,?,?) ON CONFLICT(bucket) DO UPDATE SET used=excluded.used,updated=excluded.updated').bind(b,used,now).run();
+  }
+  const demo=await demoUsageState(env,ip,owner);
+  return{demoTotal:DEMO_BUILDS,demoUsed:demo.used,demoRemaining:demo.remaining};
+ }
+ return{includedTotal:INCLUDED_BUILDS,includedUsed:auth.usage?auth.usage.includedUsed:0,includedRemaining:auth.usage?auth.usage.includedRemaining:0,byok:true};
+}
+async function filesForBuild(intent,id,order,env,auth){
+ const useAi=auth.mode==='byok'||aiBuildEnabled(env);
+ if(!useAi)return{files:await generateFiles(intent,id),pipeline:[{seat:'Finn',status:'done',detail:'Offline template fallback'}],mode:'template'};
+ try{
+  const built=await runAiBuild({order:typeof order==='string'?order:JSON.stringify(order),env,byok:auth.byok||null,fetchImpl:env.AI_FETCH||fetch});
+  const files=built.files.filter(f=>f.path!=='MANIFEST.json'&&f.path!=='manifest.json');
+  const payload=await manifestOf(files);
+  files.push({path:'MANIFEST.json',content:JSON.stringify({app:String(built.title||intent.title),slug:String(built.title||intent.title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48),version:'1.0.0',manifestDigest:payload.digest,contentDigest:payload.digest,digestAlgorithm:'SHA-256 of JSON.stringify(sorted [{path,bytes,sha256}]) over payload files (MANIFEST.json excluded)',files:payload.entries},null,2)+'\n'});
+  const invalid=assertGeneratedFiles(files);if(invalid)throw Object.assign(new Error('GENERATED_INVALID: '+invalid),{code:'GENERATED_INVALID'});
+  return{files,pipeline:built.pipeline,mode:'ai',repairs:built.repairs,title:built.title};
+ }catch(e){
+  if(auth.mode==='byok')throw Object.assign(e,{code:e.code==='BYOK_KEY_FAILED'||e.code==='AI_PROVIDER_FAILED'?'BYOK_KEY_FAILED':e.code,detail:e.message});
+  throw e;
+ }
+}
 async function handleFetch(req,env){
  const url=new URL(req.url);
  if(req.method==='OPTIONS')return json({},200,corsFor(req));
@@ -7479,7 +7580,29 @@ async function handleFetch(req,env){
  }
  if(await rateLimited(env.DB,ip,'general',240))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
  const me=await principal(req,env);
- if(url.pathname==='/api/entitlement'){if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));return json({ok:true,owner:me.sub||me.id||null,plan:'studio-command',licensed:false,sellingPaused:false,licenceGate:true,priceUsd:29,perpetual:true,note:'Founding launch: $29 one-time perpetual Studio & Command license. Entitlement is server truth.'},200,corsFor(req));}
+ if(url.pathname==='/api/ai/test-key'){
+  if(req.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405,corsFor(req));
+  if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
+  const provider=String(req.headers.get('x-user-ai-provider')||'').toLowerCase();
+  const key=String(req.headers.get('x-user-ai-key')||'');
+  const tier=String(req.headers.get('x-user-ai-tier')||'fast').toLowerCase();
+  if(!['gemini','grok'].includes(provider)||!key)return json({ok:false,error:'BYOK_KEY_FAILED',detail:'Choose Gemini or Grok and paste a key before testing.'},422,corsFor(req));
+  const verdict=await testAiKey({fetchImpl:env.AI_FETCH||fetch,provider,key,tier});
+  return json(verdict,verdict.ok?200:422,corsFor(req));
+ }
+ if(url.pathname==='/api/entitlement'){
+  if(req.method!=='GET')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);
+  if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED')},401,corsFor(req));
+  const licenseKey=String(req.headers.get('x-license-key')||'').trim();
+  let licensed=false,usage={includedUsed:0,includedRemaining:0};
+  if(licenseKey){
+   const live=await verifyLicenseLive(env,licenseKey);
+   if(!live.ok)return json({ok:false,error:live.error,detail:live.detail,licensed:false},403,corsFor(req));
+   licensed=true;usage=await licenseUsageState(env,licenseKey);
+  }
+  const demo=await demoUsageState(env,ip,me.sub);
+  return json({ok:true,owner:me.sub||me.id||null,plan:licensed?'studio-command':'demo',licensed,sellingPaused:false,licenceGate:true,priceUsd:29,perpetual:true,includedTotal:INCLUDED_BUILDS,includedUsed:usage.includedUsed,includedRemaining:licensed?usage.includedRemaining:0,demoTotal:DEMO_BUILDS,demoUsed:demo.used,demoRemaining:demo.remaining,byok:!!String(req.headers.get('x-user-ai-key')||''),note:'$29 one-time · 20 builds included · Add your own AI key for unlimited builds'},200,corsFor(req));
+ }
  if(url.pathname.startsWith('/api/exec/')){
   const execAction=url.pathname.slice('/api/exec/'.length);
   if(execAction==='jobs'&&req.method==='POST'){
@@ -7592,23 +7715,37 @@ async function handleFetch(req,env){
  if(url.pathname==='/api/workspaces'&&req.method==='POST'){
   if(!me)return json({ok:false,error:(req.__authError||'AUTH_REQUIRED'),detail:'Anonymous test id, bearer workspace token (server secret) or Supabase JWT required. Fail closed; no token is baked into client code.'},401);
   if(await rateLimited(env.DB,ip,'create',20))return json({ok:false,error:'RATE_LIMITED'},429,{'retry-after':'60'});
-  const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}const resolved=await resolveIntent(env,b.order,me.via==='workspace-token'?null:me.sub);const intent=resolved.intent;
+  const raw=await req.text();if(raw.length>65536)return json({ok:false,error:'body too large'},413);let b;try{b=JSON.parse(raw);}catch{return json({ok:false,error:'MALFORMED_JSON'},400);}
+  const auth=await authorizeBuild(req,env,me,ip);
+  if(!auth.ok)return json({ok:false,error:auth.error,detail:auth.detail,includedTotal:INCLUDED_BUILDS,includedUsed:auth.usage&&auth.usage.includedUsed,includedRemaining:auth.usage&&auth.usage.includedRemaining,demoTotal:DEMO_BUILDS,demoRemaining:auth.demo&&auth.demo.remaining},auth.status||403,corsFor(req));
+  if(auth.mode==='byok'){
+   const probe=await testAiKey({fetchImpl:env.AI_FETCH||fetch,provider:auth.byok.provider,key:auth.byok.key,tier:auth.byok.tier});
+   if(!probe.ok)return json({ok:false,error:'BYOK_KEY_FAILED',detail:probe.detail||'This key failed. Fix the key or switch to an included build. No included build was spent.',ask:'fix-key-or-included'},422,corsFor(req));
+  }
+  const resolved=await resolveIntent(env,b.order,me.via==='workspace-token'?null:me.sub);const intent=resolved.intent;
   if(!intent.ok)return json({...intent,repair:resolved.repair},422);
   const id=crypto.randomUUID();
-  let files;try{files=await generateFiles(intent,id);}catch(e){if(e&&e.code==='GENERATED_INVALID')return json({ok:false,error:'GENERATED_INVALID',detail:String(e.message||e)+' Nothing was built or replaced.'},409,corsFor(req));throw e;}
+  let built;try{built=await filesForBuild(intent,id,b.order,env,auth);}catch(e){
+   if(e&&e.code==='GENERATED_INVALID')return json({ok:false,error:'GENERATED_INVALID',detail:String(e.message||e)+' Nothing was built or replaced.'},409,corsFor(req));
+   if(e&&(e.code==='BYOK_KEY_FAILED'||e.code==='AI_PROVIDER_FAILED'))return json({ok:false,error:'BYOK_KEY_FAILED',detail:(e.detail||e.message||'This key failed.')+' Fix the key or switch to an included build. No included build was spent.',ask:'fix-key-or-included'},422,corsFor(req));
+   if(e&&e.code==='DEVON_REJECTED')return json({ok:false,error:'DEVON_REJECTED',detail:String(e.message||e),pipeline:e.pipeline||[]},409,corsFor(req));
+   throw e;
+  }
+  const files=built.files;
+  const usage=await recordBuildUse(env,auth,ip,me.sub);
   const manifest=await manifestOf(files);
   await env.DB.prepare('INSERT INTO workspaces(id,kind,title,theme,entities,state,manifest,manifest_json,owner,created,spec_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-   .bind(id,intent.kind,intent.title,intent.theme,JSON.stringify(intent.entities),'draft',manifest.digest,JSON.stringify(manifest.entries),me.sub,Date.now(),JSON.stringify(operatorSpec(intent))).run();
+   .bind(id,intent.kind,built.title||intent.title,intent.theme,JSON.stringify(intent.entities),'draft',manifest.digest,JSON.stringify(manifest.entries),me.sub,Date.now(),JSON.stringify(operatorSpec(intent))).run();
   for(const f of files){
    await env.DB.prepare('INSERT INTO files VALUES(?,?,?,?)').bind(id,f.path,f.content,await shaHex(f.content)).run();
   }
   await env.DB.prepare('INSERT INTO versions VALUES(?,?,?,?)').bind(id,1,manifest.digest,Date.now()).run();
-  await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'intent->schema->generate stored files kind='+intent.kind+' owner='+me.via).run();
+  await env.DB.prepare('INSERT INTO logs VALUES(?,?,?)').bind(id,Date.now(),'build mode='+auth.mode+' kind='+intent.kind+' owner='+me.via).run();
   const buildRunId=resolved.repair?resolved.repair.runId:crypto.randomUUID();await recordTraining(env,me.via==='workspace-token'?null:me.sub,buildRunId,'continued','workspace-created',id,manifest.digest);
   if(resolved.repair)await repairEvent(env,me.sub,{signature:resolved.repair.signature,runbook:resolved.repair.runbook,stage:'continued',outcome:'workspace-created',strategy:resolved.repair.strategy,attempt:resolved.repair.attempts,workspace:id,manifest:manifest.digest,runId:resolved.repair.runId});
-  return json({ok:true,workspace:{id,kind:intent.kind,title:intent.title,entities:intent.entities,derived:intent.derived||null,rules:intent.rules||[]},
+  return json({ok:true,workspace:{id,kind:intent.kind,title:built.title||intent.title,entities:intent.entities,derived:intent.derived||null,rules:intent.rules||[]},
    manifestDigest:manifest.digest,manifest:manifest.entries,state:'draft',bridge:'messagechannel-v1',
-   files:manifest.entries.map(e=>e.path),operatorSpec:operatorSpec(intent),...(resolved.repair?{repair:resolved.repair}:{})});
+   files:manifest.entries.map(e=>e.path),operatorSpec:operatorSpec(intent),pipeline:built.pipeline||[],buildMode:auth.mode,costNote:auth.costNote||null,...usage,...(resolved.repair?{repair:resolved.repair}:{})});
  }
  // Stored-bytes preview: serves exactly the files table bytes. previewed = packaged.
  if(m=url.pathname.match(/^\/preview\/([\w-]+)(?:\/(.*))?$/)){
@@ -7956,6 +8093,12 @@ async function handleFetch(req,env){
    return json({ok:true,state:'rejected',manifestDigest:row.manifest,detail:'Rejected release: preview, records and delivery locked.'});
   }
   if(action==='deliver'){
+   if(!me||me.via!=='workspace-token'){
+    const licenseKey=String(req.headers.get('x-license-key')||'').trim();
+    if(!licenseKey)return json({ok:false,error:'LICENSE_REQUIRED',detail:'ZIP download is part of the $29 Studio & Command license. The free demo can preview builds in the Testing Room.'},403,corsFor(req));
+    const live=await verifyLicenseLive(env,licenseKey);
+    if(!live.ok)return json({ok:false,error:live.error,detail:live.detail},403,corsFor(req));
+   }
    if(row.state!=='approved')return json({ok:false,error:'delivery locked until approval of exact manifest digest (state='+row.state+')'},403);{let __dv=null;try{__dv=JSON.parse(row.devon_verdict||'null');}catch{}if(!__dv||__dv.manifestDigest!==row.manifest||__dv.verdict!=='PASS')return json({ok:false,error:'DEVON_PASS_REQUIRED'},409,corsFor(req));}
    const digest=url.searchParams.get('manifestDigest');
    if(!digest||!timingSafeEq(digest,row.manifest))return json({ok:false,error:'DIGEST_REQUIRED',detail:'Delivery must name the approved manifestDigest.'},409);

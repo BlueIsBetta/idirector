@@ -782,8 +782,8 @@
             finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
         }
         async function opRunAllSeatFanOutInner(order, surface) {
-            if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — all-seat order held, no dispatch created.'); return; }
-            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 5 seats creates 5 individual jobs, past the free demo limit of 5 dispatches a day — upgrade to the Studio & Command Edition and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 5-a-day limit, nothing created.'); return; }
+            if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Free demo limit reached — 2 demo builds per browser/IP. Studio & Command includes 20 builds; add your own AI key after that.'); opLog('Demo dispatch limit reached — all-seat order held, no dispatch created.'); return; }
+            if (window.licenseIsActive && !licenseIsActive()) { opRefuseLoudly(order, 'Dispatching all 5 seats creates 5 individual jobs, past the free demo limit of 2 builds — upgrade to Studio & Command and give the order again. Nothing was created.'); opLog('All-seat order held on the free demo — 15 jobs would pass the 2-build demo limit, nothing created.'); return; }
             var roster = appState.teammates || [];
             var created = [], failed = [];
             /* All-seat artifact contract (Billy Dec 15): an all-seat
@@ -2573,7 +2573,7 @@
             finally { if (!__slot) opReleaseOrderSlot(__ownSlot); }
         }
         async function opRunBuildPlanInner(order, surface) {
-            if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
+            if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Free demo limit reached — 2 demo builds per browser/IP. Studio & Command includes 20 builds; add your own AI key after that.'); opLog('Demo dispatch limit reached — build plan held, no dispatch created.'); return; }
             var named = window.__pendingNamedAssignee || '';
             var __selfImproveOrder2 = window.__isSelfImproveBuildText('', order);
             var __iDirectorBotOrder2 = window.__isIDirectorBotBuildText('', order);
@@ -3083,7 +3083,7 @@
                 }
                 if (plan.action === 'createDispatch') {
                     if (appState.pendingPlan) { appState.pendingPlan = null; if (window.__storePendingPlan) __storePendingPlan(); }
-                    if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Demo limit reached — 5 dispatches a day on the free demo. Upgrade to the Studio & Command Edition for unlimited dispatches.'); opLog('Demo dispatch limit reached — order held, no dispatch created.'); renderOperatorTab(); renderReviews(); return; }
+                    if (!licenseCanDispatch()) { opRefuseLoudly(order, 'Free demo limit reached — 2 demo builds per browser/IP. Studio & Command includes 20 builds; add your own AI key after that.'); opLog('Demo dispatch limit reached — order held, no dispatch created.'); renderOperatorTab(); renderReviews(); return; }
                     var assignee = plan.assignee || '';
                     // Round 9: hire, don't hold. Add the new teammate
                     // first (with their own skills), then dispatch to them.

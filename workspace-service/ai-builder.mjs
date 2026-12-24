@@ -1,0 +1,263 @@
+// Real AI build pipeline for the workspace Worker.
+// Maya plans, Aria & Leo design, Finn writes files, Devon judges and can
+// send Finn up to 2 repair rounds. House Gemini is used for demo/included
+// builds; buyer BYOK keys are used only for that request and never stored.
+
+export const AI_MODELS = {
+  gemini: {
+    fast: 'gemini-2.5-flash-lite',
+    better: 'gemini-2.5-flash',
+    best: 'gemini-2.5-pro',
+  },
+  grok: {
+    fast: 'grok-3-mini',
+    better: 'grok-3',
+    best: 'grok-4',
+  },
+};
+
+export const INCLUDED_BUILDS = 20;
+export const DEMO_BUILDS = 2;
+
+const HOUSE_TIER = 'better';
+
+export function resolveModel(provider, tier) {
+  const p = String(provider || 'gemini').toLowerCase();
+  const t = String(tier || HOUSE_TIER).toLowerCase();
+  const map = AI_MODELS[p];
+  if (!map) return null;
+  return map[t] || map.better;
+}
+
+export function byokCostNote(provider, tier) {
+  const model = resolveModel(provider, tier) || 'the selected model';
+  return 'Estimated BYOK cost is usually a few cents per build on ' + model +
+    ', depending on app size. Set a monthly spending limit with Google or xAI before running BYOK builds.';
+}
+
+function redact(text, secrets) {
+  let out = String(text || '');
+  for (const s of secrets) {
+    if (s && String(s).length >= 8) out = out.split(String(s)).join('[redacted]');
+  }
+  return out;
+}
+
+function extractJson(text) {
+  const raw = String(text || '').trim();
+  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const body = fence ? fence[1].trim() : raw;
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  if (start < 0 || end <= start) throw Object.assign(new Error('AI reply was not JSON'), { code: 'AI_BAD_JSON' });
+  return JSON.parse(body.slice(start, end + 1));
+}
+
+async function callGemini(fetchImpl, key, model, prompt) {
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || ('Gemini HTTP ' + res.status);
+    throw Object.assign(new Error(msg), { code: 'AI_PROVIDER_FAILED', status: res.status });
+  }
+  const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+  return parts.map((p) => p.text || '').join('\n');
+}
+
+async function callGrok(fetchImpl, key, model, prompt) {
+  const res = await fetchImpl('https://api.x.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    body: JSON.stringify({
+      model,
+      temperature: 0.4,
+      messages: [
+        { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
+        { role: 'user', content: prompt },
+      ],
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const msg = (data && (data.error && (data.error.message || data.error))) || ('Grok HTTP ' + res.status);
+    throw Object.assign(new Error(String(msg)), { code: 'AI_PROVIDER_FAILED', status: res.status });
+  }
+  return (((data.choices || [])[0] || {}).message || {}).content || '';
+}
+
+export async function callModel({ fetchImpl, provider, key, tier, prompt, secrets }) {
+  const model = resolveModel(provider, tier);
+  if (!model) throw Object.assign(new Error('Unknown AI provider'), { code: 'AI_PROVIDER_UNKNOWN' });
+  const run = provider === 'grok' ? callGrok : callGemini;
+  try {
+    return await run(fetchImpl, key, model, prompt);
+  } catch (e) {
+    e.message = redact(e.message, secrets || [key]);
+    throw e;
+  }
+}
+
+export async function testAiKey({ fetchImpl, provider, key, tier }) {
+  const secrets = [key];
+  try {
+    const text = await callModel({
+      fetchImpl, provider, key, tier: tier || 'fast',
+      prompt: 'Reply with JSON only: {"ok":true,"ping":"idirector"}',
+      secrets,
+    });
+    if (!/idirector|ok/i.test(text)) {
+      return { ok: false, error: 'BYOK_KEY_FAILED', detail: 'The provider answered, but the reply was not usable. Check the key and model, then try again.' };
+    }
+    return { ok: true, detail: 'This key works.', provider, model: resolveModel(provider, tier || 'fast') };
+  } catch (e) {
+    const status = e.status || 0;
+    let detail = 'This key did not work. Check that it is a current ' + (provider === 'grok' ? 'xAI' : 'Gemini') + ' key and try again.';
+    if (status === 401 || status === 403) detail = 'The provider refused this key. Copy a fresh key from Google AI Studio or xAI and save it again.';
+    else if (status === 429) detail = 'This key hit a quota or rate limit. Wait, raise the provider limit, or switch to an included build.';
+    else if (status >= 500) detail = 'The AI provider is unavailable right now. Try again shortly, or use an included build.';
+    return { ok: false, error: 'BYOK_KEY_FAILED', detail, status };
+  }
+}
+
+function visualMedium(order) {
+  const s = String(order || '');
+  if (/\b(webxr|ar\b|augmented reality)\b/i.test(s)) return 'ar-webxr';
+  if (/\b(3d|webgl|three\.js|threejs)\b/i.test(s)) return '3d-webgl';
+  if (/\b(canvas|game|svg scene)\b/i.test(s)) return 'canvas';
+  return '2d';
+}
+
+function looksGenericCrud(files, order) {
+  const html = (files.find((f) => f.path === 'index.html') || {}).content || '';
+  const title = ((html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '').toLowerCase();
+  const orderL = String(order || '').toLowerCase();
+  if (/tip calculator/.test(orderL) && !/tip/.test(html.toLowerCase())) return 'tip calculator UI missing';
+  if (/barber|haircut|booking/.test(orderL) && !/(slot|stylist|service|book)/i.test(html)) return 'booking flows missing';
+  if (visualMedium(order) === '3d-webgl' && !/(webgl|canvas|getContext)/i.test(html + ((files.find((f) => f.path === 'app.js') || {}).content || '')))
+    return '3D/WebGL surface missing';
+  if (/generic crud|records tracker/i.test(title) && !/record|tracker/.test(orderL)) return 'generic CRUD title';
+  return null;
+}
+
+export function devonJudge(files, order) {
+  const reasons = [];
+  const idx = files.find((f) => f.path === 'index.html');
+  const css = files.find((f) => f.path === 'styles.css');
+  const js = files.find((f) => f.path === 'app.js');
+  if (!idx || !/^<!doctype html>/i.test(idx.content || '')) reasons.push('index.html must start with <!doctype html>');
+  if (!idx || !/styles\.css/.test(idx.content || '')) reasons.push('index.html must link styles.css');
+  if (!idx || !/app\.js/.test(idx.content || '')) reasons.push('index.html must load app.js');
+  if (!css || !String(css.content || '').trim()) reasons.push('styles.css missing');
+  if (!js || !String(js.content || '').trim()) reasons.push('app.js missing');
+  const blob = files.map((f) => f.content || '').join('\n');
+  if (/(AIza[0-9A-Za-z_-]{20,}|xai-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})/.test(blob)) reasons.push('generated files contain a secret-like key');
+  if (/https?:\/\/(cdn\.|unpkg\.com|cdnjs\.|googleapis\.com\/css)/i.test(blob)) reasons.push('generated files load a broken or external CDN asset');
+  if (css && !/@media/.test(css.content)) reasons.push('responsive layout missing');
+  if (css && !/(transition|animation|@keyframes|:hover|:focus)/.test(css.content)) reasons.push('motion or tactile states missing');
+  if (css && !/(--[a-z0-9-]+:)/i.test(css.content)) reasons.push('custom design tokens missing');
+  if (idx && !/<svg[\s>]/i.test(idx.content) && !/<canvas[\s>]/i.test(idx.content)) reasons.push('custom SVG or canvas visual missing');
+  const generic = looksGenericCrud(files, order);
+  if (generic) reasons.push(generic);
+  try { if (js) new Function(js.content); } catch (e) { reasons.push('app.js does not parse: ' + e.message); }
+  return { ok: reasons.length === 0, reasons };
+}
+
+function normalizeFiles(payload, order) {
+  const filesIn = Array.isArray(payload.files) ? payload.files : [];
+  const files = filesIn
+    .filter((f) => f && typeof f.path === 'string' && typeof f.content === 'string')
+    .map((f) => ({ path: f.path.replace(/^\/+/, ''), content: f.content }));
+  const need = ['index.html', 'styles.css', 'app.js'];
+  for (const p of need) {
+    if (!files.some((f) => f.path === p && f.content.trim())) {
+      throw Object.assign(new Error('AI build missing ' + p), { code: 'AI_FILES_INCOMPLETE' });
+    }
+  }
+  if (!files.some((f) => f.path === 'manifest.json')) {
+    files.push({ path: 'manifest.json', content: JSON.stringify({ name: payload.title || 'App', start_url: 'index.html', display: 'standalone' }, null, 2) + '\n' });
+  }
+  if (!files.some((f) => f.path === 'supabase.sql')) {
+    files.push({ path: 'supabase.sql', content: '-- Optional Supabase schema for ' + String(payload.title || 'app').replace(/[^\w -]/g, '') + '\n' });
+  }
+  if (!files.some((f) => f.path === 'capacitor.config.json')) {
+    files.push({ path: 'capacitor.config.json', content: JSON.stringify({ appId: 'com.getidirector.app', appName: String(payload.title || 'App').slice(0, 40), webDir: '.' }, null, 2) + '\n' });
+  }
+  if (!files.some((f) => f.path === 'android/README.md')) {
+    files.push({ path: 'android/README.md', content: '# Android wrapper\n\nCapacitor wrap recipe for the approved web files in this ZIP.\n' });
+  }
+  return { title: payload.title || 'App', files, medium: payload.medium || visualMedium(order) };
+}
+
+function mayaPrompt(order) {
+  return 'You are Maya, product spec. Reply JSON only: {"title":"","medium":"2d|canvas|3d-webgl|ar-webxr","flows":[""],"data":[""],"mustWork":[""]}. Order: ' + order;
+}
+function designPrompt(order, spec) {
+  return 'You are Aria and Leo. Reply JSON only: {"palette":["#111","#f4f7ff","#f59e0b"],"type":"system-ui","layout":"","motion":"","icons":"custom SVG"}. Do not force 3D onto a 2D app. Spec: ' + JSON.stringify(spec) + ' Order: ' + order;
+}
+function finnPrompt(order, spec, design, repair) {
+  return 'You are Finn. Reply JSON only: {"title":"","medium":"","files":[{"path":"index.html","content":""},{"path":"styles.css","content":""},{"path":"app.js","content":""}]}. '
+    + 'Build a real working app for this order, not a generic CRUD form with a swapped title. '
+    + 'Self-contained HTML/CSS/JS, local persistence, custom SVG, design tokens, hover/focus, motion, @media for 390px and desktop. '
+    + 'No API keys, no CDN scripts. If the order asks for 3D/WebGL, include a real canvas/WebGL scene in app.js with no external Three.js CDN. '
+    + (repair ? 'Devon rejected the last build. Fix exactly: ' + repair.join('; ') + '. ' : '')
+    + 'Spec: ' + JSON.stringify(spec) + ' Design: ' + JSON.stringify(design) + ' Order: ' + order;
+}
+
+export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
+  const fetchFn = fetchImpl || (env && env.AI_FETCH) || fetch;
+  const progress = [];
+  const mark = (seat, status, detail) => {
+    const row = { seat, status, detail: detail || '' };
+    progress.push(row);
+    if (typeof onProgress === 'function') onProgress(row);
+  };
+  const provider = byok && byok.key ? byok.provider : 'gemini';
+  const key = byok && byok.key ? byok.key : (env && env.GEMINI_API_KEY);
+  const tier = byok && byok.key ? (byok.tier || 'better') : HOUSE_TIER;
+  if (!key) throw Object.assign(new Error('No AI key configured for this build'), { code: 'AI_KEY_MISSING' });
+  const secrets = [key, env && env.GEMINI_API_KEY].filter(Boolean);
+  const call = (prompt) => callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets });
+
+  mark('Maya', 'working', 'Planning the product spec');
+  const spec = extractJson(await call(mayaPrompt(order)));
+  spec.medium = spec.medium || visualMedium(order);
+  mark('Maya', 'done', spec.title || 'Spec ready');
+
+  mark('Aria', 'working', 'Designing visual direction');
+  const design = extractJson(await call(designPrompt(order, spec)));
+  mark('Aria', 'done', 'Art direction ready');
+  mark('Leo', 'done', 'Layout and motion planned');
+
+  let built = null;
+  let devon = null;
+  for (let round = 0; round <= 2; round++) {
+    mark('Finn', 'working', round ? ('Repair round ' + round) : 'Writing app files');
+    const payload = extractJson(await call(finnPrompt(order, spec, design, devon && devon.reasons)));
+    built = normalizeFiles(payload, order);
+    mark('Finn', 'done', 'Files written');
+    mark('Devon', 'working', 'Checking function and visual craft');
+    devon = devonJudge(built.files, order);
+    if (devon.ok) {
+      mark('Devon', 'done', 'PASS');
+      return { ok: true, title: built.title, files: built.files, medium: built.medium, pipeline: progress, repairs: round, devon };
+    }
+    mark('Devon', 'fail', devon.reasons.join('; '));
+    if (round === 2) break;
+  }
+  const err = Object.assign(new Error('Devon rejected the build: ' + devon.reasons.join('; ')), { code: 'DEVON_REJECTED', reasons: devon.reasons, pipeline: progress });
+  throw err;
+}
+
+export function aiBuildEnabled(env) {
+  if (!env) return false;
+  if (String(env.AI_BUILDER_OFFLINE_FALLBACK || '').toLowerCase() === 'true') return false;
+  return !!env.GEMINI_API_KEY;
+}

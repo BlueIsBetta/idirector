@@ -616,8 +616,26 @@
     var h = { 'content-type': 'application/json' };
     if (id && id.access_token) h.authorization = 'Bearer ' + id.access_token;
     else if (id && id.anonId) h['x-idirector-anon-id'] = id.anonId;
+    try {
+      var lic = (typeof window.iDirectorLicenseKey === 'function') ? window.iDirectorLicenseKey() : '';
+      if (lic) h['x-license-key'] = lic;
+      var byok = JSON.parse(localStorage.getItem('idirector-byok-v1') || 'null');
+      if (byok && byok.key && byok.provider) {
+        h['x-user-ai-provider'] = byok.provider;
+        h['x-user-ai-key'] = byok.key;
+        h['x-user-ai-tier'] = byok.tier || 'better';
+      }
+    } catch (e) {}
     if (extra) for (var k in extra) h[k] = extra[k];
     return h;
+  }
+  function maskKey(key) {
+    var s = String(key || '');
+    if (s.length < 8) return 'saved';
+    return s.slice(0, 3) + '…' + s.slice(-2);
+  }
+  function byokState() {
+    try { return JSON.parse(localStorage.getItem('idirector-byok-v1') || 'null'); } catch (e) { return null; }
   }
   function stateKey() { var id = identity(); return id ? STATE_KEY + ':' + id.sub : null; }
   function loadState() {
@@ -663,7 +681,7 @@
     var c = cfg();
     if (!endpointOk(c.endpoint)) return Promise.reject(new Error('endpoint host is not allowlisted; token not sent. Use the free workspace endpoint.'));
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 15000) : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, opts.timeoutMs || 15000) : null;
     return fetch(c.endpoint.replace(/\/$/, '') + path, {
       method: opts.method || 'GET',
       headers: opts.noAuth ? { 'content-type': 'application/json' } : authHeaders(),
@@ -689,6 +707,18 @@
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
        '<h3 class="text-sm font-semibold text-white">Execution Workspace </h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
+      '<div id="ws-build-meter" class="text-[11px] text-amber-200 mb-2">Free demo: 2 real builds per browser/IP. Licensed Studio &amp; Command: 20 included builds, then your own Gemini or Grok key.</div>' +
+      '<div id="ws-byok" class="mb-2 p-2 border border-slate-700 rounded-lg">' +
+      '<div class="text-[11px] text-slate-300 mb-1">Bring your own key — Gemini or Grok. The key stays in this browser, is masked after save, and is never written into generated apps.</div>' +
+      '<div class="flex flex-wrap gap-2">' +
+      '<select id="ws-byok-provider" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200"><option value="gemini">Gemini</option><option value="grok">Grok / xAI</option></select>' +
+      '<select id="ws-byok-tier" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200"><option value="fast">Fast</option><option value="better" selected>Better</option><option value="best">Best</option></select>' +
+      '<input id="ws-byok-key" type="password" autocomplete="off" placeholder="Paste Gemini or Grok key" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[160px]">' +
+      '<button id="ws-byok-save" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Save key</button>' +
+      '<button id="ws-byok-test" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Test Key</button>' +
+      '<button id="ws-byok-delete" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Delete key</button></div>' +
+      '<div id="ws-byok-status" class="text-[11px] text-slate-400 mt-1"></div>' +
+      '<div id="ws-pipeline" class="text-[11px] text-slate-300 mt-1"></div></div>' +
       '<div class="flex flex-wrap gap-2 mb-2">' +
       '<input id="ws-endpoint" type="hidden" placeholder="Workspace service URL" value="' + esc(c.endpoint || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[180px]">' +
       '<input id="ws-token" type="hidden" placeholder="Workspace token or Supabase sign-in token" value="' + esc(c.token || '') + '" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 w-44">' +
@@ -737,6 +767,43 @@
       saveCfg({ endpoint: host.querySelector('#ws-endpoint').value.trim(), token: host.querySelector('#ws-token').value });
       status('Saved in this browser only.', true);
     };
+    (function wireByok() {
+      var saved = byokState();
+      var st = host.querySelector('#ws-byok-status');
+      var keyBox = host.querySelector('#ws-byok-key');
+      if (saved && saved.masked && st) st.textContent = 'Saved ' + saved.provider + ' key ' + saved.masked + ' · ' + (saved.tier || 'better');
+      if (saved && host.querySelector('#ws-byok-provider')) host.querySelector('#ws-byok-provider').value = saved.provider || 'gemini';
+      if (saved && host.querySelector('#ws-byok-tier')) host.querySelector('#ws-byok-tier').value = saved.tier || 'better';
+      if (keyBox && saved) keyBox.placeholder = 'Key saved and masked';
+      var saveBtn = host.querySelector('#ws-byok-save');
+      if (saveBtn) saveBtn.onclick = function () {
+        var key = (keyBox && keyBox.value || '').trim();
+        if (!key) { if (st) st.textContent = 'Paste a key first.'; return; }
+        var rec = { provider: host.querySelector('#ws-byok-provider').value, tier: host.querySelector('#ws-byok-tier').value, key: key, masked: maskKey(key) };
+        localStorage.setItem('idirector-byok-v1', JSON.stringify(rec));
+        if (keyBox) keyBox.value = '';
+        if (st) st.textContent = 'Saved ' + rec.provider + ' key ' + rec.masked + '. The full key will not be shown again.';
+      };
+      var delBtn = host.querySelector('#ws-byok-delete');
+      if (delBtn) delBtn.onclick = function () {
+        localStorage.removeItem('idirector-byok-v1');
+        if (keyBox) keyBox.value = '';
+        if (st) st.textContent = 'Key deleted from this browser.';
+      };
+      var testBtn = host.querySelector('#ws-byok-test');
+      if (testBtn) testBtn.onclick = function () {
+        if (st) st.textContent = 'Testing key…';
+        api('/api/ai/test-key', { method: 'POST', body: {}, timeoutMs: 30000 }).then(function (d) {
+          if (st) st.textContent = d.ok ? 'This key works.' : (d.detail || 'This key did not work.');
+        }).catch(function (e) { if (st) st.textContent = e.message || 'This key did not work.'; });
+      };
+      api('/api/entitlement').then(function (d) {
+        var meter = host.querySelector('#ws-build-meter');
+        if (!meter || !d) return;
+        if (d.licensed) meter.textContent = 'Included builds remaining: ' + d.includedRemaining + ' of ' + d.includedTotal + '. BYOK builds do not use this balance.';
+        else meter.textContent = 'Free demo builds remaining: ' + d.demoRemaining + ' of ' + d.demoTotal + '. Studio & Command includes 20 builds.';
+      }).catch(function () {});
+    })();
     host.querySelector('#ws-health').onclick = function () {
       saveCfg({ endpoint: host.querySelector('#ws-endpoint').value.trim(), token: host.querySelector('#ws-token').value });
       api('/health', { noAuth: true }).then(function (d) { if (!d.ok) return status('Workspace service answered but is not ok.', false); if(identity()){api('/api/entitlement').then(function(){status('Workspace service answering and your workspace identity is accepted (probe OK).',true);}).catch(function(e){status('Workspace answering but identity NOT accepted: '+e.message+' — reload, or sign in again in the account bar.',false);});}
@@ -774,21 +841,38 @@
       try { localStorage.setItem('idirector-ws-order-draft:' + ((identity() && identity().sub) || 'anon'), state.order); var __wo2 = host.querySelector('#ws-order'); if (__wo2 && __wo2.value !== state.order) __wo2.value = state.order; } catch (e) {}
       persist(); syncSurfaces();
       buildInFlight = true; var btn=host.querySelector('#ws-create'); if(btn) btn.disabled = true;
-      status('Building in workspace…', true);
+      var byok = byokState();
+      if (byok && byok.key) status('BYOK build — estimated a few cents on your ' + byok.provider + ' key. Set a monthly spending limit with Google or xAI. Maya → Aria → Leo → Finn → Devon…', true);
+      else status('Building — Maya → Aria → Leo → Finn → Devon…', true);
       var buildOwner = identity() && identity().sub;
-      return api('/api/workspaces', { method: 'POST', body: { order: order } }).then(function (d) {
+      return api('/api/workspaces', { method: 'POST', body: { order: order }, timeoutMs: 120000 }).then(function (d) {
         if (!identity() || identity().sub !== buildOwner) return refuseBuild('Account changed during build; the new workspace was not adopted into this account.');
         var prev = approvedSnapshot(); if (prev) state.approvedRelease = prev;
         state.workspace = d.workspace.id; state.manifestDigest = d.manifestDigest; state.order = typeof order === 'string' ? order : (order && order.orderText) || '';
         state.zipSha256 = null; state.sealed = false; state.approved = false; state.rejected = false;
         state.title = d.workspace.title; state.kind = d.workspace.kind; state.manifest = d.manifest;
         try { var id2 = identity(); if (id2) localStorage.removeItem('idirector-workspace-cleared:' + id2.sub); } catch (e) {}
-        showBuildCard(d); persist(); bridgeButtons(); var pv=host.querySelector('#ws-preview'); if(pv) setTimeout(function(){pv.click();},50);
+        showBuildCard(d); persist(); bridgeButtons();
+        var pipe = host.querySelector('#ws-pipeline');
+        if (pipe && d.pipeline) pipe.textContent = d.pipeline.map(function (p) { return p.seat + ' ' + p.status; }).join(' → ');
+        var meter = host.querySelector('#ws-build-meter');
+        if (meter) {
+          if (typeof d.includedRemaining === 'number') meter.textContent = 'Included builds remaining: ' + d.includedRemaining + ' of ' + (d.includedTotal || 20) + '.';
+          else if (typeof d.demoRemaining === 'number') meter.textContent = 'Free demo builds remaining: ' + d.demoRemaining + ' of ' + (d.demoTotal || 2) + '.';
+        }
+        var pv=host.querySelector('#ws-preview'); if(pv) setTimeout(function(){pv.click();},50);
         status((prev&&prev.manifestDigest===d.manifestDigest?'Rebuilt identical bytes — manifest unchanged (same digest, not a new version). ':'')+'Built ' + d.workspace.title + ' as stored files. ' + (d.workspace.derived==='plain-words-fields'?'Fields you named: ':'Fields chosen for you: ') + ((d.workspace.entities&&d.workspace.entities[0]&&d.workspace.entities[0].fields||[]).map(function(f){return humanField(f.name);}).join(', ')) + '. Manifest SHA-256 ' + d.manifestDigest + '. Start the preview to test the hash-verified files.' + (d.repair ? ' ' + (d.repair.plain || 'I fixed a build snag automatically and continued.') + (d.repair.appliedMemory ? ' A previous repair helped this build.' : '') : '') + (prev && prev.manifestDigest !== d.manifestDigest ? ' Previous approved release remains preserved and downloadable until you approve this exact new digest.' : ''), true);
         host.querySelector('#ws-files').innerHTML = '<strong class="text-slate-200">Files</strong><br>' +
           d.manifest.map(function (f) { return esc(f.path) + ' · ' + f.bytes + ' B · sha256 ' + esc(f.sha256); }).join('<br>');
         return { ok:true, workspaceId:d.workspace.id, kind:d.workspace.kind, title:d.workspace.title, manifestDigest:d.manifestDigest, manifest:d.manifest, entities:d.workspace.entities||null, derived:d.workspace.derived||null, operatorSpec:d.operatorSpec||null, approvedRelease:state.approvedRelease||null };
-      }).catch(function (e) { return refuseBuild(e.message, e.status, e.repair); })
+      }).catch(function (e) {
+        if (e && (e.code === 'BYOK_KEY_FAILED' || /BYOK_KEY_FAILED/.test(e.message || ''))) {
+          var ask = 'Your own AI key failed. Fix the key, or switch to one of your included builds. No included build was spent.';
+          if (window.confirm(ask + ' Press OK to keep using BYOK after you fix the key, or Cancel to clear the key and use an included/demo build next time.')) return refuseBuild(e.message, e.status, e.repair);
+          try { localStorage.removeItem('idirector-byok-v1'); } catch (e2) {}
+        }
+        return refuseBuild(e.message, e.status, e.repair);
+      })
         .then(function (r) { buildInFlight = false; var b2=host.querySelector('#ws-create'); if(b2) b2.disabled = false; return r; });
     }
     host.querySelector('#ws-create').onclick = function () { var o=host.querySelector('#ws-order').value; try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),o);}catch(e){} buildWorkspace(o); }; var __wo=host.querySelector('#ws-order'); if(__wo){ if(!__wo.value){try{__wo.value=localStorage.getItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'))||'';}catch(e){}} __wo.addEventListener('input',function(){try{localStorage.setItem('idirector-ws-order-draft:'+((identity()&&identity().sub)||'anon'),__wo.value);}catch(e){}}); }
