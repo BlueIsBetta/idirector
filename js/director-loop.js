@@ -63,8 +63,65 @@
     return subject.slice(0, 140) || 'the app you described';
   }
 
+  /* Domain archetype so the plan talks about the app that was asked for:
+     a tip calculator is never a "records" app. */
+  function orderArchetype(order) {
+    var t = text(order).toLowerCase();
+    if (/\b(webxr|augmented reality|virtual reality|vr|xr)\b|\bar\s+(app|view|viewer|scene|try-?on|overlay|experience|mode)\b/.test(t)) return 'ar';
+    if (/\b(3d|3-d|webgl|three\.?js|spatial|configurator|voxel)\b/.test(t)) return '3d';
+    if (/\b(tip|calculator|calc|bill split|split the bill|mortgage|loan|bmi|converter|estimator)\b/.test(t)) return 'calculator';
+    if (/\b(book|booking|appointment|reservation|reserve|barber|salon|spa|clinic|time ?slots?|schedul\w*)\b/.test(t)) return 'booking';
+    if (/\b(game|arcade|puzzle|quiz)\b/.test(t)) return 'game';
+    return 'records';
+  }
+
+  var ARCHETYPE_PLAN = {
+    calculator: {
+      questions: [
+        'Which inputs matter most? Recommended default: bill amount, tip presets (10/15/18/20/25%) plus a custom %, number of people, and a round-up option.',
+        'How should results read? Recommended default: a live per-person amount, tip and total in US dollars, updating as you type, with your last numbers remembered on this device.'
+      ],
+      build: 'Finn builds the real calculator: live math as you type, tip presets and custom %, split stepper, round-up, US-dollar formatting, no negative values, and your last numbers remembered.'
+    },
+    booking: {
+      questions: [
+        'What can customers book? Recommended default: a service menu with names, prices and durations, a staff picker with a "first available" option, a date strip and open time slots.',
+        'What happens when they book? Recommended default: instant on-screen confirmation with a booking code, a "My bookings" list with cancel, and already-taken slots greyed out — saved on this device, no real payments.'
+      ],
+      build: 'Finn builds the real booking flow: service menu, staff picker, date and time-slot picker with taken slots blocked, instant confirmation with a booking code, and a My bookings list with cancel.'
+    },
+    '3d': {
+      questions: [
+        'What should the 3D scene show and let people change? Recommended default: one hero object you can orbit, zoom and restyle (shape, color, finish), with a reset-view button.',
+        'Which devices matter? Recommended default: works with mouse, touch and pinch on phones and desktops, with a clear fallback message if 3D is unavailable.'
+      ],
+      build: 'Finn builds the real interactive 3D scene (WebGL, no plugins): drag to orbit, pinch or scroll to zoom, live controls that change the object, and a phone-friendly layout.'
+    },
+    ar: {
+      questions: [
+        'What should appear in AR? Recommended default: one object you can place and resize on a real surface, with a full 3D preview on devices without AR.',
+        'Which devices matter? Recommended default: AR on supported Android phones, a 3D preview everywhere else.'
+      ],
+      build: 'Finn builds the real AR experience: an Enter AR button on supported phones, surface placement, and a full 3D preview with orbit and zoom everywhere else.'
+    },
+    game: {
+      questions: [
+        'How do you win or score? Recommended default: a clear goal, a live score, and a best score remembered on this device.',
+        'Which controls? Recommended default: keyboard on desktop and tap or swipe on phones.'
+      ],
+      build: 'Finn builds the real playable game: start, play, score, game over and restart, with keyboard and touch controls and your best score saved.'
+    }
+  };
+
   function materialQuestions(order) {
     var t = text(order).toLowerCase();
+    var arch = orderArchetype(order);
+    if (ARCHETYPE_PLAN[arch]) {
+      var dq = ARCHETYPE_PLAN[arch].questions.slice();
+      if (/\b(pay|payment|checkout|invoice)\b/.test(t))
+        dq.push('This order mentions payments. iDIRECTOR will not invent a live payment flow. Confirm you want prices shown and bookings or totals saved locally, with no real charges.');
+      return dq;
+    }
     var q = [];
     if (!/\b(local|offline|browser|device|cloud|sync|account|login|shared)\b/.test(t))
       q.push('Should records stay on this device only, or do you need accounts and sync later? Recommended default: on this device only.');
@@ -83,7 +140,7 @@
       'Confirm the plan with you. Nothing is built until you say go ahead.',
       'Maya writes the spec for ' + subject + ' from your words only, with unknowns named.',
       'Aria and Leo set the screens, layout, and phone sizes 390 and 320.',
-      'Finn builds the real working app with add, edit, delete, and saved records.',
+      (ARCHETYPE_PLAN[orderArchetype(order)] ? ARCHETYPE_PLAN[orderArchetype(order)].build : 'Finn builds the real working app with add, edit, delete, and saved records.'),
       'Devon checks the exact build. You test that same version in the Testing Room.',
       'You approve that exact version. Download then returns those exact ZIP bytes. APK stays locked until the Android build service returns a matching signed package.'
     ];
@@ -247,6 +304,7 @@
     boardCountLine: boardCountLine,
     statusAnswer: statusAnswer,
     assemblePlan: assemblePlan,
+    orderArchetype: orderArchetype,
     readableDelivery: readableDelivery,
     deliveryReadableForDecision: deliveryReadableForDecision,
     buyerFeedEvents: buyerFeedEvents,

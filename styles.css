@@ -1,0 +1,4 @@
+/* Intentionally empty.
+   Generated-app previews render in srcdoc iframes, which resolve a relative
+   "styles.css" against this site. Their real CSS is inlined into the preview,
+   so this file only exists to keep Home free of /styles.css 404s. */

@@ -16,6 +16,23 @@ test('build orders present a plan with questions and steps', () => {
   assert.match(plan.text, /Testing Room/);
 });
 
+test('calculator, booking and 3D orders get domain plans, never generic records/CRUD', () => {
+  const cases = [
+    ['Build a sleek tactile tip calculator with bill split and round up', /tip presets|round-up/i],
+    ['Build a sleek neighborhood barber shop booking app with service menu, barber selection, interactive date & time slot picker, and instant booking confirmation', /booking code|time slot/i],
+    ['Build an interactive 3D WebGL product configurator', /orbit/i],
+  ];
+  for (const [order, expect] of cases) {
+    const plan = Loop.assemblePlan(order);
+    assert.equal(plan.ok, true);
+    assert.match(plan.text, expect, order);
+    assert.doesNotMatch(plan.text, /add, edit, delete|records stay on this device|see or change the records/i, order);
+  }
+  assert.equal(Loop.orderArchetype('Build a tip calculator'), 'calculator');
+  assert.equal(Loop.orderArchetype('Build a salon appointment app'), 'booking');
+  assert.equal(Loop.orderArchetype('Build a garage ledger to track fuel records'), 'records');
+});
+
 test('go ahead after a pending plan executes instead of re-planning', () => {
   const pending = { order: 'Build a notes app', plan: 'Plan text' };
   assert.equal(Loop.shouldPresentPlan('go ahead', pending), false);

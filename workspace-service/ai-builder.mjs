@@ -71,14 +71,14 @@ function extractJson(text) {
   return JSON.parse(body.slice(start, end + 1));
 }
 
-async function callGemini(fetchImpl, key, model, prompt) {
+async function callGemini(fetchImpl, key, model, prompt, maxTokens) {
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
   const res = await fetchImpl(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens || 8192 },
     }),
   });
   const data = await res.json().catch(() => ({}));
@@ -96,14 +96,15 @@ function chatContent(data) {
   return c || '';
 }
 
-async function callNvidiaDirect(fetchImpl, key, model, prompt) {
+async function callNvidiaDirect(fetchImpl, key, model, prompt, maxTokens) {
   const res = await fetchImpl(NVIDIA_CHAT_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify({
       model,
       temperature: 0.4,
-      max_tokens: 8192,
+      max_tokens: Math.min(maxTokens || 8192, 16384),
+      ...(nemotronThinkingOff(model) ? { chat_template_kwargs: { enable_thinking: false } } : {}),
       messages: [
         { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
         { role: 'user', content: prompt },
@@ -147,29 +148,60 @@ async function relayError(res, label) {
   return Object.assign(new Error(msg), { code: 'AI_PROVIDER_FAILED', status: res.status });
 }
 
-// Nemotron can take >100s on full-file writes (Cloudflare then answers 524),
-// so each Nemotron relay call gets a time budget before Gemini takes over.
-const RELAY_NVIDIA_TIMEOUT_MS = 60000;
+// Five-seat house lineup (Billy, Dec 24 2026). Each seat has its own
+// best-fit NVIDIA brain; Gemini (relay /gemini, gemini-3.5-flash-lite) is
+// strictly the per-seat automatic fallback when that seat's NVIDIA call
+// errors, times out or returns unusable JSON. BYOK never falls back.
+// Finn benchmark (Dec 24 2026, live on Billy's key, full-app JSON):
+// Super VL (thinking off) 50s / valid JSON / ~176 chars/s; Laguna XS 2.1
+// 16.6s to first token, ~14 chars/s, timed out at 240s. Finn = Super VL.
+export const FINN_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+export const SEAT_MODELS = {
+  Maya: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+  Aria: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  Leo: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  Finn: FINN_MODEL,
+  Devon: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+};
+export const SEAT_LIMITS = {
+  Maya: { maxTokens: 2048, timeoutMs: 30000 },
+  Aria: { maxTokens: 2048, timeoutMs: 45000 },
+  Leo: { maxTokens: 2048, timeoutMs: 45000 },
+  Finn: { maxTokens: 16384, timeoutMs: 105000 },
+  Devon: { maxTokens: 1536, timeoutMs: 30000 },
+};
+const RELAY_NVIDIA_TIMEOUT_MS = 100000;
 function relayTimeoutSignal(ms) {
   try { return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch { return undefined; }
 }
+function nemotronThinkingOff(model) {
+  return /^nvidia\/nemotron-(3\.5-|3-nano)/.test(String(model || ''));
+}
 
-async function callRelayNvidia(relay, model, prompt, timeoutMs) {
+async function callRelayNvidia(relay, model, prompt, timeoutMs, maxTokens) {
   const signal = timeoutMs ? relayTimeoutSignal(timeoutMs) : undefined;
-  const res = await relay.fetch('https://ai-relay.idirector/v1/chat/completions', {
-    ...(signal ? { signal } : {}),
-    method: 'POST',
-    headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
-    body: JSON.stringify({
-      model,
-      temperature: 0.4,
-      max_tokens: 8192,
-      messages: [
-        { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
-        { role: 'user', content: prompt },
-      ],
-    }),
-  });
+  const body = {
+    model,
+    temperature: 0.4,
+    max_tokens: maxTokens || 8192,
+    messages: [
+      { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
+      { role: 'user', content: prompt },
+    ],
+  };
+  if (nemotronThinkingOff(model)) body.chat_template_kwargs = { enable_thinking: false };
+  let res;
+  try {
+    res = await relay.fetch('https://ai-relay.idirector/v1/chat/completions', {
+      ...(signal ? { signal } : {}),
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    const timedOut = e && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    throw Object.assign(new Error(timedOut ? 'NVIDIA timed out' : 'AI relay (NVIDIA) unreachable'), { code: 'AI_PROVIDER_FAILED', status: timedOut ? 504 : 502 });
+  }
   if (!res.ok) throw await relayError(res, 'AI relay (NVIDIA)');
   const data = await res.json().catch(() => ({}));
   const text = chatContent(data);
@@ -177,11 +209,11 @@ async function callRelayNvidia(relay, model, prompt, timeoutMs) {
   return text;
 }
 
-async function callRelayGemini(relay, prompt) {
+async function callRelayGemini(relay, prompt, maxTokens) {
   const res = await relay.fetch('https://ai-relay.idirector/gemini', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
-    body: JSON.stringify({ prompt, model: RELAY_GEMINI_MODEL, maxOutputTokens: 8192 }),
+    body: JSON.stringify({ prompt, model: RELAY_GEMINI_MODEL, maxOutputTokens: maxTokens || 8192 }),
   });
   if (!res.ok) throw await relayError(res, 'AI relay (Gemini)');
   const text = parseGeminiSse(await res.text());
@@ -189,13 +221,14 @@ async function callRelayGemini(relay, prompt) {
   return text;
 }
 
-async function callGrok(fetchImpl, key, model, prompt) {
+async function callGrok(fetchImpl, key, model, prompt, maxTokens) {
   const res = await fetchImpl('https://api.x.ai/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify({
       model,
       temperature: 0.4,
+      ...(maxTokens ? { max_tokens: Math.min(maxTokens, 16384) } : {}),
       messages: [
         { role: 'system', content: 'You are a careful software builder. Reply with JSON only.' },
         { role: 'user', content: prompt },
@@ -210,12 +243,12 @@ async function callGrok(fetchImpl, key, model, prompt) {
   return chatContent(data);
 }
 
-export async function callModel({ fetchImpl, provider, key, tier, prompt, secrets }) {
+export async function callModel({ fetchImpl, provider, key, tier, prompt, secrets, maxTokens }) {
   const model = resolveModel(provider, tier);
   if (!model) throw Object.assign(new Error('Unknown AI provider'), { code: 'AI_PROVIDER_UNKNOWN' });
   const run = provider === 'grok' ? callGrok : provider === 'nvidia' ? callNvidiaDirect : callGemini;
   try {
-    return await run(fetchImpl, key, model, prompt);
+    return await run(fetchImpl, key, model, prompt, maxTokens);
   } catch (e) {
     e.message = redact(e.message, secrets || [key]);
     throw e;
@@ -244,12 +277,27 @@ export async function testAiKey({ fetchImpl, provider, key, tier }) {
   }
 }
 
-function visualMedium(order) {
+// Hard medium + archetype classification. Calculators, booking apps and
+// 3D tools are never "generic-crud"; only explicit record keeping is.
+export function visualMedium(order) {
   const s = String(order || '');
-  if (/\b(webxr|ar\b|augmented reality)\b/i.test(s)) return 'ar-webxr';
-  if (/\b(3d|webgl|three\.js|threejs)\b/i.test(s)) return '3d-webgl';
-  if (/\b(canvas|game|svg scene)\b/i.test(s)) return 'canvas';
+  if (/\b(webxr|augmented reality|mixed reality|virtual reality|immersive|xr)\b|\bar\s+(app|view|viewer|scene|try-?on|overlay|experience|mode|preview|placement)\b|\bvr\b/i.test(s)) return 'ar-webxr';
+  if (/\b(3d|3-d|webgl|three\.?js|spatial|orbit(?:al)?\s+(?:scene|camera|view)|voxel|configurator)\b/i.test(s)) return '3d-webgl';
+  if (/\b(canvas|game|arcade|drawing|paint|sketch(?:pad)?|whiteboard|particles?|physics|svg scene|generative art)\b/i.test(s)) return 'canvas';
   return '2d';
+}
+
+export function orderArchetype(order) {
+  const s = String(order || '').toLowerCase();
+  if (/\b(tip|calculator|calc|split the bill|bill split|mortgage|loan|bmi|converter|conversion|estimator|budget planner)\b/.test(s)) return 'calculator';
+  if (/\b(book(?:ing|ings)?|appointment|reservation|reserve|barber|salon|spa|clinic|time ?slots?|schedul\w*)\b/.test(s)) return 'booking';
+  if (/\b(game|arcade|puzzle|quiz)\b/.test(s)) return 'game';
+  if (visualMedium(order) !== '2d') return 'spatial';
+  if (/\b(menu|shop|store|cart|order food|catalog|marketplace)\b/.test(s)) return 'commerce';
+  if (/\b(dashboard|analytics|metrics|kpi|chart)\b/.test(s)) return 'dashboard';
+  if (/\b(track\w*|log|habit|journal|inventory|ledger|records?|crm|notes?|to-?do|tasks?)\b/.test(s)) return 'tracker';
+  if (/\b(portfolio|landing|blog|website|site)\b/.test(s)) return 'content';
+  return 'utility';
 }
 
 function looksGenericCrud(files, order) {
@@ -317,6 +365,45 @@ export function syntaxProblem(src) {
   return null;
 }
 
+// Devon stage 1b: deterministic craft audit (Visual Director + UI/UX Lead
+// rules). Returns exact, fixable findings. These are "craft" findings:
+// they always go back to Finn for repair, and on the final round they are
+// reported as warnings instead of failing a buyer's build.
+export function craftAudit(files, order) {
+  const html = String((files.find((f) => f.path === 'index.html') || {}).content || '');
+  const css = String((files.find((f) => f.path === 'styles.css') || {}).content || '');
+  const js = String((files.find((f) => f.path === 'app.js') || {}).content || '');
+  const cssL = css.toLowerCase();
+  const out = [];
+  const defaults = ['#0f172a', '#1e293b', '#3b82f6'].filter((h) => cssL.includes(h));
+  if (defaults.length >= 2) out.push('replace the default Tailwind dark-slate palette (' + defaults.join(', ') + ') with a bespoke, domain-authentic palette');
+  const families = (css.match(/font-family\s*:[^;}]+/gi) || []).map((f) => f.replace(/font-family\s*:/i, '').trim());
+  const genericOnly = !families.length || families.every((f) => /^(?:(?:system-ui|-apple-system|blinkmacsystemfont|arial|helvetica|sans-serif|serif|monospace|inherit|"segoe ui"|'segoe ui'|segoe ui|roboto|"helvetica neue"|'helvetica neue')\s*,?\s*)+$/i.test(f.replace(/!important/i, '').trim()));
+  if (genericOnly) out.push('use a real type pairing (for example Space Grotesk + Inter, Fraunces + Inter, or Plus Jakarta Sans + JetBrains Mono) with a fallback stack, not plain system-ui/Arial');
+  const numeric = /\b(calculator|tip|price|total|\$|amount|budget|score|timer|count)\b/i.test(String(order || '') + ' ' + html);
+  if (numeric && !/tabular-nums/.test(cssL)) out.push('add font-variant-numeric: tabular-nums to every numeric readout');
+  if (/type=["']?number/i.test(html)) {
+    if (!/(inner-spin-button|outer-spin-button|appearance\s*:\s*textfield)/.test(cssL)) out.push('strip native number spinners (::-webkit-inner-spin-button/::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 } and input[type=number] { appearance: textfield })');
+    const numInputs = html.match(/<input\b[^>]*type=["']?number[^>]*>/gi) || [];
+    const unguarded = numInputs.filter((t) => !/\bmin=["']?0/.test(t));
+    if (unguarded.length && !/Math\.max\(\s*0\s*,/.test(js)) out.push('clamp numeric inputs to non-negative values (min="0" on every number input plus a Math.max(0, value) guard in app.js)');
+  }
+  if (/\$\s*['"+]|['"]\$['"]|\$\{.*toFixed/.test(js) && !/Intl\.NumberFormat/.test(js)) out.push('format currency with Intl.NumberFormat(\'en-US\', { style: \'currency\', currency: \'USD\' }) instead of string concatenation');
+  if (/(^|[}\s,])(html|body)\s*\{[^}]*user-select\s*:\s*none/i.test(css)) out.push('remove user-select: none from body/html (only controls may disable selection)');
+  if (/<button\b/i.test(html) && !/min-(height|block-size)\s*:\s*(4[4-9]|[5-9]\d)px/.test(cssL) && !/(height|block-size)\s*:\s*(4[4-9]|[5-9]\d)px/.test(cssL)) out.push('give every button, stepper and tappable control min-height: 44px; min-width: 44px');
+  if (!/@media[^{]*min-width\s*:\s*(9\d\d|1\d{3})px/i.test(css)) out.push('add a true desktop layout at @media (min-width: 1024px) (for example a 2-column split: controls left, live output/summary right) instead of a narrow phone card floating in empty space');
+  if (/grid-template-columns\s*:\s*(repeat\(\s*[3-9]|(?:[^;]*\b1fr\b){3})/i.test(css) && !/@media[^{]*max-width[^{]*\{[\s\S]*grid-template-columns/i.test(css)) out.push('stack 3+ column grids at @media (max-width: 480px) so nothing overflows horizontally at 390px');
+  const fixedWide = (css.match(/(?:^|[;{\s])(?:min-)?width\s*:\s*(\d{3,4})px/gi) || []).map((m) => Number((m.match(/(\d{3,4})px/) || [])[1])).filter((n) => n > 390);
+  if (fixedWide.length && !/max-width\s*:\s*100%/.test(cssL)) out.push('remove fixed widths wider than 390px (' + fixedWide.slice(0, 3).join('px, ') + 'px) or cap them with max-width: 100% so the 390px view has zero horizontal overflow');
+  if (/<footer\b[^>]*>[\s\S]{0,240}(precision engineering|crafted with|powered by|all rights reserved|made with)/i.test(html)) out.push('remove the filler marketing footer');
+  // Dead controls: buttons with ids that app.js never references.
+  const ids = [...html.matchAll(/<button\b[^>]*\bid=["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]);
+  const dead = ids.filter((id) => !js.includes(id) && !new RegExp('id=["\']' + id + '["\'][^>]*onclick', 'i').test(html));
+  const genericWiring = /querySelectorAll\(\s*['"][^'"]*button|addEventListener\(\s*['"]click['"][^)]*\)\s*;?\s*$|closest\(/m.test(js) || /data-action|dataset\./.test(js);
+  if (dead.length && !genericWiring) out.push('wire or remove dead controls: #' + dead.slice(0, 4).join(', #'));
+  return out;
+}
+
 export function devonJudge(files, order) {
   const reasons = [];
   const idx = files.find((f) => f.path === 'index.html');
@@ -329,7 +416,8 @@ export function devonJudge(files, order) {
   if (!js || !String(js.content || '').trim()) reasons.push('app.js missing');
   const blob = files.map((f) => f.content || '').join('\n');
   if (/(AIza[0-9A-Za-z_-]{20,}|xai-[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,})/.test(blob)) reasons.push('generated files contain a secret-like key');
-  if (/https?:\/\/(cdn\.|unpkg\.com|cdnjs\.|googleapis\.com\/css)/i.test(blob)) reasons.push('generated files load a broken or external CDN asset');
+  // Google Fonts stylesheets are allowed (with fallback stacks); external scripts/CDNs are not.
+  if (/https?:\/\/(cdn\.|unpkg\.com|cdnjs\.|esm\.sh|jsdelivr)/i.test(blob) || /<script\b[^>]*src=["']https?:/i.test(blob)) reasons.push('generated files load a broken or external CDN asset');
   if (css && !/@media/.test(css.content)) reasons.push('responsive layout missing');
   if (css && !/(transition|animation|@keyframes|:hover|:focus)/.test(css.content)) reasons.push('motion or tactile states missing');
   if (css && !/(--[a-z0-9-]+:)/i.test(css.content)) reasons.push('custom design tokens missing');
@@ -348,7 +436,8 @@ export function devonJudge(files, order) {
       }
     }
   }
-  return { ok: reasons.length === 0, reasons };
+  const craft = reasons.length ? [] : craftAudit(files, order);
+  return { ok: reasons.length === 0 && craft.length === 0, reasons: reasons.concat(craft), hard: reasons, craft };
 }
 
 export function normalizeIndexHtml(html) {
@@ -401,40 +490,97 @@ function normalizeFiles(payload, order) {
   if (!files.some((f) => f.path === 'android/README.md')) {
     files.push({ path: 'android/README.md', content: '# Android wrapper\n\nCapacitor wrap recipe for the approved web files in this ZIP.\n' });
   }
-  return { title: payload.title || 'App', files, medium: payload.medium || visualMedium(order) };
+  return { title: payload.title || 'App', files, medium: payload.medium || visualMedium(order), archetype: orderArchetype(order) };
 }
 
+const CRAFT_RULES = 'Craft rules (all required): '
+  + 'bespoke domain-authentic palette (never the default Tailwind #0f172a/#1e293b/#3b82f6 dark-slate look); '
+  + 'a real Google Fonts pairing loaded with one <link href="https://fonts.googleapis.com/css2?family=...&display=swap" rel="stylesheet"> plus a full fallback stack (choose from Inter, Space Grotesk, Plus Jakarta Sans, JetBrains Mono, Fraunces, DM Sans, Manrope, Sora, Outfit, IBM Plex Sans/Mono); never plain system-ui/Arial as the only font; '
+  + 'font-variant-numeric: tabular-nums on every number, price, total and timer; '
+  + 'true desktop layout at @media (min-width: 1024px) (for example a 2-column split: controls left, live output/summary right; never a 440px phone card floating in an empty canvas); '
+  + 'zero horizontal overflow at 390px: stack multi-column grids and card rows into one column at @media (max-width: 480px), no fixed widths over 390px, images and canvases max-width: 100%; '
+  + 'every button, stepper and tappable control at least min-height: 44px; min-width: 44px; '
+  + 'strip native number spinners (input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0 } input[type=number] { appearance: textfield; -moz-appearance: textfield }); '
+  + 'non-negative numeric inputs: min="0" on every number input and a Math.max(0, value) guard in app.js; '
+  + 'currency via new Intl.NumberFormat(\'en-US\', { style: \'currency\', currency: \'USD\' }) (never "$" + value); '
+  + 'never user-select: none on body or html (only on buttons); no filler marketing footers or slogans; every visible control must do something real.';
+
+const MEDIUM_KITS = {
+  '2d': '',
+  canvas: ' Canvas starter kit (adapt it): const cv=document.querySelector("canvas"),cx=cv.getContext("2d");function fit(){const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cv.width=r.width*d;cv.height=r.height*d;cx.setTransform(d,0,0,d,0,0);}addEventListener("resize",fit);fit();cv.addEventListener("pointerdown",e=>{/* input */});(function loop(t){/* update + draw */requestAnimationFrame(loop);})(); Keep the canvas responsive (width:100%; aspect-ratio or height in vh) and add keyboard controls where it is a game.',
+  '3d-webgl': ' 3D/WebGL starter kit (raw WebGL, no CDN): get gl=canvas.getContext("webgl"); compile a vertex+fragment shader pair; build cube/sphere vertex+normal buffers; write a tiny perspective(fov,aspect,near,far) and rotation/lookAt matrix helper; draw with simple Lambert lighting in a requestAnimationFrame loop; orbit the camera with pointer drag (pointerdown/move/up) and wheel/pinch zoom; resize with devicePixelRatio; if WebGL is unavailable, draw a 2D canvas fallback and say so in the UI. Pair the scene with real HTML controls (color, material, size, reset view) that change the scene.',
+  'ar-webxr': ' AR/WebXR starter kit (no CDN): check navigator.xr && await navigator.xr.isSessionSupported("immersive-ar"); show an "Enter AR" button only when supported and start navigator.xr.requestSession("immersive-ar",{optionalFeatures:["hit-test","dom-overlay"],domOverlay:{root:document.body}}) with a WebGL layer (gl.makeXRCompatible()); otherwise show a clearly labelled 3D WebGL preview of the same object with pointer orbit, so the app is fully usable on desktop and phones without AR.',
+};
+
 function mayaPrompt(order) {
-  return 'You are Maya, product spec. Reply JSON only: {"title":"","medium":"2d|canvas|3d-webgl|ar-webxr","flows":[""],"data":[""],"mustWork":[""]}. Order: ' + order;
+  return 'You are Maya, product planner. Classify and plan this order precisely. Reply JSON only: '
+    + '{"title":"","archetype":"calculator|booking|commerce|tracker|dashboard|game|spatial|content|utility","medium":"2d|canvas|3d-webgl|ar-webxr","screens":[""],"flows":[""],"dataModel":[{"name":"","fields":[""]}],"seedData":[""],"mustWork":[""]}. '
+    + 'Never call a calculator, booking app, game or 3D tool a generic records/CRUD app; design a domain-native data model and realistic seed data (real service names, prices, times, sample values). '
+    + 'mustWork lists the 4-8 concrete interactions Devon will test. Medium hint: ' + visualMedium(order) + '. Archetype hint: ' + orderArchetype(order) + '. Order: ' + order;
 }
-function designPrompt(order, spec) {
-  return 'You are Aria and Leo. Reply JSON only: {"palette":["#111","#f4f7ff","#f59e0b"],"type":"system-ui","layout":"","motion":"","icons":"custom SVG"}. Do not force 3D onto a 2D app. Spec: ' + JSON.stringify(spec) + ' Order: ' + order;
+function ariaPrompt(order, spec) {
+  return 'You are Aria, visual designer for flagship-grade apps. Reply JSON only: '
+    + '{"palette":{"bg":"","surface":"","ink":"","muted":"","accent":"","accent2":""},"fonts":{"display":"","body":"","mono":""},"mood":"","surfaces":"","motion":"","icons":"custom inline SVG","signature":""}. '
+    + 'Pick a bespoke, domain-authentic palette for THIS subject (for example warm paper/ink with brass and forest green for a barber shop, tactile warm charcoal/aluminium or crisp editorial light mode with one bespoke accent for a tip calculator). '
+    + 'Banned: default Tailwind #0f172a / #1e293b / #3b82f6 and plain system-ui or Arial. Fonts must be real Google Fonts (Inter, Space Grotesk, Plus Jakarta Sans, JetBrains Mono, Fraunces, DM Sans, Manrope, Sora, Outfit, IBM Plex). '
+    + 'Do not force 3D onto a 2D app; match the medium in the spec. Spec: ' + JSON.stringify(spec) + ' Order: ' + order;
 }
-function finnPrompt(order, spec, design, repair) {
-  return 'You are Finn. Reply JSON only: {"title":"","medium":"","files":[{"path":"index.html","content":""},{"path":"styles.css","content":""},{"path":"app.js","content":""}]}. '
-    + 'Build a real working app for this order, not a generic CRUD form with a swapped title. '
-    + 'Self-contained HTML/CSS/JS, local persistence, custom SVG, design tokens, hover/focus, motion, @media for 390px and desktop. '
-    + 'No API keys, no CDN scripts. If the order asks for 3D/WebGL, include a real canvas/WebGL scene in app.js with no external Three.js CDN. '
-    + (repair ? 'Devon rejected the last build. Fix exactly: ' + repair.join('; ') + '. ' : '')
+function leoPrompt(order, spec) {
+  return 'You are Leo, layout and component architect. Reply JSON only: '
+    + '{"desktop":"","mobile":"","components":[""],"states":[""],"breakpoints":["390","1024"],"interactions":[""]}. '
+    + 'desktop must use the whole canvas at >=1024px (for example a 2-column split: controls left, live output/summary right). mobile must stack cleanly at 390px with zero horizontal overflow (multi-column card rows become one column). '
+    + 'All tappable controls at least 44x44px. Name the exact components and their empty/loading/success/error states. Spec: ' + JSON.stringify(spec) + ' Order: ' + order;
+}
+// Kept for callers/tests that still import a single design prompt.
+function designPrompt(order, spec) { return ariaPrompt(order, spec); }
+
+function compactFiles(files, limit) {
+  let budget = limit || 60000;
+  const out = [];
+  for (const f of files || []) {
+    if (!/^(index\.html|styles\.css|app\.js)$/.test(f.path)) continue;
+    const c = String(f.content || '');
+    const take = c.slice(0, Math.max(0, Math.min(c.length, budget)));
+    budget -= take.length;
+    out.push({ path: f.path, content: take + (take.length < c.length ? '\n/* …truncated… */' : '') });
+  }
+  return out;
+}
+
+function finnPrompt(order, spec, design, repair, previousFiles) {
+  const medium = (spec && spec.medium) || visualMedium(order);
+  return 'You are Finn, full-stack app builder. Reply JSON only: {"title":"","medium":"","files":[{"path":"index.html","content":""},{"path":"styles.css","content":""},{"path":"app.js","content":""}]}. '
+    + 'Build a real working app for this order, not a generic CRUD form with a swapped title. Implement every item in spec.mustWork with the spec.seedData. '
+    + 'Self-contained HTML/CSS/JS with local persistence (localStorage), custom inline SVG, CSS custom properties, hover/focus/active states, purposeful motion (respect prefers-reduced-motion). '
+    + 'No API keys and no external scripts or CDNs (Google Fonts stylesheet link is the only allowed external URL). '
+    + CRAFT_RULES + (MEDIUM_KITS[medium] || '') + ' '
+    + (repair && repair.length ? 'Devon rejected your previous build. Fix exactly these findings and keep everything that already works: ' + repair.join('; ') + '. ' : '')
+    + (previousFiles && previousFiles.length ? 'Your previous files (edit these, do not start over): ' + JSON.stringify(compactFiles(previousFiles)) + ' ' : '')
     + 'Devon acceptance checklist (every item is required, check each before replying): '
     + '(1) index.html begins with exactly <!doctype html> as its very first characters; '
-    + '(2) index.html links styles.css and loads app.js with <script src="app.js"></script>; '
+    + '(2) index.html links styles.css and loads app.js with <script src="app.js"><\/script>; '
     + '(3) index.html contains at least one inline custom <svg> (for example a logo, icon or illustration drawn with <svg> elements) or a <canvas>; '
-    + '(4) styles.css defines CSS custom properties such as --bg and --accent in :root, includes at least one @media rule for small screens, and includes hover/focus or transition/animation states (the CSS text must literally contain :hover, :focus, transition, animation or @keyframes); '
-    + '(5) no external URLs at all: no Google Fonts, no cdn/unpkg/cdnjs links, use system font stacks; '
+    + '(4) styles.css defines CSS custom properties such as --bg and --accent in :root, includes @media (max-width: 480px) and @media (min-width: 1024px) rules, and includes hover/focus or transition/animation states; '
+    + '(5) no external scripts; only the Google Fonts stylesheet link; '
     + '(6) app.js is plain browser JavaScript with balanced braces, and implements the real features of the order. '
     + 'Make it visually stunning: strong typography scale, layered surfaces, depth and shadows, tasteful gradients, clear hierarchy, polished tactile controls. '
     + 'Spec: ' + JSON.stringify(spec) + ' Design: ' + JSON.stringify(design) + ' Order: ' + order;
 }
+function devonCritiquePrompt(order, spec, files) {
+  return 'You are Devon, strict QA and visual critic. Judge these generated files against the order and the craft rules. Reply JSON only: {"pass":true,"fixes":[""]}. '
+    + 'Set pass=false only for real problems a buyer would notice: missing mustWork features, dead buttons, generic CRUD instead of the requested app, broken 390px layout, wasted desktop canvas, default dark-slate look, missing tabular numbers, negative values allowed. '
+    + 'Each fix must be one exact, actionable instruction (max 6). ' + CRAFT_RULES
+    + ' mustWork: ' + JSON.stringify((spec && spec.mustWork) || []) + ' Order: ' + order + ' Files: ' + JSON.stringify(compactFiles(files, 24000));
+}
 
-// Parse a model reply as JSON; on truncated/garbled output ask once more
-// with an explicit reminder instead of failing the whole build.
-async function callJson(call, prompt) {
-  const first = await call(prompt);
-  try { return extractJson(first); } catch (e) {
-    const second = await call(prompt + ' Your previous reply was not complete valid JSON (it may have been cut off). Reply again with ONE complete, valid JSON object only, no markdown fences, and keep the files compact enough to finish.');
-    return extractJson(second);
-  }
+function seatSummary(engine) {
+  return Object.entries(engine.seats || {}).map(([seat, v]) => seat + '=' + v.model + (v.fallbackFrom ? ' (fallback from ' + v.fallbackFrom + ': ' + v.fallbackReason + ')' : '')).join(', ');
+}
+function engineLine(engine) {
+  return engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls'
+    + (engine.used ? '; ' + Object.entries(engine.used).map(([k, v]) => k + '=' + v).join(', ') : '')
+    + (engine.fallbacks.length ? '; fallbacks ' + engine.fallbacks.join(', ') : '') + ')'
+    + (engine.seats && Object.keys(engine.seats).length ? ' · seats: ' + seatSummary(engine) : '');
 }
 
 export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
@@ -451,64 +597,130 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   const useRelay = !(byok && byok.key) && !key && relayBound(env);
   if (!key && !useRelay) throw Object.assign(new Error('No AI key configured for this build'), { code: 'AI_KEY_MISSING' });
   const secrets = [key, env && env.GEMINI_API_KEY].filter(Boolean);
-  // House engine through the private relay: NVIDIA Nemotron 3.5 Super VL first
-  // (env.AI_RELAY_PROVIDER='gemini' flips the order), Gemini relay as backup.
+  // House engine through the private relay: each seat's own NVIDIA brain
+  // first, Gemini relay as that seat's automatic backup.
+  // env.AI_RELAY_PROVIDER='gemini' flips the order (Gemini first).
   const relayPref = String((env && env.AI_RELAY_PROVIDER) || 'nvidia').toLowerCase();
   const relayOrder = relayPref === 'gemini' ? ['gemini', 'nvidia'] : ['nvidia', 'gemini'];
-  const nvidiaTimeout = Number((env && env.AI_RELAY_NVIDIA_TIMEOUT_MS) || RELAY_NVIDIA_TIMEOUT_MS);
-  let relaySticky = null; // once the preferred relay engine fails and the backup answers, stay on the backup
-  const engine = { provider: useRelay ? 'relay:' + relayOrder[0] : (byok && byok.key ? 'byok:' + provider : 'gemini'), model: useRelay ? (relayOrder[0] === 'nvidia' ? RELAY_NVIDIA_MODEL : RELAY_GEMINI_MODEL) : resolveModel(provider, tier), calls: 0, fallbacks: [] };
-  const call = async (prompt) => {
-    engine.calls++;
-    if (!useRelay) return callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets });
-    let lastErr = null;
-    const order = relaySticky ? [relaySticky].concat(relayOrder.filter((w) => w !== relaySticky)) : relayOrder;
-    for (const which of order) {
-      try {
-        const text = which === 'nvidia' ? await callRelayNvidia(env.AI_RELAY, RELAY_NVIDIA_MODEL, prompt, nvidiaTimeout) : await callRelayGemini(env.AI_RELAY, prompt);
-        engine.provider = 'relay:' + which;
-        engine.model = which === 'nvidia' ? RELAY_NVIDIA_MODEL : RELAY_GEMINI_MODEL;
-        if (which !== relayOrder[0]) relaySticky = which;
-        engine.used = engine.used || {};
-        engine.used[which] = (engine.used[which] || 0) + 1;
-        return text;
-      } catch (e) {
-        lastErr = e;
-        engine.fallbacks.push(which + ':' + (e.status || e.code || 'error'));
+  const finnTimeout = Number((env && env.AI_RELAY_NVIDIA_TIMEOUT_MS) || SEAT_LIMITS.Finn.timeoutMs || RELAY_NVIDIA_TIMEOUT_MS);
+  const seatModel = (seat) => (env && env['SEAT_MODEL_' + seat.toUpperCase()]) || SEAT_MODELS[seat] || RELAY_NVIDIA_MODEL;
+  const engine = {
+    provider: useRelay ? 'relay:' + relayOrder[0] : (byok && byok.key ? 'byok:' + provider : 'gemini'),
+    model: useRelay ? (relayOrder[0] === 'nvidia' ? 'per-seat NVIDIA lineup' : RELAY_GEMINI_MODEL) : resolveModel(provider, tier),
+    calls: 0, fallbacks: [], seats: {},
+  };
+  const seatSticky = {};
+  const record = (seat, which, model, ms, fallbackFrom, fallbackReason) => {
+    engine.used = engine.used || {};
+    engine.used[which] = (engine.used[which] || 0) + 1;
+    const prev = engine.seats[seat];
+    engine.seats[seat] = { provider: which, model, ms, ...(fallbackFrom ? { fallbackFrom, fallbackReason } : (prev && prev.fallbackFrom && prev.model === model ? { fallbackFrom: prev.fallbackFrom, fallbackReason: prev.fallbackReason } : {})) };
+  };
+  // One seat call that must yield parsed JSON. Relay: seat NVIDIA model ->
+  // (error/timeout/bad JSON) -> Gemini for this seat. Direct/BYOK: the one
+  // configured provider, with one retry for truncated JSON, no fallback.
+  const seatJson = async (seat, prompt) => {
+    const lim = SEAT_LIMITS[seat] || { maxTokens: 8192, timeoutMs: 60000 };
+    const retryPrompt = prompt + ' Your previous reply was not complete valid JSON (it may have been cut off). Reply again with ONE complete, valid JSON object only, no markdown fences, and keep the files compact enough to finish.';
+    if (!useRelay) {
+      const label = byok && byok.key ? 'byok:' + provider : 'gemini';
+      const t0 = Date.now();
+      engine.calls++;
+      let text = await callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets, maxTokens: lim.maxTokens });
+      try { const j = extractJson(text); record(seat, label, resolveModel(provider, tier), Date.now() - t0); return j; } catch (e) {
+        engine.calls++;
+        text = await callModel({ fetchImpl: fetchFn, provider, key, tier, prompt: retryPrompt, secrets, maxTokens: lim.maxTokens });
+        const j = extractJson(text); record(seat, label, resolveModel(provider, tier), Date.now() - t0); return j;
       }
     }
-    throw lastErr;
+    let lastErr = null;
+    let failedFrom = null; let failedWhy = null;
+    // If this seat's NVIDIA brain already failed once in this build (for
+    // example Finn timing out on a long file write), repair rounds go
+    // straight to the seat's working backup instead of waiting again.
+    const order = seatSticky[seat] ? [seatSticky[seat]].concat(relayOrder.filter((w) => w !== seatSticky[seat])) : relayOrder;
+    for (const which of order) {
+      const model = which === 'nvidia' ? seatModel(seat) : RELAY_GEMINI_MODEL;
+      const t0 = Date.now();
+      const attempts = which === 'gemini' ? 2 : 1;
+      for (let n = 0; n < attempts; n++) {
+        try {
+          engine.calls++;
+          const p = n ? retryPrompt : prompt;
+          const text = which === 'nvidia'
+            ? await callRelayNvidia(env.AI_RELAY, model, p, seat === 'Finn' ? finnTimeout : lim.timeoutMs, lim.maxTokens)
+            : await callRelayGemini(env.AI_RELAY, p, lim.maxTokens);
+          const j = extractJson(text);
+          record(seat, which, model, Date.now() - t0, failedFrom, failedWhy);
+          if (which !== relayOrder[0]) { engine.provider = 'relay:' + relayOrder[0] + '+' + which + '-backup'; seatSticky[seat] = which; }
+          return j;
+        } catch (e) {
+          lastErr = e;
+          const why = e.code === 'AI_BAD_JSON' || e instanceof SyntaxError ? 'bad-json' : String(e.status || e.code || 'error');
+          engine.fallbacks.push(seat + ':' + which + ':' + why);
+          if (!failedFrom) { failedFrom = model; failedWhy = why; }
+        }
+      }
+    }
+    throw Object.assign(lastErr || new Error('AI seat failed'), { code: (lastErr && lastErr.code === 'AI_BAD_JSON') ? 'AI_BAD_JSON' : 'AI_PROVIDER_FAILED' });
+  };
+  const seatDetail = (seat, text) => {
+    const v = engine.seats[seat];
+    return text + (v ? ' · ' + v.model + (v.fallbackFrom ? ' (fallback; ' + v.fallbackFrom + ' ' + v.fallbackReason + ')' : '') + ' · ' + (v.ms / 1000).toFixed(1) + 's' : '');
   };
 
   mark('Maya', 'working', 'Planning the product spec');
-  const spec = await callJson(call, mayaPrompt(order));
-  spec.medium = spec.medium || visualMedium(order);
-  mark('Maya', 'done', spec.title || 'Spec ready');
+  const spec = await seatJson('Maya', mayaPrompt(order));
+  const hardMedium = visualMedium(order);
+  spec.medium = ['2d', 'canvas', '3d-webgl', 'ar-webxr'].includes(spec.medium) && (spec.medium === hardMedium || hardMedium === '2d') ? spec.medium : hardMedium;
+  if (!spec.archetype || spec.archetype === 'generic-crud' || (spec.archetype === 'tracker' && orderArchetype(order) !== 'tracker')) spec.archetype = orderArchetype(order);
+  mark('Maya', 'done', seatDetail('Maya', (spec.title || 'Spec ready') + ' · ' + spec.archetype + ' · ' + spec.medium));
 
   mark('Aria', 'working', 'Designing visual direction');
-  const design = await callJson(call, designPrompt(order, spec));
-  mark('Aria', 'done', 'Art direction ready');
-  mark('Leo', 'done', 'Layout and motion planned');
+  mark('Leo', 'working', 'Planning layout and components');
+  // Aria and Leo work side by side to cut build time.
+  const [aria, leo] = await Promise.all([
+    seatJson('Aria', ariaPrompt(order, spec)),
+    seatJson('Leo', leoPrompt(order, spec)).catch(() => ({ desktop: '2-column split at >=1024px', mobile: 'single column at 390px' })),
+  ]);
+  const design = { visual: aria, layout: leo };
+  mark('Aria', 'done', seatDetail('Aria', 'Art direction ready'));
+  mark('Leo', 'done', seatDetail('Leo', 'Layout and components planned'));
 
   let built = null;
   let devon = null;
+  let fixes = null;
   for (let round = 0; round <= 2; round++) {
     mark('Finn', 'working', round ? ('Repair round ' + round) : 'Writing app files');
-    const payload = await callJson(call, finnPrompt(order, spec, design, devon && devon.reasons));
+    const payload = await seatJson('Finn', finnPrompt(order, spec, design, fixes, round ? built && built.files : null));
     built = normalizeFiles(payload, order);
-    mark('Finn', 'done', 'Files written');
+    built.medium = spec.medium || built.medium;
+    mark('Finn', 'done', seatDetail('Finn', 'Files written'));
     mark('Devon', 'working', 'Checking function and visual craft');
     devon = devonJudge(built.files, order);
-    if (devon.ok) {
-      mark('Devon', 'done', 'PASS');
-      progress.push({ seat: 'Engine', status: 'done', detail: engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls' + (engine.used ? '; ' + Object.entries(engine.used).map(([k, v]) => k + '=' + v).join(', ') : '') + (engine.fallbacks.length ? '; fallbacks ' + engine.fallbacks.join(', ') : '') + ')' });
-      return { ok: true, title: built.title, files: built.files, medium: built.medium, pipeline: progress, repairs: round, devon, engine };
+    // Stage 2: lightweight AI visual critique, only once the deterministic
+    // gate is clean and only while a repair round is still available.
+    let critique = [];
+    if (devon.hard.length === 0 && round < 2) {
+      try {
+        const c = await seatJson('Devon', devonCritiquePrompt(order, spec, built.files));
+        if (c && c.pass === false && Array.isArray(c.fixes)) critique = c.fixes.filter((x) => typeof x === 'string' && x.trim()).slice(0, 6);
+      } catch { /* critique is advisory; never fails a build */ }
     }
-    mark('Devon', 'fail', devon.reasons.join('; '));
+    const all = devon.reasons.concat(critique.map((x) => 'critic: ' + x));
+    if (devon.hard.length === 0 && (all.length === 0 || round === 2)) {
+      const warnings = all;
+      devon = { ...devon, ok: true, warnings };
+      mark('Devon', 'done', seatDetail('Devon', 'PASS' + (warnings.length ? ' with ' + warnings.length + ' craft note(s)' : '')));
+      progress.push({ seat: 'Engine', status: 'done', detail: engineLine(engine) });
+      return { ok: true, title: built.title, files: built.files, medium: built.medium, archetype: spec.archetype, pipeline: progress, repairs: round, devon, engine };
+    }
+    mark('Devon', 'fail', all.join('; '));
+    fixes = all;
     if (round === 2) break;
   }
-  progress.push({ seat: 'Engine', status: 'done', detail: engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls' + (engine.used ? '; ' + Object.entries(engine.used).map(([k, v]) => k + '=' + v).join(', ') : '') + (engine.fallbacks.length ? '; fallbacks ' + engine.fallbacks.join(', ') : '') + ')' });
-  const err = Object.assign(new Error('Devon rejected the build: ' + devon.reasons.join('; ')), { code: 'DEVON_REJECTED', reasons: devon.reasons, pipeline: progress });
+  progress.push({ seat: 'Engine', status: 'done', detail: engineLine(engine) });
+  const err = Object.assign(new Error('Devon rejected the build: ' + devon.hard.join('; ')), { code: 'DEVON_REJECTED', reasons: devon.hard, pipeline: progress });
   throw err;
 }
 

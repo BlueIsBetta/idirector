@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../free-worker.mjs';
-import { devonJudge, runAiBuild, AI_MODELS } from '../ai-builder.mjs';
+import { devonJudge, runAiBuild, AI_MODELS, SEAT_MODELS, orderArchetype, visualMedium } from '../ai-builder.mjs';
 
 function d1(db) {
   const wrap = (sql, args = []) => ({
@@ -69,11 +69,15 @@ function craftFiles(kind) {
     },
   };
   const s = specs[kind];
+  // Craft bar (Visual Director rules): real fonts, tabular numbers, no spinners,
+  // 44px targets, desktop layout. The generic fixture deliberately misses it.
+  const CRAFT_CSS = 'body{font-family:"Space Grotesk",Inter,sans-serif}.num{font-variant-numeric:tabular-nums}input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}input[type=number]{appearance:textfield}button{min-height:44px;min-width:44px}@media(min-width:1024px){main{display:grid;grid-template-columns:1fr 1fr}}';
+  const html = kind === 'generic' ? s.html : s.html.replace(/type="number"/g, 'type="number" min="0"');
   return {
     title: s.title,
     files: [
-      { path: 'index.html', content: s.html },
-      { path: 'styles.css', content: s.css },
+      { path: 'index.html', content: html },
+      { path: 'styles.css', content: kind === 'generic' ? s.css : s.css + CRAFT_CSS },
       { path: 'app.js', content: s.js },
     ],
   };
@@ -281,10 +285,13 @@ test('house builds go through the private AI_RELAY binding (Nemotron first) when
   const r = await create(env, 'Build a sleek, tactile tip calculator with bill split and custom percentages', anonHeaders('anon-relay-demo-01'));
   assert.equal(r.res.status, 200, JSON.stringify(r.data));
   assert.ok(!r.data.pipeline.some((p) => /Offline template fallback/.test(p.detail)), JSON.stringify(r.data.pipeline));
-  assert.ok(r.data.pipeline.some((p) => p.seat === 'Engine' && /relay:nvidia nvidia\/nemotron-3.5-super-vl-120b-a12b/.test(p.detail)), JSON.stringify(r.data.pipeline));
-  assert.ok(state.calls.length >= 3);
+  assert.ok(r.data.pipeline.some((p) => p.seat === 'Engine' && /relay:nvidia per-seat NVIDIA lineup/.test(p.detail) && /Maya=nvidia\/nemotron-3.5-lightning-30b-a3b/.test(p.detail) && /Leo=nvidia\/nemotron-3-nano-omni-30b-a3b-reasoning/.test(p.detail)), JSON.stringify(r.data.pipeline));
+  assert.ok(state.calls.length >= 4);
   assert.ok(state.calls.every((c) => c.origin === 'https://getidirector.com' && !c.auth));
-  assert.ok(state.calls.every((c) => c.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b'));
+  assert.ok(state.calls.every((c) => !c.url.endsWith('/gemini')), 'no Gemini fallback needed');
+  assert.ok(state.calls.some((c) => c.model === 'nvidia/nemotron-3.5-lightning-30b-a3b'));
+  assert.ok(state.calls.some((c) => c.model === 'nvidia/nemotron-3.5-super-vl-120b-a12b'));
+  assert.ok(state.calls.some((c) => c.model === 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning'));
   const files = await env.DB.prepare('SELECT path, content FROM files WHERE ws=?').bind(r.data.workspace.id).all();
   const html = files.results.find((f) => f.path === 'index.html').content;
   assert.match(html, /Tip Calculator/);
@@ -294,8 +301,14 @@ test('relay falls back to /gemini SSE when Nemotron fails', async () => {
   const state = { calls: [], nvidiaDown: true };
   const built = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relayMock(state) } });
   assert.equal(built.ok, true);
-  assert.equal(built.engine.provider, 'relay:gemini');
-  assert.equal(state.calls.filter((c) => !c.url.endsWith('/gemini')).length, 1, 'sticks to Gemini after Nemotron fails');
+  assert.equal(built.engine.provider, 'relay:nvidia+gemini-backup');
+  const seatsTried = Object.keys(built.engine.seats);
+  assert.equal(state.calls.filter((c) => !c.url.endsWith('/gemini')).length, seatsTried.length, 'each seat tries its own NVIDIA brain once, then Gemini');
+  for (const seat of seatsTried) {
+    assert.equal(built.engine.seats[seat].provider, 'gemini', seat);
+    assert.equal(built.engine.seats[seat].model, 'gemini-3.5-flash-lite', seat);
+    assert.ok(built.engine.seats[seat].fallbackFrom, seat + ' logs which NVIDIA model it fell back from');
+  }
   assert.ok(state.calls.filter((c) => c.url.endsWith('/gemini')).every((c) => c.model === 'gemini-3.5-flash-lite'));
 });
 
@@ -311,8 +324,10 @@ test('a mid-build Nemotron failure falls back to Gemini for that call and the re
   } };
   const built = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relay } });
   assert.equal(built.ok, true);
-  assert.equal(built.engine.provider, 'relay:gemini');
-  assert.equal(finnSeen, 1, 'after fallback, later calls stay on Gemini');
+  assert.equal(built.engine.provider, 'relay:nvidia+gemini-backup');
+  assert.equal(finnSeen, 1, 'Finn tries NVIDIA once, then Gemini');
+  assert.equal(built.engine.seats.Finn.provider, 'gemini');
+  assert.equal(built.engine.seats.Maya.provider, 'nvidia', 'other seats keep their own NVIDIA brain');
   assert.ok(built.pipeline.some((p) => p.seat === 'Engine' && /gemini=/.test(p.detail)));
 });
 
@@ -362,4 +377,79 @@ test('a truncated JSON reply is retried once instead of failing the build', asyn
   assert.equal(built.ok, true);
   assert.equal(state.truncated, true);
   assert.ok(built.engine.calls >= 4);
+});
+
+test('five-seat lineup: each seat calls its own NVIDIA model, thinking off, Finn gets 16384 tokens', async () => {
+  const seen = [];
+  const mock = relayMock({ calls: [] });
+  const relay = { fetch: async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const prompt = String(url).endsWith('/gemini') ? body.prompt : (((body.messages || [])[1] || {}).content || '');
+    const seat = (prompt.match(/You are (Maya|Aria|Leo|Finn|Devon)/) || [])[1];
+    seen.push({ seat, model: body.model, kw: body.chat_template_kwargs, max: body.max_tokens, gemini: String(url).endsWith('/gemini') });
+    return mock.fetch(url, opts);
+  } };
+  const built = await runAiBuild({ order: 'build a tip calculator with bill split', env: { AI_RELAY: relay } });
+  assert.equal(built.ok, true);
+  const bySeat = (s) => seen.find((c) => c.seat === s);
+  assert.equal(bySeat('Maya').model, SEAT_MODELS.Maya);
+  assert.equal(bySeat('Aria').model, SEAT_MODELS.Aria);
+  assert.equal(bySeat('Leo').model, SEAT_MODELS.Leo);
+  assert.equal(bySeat('Finn').model, SEAT_MODELS.Finn);
+  assert.equal(SEAT_MODELS.Maya, 'nvidia/nemotron-3.5-lightning-30b-a3b');
+  assert.equal(SEAT_MODELS.Aria, 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+  assert.equal(SEAT_MODELS.Leo, 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+  assert.equal(SEAT_MODELS.Devon, 'nvidia/nemotron-3.5-lightning-30b-a3b');
+  assert.equal(bySeat('Finn').max, 16384);
+  for (const c of seen.filter((x) => /nemotron/.test(x.model || ''))) assert.deepEqual(c.kw, { enable_thinking: false });
+  assert.ok(seen.every((c) => !c.gemini));
+  assert.equal(built.archetype, 'calculator');
+});
+
+test('a seat whose NVIDIA reply is unusable JSON falls back to Gemini for that seat only', async () => {
+  const mock = relayMock({ calls: [] });
+  const relay = { fetch: async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const prompt = String(url).endsWith('/gemini') ? body.prompt : (((body.messages || [])[1] || {}).content || '');
+    if (!String(url).endsWith('/gemini') && /You are Aria/.test(prompt)) return new Response(JSON.stringify({ choices: [{ message: { content: 'Sure! Here is a palette: warm and cozy.' } }] }), { status: 200 });
+    return mock.fetch(url, opts);
+  } };
+  const built = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relay } });
+  assert.equal(built.engine.seats.Aria.provider, 'gemini');
+  assert.equal(built.engine.seats.Aria.fallbackReason, 'bad-json');
+  assert.equal(built.engine.seats.Aria.fallbackFrom, SEAT_MODELS.Aria);
+  assert.equal(built.engine.seats.Maya.provider, 'nvidia');
+  assert.equal(built.engine.seats.Finn.provider, 'nvidia');
+  assert.ok(built.engine.fallbacks.includes('Aria:nvidia:bad-json'));
+});
+
+test('BYOK never silently falls back to the house relay', async () => {
+  const relayState = { calls: [] };
+  const failing = async () => new Response(JSON.stringify({ error: { message: 'bad key' } }), { status: 401 });
+  await assert.rejects(runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relayMock(relayState) }, byok: { provider: 'gemini', key: 'AIza-buyer-key-0000000000000000', tier: 'better' }, fetchImpl: failing }), (e) => e.code === 'AI_PROVIDER_FAILED');
+  assert.equal(relayState.calls.length, 0);
+});
+
+test('Devon craft gate catches dark-slate defaults, spinners, negatives, body user-select and missing desktop layout', () => {
+  const bad = [
+    { path: 'index.html', content: '<!doctype html><html><head><link rel="stylesheet" href="styles.css"></head><body><svg></svg><h1>Tip</h1><input id="bill" type="number"><button id="go">Go</button><button id="dead">Dead</button><footer>Tactile precision engineering</footer><script src="app.js"></script></body></html>' },
+    { path: 'styles.css', content: ':root{--bg:#0f172a;--card:#1e293b;--accent:#3b82f6}body{font-family:system-ui,Arial,sans-serif;user-select:none}button:hover{opacity:.9}@media(max-width:430px){body{padding:8px}}' },
+    { path: 'app.js', content: 'document.getElementById("go").onclick=()=>{const v=Number(document.getElementById("bill").value);document.title="$"+v.toFixed(2)};' },
+  ];
+  const v = devonJudge(bad, 'build a tip calculator');
+  assert.equal(v.ok, false);
+  const txt = v.craft.join(' | ');
+  for (const re of [/dark-slate/, /type pairing/, /tabular-nums/, /spinners/, /non-negative/, /Intl\.NumberFormat/, /user-select/, /44px/, /desktop layout/, /filler marketing footer/, /dead controls: #dead/]) assert.match(txt, re);
+  const good = craftFiles('tip').files;
+  assert.deepEqual(devonJudge(good, 'build a tip calculator').craft, []);
+});
+
+test('craft classification: calculators, booking and 3D are never generic-crud', () => {
+  assert.equal(orderArchetype('Sleek tactile tip calculator with bill split'), 'calculator');
+  assert.equal(orderArchetype('Build a sleek neighborhood barber shop booking app with service menu'), 'booking');
+  assert.equal(orderArchetype('salon appointment scheduler'), 'booking');
+  assert.equal(visualMedium('Build an interactive 3D WebGL product configurator'), '3d-webgl');
+  assert.equal(visualMedium('AR try-on for sunglasses with WebXR'), 'ar-webxr');
+  assert.equal(visualMedium('a canvas drawing app'), 'canvas');
+  assert.equal(visualMedium('Build a barber booking app'), '2d');
 });

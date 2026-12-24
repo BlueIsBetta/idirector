@@ -46,6 +46,9 @@ h1 .blue{color:#8DB4FF}
 .panel h2{font-family:Montserrat,Inter,sans-serif;color:#fff;font-weight:900;margin:28px 0 8px;font-size:22px}
 .panel h2:first-child{margin-top:0}
 .panel p,.panel li{color:#D7E4FF}
+.panel .card h2,.panel .card h3{color:#0B1F4B}
+.panel .card p,.panel .card li{color:#24365E}
+.panel .card.dark h2,.panel .card.dark h3,.panel .card.dark p,.panel .card.dark li{color:#EAF0FF}
 .panel ul{padding-left:20px}
 .office{border-radius:24px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35);margin:10px 0 28px;position:relative}
 .office img{display:block;width:100%;height:auto}

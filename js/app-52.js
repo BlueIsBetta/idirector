@@ -676,6 +676,18 @@
   function persist() { syncSurfaces(); var k = stateKey(); if (!k) return;
     try { var out = {}; for (var f in state) out[f] = state[f]; out.owner = identity().sub;
       localStorage.setItem(k, JSON.stringify(out)); } catch (e) {} }
+  /* One demo counter: the workspace server's count (per browser + IP) is the
+     source of truth for both this meter and licenseCanDispatch() on Home. */
+  function publishDemoState(d) {
+    if (!d) return;
+    if (typeof d.demoRemaining === 'number') {
+      window.__IDIRECTOR_DEMO_STATE__ = { remaining: d.demoRemaining, total: d.demoTotal || 2, used: typeof d.demoUsed === 'number' ? d.demoUsed : Math.max(0, (d.demoTotal || 2) - d.demoRemaining), at: Date.now() };
+      try { window.dispatchEvent(new CustomEvent('idirector-demo-state', { detail: window.__IDIRECTOR_DEMO_STATE__ })); } catch (e) {}
+    } else if (d.licensed) {
+      window.__IDIRECTOR_DEMO_STATE__ = { licensed: true, at: Date.now() };
+    }
+  }
+  window.__wsRefreshDemoState = function () { return api('/api/entitlement').then(function (d) { publishDemoState(d); return window.__IDIRECTOR_DEMO_STATE__; }).catch(function () { return null; }); };
   function api(path, opts) {
     opts = opts || {};
     var c = cfg();
@@ -707,13 +719,13 @@
       '<div class="bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 mt-4">' +
        '<h3 class="text-sm font-semibold text-white">Execution Workspace </h3>' +
       '<p class="text-[11px] text-slate-400 mb-2">Your order becomes real files in a free workspace (Cloudflare Workers + D1). <span id="ws-supabase-note">App data/auth backend state is shown after Check.</span> Preview runs the hash-verified stored files. Seal it, approve the exact digest here, and the ZIP delivered is those exact bytes — never a rebuild.</p>' +
-      '<div id="ws-build-meter" class="text-[11px] text-amber-200 mb-2">Free demo: 2 real builds per browser/IP. Licensed Studio &amp; Command: 20 included builds, then your own Gemini or Grok key.</div>' +
+      '<div id="ws-build-meter" class="text-[11px] text-amber-200 mb-2">Free demo: 2 real builds per browser/IP. Licensed Studio &amp; Command: 20 included builds on the house AI crew, then your own Gemini, Grok, or NVIDIA key for unlimited builds (subject to your AI provider\'s own usage limits and charges).</div>' +
       '<div id="ws-byok" class="mb-2 p-2 border border-slate-700 rounded-lg">' +
-      '<div class="text-[11px] text-slate-300 mb-1">Bring your own key — Gemini or Grok. The key stays in this browser, is masked after save, and is never written into generated apps.</div>' +
+      '<div class="text-[11px] text-slate-300 mb-1">Bring your own key — Gemini, Grok, or NVIDIA. Unlimited builds on your key, subject to that provider\'s own usage limits and charges. The key stays in this browser, is masked after save, and is never written into generated apps.</div>' +
       '<div class="flex flex-wrap gap-2">' +
-      '<select id="ws-byok-provider" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200"><option value="gemini">Gemini</option><option value="grok">Grok / xAI</option></select>' +
+      '<select id="ws-byok-provider" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200"><option value="gemini">Gemini</option><option value="grok">Grok / xAI</option><option value="nvidia">NVIDIA</option></select>' +
       '<select id="ws-byok-tier" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200"><option value="fast">Fast</option><option value="better" selected>Better</option><option value="best">Best</option></select>' +
-      '<input id="ws-byok-key" type="password" autocomplete="off" placeholder="Paste Gemini or Grok key" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[160px]">' +
+      '<input id="ws-byok-key" type="password" autocomplete="off" placeholder="Paste Gemini, Grok, or NVIDIA key" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-2 text-xs text-slate-200 flex-1 min-w-[160px]">' +
       '<button id="ws-byok-save" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Save key</button>' +
       '<button id="ws-byok-test" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Test Key</button>' +
       '<button id="ws-byok-delete" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg text-xs min-h-[44px] font-semibold">Delete key</button></div>' +
@@ -800,6 +812,7 @@
       api('/api/entitlement').then(function (d) {
         var meter = host.querySelector('#ws-build-meter');
         if (!meter || !d) return;
+        publishDemoState(d);
         if (d.licensed) meter.textContent = 'Included builds remaining: ' + d.includedRemaining + ' of ' + d.includedTotal + '. BYOK builds do not use this balance.';
         else meter.textContent = 'Free demo builds remaining: ' + d.demoRemaining + ' of ' + d.demoTotal + '. Studio & Command includes 20 builds.';
       }).catch(function () {});
@@ -845,7 +858,7 @@
       if (byok && byok.key) status('BYOK build — estimated a few cents on your ' + byok.provider + ' key. Set a monthly spending limit with Google or xAI. Maya → Aria → Leo → Finn → Devon…', true);
       else status('Building — Maya → Aria → Leo → Finn → Devon…', true);
       var buildOwner = identity() && identity().sub;
-      return api('/api/workspaces', { method: 'POST', body: { order: order }, timeoutMs: 120000 }).then(function (d) {
+      return api('/api/workspaces', { method: 'POST', body: { order: order }, timeoutMs: 480000 /* five-seat AI build incl. repairs */ }).then(function (d) {
         if (!identity() || identity().sub !== buildOwner) return refuseBuild('Account changed during build; the new workspace was not adopted into this account.');
         var prev = approvedSnapshot(); if (prev) state.approvedRelease = prev;
         state.workspace = d.workspace.id; state.manifestDigest = d.manifestDigest; state.order = typeof order === 'string' ? order : (order && order.orderText) || '';
@@ -860,6 +873,7 @@
           if (typeof d.includedRemaining === 'number') meter.textContent = 'Included builds remaining: ' + d.includedRemaining + ' of ' + (d.includedTotal || 20) + '.';
           else if (typeof d.demoRemaining === 'number') meter.textContent = 'Free demo builds remaining: ' + d.demoRemaining + ' of ' + (d.demoTotal || 2) + '.';
         }
+        publishDemoState(d);
         var pv=host.querySelector('#ws-preview'); if(pv) setTimeout(function(){pv.click();},50);
         status((prev&&prev.manifestDigest===d.manifestDigest?'Rebuilt identical bytes — manifest unchanged (same digest, not a new version). ':'')+'Built ' + d.workspace.title + ' as stored files. ' + (d.workspace.derived==='plain-words-fields'?'Fields you named: ':'Fields chosen for you: ') + ((d.workspace.entities&&d.workspace.entities[0]&&d.workspace.entities[0].fields||[]).map(function(f){return humanField(f.name);}).join(', ')) + '. Manifest SHA-256 ' + d.manifestDigest + '. Start the preview to test the hash-verified files.' + (d.repair ? ' ' + (d.repair.plain || 'I fixed a build snag automatically and continued.') + (d.repair.appliedMemory ? ' A previous repair helped this build.' : '') : '') + (prev && prev.manifestDigest !== d.manifestDigest ? ' Previous approved release remains preserved and downloadable until you approve this exact new digest.' : ''), true);
         host.querySelector('#ws-files').innerHTML = '<strong class="text-slate-200">Files</strong><br>' +
@@ -1213,5 +1227,6 @@ host.querySelectorAll('.ws-w').forEach(function (b) {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
+  setTimeout(function () { try { window.__wsRefreshDemoState(); } catch (e) {} }, 800);
   window.IDirectorWorkspace = Object.assign(window.IDirectorWorkspace||{},{ mount: mount, _state: state, sync: syncSurfaces, downloadApk: downloadApk });
 })();

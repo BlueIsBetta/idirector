@@ -64,8 +64,18 @@ check('founding checkout URL is the live $29 Stripe link', () => {
   if (views.indexOf(url) === -1) return 'CHECKOUT_FALLBACK_URL is not the live $29 Stripe link';
   return true;
 });
-check('Studio screen stays price-free and links pricing/refunds', () => {
-  if (/\$\s?\d/.test(indexHtml || '')) return 'price label found on Studio screen';
+check('Home shows the offer above the fold; license UI stays price-free and links pricing/refunds', () => {
+  /* Billy Dec 24 2026: the homepage must lead with the offer (price, 20 builds,
+     BYOK Gemini/Grok/NVIDIA with provider caveat, 14-day refund) and live examples. */
+  const offerAt = (indexHtml || '').indexOf('id="gb1-offer"');
+  if (offerAt === -1) return 'Home offer strip missing';
+  if (offerAt > (indexHtml || '').indexOf('class="sx-stage-grid"')) return 'Home offer strip is not above the dashboard';
+  const offer = (indexHtml || '').slice(offerAt, offerAt + 6000);
+  for (const need of ['$29', '20 builds', 'Gemini, Grok, or NVIDIA', 'usage limits and charges', '14-day', 'examples/tip-calculator.html', 'examples/barber-booking.html', 'examples/spatial-studio.html'])
+    if (offer.indexOf(need) === -1) return 'Home offer strip missing: ' + need;
+  const priceHits = ((indexHtml || '').match(/\$\s?\d/g) || []).length;
+  const offerHits = (offer.match(/\$\s?\d/g) || []).length;
+  if (priceHits !== offerHits) return 'price label found outside the Home offer strip';
   if ((app08 || '').indexOf('$14.99') !== -1 || (app08 || '').indexOf('$29') !== -1)
     return 'price string found in Studio license UI';
   if ((app08 || '').indexOf('/pricing.html') === -1) return 'Studio license UI missing /pricing.html';
@@ -78,7 +88,13 @@ check('trust pages show $29 founding launch and 14-day refund', () => {
   const terms = readRequired('terms.html');
   if (pricing.indexOf('$29') === -1) return 'pricing.html missing $29';
   if (pricing.indexOf('20 builds included') === -1) return 'pricing.html missing 20 included builds';
-  if (pricing.indexOf('Add your own AI key') === -1) return 'pricing.html missing BYOK copy';
+  if (pricing.indexOf('Bring your own key (Gemini, Grok, or NVIDIA)') === -1) return 'pricing.html missing BYOK copy';
+  if (pricing.indexOf('usage limits and charges') === -1) return 'pricing.html missing BYOK provider caveat';
+  for (const [name, page] of [['pricing.html', pricing], ['refund.html', refund], ['terms.html', terms]])
+    if (/does not work as described/i.test(page)) return name + ' still limits the 14-day refund';
+  if (!/no questions asked/i.test(refund)) return 'refund.html headline is not no-questions-asked';
+  for (const p of ['about.html', 'privacy.html', 'faq.html', 'terms.html', 'pricing.html'])
+    if (/waitlist/i.test(readRequired(p))) return p + ' still mentions a waitlist';
   if (/\$29–\$49|\$14\.99|not on sale|Selling paused/i.test(pricing)) return 'pricing.html still has paused/planned copy';
   if (pricing.indexOf('/refund.html') === -1) return 'pricing.html missing refund link';
   if (refund.indexOf('14') === -1 || refund.indexOf('licenses@getidirector.com') === -1)
@@ -653,7 +669,6 @@ check('release fingerprint current, licensing ON', () => {
   if ((indexHtml || '').indexOf('home-hero-promise') === -1) return 'Home hero promise missing';
   if ((indexHtml || '').indexOf('home-stop-btn') === -1) return 'Home stop control missing';
   if (!/LICENSE_GATE_ENABLED\s*=\s*true/.test(app08 || '')) return 'licensing not ON';
-  if (/\$\s?\d/.test(indexHtml || '')) return 'price label found on Studio screen';
   return true;
 });
 check('generated apps ship cinematic spatial CSS', () => {

@@ -4882,7 +4882,6 @@
         const FREE_BRAINS = [
             { provider: 'nvidia', model: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'NVIDIA free (build.nvidia.com)', bestFor: 'big open models and extra capacity', cost: 'free', how: 'build.nvidia.com → sign in → API keys → generate a key → paste → Test' },
             { provider: 'gemini', model: 'gemini-3.5-flash-lite', label: 'Gemini free (AI Studio)', bestFor: 'chat, reasoning, research', cost: 'free', how: 'AI Studio (aistudio.google.com) → Create API key → paste → Test' },
-            { provider: 'metamuse', model: 'muse-spark-1.3', label: 'Meta Muse (dev.meta.ai)', bestFor: 'quality work when its key is saved — not a cost saver', cost: 'key free to create; calls billed per token by Meta, no free allowance advertised', how: 'dev.meta.ai → Model API dashboard → API keys → Create API key → paste → Test' },
         ];
         function bestFreeBrainFor(type) {
             return FREE_BRAINS.find(function (b) { return b.provider === 'nvidia'; }) || FREE_BRAINS[0];
@@ -5085,7 +5084,7 @@
         }
         function teammateModelOptions(selected) {
             var opts = NVIDIA_MODELS.map(function (m, i) { return [m, 'NVIDIA brain — option ' + (i + 1) + ' (free)']; })
-                .concat([['gemini-3.5-flash-lite', 'Gemini backup (free)'], ['muse-spark-1.3', 'Meta Muse — optional, paid per use (last resort)']]);
+                .concat([['gemini-3.5-flash-lite', 'Gemini backup (free)']]);
             return opts.map(function (o) {
                 return '<option value="' + esc(o[0]) + '"' + (selected === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
             }).join('');
@@ -5107,10 +5106,10 @@
                 + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">Assistant <span class="text-slate-400 font-normal">(Director\'s Assistant)</span> <span class="text-[10px] text-indigo-300">Management — not a dispatch seat; routes through Operator</span></span>'
                 + '<span id="tm-status-assistant" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
                 + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(seatBrainChainText('Assistant')) + '</div>'
-                + '<div class="text-[11px] text-slate-400 mt-1">Assistant runs its assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
+                + '<div class="text-[11px] text-slate-400 mt-1">Assistant runs its assigned primary brain first; the picker below is only an optional own-key choice.</div>'
                 + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                 + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-assistant" name="tm-key-assistant" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Assistant own API key" placeholder="' + (own.key ? 'Saved - paste to replace' : 'Paste Assistant\'s free key') + '" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
-                + '<select id="tm-model-assistant" aria-label="Assistant own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
+                + '<select id="tm-model-assistant" aria-label="Assistant own-key brain (optional)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                 + teammateModelOptions(own.model || m.model) + '</select>'
                 + '<button onclick="saveAssistantBrainFromRow()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                 + '<button onclick="clearTeammateBrain(\'Assistant\')" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Clear</button>'
@@ -5128,10 +5127,10 @@
                     + '<div class="flex items-center justify-between"><span class="text-xs font-bold text-white">' + esc(m.name) + ' <span class="text-slate-400 font-normal">(' + esc(m.role || '') + ')</span></span>'
                     + '<span id="tm-status-' + i + '" class="text-[11px] ' + statusCls + '">' + statusText + '</span></div>'
                     + '<div class="text-[11px] text-slate-400 mt-1">Runs on: ' + esc(seatBrainChainText(m.name)) + '</div>'
-                    + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' runs the assigned primary brain first; the picker below is only an own-key choice for the last resort.</div>'
+                    + '<div class="text-[11px] text-slate-400 mt-1">' + esc(m.name) + ' runs the assigned primary brain first; the picker below is only an optional own-key choice.</div>'
                     + '<div class="text-[11px] text-slate-500 mt-1">' + esc(ownLegStateText(own, m.model)) + '</div>'
                     + '<div class="flex space-x-2 mt-2"><input type="password" id="tm-key-' + i + '" name="tm-key-' + i + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Teammate own API key" placeholder="' + (own.key ? 'Saved - paste to replace' : 'Paste ' + esc(m.name) + '\'s free key') + '" class="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-indigo-500">'
-                    + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key brain (last resort)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
+                    + '<select id="tm-model-' + i + '" aria-label="' + esc(m.name) + ' own-key brain (optional)" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-2 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">'
                     + teammateModelOptions(own.model || m.model || '') + '</select>'
                     + '<button onclick="saveTeammateBrainFromRow(' + i + ')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-[11px] font-semibold">Save</button>'
                     + '<button onclick="clearTeammateBrain(appState.teammates[' + i + '].name)" class="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg text-[11px] font-semibold border border-slate-700">Clear</button>'
@@ -5210,13 +5209,13 @@
             if (prefNote) prefNote.innerText = (brain.providerExplicit && provider === 'gemini')
                 ? 'Gemini backup is your saved choice and was kept. NVIDIA brain is still tried first; Gemini is used if NVIDIA does not answer. NVIDIA brain is the recommended default — switch anytime.'
                 : (brain.providerExplicit && provider === 'metamuse')
-                ? 'Meta Muse is your saved choice and was kept as an own-key last resort, paid per use. NVIDIA brain is tried first, then the Gemini backup. NVIDIA brain is the recommended default — switch anytime.'
-                : 'NVIDIA brain is the recommended default and is tried first. Each seat runs its assigned NVIDIA brain, then its backup NVIDIA brain, then the Gemini backup, then an own key last. Meta is an own-key last resort only, never part of the shared chain. Pick a different preferred brain and your choice will be kept.';
+                ? 'An older saved brain choice was found. NVIDIA brain is tried first, then the Gemini backup. Pick NVIDIA or Gemini above to update it.'
+                : 'NVIDIA brain is the recommended default and is tried first, with Gemini as automatic backup. For unlimited Testing Room builds, bring your own Gemini, Grok, or NVIDIA key (subject to your AI provider\'s own usage limits and charges).';
             const mm = getMetaMuseConfig();
             const mmKeyEl = document.getElementById('metamuse-api-key');
             if (mmKeyEl) mmKeyEl.value = '';
             const mmStatusEl = document.getElementById('metamuse-status-line');
-            if (mmStatusEl) mmStatusEl.innerText = mm.key ? 'Meta own-key saved in this browser (last resort only).' : 'No Meta Muse key saved in this browser yet.';
+            if (mmStatusEl) mmStatusEl.innerText = mm.key ? 'An older optional key is saved in this browser; it is no longer used.' : '';
             const nv = getNvidiaConfig();
             const nvKeyEl = document.getElementById('nvidia-api-key');
             if (nvKeyEl) nvKeyEl.value = '';
@@ -5236,7 +5235,7 @@
             var g = getBrainConfig();
             var mm = getMetaMuseConfig();
             var nv = getNvidiaConfig();
-            var line = window.__IDIRECTOR_SERVER_BRAIN__ ? 'Active brain: NVIDIA, with Gemini backup.' : ('NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved') + ' · Meta Muse key: ' + (mm.key ? 'saved' : 'not saved'));
+            var line = window.__IDIRECTOR_SERVER_BRAIN__ ? 'Active brain: NVIDIA, with Gemini backup.' : ('NVIDIA key: ' + (nv.key ? 'saved' : 'not saved') + ' · Gemini key: ' + (g.key ? 'saved' : 'not saved'));
             if (typeof lastWorkingBrain !== 'undefined' && lastWorkingBrain) line += ' · Last brain that answered: ' + brainDisplayName(lastWorkingBrain);
             el.innerText = line;
             try { if (window.__updateBrainBadge) __updateBrainBadge(); } catch (e) {}

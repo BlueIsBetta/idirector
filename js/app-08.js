@@ -156,6 +156,15 @@
         }
         function licenseCanDispatch() {
             if (licenseIsActive()) return true;
+            /* The workspace server's demo counter (shown in Testing Room as
+               "Free demo builds remaining") is the source of truth when known,
+               so Home and Testing Room can never disagree. */
+            var ds = window.__IDIRECTOR_DEMO_STATE__;
+            if (ds && ds.licensed) return true;
+            if (ds && typeof ds.remaining === 'number' && Date.now() - (ds.at || 0) < 10 * 60 * 1000) {
+                try { localStorage.setItem(LICENSE_USAGE_LS_KEY, JSON.stringify({ date: licenseToday(), count: Math.max(0, (ds.total || LICENSE_DEMO_PER_DAY) - ds.remaining) })); } catch (e) {}
+                return ds.remaining > 0;
+            }
             return licenseUsage().count < LICENSE_DEMO_PER_DAY;
         }
         function licenseState() {
