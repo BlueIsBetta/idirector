@@ -147,8 +147,17 @@ async function relayError(res, label) {
   return Object.assign(new Error(msg), { code: 'AI_PROVIDER_FAILED', status: res.status });
 }
 
-async function callRelayNvidia(relay, model, prompt) {
+// Nemotron can take >100s on full-file writes (Cloudflare then answers 524),
+// so each Nemotron relay call gets a time budget before Gemini takes over.
+const RELAY_NVIDIA_TIMEOUT_MS = 60000;
+function relayTimeoutSignal(ms) {
+  try { return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch { return undefined; }
+}
+
+async function callRelayNvidia(relay, model, prompt, timeoutMs) {
+  const signal = timeoutMs ? relayTimeoutSignal(timeoutMs) : undefined;
   const res = await relay.fetch('https://ai-relay.idirector/v1/chat/completions', {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
     body: JSON.stringify({
@@ -335,19 +344,24 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
   const secrets = [key, env && env.GEMINI_API_KEY].filter(Boolean);
   // House engine through the private relay: NVIDIA Nemotron 3.5 Super VL first
   // (env.AI_RELAY_PROVIDER='gemini' flips the order), Gemini relay as backup.
-  const relayOrder = String((env && env.AI_RELAY_PROVIDER) || 'nvidia').toLowerCase() === 'gemini' ? ['gemini', 'nvidia'] : ['nvidia', 'gemini'];
-  let relaySticky = null; // once one relay engine fails, stay on the one that answered
+  const relayPref = String((env && env.AI_RELAY_PROVIDER) || 'nvidia').toLowerCase();
+  const relayOrder = relayPref === 'gemini' ? ['gemini', 'nvidia'] : ['nvidia', 'gemini'];
+  const nvidiaTimeout = Number((env && env.AI_RELAY_NVIDIA_TIMEOUT_MS) || RELAY_NVIDIA_TIMEOUT_MS);
+  let relaySticky = null; // once the preferred relay engine fails and the backup answers, stay on the backup
   const engine = { provider: useRelay ? 'relay:' + relayOrder[0] : (byok && byok.key ? 'byok:' + provider : 'gemini'), model: useRelay ? (relayOrder[0] === 'nvidia' ? RELAY_NVIDIA_MODEL : RELAY_GEMINI_MODEL) : resolveModel(provider, tier), calls: 0, fallbacks: [] };
   const call = async (prompt) => {
     engine.calls++;
     if (!useRelay) return callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets });
     let lastErr = null;
-    for (const which of (relaySticky ? [relaySticky] : relayOrder)) {
+    const order = relaySticky ? [relaySticky].concat(relayOrder.filter((w) => w !== relaySticky)) : relayOrder;
+    for (const which of order) {
       try {
-        const text = which === 'nvidia' ? await callRelayNvidia(env.AI_RELAY, RELAY_NVIDIA_MODEL, prompt) : await callRelayGemini(env.AI_RELAY, prompt);
+        const text = which === 'nvidia' ? await callRelayNvidia(env.AI_RELAY, RELAY_NVIDIA_MODEL, prompt, nvidiaTimeout) : await callRelayGemini(env.AI_RELAY, prompt);
         engine.provider = 'relay:' + which;
         engine.model = which === 'nvidia' ? RELAY_NVIDIA_MODEL : RELAY_GEMINI_MODEL;
-        relaySticky = which;
+        if (which !== relayOrder[0]) relaySticky = which;
+        engine.used = engine.used || {};
+        engine.used[which] = (engine.used[which] || 0) + 1;
         return text;
       } catch (e) {
         lastErr = e;
@@ -378,7 +392,7 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress }) {
     devon = devonJudge(built.files, order);
     if (devon.ok) {
       mark('Devon', 'done', 'PASS');
-      progress.push({ seat: 'Engine', status: 'done', detail: engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls)' });
+      progress.push({ seat: 'Engine', status: 'done', detail: engine.provider + ' ' + engine.model + ' (' + engine.calls + ' AI calls' + (engine.used ? '; ' + Object.entries(engine.used).map(([k, v]) => k + '=' + v).join(', ') : '') + (engine.fallbacks.length ? '; fallbacks ' + engine.fallbacks.join(', ') : '') + ')' });
       return { ok: true, title: built.title, files: built.files, medium: built.medium, pipeline: progress, repairs: round, devon, engine };
     }
     mark('Devon', 'fail', devon.reasons.join('; '));

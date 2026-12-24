@@ -299,6 +299,23 @@ test('relay falls back to /gemini SSE when Nemotron fails', async () => {
   assert.ok(state.calls.filter((c) => c.url.endsWith('/gemini')).every((c) => c.model === 'gemini-3.5-flash-lite'));
 });
 
+test('a mid-build Nemotron failure falls back to Gemini for that call and the rest', async () => {
+  const state = { calls: [] };
+  const mock = relayMock(state);
+  let finnSeen = 0;
+  const relay = { fetch: async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    const prompt = String(url).endsWith('/gemini') ? body.prompt : (((body.messages || [])[1] || {}).content || '');
+    if (!String(url).endsWith('/gemini') && /You are Finn/.test(prompt)) { state.calls.push({ url: String(url), fail: true }); finnSeen++; return new Response('timeout', { status: 524 }); }
+    return mock.fetch(url, opts);
+  } };
+  const built = await runAiBuild({ order: 'build a tip calculator', env: { AI_RELAY: relay } });
+  assert.equal(built.ok, true);
+  assert.equal(built.engine.provider, 'relay:gemini');
+  assert.equal(finnSeen, 1, 'after fallback, later calls stay on Gemini');
+  assert.ok(built.pipeline.some((p) => p.seat === 'Engine' && /gemini=/.test(p.detail)));
+});
+
 test('direct house Gemini key still wins over the relay; BYOK NVIDIA goes direct', async () => {
   const relayState = { calls: [] };
   const direct = { calls: [], kind: 'tip' };
