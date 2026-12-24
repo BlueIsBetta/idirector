@@ -75,11 +75,11 @@ img[src*="avatar-"]{visibility:visible!important;opacity:1!important}
 @media(max-width:640px){.id126-person img{width:40px!important;height:40px!important}.id126-team-strip{gap:6px}}
 </style>
 <style id="gb1-offer-css">
-.gb1-offer{max-width:1440px;margin:0 auto;padding:16px 20px 20px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr);color:#F4EFE6;font-family:"Plus Jakarta Sans","Inter",system-ui,sans-serif}
-.gb1-eyebrow{margin:0 0 6px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#F9B44C;font-weight:700}
-.gb1-offer h1{margin:0;font-size:clamp(26px,3.6vw,44px);line-height:1.02;letter-spacing:.02em;font-weight:900;color:#fff;text-transform:uppercase}
-.gb1-offer h1 span{display:block;background:linear-gradient(90deg,#FFC46B,#F99D1B 40%,#CCBEFF);-webkit-background-clip:text;background-clip:text;color:transparent}
-.gb1-lede{margin:8px 0 0;max-width:42ch;color:#C9D3DC;font-size:15px;line-height:1.4}
+.gb1-offer{max-width:1440px;margin:0 auto;padding:10px 16px 14px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr);color:#F4EFE6;font-family:"Plus Jakarta Sans","Inter",system-ui,sans-serif}
+.gb1-eyebrow{margin:0 0 4px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#F9B44C;font-weight:800;text-align:center}
+.gb1-offer h1{margin:0;font-family:Montserrat,"Plus Jakarta Sans",sans-serif;font-size:clamp(28px,7.2vw,64px);line-height:.96;letter-spacing:.04em;font-weight:900;color:#FFF8EC;text-transform:uppercase;text-align:center;text-shadow:0 1px 0 #F3D08A,0 2px 0 #D7A24A,0 3px 0 #B88432,0 4px 0 #8F6424,0 10px 22px rgba(0,0,0,.5)}
+.gb1-offer h1 span{display:block;background:linear-gradient(180deg,#FFF6D8 0%,#FFD27A 28%,#F5B544 62%,#C9841A 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 rgba(122,72,8,.7)) drop-shadow(0 8px 14px rgba(0,0,0,.35))}
+.gb1-lede{display:none}
 .gb1-chips{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .gb1-chips li{padding:7px 12px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);font-size:13px;color:#E7EDF2}
 .gb1-chips b{color:#FFC46B;font-variant-numeric:tabular-nums}
@@ -92,8 +92,11 @@ img[src*="avatar-"]{visibility:visible!important;opacity:1!important}
 .gb1-ghost{background:transparent;color:#F4EFE6;border-color:rgba(255,255,255,.28)}.gb1-ghost:hover{background:rgba(255,255,255,.08)}
 .gb1-sm{min-height:44px;padding:0 14px;font-size:13px}
 .gb1-fine{margin:8px 0 0;color:#8FA3B3;font-size:12px;line-height:1.4;max-width:62ch}
-.gb1-hero-art{margin:0;border-radius:22px;overflow:hidden;border:1px solid rgba(204,190,255,.2);box-shadow:0 18px 40px rgba(0,0,0,.35);background:#0C1E24;min-width:0;aspect-ratio:16/9}
-.gb1-hero-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 18%}
+.gb1-hero-art{margin:0 auto;border-radius:22px;overflow:hidden;border:1px solid rgba(204,190,255,.2);box-shadow:0 18px 40px rgba(0,0,0,.35);background:#0C1E24;min-width:0;width:min(100%,calc((100dvh - 300px) * 16 / 9));max-width:1180px;aspect-ratio:16/9;max-height:calc(100dvh - 300px)}
+.gb1-hero-art img{display:block;width:100%;height:100%;object-fit:contain;object-position:center center;background:#0C1E24}
+.gb1-offer-cta{max-width:920px;margin:18px auto 8px;padding:18px 16px 8px;color:#F4EFE6;font-family:"Plus Jakarta Sans","Inter",system-ui,sans-serif;text-align:center}
+.gb1-offer-cta .gb1-chips,.gb1-offer-cta .gb1-ctas{justify-content:center}
+.gb1-offer-cta .gb1-fine{margin-left:auto;margin-right:auto}
 .gb1-examples{grid-column:1/-1;background:rgba(12,30,36,.72);border:1px solid rgba(204,190,255,.18);border-radius:24px;padding:10px 12px;min-width:0}
 .gb1-examples h2{margin:0;font-size:16px;font-weight:800;color:#fff}
 .gb1-ex-sub{margin:2px 0 10px;color:#9FB2C1;font-size:13px}
@@ -117,11 +120,13 @@ img[src*="avatar-"]{visibility:visible!important;opacity:1!important}
 main.flex-1{min-height:0}
 #tab-surface{padding-bottom:12px;box-sizing:border-box}
 @media (min-width:1024px){
-.gb1-offer{grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);align-items:center;padding-top:10px;gap:12px 18px}
+.gb1-offer{grid-template-columns:minmax(0,1fr);align-items:stretch;padding-top:8px;gap:10px}
+.gb1-offer h1{font-size:clamp(40px,4.2vw,60px)}
+.gb1-hero-art{width:min(100%,calc((100dvh - 430px) * 16 / 9));max-height:calc(100dvh - 430px)}
 .gb1-ctas{flex-wrap:wrap}
 .gb1-ex-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-@media (max-width:480px){.gb1-offer{padding:12px 14px 16px}.gb1-btn{flex:1 1 100%}.gb1-thumb{width:84px}.gb1-chips li{font-size:13px}.gb1-modal{padding:0}.gb1-modal-card{border-radius:0;height:100%}}
+@media (max-width:480px){.gb1-offer{padding:8px 12px 10px}.gb1-offer h1{font-size:clamp(26px,8vw,34px)}.gb1-hero-art{width:min(100%,calc((100dvh - 360px) * 16 / 9));max-height:calc(100dvh - 360px);border-radius:16px}.gb1-btn{flex:1 1 100%}.gb1-thumb{width:84px}.gb1-chips li{font-size:13px}.gb1-modal{padding:0}.gb1-modal-card{border-radius:0;height:100%}}
 @media (prefers-reduced-motion:reduce){.gb1-btn,.gb1-ex{transition:none}}
 </style>
 <style id="idirector-gb1-portraits">
@@ -836,24 +841,11 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
         </section>
 
         <section id="tab-surface" class="tab-content h-full w-full">
-            <!-- Offer above the fold (Billy, Dec 24 2026): price, what is included, proof, CTAs. -->
+            <!-- Visual-first Home (owner, Dec 24 2026): cinema title + 5-builder hero above the fold. Offer/CTAs sit at the bottom. -->
             <div id="gb1-offer" class="gb1-offer" aria-labelledby="gb1-offer-title">
                 <div class="gb1-copy">
-                    <p class="gb1-eyebrow">iDIRECTOR · Studio &amp; Command</p>
+                    <p class="gb1-eyebrow">iDIRECTOR · STUDIO &amp; COMMAND</p>
                     <h1 id="gb1-offer-title">DIRECT THE TEAM. <span>BUILD THE THING.</span></h1>
-                    <p class="gb1-lede">Plain English in. Working app out.</p>
-                    <ul class="gb1-chips" aria-label="What you get">
-                        <li><b>$29</b> one-time</li>
-                        <li><b>20 builds</b> included</li>
-                        <li>BYOK <b>Gemini, Grok, or NVIDIA</b>*</li>
-                        <li><b>14-day</b> full refund</li>
-                    </ul>
-                    <div class="gb1-ctas">
-                        <button type="button" class="gb1-btn gb1-primary" id="gb1-try">Try 2 Free Demo Builds</button>
-                        <a class="gb1-btn gb1-ghost" href="#gb1-examples" id="gb1-see">See Live Examples</a>
-                        <a class="gb1-btn gb1-gold" href="/pricing.html">Get Studio ($29)</a>
-                    </div>
-                    <p class="gb1-fine">*Unlimited builds on your own key are subject to your AI provider's own usage limits and charges.</p>
                 </div>
                 <figure class="gb1-hero-art" id="gb1-hero-art">
                     <img src="assets/office-team-5.jpg?v=20261224-gb1b" alt="Maya, Aria, Finn, Leo, and Devon building together in the iDIRECTOR studio" width="1280" height="720">
@@ -892,8 +884,6 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
               modal.addEventListener('click',function(e){if(e.target===modal)close();});
               document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!modal.hidden)close();});
               window.addEventListener('message',function(e){if(e&&e.data==='idirector:close-example'&&!modal.hidden)close();});
-              document.getElementById('gb1-see').addEventListener('click',function(e){e.preventDefault();document.getElementById('gb1-examples').scrollIntoView({behavior:'smooth',block:'start'});});
-              document.getElementById('gb1-try').addEventListener('click',function(){var i=document.getElementById('surface-director-input');if(!i)return;i.scrollIntoView({behavior:'smooth',block:'center'});if(!i.value)i.value='Build a sleek tip calculator with bill split and round-up';setTimeout(function(){i.focus();},350);});
             })();
             </script>
             <div class="sx-stage-grid">
@@ -1058,6 +1048,27 @@ Plain English orders. Evidence first: a save, a test, or a delivery counts only 
                     </div>
                 </div>
             </div>
+            <div id="gb1-offer-cta" class="gb1-offer-cta" aria-label="Studio offer">
+                <ul class="gb1-chips" aria-label="What you get">
+                    <li><b>$29</b> one-time</li>
+                    <li><b>20 builds</b> included</li>
+                    <li>BYOK <b>Gemini, Grok, or NVIDIA</b>*</li>
+                    <li><b>14-day</b> full refund</li>
+                </ul>
+                <div class="gb1-ctas">
+                    <button type="button" class="gb1-btn gb1-primary" id="gb1-try">Try 2 Free Demo Builds</button>
+                    <a class="gb1-btn gb1-ghost" href="#gb1-examples" id="gb1-see">See Live Examples</a>
+                    <a class="gb1-btn gb1-gold" href="/pricing.html">Get Studio ($29)</a>
+                </div>
+                <p class="gb1-fine">*Unlimited builds on your own key are subject to your AI provider's own usage limits and charges.</p>
+            </div>
+            <script>
+            (function(){
+              var see=document.getElementById('gb1-see'),tryBtn=document.getElementById('gb1-try');
+              if(see)see.addEventListener('click',function(e){e.preventDefault();document.getElementById('gb1-examples').scrollIntoView({behavior:'smooth',block:'start'});});
+              if(tryBtn)tryBtn.addEventListener('click',function(){var i=document.getElementById('surface-director-input');if(!i)return;i.scrollIntoView({behavior:'smooth',block:'center'});if(!i.value)i.value='Build a sleek tip calculator with bill split and round-up';setTimeout(function(){i.focus();},350);});
+            })();
+            </script>
         </section>
     </main>
 
