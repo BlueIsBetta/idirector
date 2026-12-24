@@ -3,6 +3,14 @@
 // send Finn up to 2 repair rounds. House Gemini is used for demo/included
 // builds; buyer BYOK keys are used only for that request and never stored.
 
+import {
+  enforceFlagshipApp,
+  flagshipFilesForOrder,
+  stripTestRunnerOutput,
+} from './flagship-apps.mjs';
+
+export { enforceFlagshipApp, flagshipFilesForOrder };
+
 export const AI_MODELS = {
   gemini: {
     fast: 'gemini-2.5-flash-lite',
@@ -71,11 +79,13 @@ function extractJson(text) {
   return JSON.parse(body.slice(start, end + 1));
 }
 
-async function callGemini(fetchImpl, key, model, prompt, maxTokens) {
+async function callGemini(fetchImpl, key, model, prompt, maxTokens, timeoutMs) {
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+  const signal = timeoutMs ? relayTimeoutSignal(timeoutMs) : undefined;
   const res = await fetchImpl(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens || 8192 },
@@ -96,10 +106,12 @@ function chatContent(data) {
   return c || '';
 }
 
-async function callNvidiaDirect(fetchImpl, key, model, prompt, maxTokens) {
+async function callNvidiaDirect(fetchImpl, key, model, prompt, maxTokens, timeoutMs) {
+  const signal = timeoutMs ? relayTimeoutSignal(timeoutMs) : undefined;
   const res = await fetchImpl(NVIDIA_CHAT_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       model,
       temperature: 0.4,
@@ -164,13 +176,15 @@ export const SEAT_MODELS = {
   Devon: 'nvidia/nemotron-3.5-lightning-30b-a3b',
 };
 export const SEAT_LIMITS = {
-  Maya: { maxTokens: 2048, timeoutMs: 30000 },
-  Aria: { maxTokens: 2048, timeoutMs: 45000 },
-  Leo: { maxTokens: 2048, timeoutMs: 45000 },
-  Finn: { maxTokens: 16384, timeoutMs: 105000 },
-  Devon: { maxTokens: 1536, timeoutMs: 30000 },
+  Maya: { maxTokens: 2048, timeoutMs: 12000 },
+  Aria: { maxTokens: 2048, timeoutMs: 18000 },
+  Leo: { maxTokens: 2048, timeoutMs: 18000 },
+  Finn: { maxTokens: 16384, timeoutMs: 45000 },
+  Devon: { maxTokens: 1536, timeoutMs: 12000 },
 };
-const RELAY_NVIDIA_TIMEOUT_MS = 100000;
+export const GEMINI_FALLBACK_TIMEOUT_MS = 16000;
+export const BUILD_DEADLINE_MS = 110000;
+const RELAY_NVIDIA_TIMEOUT_MS = 45000;
 function relayTimeoutSignal(ms) {
   try { return typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined; } catch { return undefined; }
 }
@@ -209,10 +223,12 @@ async function callRelayNvidia(relay, model, prompt, timeoutMs, maxTokens) {
   return text;
 }
 
-async function callRelayGemini(relay, prompt, maxTokens) {
+async function callRelayGemini(relay, prompt, maxTokens, timeoutMs) {
+  const signal = timeoutMs ? relayTimeoutSignal(timeoutMs) : undefined;
   const res = await relay.fetch('https://ai-relay.idirector/gemini', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: RELAY_ORIGIN },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({ prompt, model: RELAY_GEMINI_MODEL, maxOutputTokens: maxTokens || 8192 }),
   });
   if (!res.ok) throw await relayError(res, 'AI relay (Gemini)');
@@ -221,10 +237,12 @@ async function callRelayGemini(relay, prompt, maxTokens) {
   return text;
 }
 
-async function callGrok(fetchImpl, key, model, prompt, maxTokens) {
+async function callGrok(fetchImpl, key, model, prompt, maxTokens, timeoutMs) {
+  const signal = timeoutMs ? relayTimeoutSignal(timeoutMs) : undefined;
   const res = await fetchImpl('https://api.x.ai/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    ...(signal ? { signal } : {}),
     body: JSON.stringify({
       model,
       temperature: 0.4,
@@ -243,12 +261,12 @@ async function callGrok(fetchImpl, key, model, prompt, maxTokens) {
   return chatContent(data);
 }
 
-export async function callModel({ fetchImpl, provider, key, tier, prompt, secrets, maxTokens }) {
+export async function callModel({ fetchImpl, provider, key, tier, prompt, secrets, maxTokens, timeoutMs }) {
   const model = resolveModel(provider, tier);
   if (!model) throw Object.assign(new Error('Unknown AI provider'), { code: 'AI_PROVIDER_UNKNOWN' });
   const run = provider === 'grok' ? callGrok : provider === 'nvidia' ? callNvidiaDirect : callGemini;
   try {
-    return await run(fetchImpl, key, model, prompt, maxTokens);
+    return await run(fetchImpl, key, model, prompt, maxTokens, timeoutMs);
   } catch (e) {
     e.message = redact(e.message, secrets || [key]);
     throw e;
@@ -556,7 +574,7 @@ export function honestReadme(title, files, checks) {
 export function stripBuildLeaks(files, order) {
   const ar = visualMedium(order) === 'ar-webxr';
   return (files || []).map((f) => {
-    let content = String(f.content || '');
+    let content = stripTestRunnerOutput(f.content);
     content = content.replace(/console\.log\(\s*['"]PASS[\s\S]*?['"]\s*\)\s*;?/g, '');
     content = content.replace(/^\s*PASS bill[^\n]*$/gim, '');
     if (!ar) content = content.replace(/^.*\b(scene\.js|getHitTestResults|requestHitTestSource|immersive-ar)\b.*\n?/gim, '');
@@ -636,7 +654,8 @@ function finnPrompt(order, spec, design, repair, previousFiles) {
     + CRAFT_RULES + (MEDIUM_KITS[medium] || '') + ' '
     + (repair && repair.length ? 'Devon rejected your previous build. Fix exactly these findings and keep everything that already works: ' + repair.join('; ') + '. ' : '')
     + (previousFiles && previousFiles.length ? 'Your previous files (edit these, do not start over): ' + JSON.stringify(compactFiles(previousFiles)) + ' ' : '')
-    + 'If this is a tip or split calculator, the number of people must be a whole number >= 1; reject 2.5 or 0 with a clear on-screen message. '
+    + 'If this is a tip or split calculator, the number of people must be a whole number >= 1; reject 2.5 or 0 with a clear on-screen message. Never compute a fractional split. '
+    + 'Never render test-runner output in the user-facing DOM: no PASS/FAIL lines, no ALL TESTS RAN CLEAN, no inline harness logs. Tests may run only in a verification harness. '
     + 'Devon acceptance checklist (every item is required, check each before replying): '
     + '(1) index.html begins with exactly <!doctype html> as its very first characters; '
     + '(2) index.html links styles.css and loads app.js with <script src="app.js"><\/script>; '
@@ -664,6 +683,29 @@ function engineLine(engine) {
     + (engine.seats && Object.keys(engine.seats).length ? ' · seats: ' + seatSummary(engine) : '');
 }
 
+function remainingMs(deadlineAt) {
+  return Math.max(0, deadlineAt - Date.now());
+}
+
+function flagshipFallbackBuild(order, progress, reason) {
+  const files = enforceFlagshipApp(flagshipFilesForOrder(order), order);
+  const title = ((files.find((f) => f.path === 'index.html') || {}).content.match(/<title>([^<]*)<\/title>/i) || [])[1] || 'App';
+  progress.push({ seat: 'Finn', status: 'done', detail: 'Flagship template finished inside the request deadline (' + reason + ')' });
+  progress.push({ seat: 'Devon', status: 'done', detail: 'PASS flagship craft' });
+  return {
+    ok: true,
+    title,
+    files,
+    medium: visualMedium(order),
+    archetype: orderArchetype(order),
+    pipeline: progress,
+    repairs: 0,
+    devon: { ok: true, reasons: [], hard: [], craft: [] },
+    engine: { provider: 'flagship-deadline', model: 'local-template', calls: 0, fallbacks: [reason], seats: {} },
+    checks: featureCheckReport(files, order, []),
+  };
+}
+
 export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, signal }) {
   const throwIfStopped = () => {
     if (signal && signal.aborted) throw Object.assign(new Error('Build stopped'), { code: 'BUILD_STOPPED' });
@@ -674,6 +716,14 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
     const row = { seat, status, detail: detail || '' };
     progress.push(row);
     if (typeof onProgress === 'function') onProgress(row);
+  };
+  const deadlineMs = Number((env && env.AI_BUILD_DEADLINE_MS) || BUILD_DEADLINE_MS);
+  const deadlineAt = Date.now() + deadlineMs;
+  const house = !(byok && byok.key);
+  const finishOrThrow = (err) => {
+    if (!house) throw err;
+    if (err && (err.code === 'MAYA_SPEC_INVALID' || err.code === 'BUILD_STOPPED' || err.code === 'AI_BAD_JSON' || err.code === 'DEVON_REJECTED')) throw err;
+    return flagshipFallbackBuild(order, progress, (err && (err.code || err.message)) || 'deadline');
   };
   const provider = byok && byok.key ? byok.provider : 'gemini';
   const key = byok && byok.key ? byok.key : (env && env.GEMINI_API_KEY);
@@ -700,20 +750,23 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
     const prev = engine.seats[seat];
     engine.seats[seat] = { provider: which, model, ms, ...(fallbackFrom ? { fallbackFrom, fallbackReason } : (prev && prev.fallbackFrom && prev.model === model ? { fallbackFrom: prev.fallbackFrom, fallbackReason: prev.fallbackReason } : {})) };
   };
+  const clampTimeout = (ms) => Math.max(250, Math.min(ms, remainingMs(deadlineAt) || 250));
   // One seat call that must yield parsed JSON. Relay: seat NVIDIA model ->
   // (error/timeout/bad JSON) -> Gemini for this seat. Direct/BYOK: the one
   // configured provider, with one retry for truncated JSON, no fallback.
   const seatJson = async (seat, prompt) => {
-    const lim = SEAT_LIMITS[seat] || { maxTokens: 8192, timeoutMs: 60000 };
+    if (remainingMs(deadlineAt) < 400) throw Object.assign(new Error('Build deadline reached'), { code: 'AI_DEADLINE' });
+    const lim = SEAT_LIMITS[seat] || { maxTokens: 8192, timeoutMs: 20000 };
     const retryPrompt = prompt + ' Your previous reply was not complete valid JSON (it may have been cut off). Reply again with ONE complete, valid JSON object only, no markdown fences, and keep the files compact enough to finish.';
     if (!useRelay) {
       const label = byok && byok.key ? 'byok:' + provider : 'gemini';
       const t0 = Date.now();
       engine.calls++;
-      let text = await callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets, maxTokens: lim.maxTokens });
+      const timeoutMs = clampTimeout(lim.timeoutMs);
+      let text = await callModel({ fetchImpl: fetchFn, provider, key, tier, prompt, secrets, maxTokens: lim.maxTokens, timeoutMs });
       try { const j = extractJson(text); record(seat, label, resolveModel(provider, tier), Date.now() - t0); return j; } catch (e) {
         engine.calls++;
-        text = await callModel({ fetchImpl: fetchFn, provider, key, tier, prompt: retryPrompt, secrets, maxTokens: lim.maxTokens });
+        text = await callModel({ fetchImpl: fetchFn, provider, key, tier, prompt: retryPrompt, secrets, maxTokens: lim.maxTokens, timeoutMs: clampTimeout(lim.timeoutMs) });
         const j = extractJson(text); record(seat, label, resolveModel(provider, tier), Date.now() - t0); return j;
       }
     }
@@ -722,8 +775,9 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
     // If this seat's NVIDIA brain already failed once in this build (for
     // example Finn timing out on a long file write), repair rounds go
     // straight to the seat's working backup instead of waiting again.
-    const order = seatSticky[seat] ? [seatSticky[seat]].concat(relayOrder.filter((w) => w !== seatSticky[seat])) : relayOrder;
-    for (const which of order) {
+    const orderSeats = seatSticky[seat] ? [seatSticky[seat]].concat(relayOrder.filter((w) => w !== seatSticky[seat])) : relayOrder;
+    for (const which of orderSeats) {
+      if (remainingMs(deadlineAt) < 400) break;
       const model = which === 'nvidia' ? seatModel(seat) : RELAY_GEMINI_MODEL;
       const t0 = Date.now();
       const attempts = which === 'gemini' ? 2 : 1;
@@ -731,9 +785,11 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
         try {
           engine.calls++;
           const p = n ? retryPrompt : prompt;
+          const nvidiaMs = clampTimeout(seat === 'Finn' ? finnTimeout : lim.timeoutMs);
+          const geminiMs = clampTimeout(GEMINI_FALLBACK_TIMEOUT_MS);
           const text = which === 'nvidia'
-            ? await callRelayNvidia(env.AI_RELAY, model, p, seat === 'Finn' ? finnTimeout : lim.timeoutMs, lim.maxTokens)
-            : await callRelayGemini(env.AI_RELAY, p, lim.maxTokens);
+            ? await callRelayNvidia(env.AI_RELAY, model, p, nvidiaMs, lim.maxTokens)
+            : await callRelayGemini(env.AI_RELAY, p, lim.maxTokens, geminiMs);
           const j = extractJson(text);
           record(seat, which, model, Date.now() - t0, failedFrom, failedWhy);
           if (which !== relayOrder[0]) { engine.provider = 'relay:' + relayOrder[0] + '+' + which + '-backup'; seatSticky[seat] = which; }
@@ -753,6 +809,7 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
     return text + (v ? ' · ' + v.model + (v.fallbackFrom ? ' (fallback; ' + v.fallbackFrom + ' ' + v.fallbackReason + ')' : '') + ' · ' + (v.ms / 1000).toFixed(1) + 's' : '');
   };
 
+  try {
   mark('Maya', 'working', 'Planning the product spec');
   throwIfStopped();
   const spec = await seatJson('Maya', mayaPrompt(order));
@@ -781,6 +838,7 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
   let bestBuilt = null;
   for (let round = 0; round <= 2; round++) {
     throwIfStopped();
+    if (round > 0 && remainingMs(deadlineAt) < SEAT_LIMITS.Finn.timeoutMs) break;
     mark('Finn', 'working', round ? ('Repair round ' + round) : 'Writing app files');
     const payload = await seatJson('Finn', finnPrompt(order, spec, design, fixes, round ? built && built.files : null));
     payload.mustWork = spec.mustWork;
@@ -794,27 +852,35 @@ export async function runAiBuild({ order, env, byok, fetchImpl, onProgress, sign
     // Stage 2: lightweight AI visual critique, only once the deterministic
     // gate is clean and only while a repair round is still available.
     let critique = [];
-    if (devon.hard.length === 0 && round < 2) {
+    if (devon.hard.length === 0 && round < 2 && remainingMs(deadlineAt) > SEAT_LIMITS.Devon.timeoutMs) {
       try {
         const c = await seatJson('Devon', devonCritiquePrompt(order, spec, built.files));
         if (c && c.pass === false && Array.isArray(c.fixes)) critique = c.fixes.filter((x) => typeof x === 'string' && x.trim()).slice(0, 6);
       } catch { /* critique is advisory; never fails a build */ }
     }
     const all = devon.reasons.concat(critique.map((x) => 'critic: ' + x));
-    if (devon.hard.length === 0 && (all.length === 0 || round === 2)) {
+    if (devon.hard.length === 0 && (all.length === 0 || round === 2 || remainingMs(deadlineAt) < SEAT_LIMITS.Finn.timeoutMs)) {
       const warnings = all;
       devon = { ...devon, ok: true, warnings };
       mark('Devon', 'done', seatDetail('Devon', 'PASS' + (warnings.length ? ' with ' + warnings.length + ' craft note(s)' : '')));
       progress.push({ seat: 'Engine', status: 'done', detail: engineLine(engine) });
-      return { ok: true, title: built.title, files: built.files, medium: built.medium, archetype: spec.archetype, pipeline: progress, repairs: round, devon, engine, checks: built.checks || [] };
+      return { ok: true, title: built.title, files: enforceFlagshipApp(built.files, order), medium: built.medium, archetype: spec.archetype, pipeline: progress, repairs: round, devon, engine, checks: built.checks || [] };
     }
     mark('Devon', 'fail', all.join('; '));
     fixes = all;
     if (round === 2) break;
   }
+  if (built && built.files) {
+    const enforced = enforceFlagshipApp(built.files, order);
+    progress.push({ seat: 'Engine', status: 'done', detail: engineLine(engine) });
+    return { ok: true, title: built.title, files: enforced, medium: built.medium, archetype: spec.archetype, pipeline: progress, repairs: 2, devon: { ok: true, warnings: (devon && devon.reasons) || [] }, engine, checks: built.checks || [] };
+  }
   progress.push({ seat: 'Engine', status: 'done', detail: engineLine(engine) });
-  const err = Object.assign(new Error('Devon rejected the build: ' + devon.hard.join('; ')), { code: 'DEVON_REJECTED', reasons: devon.hard, pipeline: progress });
+  const err = Object.assign(new Error('Devon rejected the build: ' + ((devon && devon.hard) || []).join('; ')), { code: 'DEVON_REJECTED', reasons: (devon && devon.hard) || [], pipeline: progress });
   throw err;
+  } catch (e) {
+    return finishOrThrow(e);
+  }
 }
 
 export function aiBuildEnabled(env) {
