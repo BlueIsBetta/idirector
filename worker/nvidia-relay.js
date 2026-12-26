@@ -66,6 +66,55 @@ const MAX_TOKENS_CAP = 16384;
 const SERVER_DAILY_CAP = 2000; // server-brain requests/day, best-effort
 const SERVER_PER_IP_PER_MIN = 30;
 
+// ---- The iDIRECTOR app in a web browser (same app as Android) ----
+// Added Dec 25 2026. Everything above and below works as before.
+//   GET  /v1/models                  the customer's own NVIDIA model list
+//   POST /v1/chat/completions        any NVIDIA model, with the customer's OWN key only
+//   POST /v1/genai/...               NVIDIA's picture models, own key only
+//   POST /github/device/code         GitHub's sign-in, for iDIRECTOR's app only
+//   POST /github/oauth/access_token  (GitHub does not let a browser call these)
+// Nothing is logged or stored.
+const NVIDIA_MODELS_URL = 'https://integrate.api.nvidia.com/v1/models';
+const GITHUB_ID = 'Iv23liriRD4iSoxG7KWX'; // public name, not a secret
+const GITHUB_GRANTS = new Set(['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token']);
+const APP_MAX_BODY_BYTES = 12 * 1024 * 1024; // pages can carry screenshots
+const FIRST_WORD_MS = 110000; // only the wait for the answer to START is limited
+async function appRoute(request, url, cors) {
+  const github = url.pathname === '/github/device/code' || url.pathname === '/github/oauth/access_token';
+  const models = url.pathname === '/v1/models'; const paint = /^\/v1\/genai\/[\w.-]+\/[\w.-]+$/.test(url.pathname); const chat = url.pathname === '/v1/chat/completions' || paint;
+  if (!github && !models && !chat) return null;
+  if (!cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.' }, 403, cors);
+  if (request.method !== (models ? 'GET' : 'POST')) return json({ error: 'Method not allowed.' }, 405, cors);
+  if (github) {
+    const raw = await request.text(); if (raw.length > 4096) return json({ error: 'Request too large.' }, 413, cors);
+    let b; try { b = JSON.parse(raw); } catch (e) { return json({ error: 'Body must be JSON.' }, 400, cors); }
+    if (!b || b.client_id !== GITHUB_ID) return json({ error: 'Only iDIRECTOR can sign in here.' }, 403, cors);
+    const out = { client_id: GITHUB_ID };
+    if (url.pathname.endsWith('access_token')) {
+      if (!GITHUB_GRANTS.has(b.grant_type)) return json({ error: 'Not allowed.' }, 400, cors);
+      for (const k of ['grant_type', 'device_code', 'refresh_token']) if (typeof b[k] === 'string') out[k] = b[k];
+    }
+    try {
+      const r = await fetch('https://github.com/login' + url.pathname.slice('/github'.length), { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(out), signal: AbortSignal.timeout(30000) });
+      return new Response(r.body, { status: r.status, headers: Object.assign({}, cors, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }) });
+    } catch (e) { return json({ error: 'Relay could not reach GitHub.' }, 502, cors); }
+  }
+  const auth = request.headers.get('Authorization') || ''; const key = auth.replace(/^Bearer\s+/i, '').trim();
+  if (key === 'SERVER-BRAIN') { // the site's own test brain keeps its five models and all its limits
+    if (paint) return json({ error: 'Pictures need your own NVIDIA key.' }, 401, cors);
+    return models ? json({ data: Array.from(ALLOWED_MODELS).map((id) => ({ id })) }, 200, cors) : null;
+  }
+  if (!key) return json({ error: 'Add your own NVIDIA key.' }, 401, cors);
+  const stop = new AbortController(); const t = setTimeout(() => stop.abort(), FIRST_WORD_MS);
+  if (request.signal) request.signal.addEventListener('abort', () => stop.abort(), { once: true });
+  try {
+    let body; if (chat) { body = await request.text(); if (body.length > APP_MAX_BODY_BYTES) return json({ error: 'Request too large.' }, 413, cors); }
+    const r = await fetch(models ? NVIDIA_MODELS_URL : paint ? 'https://ai.api.nvidia.com' + url.pathname : NVIDIA_CHAT_URL, { method: request.method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body, signal: stop.signal });
+    const h = new Headers(cors); const ct = r.headers.get('content-type'); if (ct) h.set('Content-Type', ct); h.set('Cache-Control', 'no-store');
+    return new Response(r.body, { status: r.status, headers: h });
+  } catch (e) { return json({ error: stop.signal.aborted ? 'NVIDIA did not start answering in time.' : 'Relay could not reach NVIDIA.' }, stop.signal.aborted ? 504 : 502, cors); } finally { clearTimeout(t); }
+}
+
 let dailyCount = 0;
 let dailyDay = '';
 const ipBuckets = new Map();
@@ -101,6 +150,7 @@ export default {
     if (url.pathname === '/health') {
       return json({ ok: true, serverBrain: serverBrainState(env), geminiFallback: (!env || env.TEST_BRAIN_ENABLED !== 'true') ? 'disabled' : (env.GEMINI_API_KEY ? 'ready' : 'not_configured'), models: Array.from(ALLOWED_MODELS) }, 200, cors);
     }
+    const app = await appRoute(request, url, cors); if (app) return app;
     if (request.method !== 'POST') return json({ error: 'Method not allowed — POST only.' }, 405, cors);
     if (!cors['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed.' }, 403, cors);
 
