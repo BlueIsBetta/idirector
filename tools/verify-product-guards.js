@@ -57,11 +57,12 @@ check('read skeleton', () => { skeletonRaw = readRequired('assets/functional-ske
 
 check('licensing ON for founding launch', () =>
   /LICENSE_GATE_ENABLED\s*=\s*true/.test(app08 || '') || 'LICENSE_GATE_ENABLED=true not found');
-check('founding checkout URL is the live $29 Stripe link', () => {
-  const url = 'https://buy.stripe.com/cNifZjba03P81D12kkgfu00';
-  if ((app08 || '').indexOf(url) === -1) return 'LICENSE_CHECKOUT_URL is not the live $29 Stripe link';
-  const views = readRequired('web/js/views.js');
-  if (views.indexOf(url) === -1) return 'CHECKOUT_FALLBACK_URL is not the live $29 Stripe link';
+check('sales are off (Billy, Dec 26 2026: coming soon): no price and no checkout link anywhere', () => {
+  for (const p of ['index.html', 'pricing.html', 'faq.html', 'about.html', 'status.html', 'privacy.html', 'terms.html', 'refund.html', 'web/index.html', 'js/app-08.js', 'web/js/views.js']) {
+    const t = readRequired(p);
+    if (/buy\.stripe\.com|checkout\.stripe\.com/.test(t)) return p + ' still links to a Stripe checkout';
+    if (/\$\s?29\b/.test(t)) return p + ' still shows the $29 price';
+  }
   return true;
 });
 check('Home shows the offer above the fold; license UI stays price-free and links pricing/refunds', () => {
@@ -82,7 +83,7 @@ check('Home shows the offer above the fold; license UI stays price-free and link
   if (html.indexOf('assets/office-team-5.jpg') === -1) return 'Home 5-builder hero image missing';
   const cta = html.slice(ctaAt, ctaAt + 2500);
   const home = html.slice(offerAt, ctaAt + 2500);
-  for (const need of ['$29', '20 builds', 'Gemini, Grok, or NVIDIA', 'usage limits and charges', '14-day', 'Try 2 Free Demo Builds', 'See Live Examples', 'Get Studio ($29)', 'examples/tip-calculator.html', 'examples/barber-booking.html', 'examples/spatial-studio.html'])
+  for (const need of ['Coming soon', 'Gemini, Grok, or NVIDIA', 'usage limits and charges', 'Try 2 Free Demo Builds', 'See Live Examples', 'examples/tip-calculator.html', 'examples/barber-booking.html', 'examples/spatial-studio.html'])
     if (home.indexOf(need) === -1) return 'Home offer strip missing: ' + need;
   const priceHits = (html.match(/\$\s?\d/g) || []).length;
   const offerHits = ((html.slice(offerAt, stageAt) + cta).match(/\$\s?\d/g) || []).length;
@@ -93,20 +94,18 @@ check('Home shows the offer above the fold; license UI stays price-free and link
   if ((app08 || '').indexOf('/refund.html') === -1) return 'Studio license UI missing /refund.html';
   return true;
 });
-check('trust pages show $29 founding launch and 14-day refund', () => {
+check('trust pages say coming soon and keep the 14-day refund for past buyers', () => {
   const pricing = readRequired('pricing.html');
   const refund = readRequired('refund.html');
   const terms = readRequired('terms.html');
-  if (pricing.indexOf('$29') === -1) return 'pricing.html missing $29';
-  if (pricing.indexOf('20 builds included') === -1) return 'pricing.html missing 20 included builds';
-  if (pricing.indexOf('Bring your own key (Gemini, Grok, or NVIDIA)') === -1) return 'pricing.html missing BYOK copy';
-  if (pricing.indexOf('usage limits and charges') === -1) return 'pricing.html missing BYOK provider caveat';
+  if (pricing.indexOf('Coming soon') === -1) return 'pricing.html missing Coming soon';
+  if (pricing.indexOf('Already bought a license?') === -1) return 'pricing.html missing the promise to past buyers';
   for (const [name, page] of [['pricing.html', pricing], ['refund.html', refund], ['terms.html', terms]])
     if (/does not work as described/i.test(page)) return name + ' still limits the 14-day refund';
   if (!/no questions asked/i.test(refund)) return 'refund.html headline is not no-questions-asked';
   for (const p of ['about.html', 'privacy.html', 'faq.html', 'terms.html', 'pricing.html'])
     if (/waitlist/i.test(readRequired(p))) return p + ' still mentions a waitlist';
-  if (/\$29–\$49|\$14\.99|not on sale|Selling paused/i.test(pricing)) return 'pricing.html still has paused/planned copy';
+  if (/\$29–\$49|\$14\.99/i.test(pricing)) return 'pricing.html still has paused/planned copy';
   if (pricing.indexOf('/refund.html') === -1) return 'pricing.html missing refund link';
   if (refund.indexOf('14') === -1 || refund.indexOf('licenses@getidirector.com') === -1)
     return 'refund.html missing 14-day refund terms';
