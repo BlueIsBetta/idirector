@@ -9,9 +9,11 @@ import {
   devonJudge,
   runAiBuild,
 } from '../ai-builder.mjs';
+import { validMayaSpec } from './maya-prd-fixture.mjs';
 
 test('Maya spec rejects raw code and accepts a structured checklist', () => {
-  assert.equal(validateMayaSpec({ title: 'Tip', mustWork: ['bill', 'tip'] }).ok, true);
+  assert.equal(validateMayaSpec(validMayaSpec({ title: 'Tip', mustWork: ['bill', 'tip'] })).ok, true);
+  assert.equal(validateMayaSpec({ title: 'Tip', mustWork: ['bill', 'tip'] }).ok, false);
   assert.equal(validateMayaSpec('<!doctype html><html></html>').ok, false);
   assert.equal(validateMayaSpec({ files: [{ path: 'app.js', content: 'x' }] }).ok, false);
 });

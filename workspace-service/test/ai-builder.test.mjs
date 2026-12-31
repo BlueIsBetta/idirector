@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../free-worker.mjs';
 import { devonJudge, runAiBuild, AI_MODELS, SEAT_MODELS, orderArchetype, visualMedium } from '../ai-builder.mjs';
+import { validMayaSpec } from './maya-prd-fixture.mjs';
 
 function d1(db) {
   const wrap = (sql, args = []) => ({
@@ -105,7 +106,7 @@ function aiMock(state) {
       ? (((body.messages || [])[1] || {}).content || '')
       : (((((body.contents || [])[0] || {}).parts || [])[0] || {}).text || '');
     if (/Reply with JSON only: \{"ok":true/.test(prompt)) return geminiOk('{"ok":true,"ping":"idirector"}');
-    if (/You are Maya/.test(prompt)) return geminiOk(JSON.stringify({ title: state.kind, medium: state.kind === 'webgl' ? '3d-webgl' : '2d', flows: ['use'], data: ['item'], mustWork: ['bill', 'tip', 'split'] }));
+    if (/You are Maya/.test(prompt)) return geminiOk(JSON.stringify(validMayaSpec({ title: state.kind, medium: state.kind === 'webgl' ? '3d-webgl' : '2d', flows: ['use'], mustWork: ['bill', 'tip', 'split'] })));
     if (/You are Aria/.test(prompt)) return geminiOk(JSON.stringify({ palette: ['#070814', '#f4f7ff', '#f59e0b'], type: 'system-ui', layout: 'stack', motion: 'hover', icons: 'svg' }));
     if (/You are Finn/.test(prompt)) {
       if (state.devonFailOnce && !state.repaired) {
@@ -264,7 +265,7 @@ function relayMock(state) {
       const prompt = u.endsWith('/gemini') ? body.prompt : (((body.messages || [])[1] || {}).content || '');
       if (state.nvidiaDown && !u.endsWith('/gemini')) return new Response(JSON.stringify({ error: 'NVIDIA down' }), { status: 502 });
       let text = '{"ok":true}';
-      if (/You are Maya/.test(prompt)) text = JSON.stringify({ title: 'Tip Calculator', medium: '2d', flows: ['calc'], data: ['bill'], mustWork: ['split'] });
+      if (/You are Maya/.test(prompt)) text = JSON.stringify(validMayaSpec({ title: 'Tip Calculator', medium: '2d', flows: ['calc'], mustWork: ['split'] }));
       else if (/You are Aria/.test(prompt)) text = JSON.stringify({ palette: ['#140b08', '#fff', '#f59e0b'], type: 'system-ui', layout: 'stack', motion: 'hover', icons: 'svg' });
       else if (/You are Finn/.test(prompt)) text = JSON.stringify(craftFiles('tip'));
       else if (/idirector/.test(prompt)) text = '{"ok":true,"ping":"idirector"}';
@@ -342,7 +343,7 @@ test('direct house Gemini key still wins over the relay; BYOK NVIDIA goes direct
     nv.push({ url: String(url), auth: opts.headers.authorization, model: JSON.parse(opts.body).model });
     const prompt = ((JSON.parse(opts.body).messages || [])[1] || {}).content || '';
     let text = '{"ok":true,"ping":"idirector"}';
-    if (/You are Maya/.test(prompt)) text = JSON.stringify({ title: 'Tip Calculator', medium: '2d', mustWork: ['bill', 'tip', 'split'] });
+    if (/You are Maya/.test(prompt)) text = JSON.stringify(validMayaSpec({ title: 'Tip Calculator', medium: '2d', mustWork: ['bill', 'tip', 'split'] }));
     else if (/You are Aria/.test(prompt)) text = JSON.stringify({ palette: ['#000'] });
     else if (/You are Finn/.test(prompt)) text = JSON.stringify(craftFiles('tip'));
     return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), { status: 200 });
